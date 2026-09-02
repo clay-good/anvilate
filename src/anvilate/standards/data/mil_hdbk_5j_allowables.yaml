@@ -1,0 +1,273 @@
+# Anvilate design-allowables pack, seeded from MIL-HDBK-5J (schema: standards-data).
+#
+# A curated slice of MIL-HDBK-5J's "Design Mechanical and Physical Properties"
+# tables, covering the alloys this project's materials database already carries.
+# Every value is one cell of one named table, read from the scanned page rather
+# than from OCR text, and every value states its basis: A (99% of the population
+# exceeds it, 95% confidence), B (90%, 95% confidence) or S (the floor the
+# procurement specification guarantees).
+#
+# Only strength allowables are recorded. E, G and Poisson's ratio are typical
+# values in these tables, not allowables, and belong to the materials database.
+#
+# `superseded_by` is not decoration: it is folded into every citation source this
+# pack produces (see allowables.py::AllowableRecord.citation), so a value cannot
+# reach a report without the note travelling with it.
+dataset:
+  name: anvilate-mil-hdbk-5j-allowables
+  version: "0.1.0"
+  source: >-
+    MIL-HDBK-5J, Metallic Materials and Elements for Aerospace Vehicle
+    Structures, U.S. Department of Defense, 31 January 2003 (distribution
+    unlimited)
+  license: "CC0-1.0 (U.S. Government work, 17 U.S.C. 105 — public domain; tabulated values only, the handbook itself is not redistributed)"
+  retrieved: "2026-09-02"
+  archive: "https://archive.org/details/milhdbk-5-j"
+  superseded_by: >-
+    MIL-HDBK-5J was the final edition and was cancelled; the allowables are
+    maintained today in MMPDS (Metallic Materials Properties Development and
+    Standardization), a paid publication. Certification-grade work sources its
+    values from the current MMPDS edition, not from this pack.
+
+# Every material in the bundled materials database either has a record below or
+# an entry here saying why MIL-HDBK-5J cannot supply one. Neither list may grow
+# a material silently: `test_every_bundled_material_is_covered_or_excused`.
+omitted:
+  ASTM-A36: >-
+    a civil/structural carbon steel. MIL-HDBK-5J tabulates alloys for aerospace
+    vehicle structures and carries no design-property table for ASTM A36.
+  ASTM-A992: >-
+    a wide-flange structural steel. No MIL-HDBK-5J design-property table covers it.
+  AISI-1018-CD: >-
+    a plain-carbon cold-drawn bar. No MIL-HDBK-5J design-property table covers it.
+  AISI-1045-CD: >-
+    a plain-carbon cold-drawn bar. No MIL-HDBK-5J design-property table covers it.
+  AISI-4140: >-
+    covered only by the heat-treat strength-level table 2.3.1.0(g2), whose
+    footnote d states there is no statistical basis (T99 or T90) or specification
+    basis (S) behind its values — so the handbook offers no allowable for 4140 at
+    any basis. This database's 4140 record is annealed in any case.
+  AISI-4340: >-
+    the handbook's 4340 records are quenched-and-tempered consumable-electrode
+    vacuum-melted bar, forging and tubing at 260 ksi ultimate (Table 2.3.1.0(f1),
+    S-basis) — a different material condition from this database's annealed 4340.
+    The strength-level table 2.3.1.0(g2) that would cover other tempers carries no
+    basis at all (footnote d).
+  AA-A356-T6: >-
+    Table 3.9.5.0(b) tabulates A356.0-T6 casting allowables per strength class
+    number, and footnote a says the attainable class depends on casting
+    configuration and is negotiated with the foundry. There is no single value to
+    attach to the material, so none is attached.
+  AA-6063-T6: >-
+    a European/architectural extrusion alloy. MIL-HDBK-5J does not name 6063.
+  AA-6082-T6: >-
+    an EN 573 alloy. MIL-HDBK-5J does not name 6082.
+  C93200-SAE660: >-
+    a leaded tin bearing bronze. MIL-HDBK-5J's copper-alloy section covers the
+    manganese bronzes C86300/C86500, not C93200.
+  ASTM-A536-65-45-12: >-
+    ductile iron. MIL-HDBK-5J carries no cast-iron design-property table.
+
+records:
+  MH5J-2024-T3-sheet:
+    material: AA-2024-T3
+    alloy: "2024"
+    temper: "T3"
+    form: "sheet"
+    specification: "AMS 4037 and AMS-QQ-A-250/4"
+    table: "3.2.3.0(b1)"
+    page: "3-71"
+    thickness: {min: 0.010, max: 0.128, unit: inch}
+    notes:
+      - 'bearing values are "dry pin" values per MIL-HDBK-5J Section 1.4.7.1 (table footnote b)'
+    allowables:
+      - {property: F_tu, direction: L,  basis: a_basis, ksi: 64}
+      - {property: F_tu, direction: L,  basis: b_basis, ksi: 65}
+      - {property: F_tu, direction: LT, basis: a_basis, ksi: 63}
+      - {property: F_tu, direction: LT, basis: b_basis, ksi: 64}
+      - {property: F_ty, direction: L,  basis: a_basis, ksi: 47}
+      - {property: F_ty, direction: L,  basis: b_basis, ksi: 48}
+      - {property: F_ty, direction: LT, basis: a_basis, ksi: 42}
+      - {property: F_ty, direction: LT, basis: b_basis, ksi: 43}
+      - {property: F_cy, direction: L,  basis: a_basis, ksi: 39}
+      - {property: F_cy, direction: L,  basis: b_basis, ksi: 40}
+      - {property: F_cy, direction: LT, basis: a_basis, ksi: 45}
+      - {property: F_cy, direction: LT, basis: b_basis, ksi: 46}
+      - {property: F_su, basis: a_basis, ksi: 39}
+      - {property: F_su, basis: b_basis, ksi: 40}
+      - {property: F_bru, edge_ratio: 1.5, basis: a_basis, ksi: 104}
+      - {property: F_bru, edge_ratio: 1.5, basis: b_basis, ksi: 106}
+      - {property: F_bru, edge_ratio: 2.0, basis: a_basis, ksi: 129}
+      - {property: F_bru, edge_ratio: 2.0, basis: b_basis, ksi: 131}
+      - {property: F_bry, edge_ratio: 1.5, basis: a_basis, ksi: 73}
+      - {property: F_bry, edge_ratio: 1.5, basis: b_basis, ksi: 75}
+      - {property: F_bry, edge_ratio: 2.0, basis: a_basis, ksi: 88}
+      - {property: F_bry, edge_ratio: 2.0, basis: b_basis, ksi: 90}
+
+  MH5J-6061-T6-sheet:
+    material: AA-6061-T6
+    alloy: "6061"
+    temper: "T6 and T62"
+    form: "sheet"
+    specification: "AMS 4025, AMS 4027 and AMS-QQ-A-250/11"
+    table: "3.6.2.0(b1)"
+    page: "3-264"
+    thickness: {min: 0.010, max: 0.249, unit: inch}
+    notes:
+      - >-
+        table footnote b: the allowables come from T6 sheet and from O/F-temper
+        sheet heat treated to T62 by suppliers. Material formed or cold worked
+        before solution heat treatment may fall below them.
+    allowables:
+      - {property: F_tu, direction: L,  basis: a_basis, ksi: 42}
+      - {property: F_tu, direction: L,  basis: b_basis, ksi: 43}
+      - {property: F_tu, direction: LT, basis: a_basis, ksi: 42}
+      - {property: F_tu, direction: LT, basis: b_basis, ksi: 43}
+      - {property: F_ty, direction: L,  basis: a_basis, ksi: 36}
+      - {property: F_ty, direction: L,  basis: b_basis, ksi: 38}
+      - {property: F_ty, direction: LT, basis: a_basis, ksi: 35}
+      - {property: F_ty, direction: LT, basis: b_basis, ksi: 37}
+      - {property: F_cy, direction: L,  basis: a_basis, ksi: 35}
+      - {property: F_cy, direction: L,  basis: b_basis, ksi: 37}
+      - {property: F_cy, direction: LT, basis: a_basis, ksi: 36}
+      - {property: F_cy, direction: LT, basis: b_basis, ksi: 38}
+      - {property: F_su, basis: a_basis, ksi: 27}
+      - {property: F_su, basis: b_basis, ksi: 28}
+      - {property: F_bru, edge_ratio: 1.5, basis: a_basis, ksi: 67}
+      - {property: F_bru, edge_ratio: 1.5, basis: b_basis, ksi: 69}
+      - {property: F_bru, edge_ratio: 2.0, basis: a_basis, ksi: 88}
+      - {property: F_bru, edge_ratio: 2.0, basis: b_basis, ksi: 90}
+      - {property: F_bry, edge_ratio: 1.5, basis: a_basis, ksi: 50}
+      - {property: F_bry, edge_ratio: 1.5, basis: b_basis, ksi: 53}
+      - {property: F_bry, edge_ratio: 2.0, basis: a_basis, ksi: 58}
+      - {property: F_bry, edge_ratio: 2.0, basis: b_basis, ksi: 61}
+
+  MH5J-7075-T6-sheet:
+    material: AA-7075-T6
+    alloy: "7075"
+    temper: "T6 and T62"
+    form: "sheet"
+    specification: "AMS 4045 and AMS-QQ-A-250/12"
+    table: "3.7.6.0(b1)"
+    page: "3-371"
+    thickness: {min: 0.040, max: 0.125, unit: inch}
+    notes:
+      - 'bearing values are "dry pin" values per MIL-HDBK-5J Section 1.4.7.1 (table footnote c)'
+      - >-
+        table caution b: 7075-T6 sheet exhibits poor stress-corrosion cracking
+        resistance in the short-transverse direction.
+    allowables:
+      - {property: F_tu, direction: L,  basis: a_basis, ksi: 78}
+      - {property: F_tu, direction: L,  basis: b_basis, ksi: 80}
+      - {property: F_tu, direction: LT, basis: a_basis, ksi: 78}
+      - {property: F_tu, direction: LT, basis: b_basis, ksi: 80}
+      - {property: F_ty, direction: L,  basis: a_basis, ksi: 70}
+      - {property: F_ty, direction: L,  basis: b_basis, ksi: 72}
+      - {property: F_ty, direction: LT, basis: a_basis, ksi: 68}
+      - {property: F_ty, direction: LT, basis: b_basis, ksi: 70}
+      - {property: F_cy, direction: L,  basis: a_basis, ksi: 69}
+      - {property: F_cy, direction: L,  basis: b_basis, ksi: 71}
+      - {property: F_cy, direction: LT, basis: a_basis, ksi: 72}
+      - {property: F_cy, direction: LT, basis: b_basis, ksi: 74}
+      - {property: F_su, basis: a_basis, ksi: 47}
+      - {property: F_su, basis: b_basis, ksi: 48}
+      - {property: F_bru, edge_ratio: 1.5, basis: a_basis, ksi: 121}
+      - {property: F_bru, edge_ratio: 1.5, basis: b_basis, ksi: 124}
+      - {property: F_bru, edge_ratio: 2.0, basis: a_basis, ksi: 156}
+      - {property: F_bru, edge_ratio: 2.0, basis: b_basis, ksi: 160}
+      - {property: F_bry, edge_ratio: 1.5, basis: a_basis, ksi: 102}
+      - {property: F_bry, edge_ratio: 1.5, basis: b_basis, ksi: 105}
+      - {property: F_bry, edge_ratio: 2.0, basis: a_basis, ksi: 119}
+      - {property: F_bry, edge_ratio: 2.0, basis: b_basis, ksi: 122}
+
+  MH5J-Ti-6Al-4V-annealed-sheet:
+    material: Ti-6Al-4V
+    alloy: "Ti-6Al-4V"
+    temper: "annealed"
+    form: "sheet and strip"
+    specification: "AMS 4911 and AMS-T-9046, Comp. AB-1"
+    table: "5.4.1.0(b)"
+    page: "5-53"
+    thickness: {max: 0.1875, unit: inch}
+    notes:
+      - 'bearing values are "dry pin" values per MIL-HDBK-5J Section 1.4.7.1 (table footnote d)'
+      - "table footnote a: MIL-T-9046 was cancelled and superseded by AMS-T-9046"
+    allowables:
+      - {property: F_tu, direction: L,  basis: a_basis, ksi: 134}
+      - {property: F_tu, direction: L,  basis: b_basis, ksi: 139}
+      - {property: F_tu, direction: LT, basis: a_basis, ksi: 134}
+      - {property: F_tu, direction: LT, basis: b_basis, ksi: 139}
+      - {property: F_ty, direction: L,  basis: a_basis, ksi: 126}
+      - {property: F_ty, direction: L,  basis: b_basis, ksi: 131}
+      - {property: F_ty, direction: LT, basis: a_basis, ksi: 126}
+      - {property: F_ty, direction: LT, basis: b_basis, ksi: 131}
+      - {property: F_cy, direction: L,  basis: a_basis, ksi: 133}
+      - {property: F_cy, direction: L,  basis: b_basis, ksi: 138}
+      - {property: F_cy, direction: LT, basis: a_basis, ksi: 135}
+      - {property: F_cy, direction: LT, basis: b_basis, ksi: 141}
+      - {property: F_su, basis: a_basis, ksi: 87}
+      - {property: F_su, basis: b_basis, ksi: 90}
+      - {property: F_bru, edge_ratio: 1.5, basis: a_basis, ksi: 213}
+      - {property: F_bru, edge_ratio: 1.5, basis: b_basis, ksi: 221}
+      - {property: F_bru, edge_ratio: 2.0, basis: a_basis, ksi: 272}
+      - {property: F_bru, edge_ratio: 2.0, basis: b_basis, ksi: 283}
+      - {property: F_bry, edge_ratio: 1.5, basis: a_basis, ksi: 171}
+      - {property: F_bry, edge_ratio: 1.5, basis: b_basis, ksi: 178}
+      - {property: F_bry, edge_ratio: 2.0, basis: a_basis, ksi: 208}
+      - {property: F_bry, edge_ratio: 2.0, basis: b_basis, ksi: 217}
+
+  MH5J-304-annealed-sheet:
+    material: SS-304
+    alloy: "AISI 304"
+    temper: "annealed"
+    form: "sheet and strip"
+    specification: "AMS 5513"
+    table: "2.7.1.0(b)"
+    page: "2-223"
+    thickness: {max: 0.187, unit: inch}
+    notes:
+      - >-
+        the table is headed AISI 301; footnote b makes the annealed column
+        applicable to AISI 304 under AMS 5513.
+      - >-
+        specification basis only. The A- and B-basis columns of this table cover
+        the cold-worked (1/4H through full hard) conditions, which this database
+        does not carry.
+    allowables:
+      - {property: F_tu, direction: L,  basis: specification_minimum, ksi: 73}
+      - {property: F_tu, direction: LT, basis: specification_minimum, ksi: 75}
+      - {property: F_ty, direction: L,  basis: specification_minimum, ksi: 26}
+      - {property: F_ty, direction: LT, basis: specification_minimum, ksi: 30}
+      - {property: F_cy, direction: L,  basis: specification_minimum, ksi: 23}
+      - {property: F_cy, direction: LT, basis: specification_minimum, ksi: 29}
+      - {property: F_su, basis: specification_minimum, ksi: 50}
+      - {property: F_bru, edge_ratio: 2.0, basis: specification_minimum, ksi: 162}
+      - {property: F_bry, edge_ratio: 2.0, basis: specification_minimum, ksi: 55}
+
+  MH5J-316-annealed-sheet:
+    material: SS-316
+    alloy: "AISI 316"
+    temper: "annealed"
+    form: "sheet and strip"
+    specification: "AMS 5524"
+    table: "2.7.1.0(b)"
+    page: "2-223"
+    thickness: {max: 0.187, unit: inch}
+    notes:
+      - >-
+        the table is headed AISI 301; footnote c makes the annealed column
+        applicable to AISI 316 under AMS 5524.
+      - >-
+        specification basis only. The A- and B-basis columns of this table cover
+        the cold-worked conditions, and footnote c extends only the annealed and
+        1/4-hard columns to 316.
+    allowables:
+      - {property: F_tu, direction: L,  basis: specification_minimum, ksi: 73}
+      - {property: F_tu, direction: LT, basis: specification_minimum, ksi: 75}
+      - {property: F_ty, direction: L,  basis: specification_minimum, ksi: 26}
+      - {property: F_ty, direction: LT, basis: specification_minimum, ksi: 30}
+      - {property: F_cy, direction: L,  basis: specification_minimum, ksi: 23}
+      - {property: F_cy, direction: LT, basis: specification_minimum, ksi: 29}
+      - {property: F_su, basis: specification_minimum, ksi: 50}
+      - {property: F_bru, edge_ratio: 2.0, basis: specification_minimum, ksi: 162}
+      - {property: F_bry, edge_ratio: 2.0, basis: specification_minimum, ksi: 55}

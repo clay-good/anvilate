@@ -1805,12 +1805,17 @@ def test_the_license_gate_sees_what_it_claims_to(tmp_path, monkeypatch):
         "rows": {"1": 2.0},
     }
 
+    # The gate also checks docs/citations.md's count against the sweep's length, so the
+    # stand-in list has to be as long as the real one or the count is what fails and the
+    # mutations below prove nothing. It is read from the real sweep, not written down.
+    real_count = len(_bundled_datasets())
+
     def _run(document: dict) -> None:
         path = tmp_path / "candidate.yaml"
         path.write_text(yaml.safe_dump(document))
         monkeypatch.setattr(
             f"{__name__}._bundled_datasets",
-            lambda: [("candidate.yaml", yaml.safe_load(path.read_text()))] * 17,
+            lambda: [("candidate.yaml", yaml.safe_load(path.read_text()))] * real_count,
         )
         test_every_bundled_dataset_records_a_redistributable_license()
 

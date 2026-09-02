@@ -131,6 +131,47 @@ carry typical values.
 rather than passing as though somebody had — otherwise the requirement means nothing the
 first time a record is added carelessly.
 
+### Where the A- and B-basis values come from
+
+The materials database carries typical values and specification minima. A- and B-basis
+allowables live in a separate bundled pack, `standards/data/mil_hdbk_5j_allowables.yaml`,
+read from MIL-HDBK-5J — the U.S. Department of Defense handbook of design allowables for
+aerospace vehicle structures, public domain, distribution unlimited.
+
+An allowable there is not a property of an alloy. It is a property of a *table column*: an
+alloy in a temper, in a product form, in a thickness range, in a grain direction. The pack
+keeps that structure rather than flattening it, so a record names its table number and the
+page it is printed on and a reviewer can open the scan and read the same cells back:
+
+```python
+from anvilate.standards import AllowableBasis, default_allowables_db
+from anvilate.standards.allowables import AllowableProperty, GrainDirection
+
+record = default_allowables_db().get("MH5J-7075-T6-sheet")
+prop = record.allowable(AllowableProperty.F_TY, basis=AllowableBasis.B_BASIS,
+                        direction=GrainDirection.L)
+prop.quantity          # 72 ksi
+prop.citation.source
+# 'MIL-HDBK-5J Table 3.7.6.0(b1), p. 3-371 [superseded — MIL-HDBK-5J was the final
+#   edition and was cancelled; the allowables are maintained today in MMPDS ...]'
+```
+
+**MIL-HDBK-5J is superseded, and every value says so.** It was the last edition; the
+allowables are maintained today in MMPDS, which is a paid publication. Certification-grade
+work sources its values from the current MMPDS edition. That note is folded into the
+citation `source` rather than parked in a field beside it, so it travels through the
+provenance roll-up into a report without anything downstream having to know to look for it.
+
+**A material with no allowable has a written reason.** Eleven of the bundled materials are
+not covered, and each says why — some because the handbook does not carry the alloy at all,
+and three because it carries something that is not an allowable for the record we hold.
+MIL-HDBK-5J's only AISI 4140 table states in its own footnote that no statistical or
+specification basis supports it; its 4340 records are a different heat-treat condition from
+the annealed 4340 in the database; and A356.0-T6 casting allowables are indexed by a
+strength class the designer negotiates with the foundry, so there is no single value to
+attach. A material added to the database with neither a record nor a reason fails the
+suite.
+
 ## A fatigue curve says the same thing, and one more
 
 A fatigue curve carries its own version of the basis question, and it bites harder.
@@ -171,11 +212,11 @@ because a fatigue curve nobody can retrieve is a number somebody typed.
 ## Every bundled table says what it may be redistributed under
 
 A table bundled in the package travels with it, so whatever the data is licensed under, a
-redistributor inherits. Each of the seventeen bundled datasets — the dimension tables, the
-materials seed, the ISO 286 and ISO 2768 tolerance tables, the process-capability
-estimates — declares a name, a version, the source it was read from, an SPDX licence
-identifier, and the date it was retrieved. All seventeen are CC0-1.0 today: the *values*
-are facts, and no source standard is redistributed.
+redistributor inherits. Each of the eighteen bundled datasets — the dimension tables, the
+materials seed, the MIL-HDBK-5J allowables pack, the ISO 286 and ISO 2768 tolerance tables,
+the process-capability estimates — declares a name, a version, the source it was read from,
+an SPDX licence identifier, and the date it was retrieved. All eighteen are CC0-1.0 today:
+the *values* are facts, and no source standard is redistributed.
 
 A gate in the suite reads every one of them and fails the build on a licence that is not
 redistributable inside an MIT package, a retrieval date that is not a date, or a missing
@@ -185,9 +226,8 @@ properties each cite a different publication) has to carry one on every record i
 
 **The sweep is over what the wheel ships, not over where datasets live.** It used to walk
 `standards/data` and `tolerance/data` — the two directories every dataset happens to sit in
-today — so a `.csv` beside a module, a `.json` payload, or the allowables pack that
-`expand-open-design-data` will add under `analysis/data` would have shipped with no licence
-record and nothing would have noticed. Now every file inside the package that is not Python
+today — so a `.csv` beside a module, a `.json` payload, or a pack dropped in a third
+directory would have shipped with no licence record and nothing would have noticed. Now every file inside the package that is not Python
 must be a dataset with a redistributable licence or an exemption with a written reason, and
 there is exactly one exemption: the agent skill, which is this project's own prose about its
 own library. An adversary test writes an unlicensed data file into the installed package and
@@ -208,6 +248,7 @@ build rather than going stale in a document.
 | `standards/data/hex_bolts.yaml` | ISO 4014 / ISO 4017 hexagon-head bolt and screw head dimensions | 0.1.0 | CC0-1.0 | 2026-07-08 |
 | `standards/data/hex_nuts.yaml` | ISO 4032 style-1 hexagon nut dimensions | 0.1.0 | CC0-1.0 | 2026-07-08 |
 | `standards/data/materials.yaml` | per-record citations — every property cites its own publication | 0.1.0 | CC0-1.0 | 2026-07-08 |
+| `standards/data/mil_hdbk_5j_allowables.yaml` | MIL-HDBK-5J, Metallic Materials and Elements for Aerospace Vehicle Structures, U.S. Department of Defense, 31 January 2003 (distribution unlimited) | 0.1.0 | CC0-1.0 | 2026-09-02 |
 | `standards/data/metric_clearance.yaml` | ISO 273 metric clearance holes | 0.1.0 | CC0-1.0 | 2026-07-08 |
 | `standards/data/metric_thread.yaml` | ISO 261 / ISO 724 metric threads | 0.1.0 | CC0-1.0 | 2026-07-08 |
 | `standards/data/nema_frames.yaml` | NEMA ICS 16 stepper frame mounting dimensions | 0.1.0 | CC0-1.0 | 2026-07-08 |
