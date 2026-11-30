@@ -124,10 +124,15 @@ def the_hole_is_part_of_it() -> list[dict[str, float]]:
         {
             "hole": hole.value,
             "resistance_kn": slip_resistance(
-                category=BoltCategory.C_SLIP_RESISTANT_AT_ULTIMATE, preload=preload,
-                slip_factor_value=0.5, friction_surfaces=2, hole=hole,
+                category=BoltCategory.C_SLIP_RESISTANT_AT_ULTIMATE,
+                preload=preload,
+                slip_factor_value=0.5,
+                friction_surfaces=2,
+                hole=hole,
                 partial_factor_m3=_M3,
-            ).to("kN").magnitude,
+            )
+            .to("kN")
+            .magnitude,
         }  # fmt: skip
         for hole in HoleType
     ]
@@ -184,9 +189,13 @@ def eurocode_bolted_connection() -> dict[str, float]:
         "combined_utilisation": combined,
         "linear_utilisation": 0.60 + 0.60,
         "punching_kn": punching_shear_resistance(
-            mean_head_diameter=Q("32 mm"), plate_thickness=Q("8 mm"),
-            plate_ultimate_strength=_PLATE_FU, partial_factor_m2=_M2,
-        ).to("kN").magnitude,  # fmt: skip
+            mean_head_diameter=Q("32 mm"),
+            plate_thickness=Q("8 mm"),
+            plate_ultimate_strength=_PLATE_FU,
+            partial_factor_m2=_M2,
+        )
+        .to("kN")
+        .magnitude,  # fmt: skip
     }
 
 

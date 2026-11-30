@@ -105,10 +105,10 @@ jobs:
       - name: Fetch the PTB DCC and D-SI schemas
         run: |
           mkdir -p dcc
-          curl -sSfL -o dcc/dcc.xsd https://gitlab.com/ptb/dcc/xsd-dcc/-/raw/master/dcc.xsd
-          curl -sSfL -o dcc/SI_Format.xsd https://ptb.de/si/v2.2.1/SI_Format.xsd
-          curl -sSfL -o dcc/quantitykind.xsd https://www.ptb.de/si/v2.2.1/qudt/quantitykind.xsd
-          curl -sSfL -o dcc/xmldsig-core-schema.xsd \
+          curl -sSfL --retry 3 --retry-all-errors -o dcc/dcc.xsd https://gitlab.com/ptb/dcc/xsd-dcc/-/raw/master/dcc.xsd
+          curl -sSfL --retry 3 --retry-all-errors -o dcc/SI_Format.xsd https://ptb.de/si/v2.2.1/SI_Format.xsd
+          curl -sSfL --retry 3 --retry-all-errors -o dcc/quantitykind.xsd https://www.ptb.de/si/v2.2.1/qudt/quantitykind.xsd
+          curl -sSfL --retry 3 --retry-all-errors -o dcc/xmldsig-core-schema.xsd \
             https://www.ptb.de/dcc/d-sig/xmldsig-core-schema.xsd
           # Point every import at the local copy so validation needs no network.
           sed -i 's#https://ptb.de/si/v2.2.1/SI_Format.xsd#SI_Format.xsd#' dcc/dcc.xsd
@@ -119,7 +119,7 @@ jobs:
           mkdir -p cyclonedx
           base=https://raw.githubusercontent.com/CycloneDX/specification/master/schema
           for name in bom-1.6.schema.json jsf-0.82.schema.json spdx.schema.json; do
-            curl -sSfL -o "cyclonedx/$name" "$base/$name"
+            curl -sSfL --retry 3 --retry-all-errors -o "cyclonedx/$name" "$base/$name"
           done
       - name: Fetch one of those schemas through the fetch-on-first-use flow
         # The offline tests inject the transport, so the one line that opens a socket is
@@ -142,12 +142,12 @@ jobs:
       - name: Fetch the SARIF 2.1.0 JSON schema
         run: |
           mkdir -p sarif
-          curl -sSfL -o sarif/sarif-schema-2.1.0.json \
+          curl -sSfL --retry 3 --retry-all-errors -o sarif/sarif-schema-2.1.0.json \
             https://raw.githubusercontent.com/oasis-tcs/sarif-spec/main/sarif-2.1/schema/sarif-schema-2.1.0.json
       - name: Fetch the OMG ReqIF 1.2 schema
         run: |
           mkdir -p reqif
-          curl -sSfL -o reqif/reqif.xsd https://www.omg.org/spec/ReqIF/20110401/reqif.xsd
+          curl -sSfL --retry 3 --retry-all-errors -o reqif/reqif.xsd https://www.omg.org/spec/ReqIF/20110401/reqif.xsd
       - name: Validate the requirement trace as ReqIF
         # The ReqIF schema includes the XHTML modules from w3.org by URL; xmlschema fetches
         # them, so this one test is allowed the network.
@@ -379,7 +379,7 @@ jobs:
       - name: Fetch NIST's AP242 PMI test models
         run: |
           # US government work, usable "without any restrictions"; verified, not committed.
-          curl -sSfL -A "Mozilla/5.0" -o nist.zip \
+          curl -sSfL --retry 3 --retry-all-errors -A "Mozilla/5.0" -o nist.zip \
             https://www.nist.gov/system/files/documents/noindex/2024/06/19/NIST-PMI-STEP-Files.zip
           echo "8fa78429e6d8d9b0d7681d223b6aa9ec98c3772185c55b1a0e3679b21c181911  nist.zip" \
             | sha256sum -c -
