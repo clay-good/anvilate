@@ -73,6 +73,8 @@ packs._guarded.design_allowable
 packs._guarded.disclosed
 packs.electrical.Feeder
 packs.electrical.screen_feeder
+packs.eurocode.EurocodeBeam
+packs.eurocode.screen_eurocode_beam
 packs.geotechnical.DrivenPile
 packs.geotechnical.InfiniteSlope
 packs.geotechnical.RetainingWall

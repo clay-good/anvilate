@@ -15,6 +15,7 @@ column_member
 concrete_bearing
 cover_plate
 driven_pile
+eurocode_beam
 feeder
 fixed_ladder
 guardrail_system

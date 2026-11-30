@@ -22,6 +22,9 @@ Depends on `add-standards-effectivity` (design basis and edition) and
       Nothing defaults to an annex: the resistances still take their factors explicitly)
 - [ ] 1.3 Steel grade records S235 to S460 by thickness range, cited to the product standard
 - [ ] 1.4 European profiles through the open-geometry importer; properties computed
+      (IPE and HEA resolve offline from the bundled table, with properties computed and the
+      root fillets included in W_pl. HEB, HEM, UPN, UPE, angles and hollow sections do not,
+      and the card does not record the table's source and version)
 
 ## 2. Members (EN 1993-1-1)
 
@@ -108,6 +111,11 @@ Depends on `add-standards-effectivity` (design basis and edition) and
       every worked row go on passing.)
 - [ ] 4.2 Shared limit states registered once with both code implementations
 - [ ] 4.3 Sample specs: a base plate, a gusset and a beam under a Eurocode design basis
+      (the **beam's screen** is built: `packs.eurocode.screen_eurocode_beam`, the
+      `eurocode_beam` element, with class, shear, bending and the general lateral-torsional
+      method. γ_M0 and γ_M1 are the recommended values or cited overrides, and the card says
+      which. It is anchored on the JRC report's IPE 400. No sample spec is written yet, the
+      screen does not read a design basis, and there is no base plate or gusset screen)
 - [ ] 4.4 A docs page for the Eurocode 3 pack: declaring the design basis and the annex
       (`docs/eurocode-steel.md` covers the three modules that exist — which numbers are the
       engineer's, where it refuses, and three things worth knowing before using it. The

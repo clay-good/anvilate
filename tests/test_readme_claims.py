@@ -598,6 +598,7 @@ def test_the_screen_counts_on_the_screening_page_are_the_registrys_own():
         "forty-eight": 48,
         "forty-nine": 49,
         "fifty": 50,
+        "fifty-one": 51,
     }
     claimed_judged, claimed_total = re.search(
         r"([\w-]+) of the ([\w-]+) screens\s+are judged against one",

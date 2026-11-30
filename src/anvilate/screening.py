@@ -376,8 +376,8 @@ def _screen_element(
                 status=CheckStatus.NOT_EVALUATED,
                 detail=(
                     f"element_type {tag!r} is not one of the "
-                    f"{len(registry)} elements this library screens. The modules that "
-                    f"screen elements are {_modules_that_cover()}{suggestion}"
+                    f"{len(registry)} elements this library screens. By module: "
+                    f"{_modules_that_cover()}{suggestion}"
                 ),
             )
         ]

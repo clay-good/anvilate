@@ -501,7 +501,10 @@ def test_every_shipped_element_reaches_a_mode_or_is_recorded_as_debt() -> None:
     # out of its base, a weld at a rail connection, a run nobody tied to the structure —
     # are real and none of them is in here, and inventing one to keep this number down is
     # the thing the ledger's own header warns against.
-    assert len(recorded) <= 42, f"the uncatalogued list grew to {len(recorded)}"
+    # 43 with the Eurocode beam, which fails the ways the AISC `beam_member` above does: by
+    # yielding and by lateral-torsional buckling. The catalogue carries neither, so the fix
+    # is one cited mode that reaches both elements.
+    assert len(recorded) <= 43, f"the uncatalogued list grew to {len(recorded)}"
     assert len(reached) >= 6
 
 
@@ -658,7 +661,8 @@ def test_every_screen_declares_its_modes_or_is_recorded_as_declaring_none() -> N
     # 83 with the drive train's output-speed screen. Turning inside a required band is a
     # requirement the product states, met or not by the tooth counts; it is not a way the
     # machine fails in service, and the catalogue carries nothing it reaches.
-    assert len(none) <= 83, f"the declares-none list grew to {len(none)}"
+    # 84 with the Eurocode beam screen, for the reason at the uncatalogued ledger's cap.
+    assert len(none) <= 84, f"the declares-none list grew to {len(none)}"
     # The page quotes both counts, and it said "five" while fourteen screens declared one.
     page = (Path(__file__).resolve().parents[1] / "docs" / "failure-mode-coverage.md").read_text()
     stated = f"{len(declares)} screens declare a mode today, and {len(none)} declare none"

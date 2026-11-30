@@ -406,6 +406,16 @@ MODULE_MANIFESTS = ModuleRegistry(
             ),
         ),
         _manifest(
+            "eurocode",
+            covers=("eurocode_beam",),
+            screens=("screen_eurocode_beam",),
+            standards=("EN",),
+            summary=(
+                "rolled IPE and HEA beams to EN 1993-1-1:2005: section class, shear, "
+                "bending with shear, and lateral-torsional buckling"
+            ),
+        ),
+        _manifest(
             "walking_working",
             covers=("fixed_ladder", "guardrail_system", "platform_edge", "stair_system"),
             screens=(

@@ -141,6 +141,7 @@ cold_formed_steel.dsm_scorecard
 dfm.screen_dfm
 drivetrain.screen_output_speed
 drivetrain.screen_shaft_curve
+eurocode.screen_eurocode_beam
 frame.frame_over_combination_scorecard
 frame.screen_frame
 frame.screen_solution

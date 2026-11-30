@@ -546,6 +546,30 @@
       "unit": "mm"
     }
   },
+  "eurocode_beam": {
+    "critical_moment": {
+      "magnitude": 164.7,
+      "unit": "kN * m"
+    },
+    "design_moment": {
+      "magnitude": 120.0,
+      "unit": "kN * m"
+    },
+    "design_shear": {
+      "magnitude": 150.0,
+      "unit": "kN"
+    },
+    "name": "B1",
+    "profile": "IPE 400",
+    "shear_area": {
+      "magnitude": 42.69,
+      "unit": "cm ** 2"
+    },
+    "yield_strength": {
+      "magnitude": 355.0,
+      "unit": "MPa"
+    }
+  },
   "feeder": {
     "conductor_ampacity": {
       "magnitude": 115.0,

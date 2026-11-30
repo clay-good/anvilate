@@ -124,6 +124,35 @@ for a category that has no slip check, and a tension that relieves the entire cl
 group-of-fasteners rule and the long-joint reduction are not carried — they are properties
 of a joint layout this module does not model.
 
+## A beam on a card
+
+`anvilate.packs.eurocode` screens a bundled IPE or HEA as the `eurocode_beam` element. It
+takes design effects, so each check passes at a factor of one.
+
+```python
+from anvilate.packs.eurocode import EurocodeBeam, screen_eurocode_beam
+from anvilate.units import Quantity
+
+Q = Quantity.parse
+card = screen_eurocode_beam(EurocodeBeam(
+    name="B1", profile="IPE 400", yield_strength=Q("355 MPa"),
+    design_moment=Q("120 kN*m"), design_shear=Q("150 kN"),
+    shear_area=Q("42.69 cm^2"), critical_moment=Q("164.7 kN*m"),
+))
+```
+
+| Entry | Clause of EN 1993-1-1:2005 | Worth knowing |
+| --- | --- | --- |
+| section class | 5.5.2(6), Table 5.2 | it chooses W_pl or W_el: HEA 260, 280 and 300 are class 3 in S355 |
+| shear | 6.2.6 | uses the A_v you declare |
+| bending | 6.2.5 and 6.2.8 | reduced above half V_pl,Rd; a class 3 section there is not evaluated |
+| lateral-torsional buckling | 6.3.2.2, the general method | not evaluated without M_cr, unless the beam is declared `continuously_restrained` |
+
+γ_M0 and γ_M1 are the recommended values unless you override them with an `annex_source`.
+The entries say which were used. No annex is inferred. A steel above S460, or a section that
+is not bundled, is refused. Deflection, web bearing, shear buckling, minor-axis bending,
+axial force and torsion are not checked.
+
 ## Fillet welds, by the declared method
 
 EN 1993-1-8 gives two methods, and `fillet_weld_utilisations` takes one as a required
@@ -254,7 +283,8 @@ The fillet weld methods are read from Gresnigt's paper as well, which is linked 
 `en1993_welds`. All the EN 1993-1-8 checks are the **2005** edition, and EN 1993-1-8:2024 has
 not been read.
 
-Not implemented: §6.3.3's Method 1 (Annex A), steel-grade records by thickness range, and
-European profile geometry through the pack. There is no design-basis integration yet either,
-so the edition is a fact about this page rather than something a spec declares and the pack
-enforces.
+Not implemented: §6.3.3's Method 1 (Annex A), steel-grade records by thickness range,
+sections other than IPE and HEA, and screens for anything but a beam. The beam's entries cite
+EN 1993-1-1:2005, so a design basis can be compared against that edition. The screen does not
+read the basis itself: under a basis pinning another edition, its entries still carry
+verdicts, and the mismatch shows up only in the design-basis check.

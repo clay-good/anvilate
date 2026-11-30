@@ -201,6 +201,7 @@ _KEY = "machinery.screen_shaft_key"
 _BEAM = "structural.screen_beam_member"
 _BOLTS = "structural.screen_bolted_connection"
 _COLUMN = "structural.screen_column_member"
+_EUROCODE_BEAM = "eurocode.screen_eurocode_beam"
 _GUARDRAIL = "walking_working.screen_guardrail"
 _STAIR = "walking_working.screen_stair"
 _LADDER = "walking_working.screen_fixed_ladder"
@@ -608,6 +609,27 @@ DEFAULT_LIMIT_STATES = LimitStateRegistry(
             "steel.fillet_weld_shear",
             "a fillet weld rupturing in shear through its throat",
             ("structural.screen_welded_connection", "weld shear"),
+        ),
+        _state(
+            "eurocode.beam_section_class",
+            "a rolled beam's compressed part buckling locally before the section reaches "
+            "the moment its modulus promises",
+            (_EUROCODE_BEAM, "section class"),
+        ),
+        _state(
+            "eurocode.beam_shear",
+            "a rolled beam's web yielding in shear under the design shear",
+            (_EUROCODE_BEAM, "shear"),
+        ),
+        _state(
+            "eurocode.beam_bending",
+            "a rolled beam's cross-section reaching its bending resistance, reduced for shear",
+            (_EUROCODE_BEAM, "bending"),
+        ),
+        _state(
+            "eurocode.beam_lateral_torsional_buckling",
+            "a rolled beam's compression flange buckling sideways, with the section twisting",
+            (_EUROCODE_BEAM, "lateral-torsional buckling"),
         ),
         # 29 CFR 1910 Subpart D's criteria, each a limit state in the ordinary sense: a
         # way the thing stops doing its job. The guardrail's are strength and

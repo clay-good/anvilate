@@ -163,6 +163,9 @@ WRITTEN_AGAINST: dict[str, str] = {
     "ACI 318": "19",
     "ASCE 7": "22",
     "Aluminum Design Manual": "2020",
+    # The first-generation edition, which the Eurocode pack cites. EN 1993-1-1:2022 has not
+    # been read.
+    "EN 1993-1-1": "2005",
     # The weld-fatigue curve anchors (N_C = 2M, N_D = 5M, N_L = 100M, m = 3 then 5) and
     # the §8 elastic limit are EN 1993-1-9:2005 — the only published edition, and the one
     # this library's own WeldDetailCategory records already declare.

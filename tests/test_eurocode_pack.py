@@ -1,0 +1,235 @@
+"""The Eurocode beam screen, against the JRC report's IPE 400 and the bundled profiles."""
+
+from __future__ import annotations
+
+from math import sqrt
+
+import pytest
+from pydantic import ValidationError
+
+from anvilate.analysis.en1993_classification import PartStress, rolled_i_section_class
+from anvilate.packs.eurocode import EurocodeBeam, _plastic_modulus, screen_eurocode_beam
+from anvilate.scorecard import CheckStatus
+from anvilate.standards.profiles import default_profile_table
+from anvilate.units import Quantity
+
+Q = Quantity.parse
+
+_BEAM = {
+    "name": "B1",
+    "profile": "IPE 400",
+    "yield_strength": Q("355 MPa"),
+    "design_moment": Q("120 kN*m"),
+    "design_shear": Q("150 kN"),
+    "shear_area": Q("42.69 cm^2"),
+    "critical_moment": Q("164.7 kN*m"),
+}
+
+
+def _screen(**changes):
+    card = screen_eurocode_beam(EurocodeBeam(**{**_BEAM, **changes}))
+    return card, {entry.name.removeprefix("B1 "): entry for entry in card.entries}
+
+
+def _resistance(entry) -> float:
+    """The design resistance an entry was judged against, in its own unit."""
+    return entry.derivation.inputs[0].value.magnitude
+
+
+# --- The section ------------------------------------------------------------------------
+
+
+def test_the_plastic_modulus_includes_the_root_fillets():
+    """The JRC report prints 1307 cm³ for the IPE 400.
+
+    Without the fillets the IPE 400 comes out at 1238 cm³, 5% low.
+    """
+    ipe = default_profile_table().get("IPE 400")
+    assert round(_plastic_modulus(ipe).to("cm**3").magnitude) == 1307
+    for designation in default_profile_table().designations():
+        profile = default_profile_table().get(designation)
+        shape = _plastic_modulus(profile).magnitude / profile.section().section_modulus.magnitude
+        assert 1.08 < shape < 1.20, (designation, shape)
+
+
+def test_no_bundled_profile_is_class_4_up_to_the_steel_limit():
+    """The screen has no effective-modulus branch because nothing it accepts needs one."""
+    classes = {}
+    for grade in (235, 275, 355, 420, 460):
+        for designation in default_profile_table().designations():
+            p = default_profile_table().get(designation)
+            section, _, _ = rolled_i_section_class(
+                height=p.depth.quantity,
+                width=p.flange_width.quantity,
+                web_thickness=p.web_thickness.quantity,
+                flange_thickness=p.flange_thickness.quantity,
+                root_radius=p.root_radius.quantity,
+                yield_strength=Quantity(magnitude=grade, unit="MPa"),
+                stress=PartStress.BENDING,
+            )
+            classes.setdefault((grade, int(section)), []).append(designation)
+    assert not [key for key in classes if key[1] == 4]
+    assert classes[(355, 3)] == ["HEA 260", "HEA 280", "HEA 300"]
+
+
+# --- The checks -------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("critical", "slenderness", "published"),
+    [("164.7 kN*m", "1.679", 129.9), ("1778.8 kN*m", "0.511", 412.9)],
+)
+def test_the_reports_ipe_400_beam_replays_from_its_designation(critical, slenderness, published):
+    """JRC §1.3.4.2. The report rounds χ_LT to two decimals, so M_b,Rd is within 2%."""
+    _, entries = _screen(critical_moment=Q(critical))
+    entry = entries["lateral-torsional buckling"]
+    assert _resistance(entry) == pytest.approx(published, rel=0.02)
+    assert f"curve b, slenderness {slenderness}" in entry.detail
+    assert entry.safety_factor == pytest.approx(_resistance(entry) / 120.0, rel=1e-12)
+
+
+def test_every_entry_cites_its_clause_with_the_edition():
+    card, _ = _screen()
+    assert [entry.name for entry in card.entries] == [
+        "B1 section class",
+        "B1 shear",
+        "B1 bending",
+        "B1 lateral-torsional buckling",
+    ]
+    assert all(entry.reference.startswith("EN 1993-1-1:2005 ") for entry in card.entries)
+    assert card.status is CheckStatus.PASS
+
+
+def test_shear_is_the_declared_area_at_the_von_mises_yield():
+    _, entries = _screen()
+    assert _resistance(entries["shear"]) == pytest.approx(4269 * 355 / sqrt(3) / 1e3, rel=1e-9)
+
+
+def test_high_shear_reduces_the_plastic_moment():
+    """Eq. 1.54 worked by hand at V_Ed = 700 kN on the IPE 400."""
+    _, entries = _screen(design_shear=Q("700 kN"))
+    v_pl = 4269 * 355 / sqrt(3) / 1e3
+    rho = (2 * 700 / v_pl - 1) ** 2
+    web = (400 - 2 * 13.5) * 8.6
+    w_pl = _plastic_modulus(default_profile_table().get("IPE 400")).magnitude
+    expected = (w_pl - rho * web**2 / (4 * 8.6)) * 355 / 1e6
+    assert _resistance(entries["bending"]) == pytest.approx(expected, rel=1e-9)
+    assert expected < 0.95 * w_pl * 355 / 1e6
+    # Half of V_pl,Rd is the threshold: at 400 kN, below it, nothing is taken off.
+    _, low = _screen(design_shear=Q("400 kN"))
+    assert _resistance(low["bending"]) == pytest.approx(w_pl * 355 / 1e6, rel=1e-9)
+
+
+def test_a_failed_shear_check_fails_bending_too():
+    card, entries = _screen(design_shear=Q("900 kN"))
+    assert entries["shear"].status is CheckStatus.FAIL
+    assert entries["bending"].status is CheckStatus.FAIL
+    assert card.status is CheckStatus.FAIL
+
+
+def test_a_class_3_section_bends_on_its_elastic_modulus():
+    """HEA 300 in S355. W_pl would report about 10% more moment than it can reach."""
+    changes = {"profile": "HEA 300", "shear_area": Q("37.28 cm^2")}
+    _, entries = _screen(**changes)
+    section = default_profile_table().get("HEA 300").section()
+    elastic = section.section_modulus.to("mm**3").magnitude * 355 / 1e6
+    assert "is class 3" in entries["section class"].detail
+    assert _resistance(entries["bending"]) == pytest.approx(elastic, rel=1e-9)
+    # Above half V_pl,Rd the reduction needed is not one this pack carries.
+    card, high = _screen(**changes, design_shear=Q("500 kN"))
+    assert high["bending"].status is CheckStatus.NOT_EVALUATED
+    assert high["bending"].needs[0].declaration == "element_params.design_shear"
+    assert card.status is not CheckStatus.PASS
+
+
+def test_a_moment_over_the_resistance_fails():
+    card, entries = _screen(design_moment=Q("140 kN*m"))
+    assert entries["bending"].status is CheckStatus.PASS
+    assert entries["lateral-torsional buckling"].status is CheckStatus.FAIL
+    assert card.status is CheckStatus.FAIL
+
+
+def test_the_published_example_screens_through_the_front_door():
+    """`screen_spec` gives each check a stable id from its registered limit state.
+
+    Calling the screen directly never reaches that step. The section class entry once had no
+    limit state, so every `eurocode_beam` spec crashed while the tests above passed.
+    """
+    from anvilate.patterns import describe_part
+    from anvilate.screening import screen_spec
+    from anvilate.spec import parse_spec
+
+    (part,) = describe_part("eurocode_beam")
+    card = screen_spec(parse_spec(dict(part.example)))
+    checks = {e.name: e.check_id for e in card.entries if e.name.startswith("B1 ")}
+    assert len(checks) == 4 and all(checks.values()), checks
+
+
+# --- The declarations -------------------------------------------------------------------
+
+
+def test_a_beam_with_no_critical_moment_is_not_evaluated_and_does_not_pass():
+    card, entries = _screen(critical_moment=None)
+    entry = entries["lateral-torsional buckling"]
+    assert entry.status is CheckStatus.NOT_EVALUATED
+    assert entry.needs[0].declaration == "element_params.critical_moment"
+    assert "continuously_restrained" in entry.detail
+    assert card.status is not CheckStatus.PASS
+
+
+def test_a_continuously_restrained_beam_has_no_lateral_torsional_entry():
+    card, entries = _screen(critical_moment=None, continuously_restrained=True)
+    assert "lateral-torsional buckling" not in entries
+    assert card.status is CheckStatus.PASS
+
+
+def test_the_card_says_whose_partial_factors_it_used():
+    _, recommended = _screen()
+    for check, symbol in (
+        ("shear", "gamma_M0"),
+        ("bending", "gamma_M0"),
+        ("lateral-torsional buckling", "gamma_M1"),
+    ):
+        assert f"{symbol} = 1, EN 1993-1-1's recommended value" in recommended[check].detail
+
+    _, national = _screen(gamma_m1=1.1, annex_source="Example National Annex NA.2.15")
+    overridden = national["lateral-torsional buckling"]
+    assert "gamma_M1 = 1.1, user-supplied: Example National Annex NA.2.15" in overridden.detail
+    # Only the factor that was overridden moves, and only where it applies.
+    assert "recommended value" in national["bending"].detail
+    assert _resistance(overridden) == pytest.approx(
+        _resistance(recommended["lateral-torsional buckling"]) / 1.1, rel=1e-12
+    )
+    assert _resistance(national["bending"]) == _resistance(recommended["bending"])
+
+    _, m0 = _screen(gamma_m0=1.1, annex_source="Example National Annex NA.2.15")
+    for check in ("shear", "bending"):
+        assert _resistance(m0[check]) == pytest.approx(
+            _resistance(recommended[check]) / 1.1, rel=1e-12
+        )
+
+
+@pytest.mark.parametrize(
+    ("changes", "said"),
+    [
+        ({"profile": "IPE 401"}, "did you mean IPE 400"),
+        ({"yield_strength": Q("460.1 MPa")}, "up to S460"),
+        ({"gamma_m0": 1.1}, "annex_source must cite"),
+        ({"annex_source": "NA.2.15"}, "would have no effect"),
+        ({"gamma_m0": 0.99, "annex_source": "NA.2.15"}, "at least 1"),
+        ({"gamma_m1": float("nan"), "annex_source": "NA.2.15"}, "gamma_m1 must be a finite"),
+        ({"continuously_restrained": True}, "contradict each other"),
+        ({"design_moment": Q("120 kN")}, "design_moment must be"),
+        ({"shear_area": Q("42 mm")}, "shear_area must be"),
+        ({"design_shear": Q("0 kN")}, "design_shear"),
+        ({"critical_moment": Q("-1 kN*m")}, "critical_moment"),
+    ],
+)
+def test_a_declaration_the_screen_cannot_use_is_refused(changes, said):
+    with pytest.raises(ValidationError, match=said):
+        EurocodeBeam(**{**_BEAM, **changes})
+
+
+def test_a_yield_strength_at_the_limit_is_accepted():
+    _, entries = _screen(yield_strength=Q("460 MPa"))
+    assert entries["section class"].status is CheckStatus.PASS

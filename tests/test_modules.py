@@ -289,6 +289,7 @@ def test_the_standards_drift_helper_reads_both_directions() -> None:
         conftest._screen_standards.update(
             {
                 "electrical": {"NEC"},
+                "eurocode": {"EN"},
                 "lighting": {"ASHRAE"},
                 "machinery": {"AGMA"},
                 "masonry": {"TMS"},
@@ -298,7 +299,7 @@ def test_the_standards_drift_helper_reads_both_directions() -> None:
             }
         )
         assert conftest._standards_drift() == []
-        assert conftest._observed_standard_citations() == 9
+        assert conftest._observed_standard_citations() == 10
 
         # A body cited and not declared is the other direction, and it is named.
         conftest._screen_standards["hydraulics"] = {"ASME"}
@@ -332,7 +333,7 @@ def test_a_subset_records_what_it_turned_off_and_reaches_only_its_own_screens() 
         manifest_for("industrial").screens
     )
     assert "screen_gear_mesh" not in run.screens()
-    assert "11 disabled" in str(run)
+    assert "12 disabled" in str(run)
 
 
 def test_a_module_nobody_enabled_cannot_be_loaded() -> None:
