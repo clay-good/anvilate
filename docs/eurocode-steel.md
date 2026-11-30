@@ -1,14 +1,18 @@
 # Eurocode 3 steel: what is built, and what each number is
 
-Three modules implement EN 1993-1-1's path from a cross-section to a member: classify it,
-take the resistance its class entitles it to, then reduce that for buckling. They are closed
-form, unit-typed, and cite their clause.
+Four modules implement EN 1993-1-1's path from a cross-section to a member: classify it, take
+the resistance its class entitles it to, reduce that for buckling, then combine bending with
+compression. Two more cover EN 1993-1-8's joints. All are closed form, unit-typed, and cite
+their clause.
 
 | Module | Clause | What it answers |
 | --- | --- | --- |
 | `anvilate.analysis.en1993_classification` | §5.5, Table 5.2 | Is this section class 1, 2, 3 or 4? |
 | `anvilate.analysis.en1993_resistance` | §6.2 | What can the cross-section carry? |
-| `anvilate.analysis.en1993_buckling` | §6.3 | What can the member carry? |
+| `anvilate.analysis.en1993_buckling` | §6.3.1, §6.3.2 | What can the member carry? |
+| `anvilate.analysis.en1993_interaction` | §6.3.3 | What can it carry with a moment on it as well? |
+| `anvilate.analysis.en1993_bolts` | EN 1993-1-8 §3 | What does a bolted connection carry, by its category? |
+| `anvilate.analysis.en1993_welds` | EN 1993-1-8 §4.5.3 | Is a fillet weld adequate, by its declared method? |
 
 ## The chain, on one section
 
@@ -120,10 +124,37 @@ for a category that has no slip check, and a tension that relieves the entire cl
 group-of-fasteners rule and the long-joint reduction are not carried — they are properties
 of a joint layout this module does not model.
 
+## Fillet welds, by the declared method
+
+EN 1993-1-8 gives two methods, and `fillet_weld_utilisations` takes one as a required
+argument. Both read the same three stresses on the throat, which
+`fillet_weld_throat_components` resolves for an equal-leg weld.
+
+| Method | Checks | Along the weld | Square across it |
+| --- | --- | --- | --- |
+| Directional, §4.5.3.2 | √(σ⊥² + 3(τ⊥² + τ∥²)) ≤ f_u/(β_w·γ_M2) **and** σ⊥ ≤ 0.9·f_u/γ_M2 | same | 1.22x stronger |
+| Simplified, §4.5.3.3 | the resultant ≤ f_u/(√3·β_w·γ_M2) | same | — |
+
+The directional check returns a utilisation for each inequality, and both must be at most 1.
+The second can fail alone: S235 at σ⊥ = 288 MPa with no shear reads 0.80 and 1.11. β_w rises
+with the grade and divides, so an S420 weld can be weaker than the same weld on S355.
+[`examples/eurocode_fillet_weld.py`](../examples/eurocode_fillet_weld.py) works all three.
+
+**Where the sources disagree.** The JRC report prints the second limit without its 0.9.
+Gresnigt (Eurosteel 2014), who names the clause, and Dlubal's article 001469 both print it
+with the 0.9. The pack uses 0.9, which is also the smaller limit. No source works a number
+through that inequality. Both strengths in Gresnigt's Table 1 replay for every grade up to
+S460. Its full-strength throats do too, except S420's: it prints 0.75t where its own column
+gives 0.714t.
+
+**What a pass does not cover:** minimum throat, minimum and effective length, and the
+long-lap reduction. None has been read from a source, so the length you give must already be
+the effective one. Grades above S460 refuse.
+
 ## What the pack is checked against
 
-The three modules are read from a public document, and they are checked against that
-document's own worked answers. `tests/test_en1993_golden.py` is the index of those answers:
+Classification, resistance and buckling are read from a public document, and they are checked
+against that document's own worked answers. `tests/test_en1993_golden.py` is the index of those answers:
 one row per figure the report prints, naming the section it comes from, held to the number
 of decimal places that section prints it to. There are 32, spread across classification,
 resistance and buckling, and a reviewer asking what the pack is anchored on can read that
@@ -219,10 +250,11 @@ tests, down to their intermediate ratios — including where the report's own ro
 λ̄ → Φ → χ makes its printed answer differ from an unrounded one, which the tests state
 rather than hide.
 
-Not implemented: the §6.3.3 member interaction formulae, the nationally determined
-parameters as typed inputs, steel-grade records by thickness range, European profile
-geometry, bolted connections, and fillet welds — the last of these read as far as one
-coefficient that could not be sourced either way, which
-`openspec/changes/add-eurocode-steel-pack/design.md` records. There is no design-basis
-integration yet either, so the edition is a fact about this page rather than something a
-spec declares and the pack enforces.
+The fillet weld methods are read from Gresnigt's paper as well, which is linked in
+`en1993_welds`. All the EN 1993-1-8 checks are the **2005** edition, and EN 1993-1-8:2024 has
+not been read.
+
+Not implemented: §6.3.3's Method 1 (Annex A), steel-grade records by thickness range, and
+European profile geometry through the pack. There is no design-basis integration yet either,
+so the edition is a fact about this page rather than something a spec declares and the pack
+enforces.

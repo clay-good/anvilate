@@ -2063,3 +2063,9 @@ en1993_resistance.NationallyDeterminedParameter
 en1993_resistance.NationalAnnex
 en1993_resistance.recommended_annex
 en1993_resistance.national_annex
+en1993_welds.FilletWeldMethod
+en1993_welds.WeldedSteelGrade
+en1993_welds.fillet_weld_design_shear_strength
+en1993_welds.fillet_weld_throat_components
+en1993_welds.fillet_weld_utilisations
+en1993_welds.weld_correlation_factor

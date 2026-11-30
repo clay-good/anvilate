@@ -10027,3 +10027,17 @@ def test_eurocode_bolted_connection_example_shows_the_category_is_the_decision()
     assert d["long_perpendicular_share"] == pytest.approx(0.70, abs=1e-9)
 
     _assert_narrates_computed("eurocode_bolted_connection.py", namespace)
+
+
+def test_eurocode_fillet_weld_example_shows_the_method_is_a_declaration():
+    """The methods agree along a weld and not across it, and the 0,9 check stands alone."""
+    namespace = runpy.run_path(str(_EXAMPLES / "eurocode_fillet_weld.py"))
+    d = namespace["eurocode_fillet_weld"]()
+
+    assert d["along_directional_kn"] == pytest.approx(d["along_simplified_kn"])
+    assert d["across_simplified_kn"] == pytest.approx(d["along_simplified_kn"])
+    assert d["directional_gain"] == pytest.approx(1.5**0.5)
+    assert d["s420_along_kn"] < d["along_directional_kn"]
+    assert d["normal_alone_combined"] < 1.0 < d["normal_alone_normal"]
+
+    _assert_narrates_computed("eurocode_fillet_weld.py", namespace)

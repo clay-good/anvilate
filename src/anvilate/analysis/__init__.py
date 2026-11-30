@@ -153,6 +153,10 @@ modules:
   punching resistances with their combined check, and slip resistance from a declared slip
   factor — the friction surface's class, not the bolt's. Three places where the source
   disagrees with itself are recorded rather than smoothed: inner-bolt k_1 refuses outright
+- :mod:`~anvilate.analysis.en1993_welds` — and how they are welded: EN 1993-1-8 §4.5.3,
+  fillet welds BY THE DECLARED METHOD. The directional method's two inequalities, the
+  simplified method's f_vw,d, Table 4.1's correlation factor, and the split of a force onto
+  an equal-leg throat. The methods disagree across a weld, so neither is a default
 - :mod:`~anvilate.analysis.column` — Euler and Johnson buckling, slenderness,
   the minimum section second moment a load requires, the eccentric-load secant
   stress, the Perry-Robertson imperfect-column stress, the lateral-torsional
@@ -2088,6 +2092,14 @@ from .en1993_resistance import (
     shear_reduction_rho,
     shear_resistance,
     tension_resistance,
+)
+from .en1993_welds import (
+    FilletWeldMethod,
+    WeldedSteelGrade,
+    fillet_weld_design_shear_strength,
+    fillet_weld_throat_components,
+    fillet_weld_utilisations,
+    weld_correlation_factor,
 )
 from .energy_storage import (
     battery_backup_time,
@@ -4530,6 +4542,12 @@ __all__ = [
     "hollow_section_kzy_allowance",
     "interaction_factor_kyy",
     "interaction_factor_kzy",
+    "FilletWeldMethod",
+    "WeldedSteelGrade",
+    "fillet_weld_design_shear_strength",
+    "fillet_weld_throat_components",
+    "fillet_weld_utilisations",
+    "weld_correlation_factor",
     "curve_imperfection_factor",
     "reference_slenderness",
     "non_dimensional_slenderness",

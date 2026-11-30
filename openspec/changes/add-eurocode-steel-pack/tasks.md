@@ -81,11 +81,16 @@ Depends on `add-standards-effectivity` (design basis and edition) and
       than guessing. α_b and k_1 themselves replay exactly: 0,606, 0,811 and 2,5.
       Not carried: the group-of-fasteners rule and the long-joint reduction, which need a
       bolt layout this module does not model)
-- [ ] 3.3 Fillet welds by the directional and simplified methods, declared
-      (**read and stopped**: Eq. 2.14's first inequality and Table 4.1's β_w are in hand,
-      but the report prints `σ⊥ ≤ f_u/γ_M2` where the expected form carries 0,9, and it
-      works no directional example to settle it. A 10% coefficient on a weld is not shipped
-      from memory — see design.md for what a second source has to answer)
+- [x] 3.3 Fillet welds by the directional and simplified methods, declared
+      (`en1993_welds`: `FilletWeldMethod` has no default, and an undeclared method refuses
+      naming both. Both methods read the same three throat stresses. β_w is Table 4.1's, and
+      grades above it refuse. The 0,9 that stopped this task is settled by two sources that
+      print it, one of them naming the clause; see design.md. Gresnigt's Table 1 replays for
+      every grade up to S460 except S420's full-strength throat, which does not follow from
+      its own column and is recorded. No source works a number through the 0,9 inequality.
+      Not carried, because no source for them has been read: minimum throat, minimum and
+      effective length, and β_Lw. The card-level half of the spec, a weld entry that is not
+      evaluated when no method is declared, belongs to 4.3's screens)
 
 ## 4. Proof
 

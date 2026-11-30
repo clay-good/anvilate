@@ -135,41 +135,41 @@ curve a₀ keeps "about 40% more" than curve d at λ̄ = 1; it is 55%. And the e
 figures were quoted a digit off in three places. Both were caught by the narrated-figure
 gate and by asserting the spread rather than describing it.
 
-## Task 3.3 was started and stopped: one coefficient could not be sourced
+## Task 3.3: the coefficient that stopped it, and what settled it
 
-The fillet-weld methods of EN 1993-1-8 §4.5.3 were read from the same report (F. Wald's
-chapter 2, p. 100) and are almost ready to implement. The directional method's first
-inequality is unambiguous:
+The first attempt read the fillet weld methods from the JRC report (F. Wald's chapter 2,
+p. 100) and stopped. The report prints the directional method's second inequality as
+`σ⊥ ≤ f_u/γ_M2`, the expected form carries 0,9, and no directional example in the report
+settles it. A 10% coefficient is not shipped from memory, so the task waited for a second
+public source. On 2026-11-30 two were read:
 
-    √(σ⊥² + 3(τ⊥² + τ∥²)) ≤ f_u/(β_w·γ_M2)                          (report Eq. 2.14)
+| Source | What it prints |
+| --- | --- |
+| A.M. Gresnigt, [*Design rules for fillet welds in Eurocode 3 and AISC*](https://repository.tudelft.nl/file/File_30d99fd2-af2e-43c9-bf1f-e8eeb97e0a55), Eurosteel 2014, Eq. (2), read as an image | `σ⊥ ≤ 0,9·f_u/γ_Mw`, headed "4.5.3.2 in EN1993-1-8" (γ_Mw is its older name for γ_M2, which Eq. (2)'s first half uses) |
+| Dlubal knowledge-base article [001469](https://www.dlubal.com/en/support-and-learning/support/knowledge-base/001469), citing EN 1993-1-8:2005 + AC:2009 | `σ⊥ ≤ 0,9·f_u/γ_M2` |
 
-and Table 2.8 reproduces EN 1993-1-8's Table 4.1 in full: β_w is 0,80 at S235, 0,85 at S275,
-0,90 at S355 and 1,00 at S420 and S460, across EN 10025, EN 10210 and EN 10219. The figure
-also shows the feature worth keeping — σ∥, the normal stress *along* the weld axis, appears
-in the figure and **not** in the check.
+The agent that fetched both pages was not told which form was expected. Neither source works
+a number through the inequality, so the 0,9 rests on two printed equations and not on a
+replayed result. It is also the smaller limit of the two readings.
 
-**What stopped it is the second inequality.** The report prints `σ⊥ ≤ f_u/γ_M2`. The form
-this repository's author would expect is `σ⊥ ≤ 0,9·f_u/γ_M2`, and the report contains the
-string `0,9` nowhere near a weld and works no directional example to settle it. So one of
-two things is true and this reading cannot say which: either EN 1993-1-8 §4.5.3.2(6) has no
-0,9 and the recollection is wrong, or the report dropped it.
+**The anchor is Gresnigt's Table 1.** β_w and both strengths replay for every grade up to
+S460. So do the full-strength throats, except S420's: the paper prints 0,75·t where its own
+f_y and f_w.u.end give 0,714·t. S460's 0,75 is right, so the cell may be a copy of its
+neighbor. It is not anchored on. S275 is not in that table, so its β_w = 0,85 rests on the
+JRC report alone.
 
-A 10% coefficient on a weld's transverse tension check is not something to ship from memory,
-and "the arithmetic looks right" cannot distinguish the two — both forms are dimensionally
-sound and differ only in how much capacity they grant. **It needs a second public source
-that reproduces §4.5.3.2(6)**: an Access Steel NCCI, another JRC or national-body document,
-or a published worked example whose numbers settle it. Until then nothing is implemented,
-because the simplified method shares the same γ_M2 and β_w and would ship beside it.
+**The 0,9 never governs the ordinary joint**, which is why Table 1 cannot pin it. With
+σ⊥ = τ⊥ the first inequality governs at every grade. The second governs only when the throat
+shear is below √((1/β_w² − 0,81)/3) of f_u/γ_M2, which is 0,50 at S235 and 0,25 at S420. A
+test checks both sides of that line for every grade.
 
-Recorded here rather than left as a gap, so the next attempt starts from the question rather
-than rediscovering it. Note also that `anvilate.analysis.weld` is entirely AISC J2.4 and
-does not overlap: the directional increase there is 1,0 + 0,5·sin^1,5 θ on a throat shear,
-which is a different model, not a different notation.
+`anvilate.analysis.weld` does not overlap. It is AISC J2.4, whose directional increase of
+1,0 + 0,5·sin^1,5 θ on a throat shear is a different model.
 
 ## What is not built
 
-Tasks 1.2 to 1.4, 2.4, 3.2, 3.3 and 4.1 to 4.4 are untouched, and 1.1 and 2.5 wait on
-EN 1993-1-1:2022. §6.2.9.1's second condition for neglecting the axial reduction — the one
+Tasks 1.3, 1.4, 4.2 and 4.3 are untouched, 4.4 is half done, and 1.1 and 2.5 wait on
+EN 1993-1-1:2022. 3.1 is half done the same way: EN 1993-1-8:2024 has not been read. §6.2.9.1's second condition for neglecting the axial reduction — the one
 on the web's own share — is not implemented either: the source does not state it, so it was
 not read, and `axial_reduction_negligible` says in its docstring that a False answer means
 only that the first condition does not excuse the reduction.
