@@ -291,6 +291,8 @@ def screen_eurocode_beam(beam: EurocodeBeam) -> Scorecard:
     V_pl,Rd, bending fails too, because the section has no moment left to reduce.
     """
     profile, annex = beam._rolled(), beam._annex()
+    source_note = default_profile_table().source_note()
+    geometry_note = f"; geometry from {source_note}" if source_note else ""
     height, width = profile.depth.quantity, profile.flange_width.quantity
     section_class, web_class, flange_class = rolled_i_section_class(
         height=height,
@@ -315,6 +317,7 @@ def screen_eurocode_beam(beam: EurocodeBeam) -> Scorecard:
                 f"{profile.designation} is class {int(section_class)} in major-axis bending "
                 f"(web {int(web_class)}, flange {int(flange_class)}), so it bends on "
                 f"{modulus_name} = {modulus.to('cm**3').magnitude:.1f} cm³"
+                f"{geometry_note}"
             ),
             reference=_CLASS_CLAUSE,
             underived=Underived(

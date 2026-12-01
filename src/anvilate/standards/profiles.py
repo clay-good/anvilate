@@ -416,8 +416,36 @@ def _profile_key(designation: str) -> tuple[str, int]:
 class ProfileTable:
     """IPE and HEA profiles keyed by designation (``IPE 200``, ``HEA 300``)."""
 
-    def __init__(self, profiles: dict[str, RolledProfile]) -> None:
+    def __init__(
+        self,
+        profiles: dict[str, RolledProfile],
+        *,
+        name: str | None = None,
+        source: str | None = None,
+        version: str | None = None,
+        retrieved: str | None = None,
+    ) -> None:
         self._profiles = profiles
+        #: The bundled dataset's own name, source tabulation, version and retrieval date,
+        #: for a card's evidence trail. ``None`` on a hand-built table (a test's), carried
+        #: by the shipped :func:`default_profile_table`.
+        self.dataset_name = name
+        self.source = source
+        self.version = version
+        self.retrieved = retrieved
+
+    def source_note(self) -> str | None:
+        """The geometry table's source and version, for a card that resolves a profile.
+
+        ``None`` when the table was built without the dataset block (a hand-made table in a
+        test); the shipped :func:`default_profile_table` always carries it, so a screen that
+        reads a bundled profile can state where its dimensions and version came from.
+        """
+        if self.source is None or self.version is None:
+            return None
+        named = f"{self.dataset_name} " if self.dataset_name else ""
+        retrieved = f", retrieved {self.retrieved}" if self.retrieved else ""
+        return f"{self.source} [{named}v{self.version}{retrieved}]"
 
     def has_profile(self, designation: str) -> bool:
         return canonical_designation(designation) in self._profiles
@@ -553,7 +581,7 @@ class AiscProfileTable:
         return len(self._profiles)
 
 
-def _load_profiles(text: str) -> dict[str, RolledProfile]:
+def _load_profiles(text: str) -> tuple[dict[str, RolledProfile], dict]:
     doc = parse_yaml(text)
     dataset = doc["dataset"]
 
@@ -584,16 +612,23 @@ def _load_profiles(text: str) -> dict[str, RolledProfile]:
                 },
             }
         )
-    return profiles
+    return profiles, dataset
 
 
 @cache
 def default_profile_table() -> ProfileTable:
-    """The bundled EN 10365 IPE and HEA profile table."""
+    """The bundled EN 10365 IPE and HEA profile table, carrying its source and version."""
     from importlib.resources import files
 
     text = (files("anvilate.standards") / "data" / "en_profiles.yaml").read_text(encoding="utf-8")
-    return ProfileTable(_load_profiles(text))
+    profiles, dataset = _load_profiles(text)
+    return ProfileTable(
+        profiles,
+        name=dataset["name"],
+        source=dataset["source"],
+        version=dataset["version"],
+        retrieved=dataset["retrieved"],
+    )
 
 
 _XLSX_NS = "{http://schemas.openxmlformats.org/spreadsheetml/2006/main}"

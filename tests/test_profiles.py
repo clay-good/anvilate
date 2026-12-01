@@ -99,6 +99,24 @@ def test_every_bundled_profile_reproduces_its_published_properties():
         assert _mm4(section.second_moment) / 1e4 == pytest.approx(strong, rel=5e-3), designation
 
 
+def test_the_bundled_table_carries_its_source_and_version():
+    """The shipped table records where its dimensions were read and at what bundle version.
+
+    A card that resolves a bundled profile reads this, so the dimensions it screens on are
+    traceable to the tabulation and the dataset version. A hand-built table (a test's) has no
+    dataset block, so it says so with ``None`` rather than inventing a provenance.
+    """
+    from anvilate.standards import profiles
+
+    table = default_profile_table()
+    note = table.source_note()
+    assert note is not None
+    assert "EN 10365:2017" in note
+    assert table.version is not None and f"v{table.version}" in note
+    assert table.retrieved is not None and table.retrieved in note
+    assert profiles.ProfileTable({}).source_note() is None
+
+
 def test_the_fillets_are_what_the_plate_built_section_leaves_out():
     """Four root fillets are 4% of an IPE 200; the plate-built shape is not the profile."""
     profile = default_profile_table().get("IPE 200")

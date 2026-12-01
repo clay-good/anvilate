@@ -23,8 +23,15 @@ Depends on `add-standards-effectivity` (design basis and edition) and
 - [ ] 1.3 Steel grade records S235 to S460 by thickness range, cited to the product standard
 - [ ] 1.4 European profiles through the open-geometry importer; properties computed
       (IPE and HEA resolve offline from the bundled table, with properties computed and the
-      root fillets included in W_pl. HEB, HEM, UPN, UPE, angles and hollow sections do not,
-      and the card does not record the table's source and version)
+      root fillets included in W_pl. The beam card now records the table's source and version:
+      `ProfileTable.source_note()` carries the dataset name, EN 10365 source tabulation and
+      version, and the section-class entry states it — so a resolved profile's dimensions are
+      traceable, not just named. HEB, HEM, UPN, UPE, angles and hollow sections still do not
+      resolve: adding them needs a citable public tabulation of their dimensions **with**
+      independent A and I_y to anchor the compute-vs-published gate, and the eurocodeapplied
+      calculator serves per-profile values only through a stateful AJAX endpoint, not a
+      citable table — resting a bundled dimension on that is the same refusal task 2.2 of
+      `add-equipment-anchorage` records for ACI 318 coefficients)
 
 ## 2. Members (EN 1993-1-1)
 

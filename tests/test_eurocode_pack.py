@@ -142,6 +142,20 @@ def test_a_class_3_section_bends_on_its_elastic_modulus():
     assert card.status is not CheckStatus.PASS
 
 
+def test_the_section_class_entry_records_the_profile_tables_source_and_version():
+    """The card says where the geometry came from and at what bundle version.
+
+    Task 1.4: a resolved profile's dimensions are a fact read from a bundled table, so the
+    card that screens on them records that table's source tabulation and its version — not
+    only the designation, which says nothing about where its five dimensions were read.
+    """
+    _, entries = _screen()
+    detail = entries["section class"].detail
+    table = default_profile_table()
+    assert table.source_note() is not None and table.source_note() in detail
+    assert "EN 10365" in detail and f"v{table.version}" in detail
+
+
 def test_a_moment_over_the_resistance_fails():
     card, entries = _screen(design_moment=Q("140 kN*m"))
     assert entries["bending"].status is CheckStatus.PASS
