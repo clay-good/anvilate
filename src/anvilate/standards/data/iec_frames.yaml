@@ -1,0 +1,65 @@
+# IEC foot-mounted motor frame dimensions (schema: standards-data).
+#
+# IEC 60072-1:2022 Table 1 — the foot-mounting dimensions of rotating electrical
+# machines with a shaft height (H) from 56 mm to 400 mm. H is the distance from
+# the shaft centre-line to the bottom of the feet; A and B are the distances
+# between the centre-lines of the foot fixing holes (across the width and along
+# the length); C is the distance from the shaft shoulder at the drive end to the
+# centre-line of the nearest foot hole; K is the fixing-hole diameter. These are
+# standardized across manufacturers, so a baseplate and a coupling centreline
+# design against them directly. Shaft-end (D, E) and output ratings vary by pole
+# count and design and are deliberately omitted (the same "mount, not body" rule
+# the bearing and NEMA frame tables follow). The source standard is not
+# redistributed — only the dimension table.
+dataset:
+  name: anvilate-iec-frames-seed
+  version: "0.1.0"
+  source: "IEC 60072-1:2022 Table 1 foot-mounting dimensions"
+  license: "CC0-1.0 (dimension values only; source standard not redistributed)"
+  retrieved: "2026-12-01"
+
+# designation: {shaft_height (H), a (A), b (B), c (C), fixing_hole (K)} in mm,
+# fixing_bolt the recommended foot screw. Designations in brackets in the
+# standard (non-preferred for AC induction machines) are carried without the
+# brackets; every one is a standardized frame.
+frames:
+  "56M": {shaft_height: 56, a: 90, b: 71, c: 36, fixing_hole: 5.8, fixing_bolt: "M5"}
+  "63M": {shaft_height: 63, a: 100, b: 80, c: 40, fixing_hole: 7, fixing_bolt: "M6"}
+  "71M": {shaft_height: 71, a: 112, b: 90, c: 45, fixing_hole: 7, fixing_bolt: "M6"}
+  "80M": {shaft_height: 80, a: 125, b: 100, c: 50, fixing_hole: 10, fixing_bolt: "M8"}
+  "90S": {shaft_height: 90, a: 140, b: 100, c: 56, fixing_hole: 10, fixing_bolt: "M8"}
+  "90L": {shaft_height: 90, a: 140, b: 125, c: 56, fixing_hole: 10, fixing_bolt: "M8"}
+  "100L": {shaft_height: 100, a: 160, b: 140, c: 63, fixing_hole: 12, fixing_bolt: "M10"}
+  "112S": {shaft_height: 112, a: 190, b: 114, c: 70, fixing_hole: 12, fixing_bolt: "M10"}
+  "112M": {shaft_height: 112, a: 190, b: 140, c: 70, fixing_hole: 12, fixing_bolt: "M10"}
+  "112L": {shaft_height: 112, a: 190, b: 159, c: 70, fixing_hole: 12, fixing_bolt: "M10"}
+  "132S": {shaft_height: 132, a: 216, b: 140, c: 89, fixing_hole: 12, fixing_bolt: "M10"}
+  "132M": {shaft_height: 132, a: 216, b: 178, c: 89, fixing_hole: 12, fixing_bolt: "M10"}
+  "132L": {shaft_height: 132, a: 216, b: 203, c: 89, fixing_hole: 12, fixing_bolt: "M10"}
+  "160S": {shaft_height: 160, a: 254, b: 178, c: 108, fixing_hole: 14.5, fixing_bolt: "M12"}
+  "160M": {shaft_height: 160, a: 254, b: 210, c: 108, fixing_hole: 14.5, fixing_bolt: "M12"}
+  "160L": {shaft_height: 160, a: 254, b: 254, c: 108, fixing_hole: 14.5, fixing_bolt: "M12"}
+  "180S": {shaft_height: 180, a: 279, b: 203, c: 121, fixing_hole: 14.5, fixing_bolt: "M12"}
+  "180M": {shaft_height: 180, a: 279, b: 241, c: 121, fixing_hole: 14.5, fixing_bolt: "M12"}
+  "180L": {shaft_height: 180, a: 279, b: 279, c: 121, fixing_hole: 14.5, fixing_bolt: "M12"}
+  "200S": {shaft_height: 200, a: 318, b: 228, c: 133, fixing_hole: 18.5, fixing_bolt: "M16"}
+  "200M": {shaft_height: 200, a: 318, b: 267, c: 133, fixing_hole: 18.5, fixing_bolt: "M16"}
+  "200L": {shaft_height: 200, a: 318, b: 305, c: 133, fixing_hole: 18.5, fixing_bolt: "M16"}
+  "225S": {shaft_height: 225, a: 356, b: 286, c: 149, fixing_hole: 18.5, fixing_bolt: "M16"}
+  "225M": {shaft_height: 225, a: 356, b: 311, c: 149, fixing_hole: 18.5, fixing_bolt: "M16"}
+  "225L": {shaft_height: 225, a: 356, b: 356, c: 149, fixing_hole: 18.5, fixing_bolt: "M16"}
+  "250S": {shaft_height: 250, a: 406, b: 311, c: 168, fixing_hole: 24, fixing_bolt: "M20"}
+  "250M": {shaft_height: 250, a: 406, b: 349, c: 168, fixing_hole: 24, fixing_bolt: "M20"}
+  "250L": {shaft_height: 250, a: 406, b: 406, c: 168, fixing_hole: 24, fixing_bolt: "M20"}
+  "280S": {shaft_height: 280, a: 457, b: 368, c: 190, fixing_hole: 24, fixing_bolt: "M20"}
+  "280M": {shaft_height: 280, a: 457, b: 419, c: 190, fixing_hole: 24, fixing_bolt: "M20"}
+  "280L": {shaft_height: 280, a: 457, b: 457, c: 190, fixing_hole: 24, fixing_bolt: "M20"}
+  "315S": {shaft_height: 315, a: 508, b: 406, c: 216, fixing_hole: 28, fixing_bolt: "M24"}
+  "315M": {shaft_height: 315, a: 508, b: 457, c: 216, fixing_hole: 28, fixing_bolt: "M24"}
+  "315L": {shaft_height: 315, a: 508, b: 508, c: 216, fixing_hole: 28, fixing_bolt: "M24"}
+  "355S": {shaft_height: 355, a: 610, b: 500, c: 254, fixing_hole: 28, fixing_bolt: "M24"}
+  "355M": {shaft_height: 355, a: 610, b: 560, c: 254, fixing_hole: 28, fixing_bolt: "M24"}
+  "355L": {shaft_height: 355, a: 610, b: 630, c: 254, fixing_hole: 28, fixing_bolt: "M24"}
+  "400S": {shaft_height: 400, a: 686, b: 560, c: 280, fixing_hole: 35, fixing_bolt: "M30"}
+  "400M": {shaft_height: 400, a: 686, b: 630, c: 280, fixing_hole: 35, fixing_bolt: "M30"}
+  "400L": {shaft_height: 400, a: 686, b: 710, c: 280, fixing_hole: 35, fixing_bolt: "M30"}

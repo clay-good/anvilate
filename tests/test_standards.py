@@ -772,6 +772,83 @@ def test_bearing_extension_overrides_bundled_record(bearings) -> None:
     assert bearings.get("6204").outer_diameter.quantity.to("mm").magnitude == pytest.approx(47.0)
 
 
+# --- IEC motor frames (IEC 60072-1) ---
+
+
+@pytest.fixture(scope="module")
+def iec_frames():
+    from anvilate.standards import default_iec_frame_table
+
+    return default_iec_frame_table()
+
+
+def test_iec_frame_mounting_dimensions_with_citation(iec_frames) -> None:
+    # IEC 60072-1:2022 Table 1, frame 100L: H 100, A 160, B 140, C 63, K 12.
+    f = iec_frames.get("100L")
+    assert f.shaft_height.quantity.to("mm").magnitude == pytest.approx(100.0)
+    assert f.hole_spacing_width.quantity.to("mm").magnitude == pytest.approx(160.0)
+    assert f.hole_spacing_length.quantity.to("mm").magnitude == pytest.approx(140.0)
+    assert f.shaft_to_hole.quantity.to("mm").magnitude == pytest.approx(63.0)
+    assert f.fixing_hole.quantity.to("mm").magnitude == pytest.approx(12.0)
+    assert f.fixing_bolt == "M10"
+    assert "IEC 60072-1" in f.shaft_height.citation.source
+    assert f.shaft_height.citation.license
+    # Frame 160M: H 160, A 254, B 210, C 108, K 14.5, M12.
+    g = iec_frames.get("160M")
+    assert g.shaft_height.quantity.to("mm").magnitude == pytest.approx(160.0)
+    assert g.hole_spacing_width.quantity.to("mm").magnitude == pytest.approx(254.0)
+    assert g.fixing_hole.quantity.to("mm").magnitude == pytest.approx(14.5)
+
+
+def test_iec_frame_shaft_height_matches_the_frame_number(iec_frames) -> None:
+    # The frame designation's leading digits ARE the shaft height H, by definition.
+    for designation in iec_frames.designations():
+        digits = int("".join(c for c in designation if c.isdigit()))
+        assert iec_frames.get(designation).shaft_height.quantity.to("mm").magnitude == digits
+
+
+def test_iec_frame_dimensions_are_length(iec_frames) -> None:
+    fields = (
+        "shaft_height",
+        "hole_spacing_width",
+        "hole_spacing_length",
+        "shaft_to_hole",
+        "fixing_hole",
+    )
+    for designation in iec_frames.designations():
+        rec = iec_frames.get(designation)
+        for field in fields:
+            assert getattr(rec, field).quantity.has_dimension("[length]"), (designation, field)
+
+
+def test_iec_frame_ordering_is_by_shaft_height(iec_frames) -> None:
+    designations = iec_frames.designations()
+    assert designations.index("90L") < designations.index("100L")
+    assert designations.index("56M") == 0 and designations[-1].startswith("400")
+
+
+def test_iec_frame_unknown_designation_surfaces_gap(iec_frames) -> None:
+    from anvilate.standards import UnknownIecFrameError
+
+    with pytest.raises(UnknownIecFrameError) as exc:
+        iec_frames.get("100X")  # not a standard frame; a gap, not a guess
+    assert exc.value.suggestions
+
+
+def test_iec_frame_citations_expose_the_evidence_trail(iec_frames) -> None:
+    citations = iec_frames.get("132M").citations()
+    assert set(citations) == {
+        "shaft_height",
+        "hole_spacing_width",
+        "hole_spacing_length",
+        "shaft_to_hole",
+        "fixing_hole",
+    }
+    for name, cite in citations.items():
+        assert isinstance(cite, PropertyCitation), name
+        assert cite.source and cite.license, name
+
+
 # --- Parallel dowel pins (ISO 2338) ---
 
 
@@ -1987,6 +2064,7 @@ def test_every_bundled_dataset_records_a_redistributable_license():
         "twenty-seven": 27,
         "twenty-eight": 28,
         "twenty-nine": 29,
+        "thirty": 30,
     }
     assert counted[claim.group(1)] == len(datasets)
     # One sentence per licence, "<Count> is/are <SPDX>", each stating how many carry it.

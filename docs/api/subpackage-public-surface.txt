@@ -375,6 +375,8 @@ standards.HexBolt
 standards.HexBoltTable
 standards.HexNut
 standards.HexNutTable
+standards.IecFrame
+standards.IecFrameTable
 standards.InsufficientBasis
 standards.LoadingMode
 standards.Material
@@ -421,6 +423,7 @@ standards.UnknownDowelPinError
 standards.UnknownExtrusionError
 standards.UnknownHexBoltError
 standards.UnknownHexNutError
+standards.UnknownIecFrameError
 standards.UnknownMaterialError
 standards.UnknownPipeError
 standards.UnknownProfileError
@@ -443,6 +446,10 @@ standards.components.ComponentsDatabase
 standards.components.NemaFrame
 standards.components.UnknownComponentError
 standards.components.default_components_db
+standards.motor_frames.IecFrame
+standards.motor_frames.IecFrameTable
+standards.motor_frames.UnknownIecFrameError
+standards.motor_frames.default_iec_frame_table
 standards.cached_aisc_profile_table
 standards.canonical_aisc_designation
 standards.canonical_angle_designation
@@ -457,6 +464,7 @@ standards.default_dowel_pin_table
 standards.default_extrusion_table
 standards.default_hex_bolt_table
 standards.default_hex_nut_table
+standards.default_iec_frame_table
 standards.default_materials_db
 standards.default_pipe_schedule_table
 standards.default_profile_table

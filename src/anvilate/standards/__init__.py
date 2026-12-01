@@ -113,6 +113,12 @@ from .materials import (
     UnknownMaterialError,
     default_materials_db,
 )
+from .motor_frames import (
+    IecFrame,
+    IecFrameTable,
+    UnknownIecFrameError,
+    default_iec_frame_table,
+)
 from .pipe import (
     PipeDimensions,
     PipeScheduleTable,
@@ -255,6 +261,10 @@ __all__ = [
     "ComponentsDatabase",
     "UnknownComponentError",
     "default_components_db",
+    "IecFrame",
+    "IecFrameTable",
+    "UnknownIecFrameError",
+    "default_iec_frame_table",
     "Bearing",
     "BearingTable",
     "UnknownBearingError",

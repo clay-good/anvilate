@@ -32,6 +32,9 @@
   "hex_nuts.yaml": {
     "0.1.0": "33adc20da6ee2900e49ba36a97379def3c940e822218b02f3ec4c4cb01bfb5da"
   },
+  "iec_frames.yaml": {
+    "0.1.0": "6c10d735970d03fc5c6e8875df554e920490801432c05c228e6c8ad542157f8d"
+  },
   "materials.yaml": {
     "0.1.0": "92e4364770db5e27ea1d025eac3275310823a77c0bd63e15b58e8626141ba8fe"
   },
