@@ -109,10 +109,15 @@ def canonical_designation(text: str) -> str | None:
     return f"{match.group(1).upper()} {int(match.group(2))}"
 
 
-# An EN circular hollow section, `CHS D / t`: outside diameter then wall, mm. The separator
-# may be `/`, `x` or `×`, in any spacing or case. Bounded, because a spec field is free text.
+# EN hollow sections: a circular `CHS D / t` (outside diameter, wall) or a square
+# `SHS b / t` (side, wall), mm. The separator may be `/`, `x` or `×`, in any spacing or
+# case. Bounded, because a spec field is free text.
 _EN_CHS = re.compile(
     r"\s{0,8}CHS\s{0,8}(\d{1,4}(?:\.\d)?)\s{0,8}[/xX×]\s{0,8}(\d{1,3}(?:\.\d)?)\s{0,8}",
+    re.IGNORECASE,
+)
+_EN_SHS = re.compile(
+    r"\s{0,8}SHS\s{0,8}(\d{1,4}(?:\.\d)?)\s{0,8}[/xX×]\s{0,8}(\d{1,3}(?:\.\d)?)\s{0,8}",
     re.IGNORECASE,
 )
 
@@ -123,12 +128,16 @@ def _hollow_number(text: str) -> str:
 
 
 def canonical_en_hollow_designation(text: str) -> str | None:
-    """``CHS 273 / 5`` for any spacing, case or separator of an EN circular hollow section,
-    or ``None`` for something else. ``CHS273x5`` and ``chs 273 / 5`` both canonicalise here."""
-    match = _EN_CHS.fullmatch(text)
-    if match is None:
-        return None
-    return f"CHS {_hollow_number(match.group(1))} / {_hollow_number(match.group(2))}"
+    """``CHS 273 / 5`` or ``SHS 100 / 5`` for any spacing, case or separator of an EN circular
+    or square hollow section, or ``None`` for something else. ``CHS273x5`` and ``shs 100 / 5``
+    both canonicalise here."""
+    circular = _EN_CHS.fullmatch(text)
+    if circular is not None:
+        return f"CHS {_hollow_number(circular.group(1))} / {_hollow_number(circular.group(2))}"
+    square = _EN_SHS.fullmatch(text)
+    if square is not None:
+        return f"SHS {_hollow_number(square.group(1))} / {_hollow_number(square.group(2))}"
+    return None
 
 
 def canonical_aisc_designation(text: str) -> str | None:
@@ -348,6 +357,12 @@ class HollowProfile(RevalidatedModel):
     ``depth`` is a round HSS's outside diameter, or a rectangular one's dimension along the
     load, which AISC names first; ``breadth`` is the other and is absent for a round one.
     ``wall_thickness`` is the design wall, which is what the section is computed on.
+
+    ``outer_corner_radius`` and ``inner_corner_radius`` state a rectangular section's rolled
+    corners when they are given (an EN 10210/10219 box, where the inside radius is not the
+    AISC ``2·wall − wall`` rule). ``None`` means the AISC rolled-HSS corner (outside 2·wall),
+    so an AISC shape built before these fields stays exactly as it was. They are derived from
+    the wall by the forming standard's rule, so they carry no citation of their own.
     """
 
     model_config = ConfigDict(extra="forbid", frozen=True)
@@ -356,6 +371,8 @@ class HollowProfile(RevalidatedModel):
     depth: Length
     wall_thickness: Length
     breadth: Length | None = None
+    outer_corner_radius: Quantity | None = None
+    inner_corner_radius: Quantity | None = None
 
     def section(self) -> CrossSection:
         """The cross-section the structural screens take, bending about the strong axis."""
@@ -366,13 +383,18 @@ class HollowProfile(RevalidatedModel):
                 outer_diameter=self.depth.quantity,
                 inner_diameter=Quantity(magnitude=outer - 2 * wall.to("mm").magnitude, unit="mm"),
             )
+        if self.outer_corner_radius is not None:
+            corner = self.outer_corner_radius
+        else:
+            corner = Quantity(
+                magnitude=_HSS_CORNER_RADIUS_WALLS * wall.to("mm").magnitude, unit="mm"
+            )
         return CrossSection.hollow_rectangular(
             width=self.breadth.quantity,
             height=self.depth.quantity,
             wall_thickness=wall,
-            corner_radius=Quantity(
-                magnitude=_HSS_CORNER_RADIUS_WALLS * wall.to("mm").magnitude, unit="mm"
-            ),
+            corner_radius=corner,
+            inner_corner_radius=self.inner_corner_radius,
         )
 
     def citations(self) -> dict[str, PropertyCitation]:
@@ -686,10 +708,10 @@ class EnHollowTable:
         return canonical_en_hollow_designation(designation) in self._profiles
 
     def designations(self) -> list[str]:
-        return sorted(self._profiles, key=_chs_key)
+        return sorted(self._profiles, key=_hollow_key)
 
     def get(self, designation: str) -> HollowProfile:
-        """The circular hollow section ``designation`` names, in any spacing or separator.
+        """The hollow section ``designation`` names, in any spacing or separator.
 
         Raises :class:`UnknownProfileError`, with the sizes it nearly named, for a tube the
         table does not hold.
@@ -704,8 +726,9 @@ class EnHollowTable:
             designation,
             suggestions,
             detail=(
-                f"no record for CHS {designation!r}{hint} This table holds the EN 10210/10219 "
-                "circular hollow sections, written `CHS D / t`"
+                f"no record for hollow section {designation!r}{hint} This table holds the "
+                "EN 10210/10219 circular and square hollow sections, written `CHS D / t` "
+                "and `SHS b / t`"
             ),
         )
 
@@ -713,17 +736,25 @@ class EnHollowTable:
         return len(self._profiles)
 
 
-def _chs_key(designation: str) -> tuple[float, float]:
-    outer, wall = _chs_dimensions(designation)
-    return (outer, wall)
+#: EN 10210-2:2019 §A.3 hot-finished corners: outside radius 1.5·t, inside radius 1.0·t.
+_EN_HOT_OUTER_WALLS = 1.5
+_EN_HOT_INNER_WALLS = 1.0
 
 
-def _chs_dimensions(designation: str) -> tuple[float, float]:
-    """The outside diameter and wall, in mm, of a canonical ``CHS D / t`` designation."""
-    match = _EN_CHS.fullmatch(designation)
-    if match is None:
-        raise ValueError(f"not a CHS designation: {designation!r}")
-    return float(match.group(1)), float(match.group(2))
+def _hollow_key(designation: str) -> tuple[str, float, float]:
+    kind, dim, wall = _hollow_dimensions(designation)
+    return (kind, dim, wall)
+
+
+def _hollow_dimensions(designation: str) -> tuple[str, float, float]:
+    """``("CHS", D, t)`` or ``("SHS", b, t)`` in mm, of a canonical EN hollow designation."""
+    circular = _EN_CHS.fullmatch(designation)
+    if circular is not None:
+        return "CHS", float(circular.group(1)), float(circular.group(2))
+    square = _EN_SHS.fullmatch(designation)
+    if square is not None:
+        return "SHS", float(square.group(1)), float(square.group(2))
+    raise ValueError(f"not an EN hollow designation: {designation!r}")
 
 
 def _load_en_hollow(text: str) -> tuple[dict[str, HollowProfile], dict]:
@@ -742,19 +773,31 @@ def _load_en_hollow(text: str) -> tuple[dict[str, HollowProfile], dict]:
             },
         }
 
+    def _mm_quantity(value_mm: float) -> Quantity:
+        return Quantity(magnitude=value_mm, unit="mm")
+
     profiles: dict[str, HollowProfile] = {}
-    for designation in doc["circular"]:
+    for designation in (*doc.get("circular", ()), *doc.get("square", ())):
         key = canonical_en_hollow_designation(designation)
         if key != designation:
             raise ValueError(f"hollow designation {designation!r} is not in canonical form")
-        outer, wall = _chs_dimensions(key)
-        profiles[key] = HollowProfile.model_validate(
-            {
+        kind, dim, wall = _hollow_dimensions(key)
+        if kind == "CHS":
+            record: dict = {
                 "designation": key,
-                "depth": _prop(outer, key, "outside diameter"),
+                "depth": _prop(dim, key, "outside diameter"),
                 "wall_thickness": _prop(wall, key, "wall thickness"),
             }
-        )
+        else:  # SHS: a square box with the hot-finished EN 10210 corners, derived from t
+            record = {
+                "designation": key,
+                "depth": _prop(dim, key, "side dimension"),
+                "breadth": _prop(dim, key, "side dimension"),
+                "wall_thickness": _prop(wall, key, "wall thickness"),
+                "outer_corner_radius": _mm_quantity(_EN_HOT_OUTER_WALLS * wall),
+                "inner_corner_radius": _mm_quantity(_EN_HOT_INNER_WALLS * wall),
+            }
+        profiles[key] = HollowProfile.model_validate(record)
     return profiles, dataset
 
 

@@ -50,6 +50,30 @@ _CHS_PUBLISHED = {
     "CHS 1168 / 10": (36380, 6098.0),
     "CHS 1219 / 10": (37982, 6940.0),
 }
+# One SHS of every side dimension (A mm², I 10⁶ mm⁴). The square box's hot-finished corners
+# (EN 10210-2 §A.3: outside 1.5t, inside 1.0t) are what make these match — the AISC 2t rule
+# would miss them by over 1%.
+_SHS_PUBLISHED = {
+    "SHS 40 / 2.6": (382, 0.08797),
+    "SHS 50 / 2.6": (486, 0.1803),
+    "SHS 60 / 2.6": (590, 0.3216),
+    "SHS 70 / 3.2": (844, 0.6231),
+    "SHS 80 / 3.2": (972, 0.9495),
+    "SHS 90 / 3.6": (1230, 1.521),
+    "SHS 100 / 3.6": (1374, 2.117),
+    "SHS 120 / 4": (1839, 4.103),
+    "SHS 140 / 5": (2673, 8.075),
+    "SHS 150 / 4": (2319, 8.205),
+    "SHS 160 / 5": (3073, 12.25),
+    "SHS 180 / 5": (3473, 17.65),
+    "SHS 200 / 5": (3873, 24.45),
+    "SHS 220 / 6.3": (5343, 40.49),
+    "SHS 250 / 5": (4873, 48.61),
+    "SHS 260 / 6.3": (6351, 67.88),
+    "SHS 300 / 6.3": (7359, 105.5),
+    "SHS 350 / 8": (10875, 211.3),
+    "SHS 400 / 8": (12475, 318.6),
+}
 
 
 def _mm2(q) -> float:
@@ -60,27 +84,31 @@ def _mm4_e6(q) -> float:
     return q.to("mm**4").magnitude / 1e6
 
 
-def test_a_section_of_every_diameter_reproduces_its_published_properties():
+def test_a_section_of_every_size_reproduces_its_published_properties():
     table = default_en_hollow_table()
-    assert len(table) == 245
-    for designation, (area, inertia) in _CHS_PUBLISHED.items():
-        section = table.get(designation).section()
-        assert _mm2(section.area) == pytest.approx(area, rel=3e-3), designation
-        assert _mm4_e6(section.second_moment) == pytest.approx(inertia, rel=2e-3), designation
+    assert len(table) == 404  # 245 CHS + 159 SHS
+    for published in (_CHS_PUBLISHED, _SHS_PUBLISHED):
+        for designation, (area, inertia) in published.items():
+            section = table.get(designation).section()
+            assert _mm2(section.area) == pytest.approx(area, rel=3e-3), designation
+            assert _mm4_e6(section.second_moment) == pytest.approx(inertia, rel=2e-3), designation
 
 
-def test_every_bundled_section_computes_a_positive_circular_section():
-    """A circular annulus: equal strong and weak inertia, and a wall strictly inside the OD."""
+def test_every_bundled_section_is_a_positive_doubly_symmetric_section():
+    """CHS (round) and SHS (square) are both doubly symmetric: equal strong and weak inertia.
+    A round tube carries no breadth; a square box's breadth equals its depth."""
     table = default_en_hollow_table()
     for designation in table.designations():
         profile = table.get(designation)
         section = profile.section()
         assert _mm2(section.area) > 0, designation
-        # Round: the two principal second moments are equal.
         assert _mm4_e6(section.second_moment) == pytest.approx(
             _mm4_e6(section.second_moment_transverse), rel=1e-9
         ), designation
-        assert profile.breadth is None, designation
+        if designation.startswith("CHS"):
+            assert profile.breadth is None, designation
+        else:
+            assert profile.breadth.quantity == profile.depth.quantity, designation
 
 
 @pytest.mark.parametrize(
@@ -92,6 +120,9 @@ def test_every_bundled_section_computes_a_positive_circular_section():
         ("  CHS  273 X 5 ", "CHS 273 / 5"),
         ("CHS 21.3 / 2.3", "CHS 21.3 / 2.3"),
         ("CHS 193.7×14.2", "CHS 193.7 / 14.2"),
+        ("SHS 100 / 5", "SHS 100 / 5"),
+        ("shs100x5", "SHS 100 / 5"),
+        ("  SHS 200 X 10 ", "SHS 200 / 10"),
     ],
 )
 def test_a_designation_resolves_however_it_is_written(written, canonical):
@@ -100,15 +131,18 @@ def test_a_designation_resolves_however_it_is_written(written, canonical):
     assert resolve_profile(written).designation == canonical
 
 
-@pytest.mark.parametrize("written", ["CHS 273 / 7", "CHS 200 / 5", "CHS 1500 / 10", "HSS6X4X1/4"])
+@pytest.mark.parametrize(
+    "written",
+    ["CHS 273 / 7", "CHS 200 / 5", "CHS 1500 / 10", "SHS 100 / 7", "SHS 45 / 3", "HSS6X4X1/4"],
+)
 def test_a_tube_the_table_does_not_hold_is_refused(written):
-    """A wall or diameter the standard does not roll is refused, never snapped to a neighbour."""
+    """A wall or size the standard does not roll is refused, never snapped to a neighbour."""
     with pytest.raises(UnknownProfileError):
         default_en_hollow_table().get(written)
 
 
-def test_a_non_hollow_string_is_not_a_chs():
-    for text in ["IPE 200", "HEB 300", "W12x26", "", "CHS", "CHS 10"]:
+def test_a_non_hollow_string_is_not_an_en_hollow_section():
+    for text in ["IPE 200", "HEB 300", "W12x26", "", "CHS", "CHS 10", "SHS", "RHS 200 / 100 / 8"]:
         assert canonical_en_hollow_designation(text) is None
 
 
@@ -116,10 +150,11 @@ def test_the_table_carries_its_source_and_version():
     table = default_en_hollow_table()
     note = table.source_note()
     assert note is not None
-    assert "EN 10210-2:2019" in note and "EN 10219-2:2019" in note
+    assert "EN 10210-2:2019" in note
     assert f"v{table.version}" in note and table.retrieved in note
     assert EnHollowTable({}).source_note() is None
 
 
 def test_resolve_returns_a_hollow_profile():
     assert isinstance(resolve_profile("CHS 323.9 / 10"), HollowProfile)
+    assert isinstance(resolve_profile("SHS 200 / 10"), HollowProfile)

@@ -260,16 +260,25 @@ def _rounded_rectangle(breadth: float, depth: float, radius: float) -> tuple[flo
 
 
 def _box_properties(
-    breadth: float, depth: float, wall: float, corner: float = 0.0
+    breadth: float,
+    depth: float,
+    wall: float,
+    corner: float = 0.0,
+    inner_corner: float | None = None,
 ) -> tuple[float, float, float]:
     """A box's area, second moment about its breadth and extreme fibre.
 
     ``corner`` is the outside corner radius: zero for a box welded from four plates. The
-    inside corner is then rounded to ``corner − wall``, which keeps the wall one thickness
-    round the bend, and is square when that is not positive.
+    inside corner defaults to ``corner − wall`` (square when that is not positive), which
+    keeps the wall one thickness round the bend — the rule a rolled AISC HSS follows. An EN
+    10210/10219 hollow section rounds its inside corner to its own ``inner_corner`` instead
+    (for hot finished, r_o = 1.5t but r_i = 1.0t, not 0.5t), so pass it when it is not the
+    AISC rule.
     """
+    if inner_corner is None:
+        inner_corner = max(corner - wall, 0.0)
     outer = _rounded_rectangle(breadth, depth, corner)
-    inner = _rounded_rectangle(breadth - 2 * wall, depth - 2 * wall, max(corner - wall, 0.0))
+    inner = _rounded_rectangle(breadth - 2 * wall, depth - 2 * wall, inner_corner)
     return outer[0] - inner[0], outer[1] - inner[1], depth / 2
 
 
@@ -309,6 +318,10 @@ class CrossSection(RevalidatedModel):
     outside: tuple[Quantity, ...] | None = None
     wall_thickness: Quantity | None = None
     corner_radius: Quantity | None = None
+    #: A rolled box's inside corner radius, when it is not the AISC ``corner_radius − wall``
+    #: rule (an EN 10210/10219 hollow section, where r_i is given independently). ``None``
+    #: means the derived rule, so every box built before this stays byte-for-byte the same.
+    inner_corner_radius: Quantity | None = None
     shear_centre_offset: Quantity | None = None
     minor_principal_second_moment: Quantity | None = None
     principal_axis_tangent: float | None = None
@@ -466,10 +479,20 @@ class CrossSection(RevalidatedModel):
                     subject="corner_radius and outside",
                     source=_DRAWING_SOURCE,
                 )
+        inner_corner = None
+        if self.inner_corner_radius is not None:
+            inner_corner = _require_length(self.inner_corner_radius, "inner_corner_radius")
+            if len(sizes) == 1:
+                raise _section_refusal(
+                    f"inner_corner_radius ({self.inner_corner_radius}) is the inside corner of "
+                    "a box; a round tube has none",
+                    subject="inner_corner_radius and outside",
+                    source=_DRAWING_SOURCE,
+                )
         if len(sizes) == 1:
             expected = _tube_properties(sizes[0], sizes[0] - 2 * wall)
         else:
-            expected = _box_properties(sizes[0], sizes[1], wall, corner)
+            expected = _box_properties(sizes[0], sizes[1], wall, corner, inner_corner)
         stated = (
             self.area.to("mm**2").magnitude,
             self.second_moment.to("mm**4").magnitude,
@@ -613,13 +636,16 @@ class CrossSection(RevalidatedModel):
         height: Quantity,
         wall_thickness: Quantity,
         corner_radius: Quantity | None = None,
+        inner_corner_radius: Quantity | None = None,
     ) -> CrossSection:
         """A rectangular box tube of uniform ``wall_thickness``, bending about the
         axis normal to ``height``: A = b·h − (b−2t)·(h−2t),
         I = (b·h³ − (b−2t)·(h−2t)³)/12, c = h/2, I_t with b and h swapped.
 
-        ``corner_radius`` is the outside corner radius of a rolled box, with the inside
-        corner rounded to keep the wall; each of those properties then loses what the
+        ``corner_radius`` is the outside corner radius of a rolled box. The inside corner
+        defaults to ``corner_radius − wall`` (the AISC rule, keeping the wall round the
+        bend); ``inner_corner_radius`` overrides it for an EN 10210/10219 section, whose
+        inside radius is given independently. Each of those properties then loses what the
         corners do."""
         b = _require_length(width, "width")
         h = _require_length(height, "height")
@@ -639,8 +665,20 @@ class CrossSection(RevalidatedModel):
                 subject="corner_radius, width, and height",
                 source=_DRAWING_SOURCE,
             )
-        area, second_moment, fibre = _box_properties(b, h, t, corner)
-        transverse = _box_properties(h, b, t, corner)[1]
+        inner = (
+            None
+            if inner_corner_radius is None
+            else _require_length(inner_corner_radius, "inner_corner_radius")
+        )
+        if inner is not None and not 0 <= inner <= min(b, h) / 2 - t:
+            raise _section_refusal(
+                f"inner_corner_radius ({inner_corner_radius}) must be between zero and half "
+                f"the bore ({width} x {height}, wall {wall_thickness})",
+                subject="inner_corner_radius, width, height, and wall_thickness",
+                source=_DRAWING_SOURCE,
+            )
+        area, second_moment, fibre = _box_properties(b, h, t, corner, inner)
+        transverse = _box_properties(h, b, t, corner, inner)[1]
         return cls(
             area=Quantity(magnitude=area, unit="mm**2"),
             second_moment=Quantity(magnitude=second_moment, unit="mm**4"),
@@ -651,6 +689,7 @@ class CrossSection(RevalidatedModel):
             outside=(_mm(b), _mm(h)),
             wall_thickness=_mm(t),
             corner_radius=None if corner_radius is None else _mm(corner),
+            inner_corner_radius=None if inner is None else _mm(inner),
         )
 
     @classmethod
