@@ -54,6 +54,9 @@ __all__ = [
     "AngleProfile",
     "ChannelProfile",
     "ProfileTable",
+    "EnHollowTable",
+    "canonical_en_hollow_designation",
+    "default_en_hollow_table",
     "AiscProfileDataRequired",
     "AiscProfileTable",
     "AISC_SHAPES_V16",
@@ -104,6 +107,28 @@ def canonical_designation(text: str) -> str | None:
     if match.group(3) is not None:  # EN 10365's own spelling, e.g. "HE 200 B"
         return f"HE{match.group(4).upper()} {int(match.group(3))}"
     return f"{match.group(1).upper()} {int(match.group(2))}"
+
+
+# An EN circular hollow section, `CHS D / t`: outside diameter then wall, mm. The separator
+# may be `/`, `x` or `×`, in any spacing or case. Bounded, because a spec field is free text.
+_EN_CHS = re.compile(
+    r"\s{0,8}CHS\s{0,8}(\d{1,4}(?:\.\d)?)\s{0,8}[/xX×]\s{0,8}(\d{1,3}(?:\.\d)?)\s{0,8}",
+    re.IGNORECASE,
+)
+
+
+def _hollow_number(text: str) -> str:
+    value = float(text)
+    return str(int(value)) if value.is_integer() else f"{value:g}"
+
+
+def canonical_en_hollow_designation(text: str) -> str | None:
+    """``CHS 273 / 5`` for any spacing, case or separator of an EN circular hollow section,
+    or ``None`` for something else. ``CHS273x5`` and ``chs 273 / 5`` both canonicalise here."""
+    match = _EN_CHS.fullmatch(text)
+    if match is None:
+        return None
+    return f"CHS {_hollow_number(match.group(1))} / {_hollow_number(match.group(2))}"
 
 
 def canonical_aisc_designation(text: str) -> str | None:
@@ -631,6 +656,126 @@ def default_profile_table() -> ProfileTable:
     )
 
 
+class EnHollowTable:
+    """EN 10210/10219 circular hollow sections keyed by designation (``CHS 273 / 10``)."""
+
+    def __init__(
+        self,
+        profiles: dict[str, HollowProfile],
+        *,
+        name: str | None = None,
+        source: str | None = None,
+        version: str | None = None,
+        retrieved: str | None = None,
+    ) -> None:
+        self._profiles = profiles
+        self.dataset_name = name
+        self.source = source
+        self.version = version
+        self.retrieved = retrieved
+
+    def source_note(self) -> str | None:
+        """The hollow-section table's source and version, for a card's evidence trail."""
+        if self.source is None or self.version is None:
+            return None
+        named = f"{self.dataset_name} " if self.dataset_name else ""
+        retrieved = f", retrieved {self.retrieved}" if self.retrieved else ""
+        return f"{self.source} [{named}v{self.version}{retrieved}]"
+
+    def has_profile(self, designation: str) -> bool:
+        return canonical_en_hollow_designation(designation) in self._profiles
+
+    def designations(self) -> list[str]:
+        return sorted(self._profiles, key=_chs_key)
+
+    def get(self, designation: str) -> HollowProfile:
+        """The circular hollow section ``designation`` names, in any spacing or separator.
+
+        Raises :class:`UnknownProfileError`, with the sizes it nearly named, for a tube the
+        table does not hold.
+        """
+        key = canonical_en_hollow_designation(designation)
+        if key is not None and key in self._profiles:
+            return self._profiles[key]
+        probe = key or designation.strip()[:32].upper()
+        suggestions = difflib.get_close_matches(probe, self._profiles, n=3, cutoff=0.5)
+        hint = f"; did you mean {', '.join(suggestions)}?" if suggestions else "."
+        raise UnknownProfileError(
+            designation,
+            suggestions,
+            detail=(
+                f"no record for CHS {designation!r}{hint} This table holds the EN 10210/10219 "
+                "circular hollow sections, written `CHS D / t`"
+            ),
+        )
+
+    def __len__(self) -> int:
+        return len(self._profiles)
+
+
+def _chs_key(designation: str) -> tuple[float, float]:
+    outer, wall = _chs_dimensions(designation)
+    return (outer, wall)
+
+
+def _chs_dimensions(designation: str) -> tuple[float, float]:
+    """The outside diameter and wall, in mm, of a canonical ``CHS D / t`` designation."""
+    match = _EN_CHS.fullmatch(designation)
+    if match is None:
+        raise ValueError(f"not a CHS designation: {designation!r}")
+    return float(match.group(1)), float(match.group(2))
+
+
+def _load_en_hollow(text: str) -> tuple[dict[str, HollowProfile], dict]:
+    doc = parse_yaml(text)
+    dataset = doc["dataset"]
+    source = dataset["source"]
+
+    def _prop(value_mm: float, designation: str, what: str) -> dict:
+        return {
+            "quantity": {"magnitude": float(value_mm), "unit": "mm"},
+            "citation": {
+                "source": source,
+                "condition": f"{designation} {what}",
+                "license": dataset["license"],
+                "retrieved": dataset["retrieved"],
+            },
+        }
+
+    profiles: dict[str, HollowProfile] = {}
+    for designation in doc["circular"]:
+        key = canonical_en_hollow_designation(designation)
+        if key != designation:
+            raise ValueError(f"hollow designation {designation!r} is not in canonical form")
+        outer, wall = _chs_dimensions(key)
+        profiles[key] = HollowProfile.model_validate(
+            {
+                "designation": key,
+                "depth": _prop(outer, key, "outside diameter"),
+                "wall_thickness": _prop(wall, key, "wall thickness"),
+            }
+        )
+    return profiles, dataset
+
+
+@cache
+def default_en_hollow_table() -> EnHollowTable:
+    """The bundled EN 10210/10219 circular hollow section table, with its source and version."""
+    from importlib.resources import files
+
+    text = (files("anvilate.standards") / "data" / "en_hollow_sections.yaml").read_text(
+        encoding="utf-8"
+    )
+    profiles, dataset = _load_en_hollow(text)
+    return EnHollowTable(
+        profiles,
+        name=dataset["name"],
+        source=dataset["source"],
+        version=dataset["version"],
+        retrieved=dataset["retrieved"],
+    )
+
+
 _XLSX_NS = "{http://schemas.openxmlformats.org/spreadsheetml/2006/main}"
 _CELL_COLUMN = re.compile(r"[A-Z]+")
 _AISC_COLUMNS = {
@@ -835,6 +980,8 @@ def resolve_profile(
     """Resolve a bundled EN profile or a fetched AISC shape, never fetching implicitly."""
     if canonical_designation(designation) is not None:
         return default_profile_table().get(designation)
+    if canonical_en_hollow_designation(designation) is not None:
+        return default_en_hollow_table().get(designation)
     if (
         canonical_aisc_designation(designation) is None
         and canonical_hss_designation(designation) is None

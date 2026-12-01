@@ -236,11 +236,11 @@ is `not_evaluated` with the reason, never an extrapolation.
 ## Every bundled table says what it may be redistributed under
 
 A table bundled in the package travels with it, so whatever the data is licensed under, a
-redistributor inherits. Each of the twenty-seven bundled datasets — the dimension tables, the six industry profiles, the
+redistributor inherits. Each of the twenty-eight bundled datasets — the dimension tables, the six industry profiles, the
 materials seed, the MIL-HDBK-5J allowables pack, the welded-joint fatigue pack, the ISO 286
 and ISO 2768 tolerance tables, the process-capability estimates — declares a name, a
 version, the source it was read from, an SPDX licence identifier, and the date it was
-retrieved. Twenty-six are CC0-1.0: the *values* are facts, and no source standard is
+retrieved. Twenty-seven are CC0-1.0: the *values* are facts, and no source standard is
 redistributed. MIL-HDBK-5J is itself a US Government work approved for public release.
 One is CC-BY-4.0: the welded-joint fatigue pack, whose test points come from a CC BY
 compilation. Its one condition is credit, and every record it yields carries the dataset's
@@ -274,6 +274,7 @@ build rather than going stale in a document.
 | `standards/data/cap_screws.yaml` | ISO 4762 (DIN 912) socket-head cap screw head dimensions | 0.1.0 | CC0-1.0 | 2026-07-08 |
 | `standards/data/dowel_pins.yaml` | ISO 2338 parallel-pin dimensions | 0.1.0 | CC0-1.0 | 2026-07-08 |
 | `standards/data/edition_differences.yaml` | AISC, Comparison of ANSI/AISC 360-22 to ANSI/AISC 360-16 (Desch and Gudhibandi), https://www.aisc.org/media/myzl4doa/2022-to-2016-spec-comparison.pdf | 0.1.0 | CC0-1.0 | 2026-10-08 |
+| `standards/data/en_hollow_sections.yaml` | EN 10210-2:2019 and EN 10219-2:2019 circular hollow section dimensions (Annex A), as tabulated by eurocodeapplied.com | 0.1.0 | CC0-1.0 | 2026-12-01 |
 | `standards/data/en_profiles.yaml` | EN 10365:2017 hot-rolled I and H section dimensions, as tabulated by eurocodeapplied.com (IPE, HEB, HEM) and prontubeam.com (HEA) | 0.2.0 | CC0-1.0 | 2026-12-01 |
 | `standards/data/extrusions.yaml` | T-slot profile geometry (Bosch Rexroth / Misumi HFS common metric convention) | 0.1.0 | CC0-1.0 | 2026-07-08 |
 | `standards/data/hex_bolts.yaml` | ISO 4014 / ISO 4017 hexagon-head bolt and screw head dimensions | 0.1.0 | CC0-1.0 | 2026-07-08 |
@@ -325,6 +326,13 @@ profile to the published tabulations' own area and second moments: IPE to 0.1%, 
 to 0.03%, and HEA to 0.5% because that tabulation rounds its areas. The evidence bundle records the section as a
 `section` source with the dataset's citation. A name the table does not hold is refused with
 the profiles it nearly named, and any other section is declared by its properties.
+
+The 245 EN 10210/10219 circular hollow sections ship in `standards/data/en_hollow_sections.yaml`
+as their designations alone: a tube's `CHS D / t` name *is* its geometry (outside diameter
+and wall), so there are no separate dimensions to disagree with it. `CHS 273 / 5`, `CHS273x5`
+and `chs 273 / 5` all resolve to the same section, and its area and second moment are computed
+exactly for a circular annulus (`HollowProfile.section()`). A test reproduces a published area
+and inertia for one section of every outside diameter, to 0.25%.
 
 Three bars need no table, because each is its own dimensions in millimetres: a flat bar,
 `FLAT 50x10` (breadth across the load by depth along it); a round tube, `TUBE 60x4` (outside

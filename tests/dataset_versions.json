@@ -11,6 +11,9 @@
   "edition_differences.yaml": {
     "0.1.0": "a23a1e5542057dd9e971b00cef5151960305e7d57dae3ef088602bc21ca49472"
   },
+  "en_hollow_sections.yaml": {
+    "0.1.0": "1c46f61dd27ae77768b1080676b03ba5ca3bfcfd8765ec273e49e4baed89e681"
+  },
   "en_profiles.yaml": {
     "0.1.0": "96f4a89de7080770621e65395c5d244a42681e9fdc2dadba89ab53db167771d5",
     "0.2.0": "93e22d922b3a7acb78ad9489185ac9d983c2f9c1304df3d2dcfcb92b51d79b35"

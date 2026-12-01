@@ -346,6 +346,7 @@ standards.AISC_SHAPES_V16
 standards.AllowableBasis
 standards.AngleProfile
 standards.ChannelProfile
+standards.EnHollowTable
 standards.DatasetVersion
 standards.AiscProfileDataRequired
 standards.AiscProfileTable
@@ -445,6 +446,7 @@ standards.canonical_aisc_designation
 standards.canonical_angle_designation
 standards.canonical_channel_designation
 standards.canonical_designation
+standards.canonical_en_hollow_designation
 standards.default_bearing_table
 standards.default_cap_screw_table
 standards.default_clearance_table
@@ -456,6 +458,7 @@ standards.default_hex_nut_table
 standards.default_materials_db
 standards.default_pipe_schedule_table
 standards.default_profile_table
+standards.default_en_hollow_table
 standards.default_standards_resolver
 standards.default_thread_table
 standards.default_washer_table
@@ -489,13 +492,16 @@ standards.profiles.AngleProfile
 standards.profiles.ChannelProfile
 standards.profiles.RolledProfile
 standards.profiles.ProfileTable
+standards.profiles.EnHollowTable
 standards.profiles.UnknownProfileError
 standards.profiles.cached_aisc_profile_table
 standards.profiles.canonical_aisc_designation
 standards.profiles.canonical_angle_designation
 standards.profiles.canonical_channel_designation
 standards.profiles.canonical_designation
+standards.profiles.canonical_en_hollow_designation
 standards.profiles.default_profile_table
+standards.profiles.default_en_hollow_table
 standards.profiles.fetch_aisc_profile_table
 standards.profiles.resolve_profile
 standards.resolve_profile
