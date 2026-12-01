@@ -63,7 +63,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from enum import StrEnum
-from math import isfinite, sqrt
+from math import isfinite, pi, sqrt
 
 from pydantic import ConfigDict
 
@@ -84,6 +84,7 @@ __all__ = [
     "compression_resistance",
     "bending_resistance",
     "shear_resistance",
+    "hollow_section_shear_area",
     "shear_buckling_check_needed",
     "shear_reduction_rho",
     "bending_resistance_with_shear",
@@ -675,6 +676,36 @@ def shear_resistance(
         yield_strength.to("MPa").magnitude / _SHEAR_YIELD_DIVISOR,
         m0,
     )
+
+
+def hollow_section_shear_area(
+    *,
+    area: Quantity,
+    depth: Quantity,
+    breadth: Quantity | None = None,
+) -> Quantity:
+    """The shear area A_v of a hollow section in major-axis bending (EN 1993-1-1 §6.2.6(3)).
+
+    A round hollow section: A_v = 2·A/π. A square or rectangular one sheared along its depth,
+    which is the shear that goes with major-axis bending: A_v = A·h/(b + h), the share of the
+    area the two depth-direction walls carry (``depth`` h, ``breadth`` b; a square takes
+    b = h, so A_v = A/2).
+
+    Unlike a rolled I-section — whose root fillets make an A_v derived from h·t_w a different
+    section than the table's, which is why :func:`shear_resistance` takes A_v as given — a
+    hollow section's A_v follows exactly from its area and outside dimensions, and reproduces
+    the A_v the EN 10210/10219 tables publish to their rounding. Feed the result to
+    :func:`shear_resistance`.
+    """
+    _quantity(area, "[area]", "area", source=_SECTION_SOURCE)
+    a = area.to("mm^2").magnitude
+    if breadth is None:
+        return Quantity(magnitude=2.0 * a / pi, unit="mm^2")
+    _quantity(depth, "[length]", "depth", source=_SECTION_SOURCE)
+    _quantity(breadth, "[length]", "breadth", source=_SECTION_SOURCE)
+    h = depth.to("mm").magnitude
+    b = breadth.to("mm").magnitude
+    return Quantity(magnitude=a * h / (b + h), unit="mm^2")
 
 
 def shear_buckling_check_needed(

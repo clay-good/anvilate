@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import pytest
 
+from anvilate.analysis.en1993_resistance import hollow_section_shear_area, shear_resistance
 from anvilate.standards.profiles import (
     EnHollowTable,
     HollowProfile,
@@ -12,6 +13,9 @@ from anvilate.standards.profiles import (
     default_en_hollow_table,
     resolve_profile,
 )
+from anvilate.units import Quantity
+
+Q = Quantity.parse
 
 # A mm², I 10⁶ mm⁴, as eurocodeapplied.com's EN 10210/10219 CHS table publishes them: one
 # section of every outside diameter, read 2026-12-01. These are the tabulation's own derived
@@ -199,4 +203,51 @@ def test_the_table_carries_its_source_and_version():
 def test_resolve_returns_a_hollow_profile():
     assert isinstance(resolve_profile("CHS 323.9 / 10"), HollowProfile)
     assert isinstance(resolve_profile("SHS 200 / 10"), HollowProfile)
+
+
+# The shear area A_v in mm², as eurocodeapplied's EN 10210 tables publish it (EN 1993-1-1
+# §6.2.6(3)): a round tube's 2A/π, and a box's A·h/(b+h) for the depth-direction shear that
+# goes with major-axis bending. The published values are rounded, so the band is 0.5%.
+_PUBLISHED_SHEAR_AREA = {
+    "CHS 21.3 / 2.3": 87,
+    "CHS 76.1 / 4": 577,
+    "CHS 457 / 16": 14112,
+    "CHS 1219 / 12.5": 30162,
+    "SHS 40 / 2.6": 191,
+    "SHS 200 / 12.5": 4604,
+    "SHS 350 / 25": 15915,
+    "RHS 50x30 / 2.6": 239,
+    "RHS 100x60 / 5": 921,
+    "RHS 160x80 / 12.5": 3472,
+    "RHS 450x250 / 16": 13565,
+}
+
+
+def test_the_shear_area_reproduces_the_published_en_1993_1_1_value():
+    """`hollow_section_shear_area` is EN 1993-1-1 §6.2.6(3): 2A/π for a tube, A·h/(b+h) for a
+    box. It reproduces the A_v the EN 10210 tables publish, where an I-section's cannot be
+    derived at all (its root fillets), which is why `shear_resistance` takes that one as given."""
+    table = default_en_hollow_table()
+    for designation, published in _PUBLISHED_SHEAR_AREA.items():
+        profile = table.get(designation)
+        av = hollow_section_shear_area(
+            area=profile.section().area,
+            depth=profile.depth.quantity,
+            breadth=profile.breadth.quantity if profile.breadth is not None else None,
+        )
+        assert av.to("mm**2").magnitude == pytest.approx(published, rel=5e-3), designation
+
+
+def test_a_square_takes_half_its_area_and_feeds_the_shear_resistance():
+    """A square box's A_v is A/2 (h = b), and it flows into the §6.2.6 plastic shear."""
+    shs = default_en_hollow_table().get("SHS 200 / 10")
+    av = hollow_section_shear_area(
+        area=shs.section().area, depth=shs.depth.quantity, breadth=shs.breadth.quantity
+    )
+    assert av.to("mm**2").magnitude == pytest.approx(shs.section().area.to("mm**2").magnitude / 2)
+    # V_pl,Rd = A_v·(f_y/√3)/γ_M0 with the shared shear function.
+    vrd = shear_resistance(shear_area=av, yield_strength=Q("355 MPa"), partial_factor_m0=1.0)
+    assert vrd.to("kN").magnitude == pytest.approx(
+        av.to("mm**2").magnitude * 355 / 3**0.5 / 1e3, rel=1e-9
+    )
     assert isinstance(resolve_profile("RHS 300x200 / 10"), HollowProfile)

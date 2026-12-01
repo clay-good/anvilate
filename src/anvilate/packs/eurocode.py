@@ -10,7 +10,9 @@ actions, so each check passes at a factor of one. Nothing here factors a load.
 
 **What is declared, because nothing here can supply it:**
 
-- ``shear_area`` A_v, from the profile table. Clause 6.2.6(3)'s formula has not been read.
+- ``shear_area`` A_v, from the profile table. Clause 6.2.6(3)'s formula is not read for a
+  rolled I-section (its root fillets), but it is for a hollow section:
+  ``en1993_resistance.hollow_section_shear_area`` gives 2·A/π for a tube and A·h/(b+h) for a box.
 - ``critical_moment`` M_cr, which EN 1993-1-1 gives no formula for. Without it,
   lateral-torsional buckling is not evaluated, unless ``continuously_restrained`` says the
   compression flange is held along its whole length.
