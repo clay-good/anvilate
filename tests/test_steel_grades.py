@@ -1,0 +1,108 @@
+"""EN 1993-1-1 Table 3.1 steel grades: nominal strength by grade and thickness."""
+
+from __future__ import annotations
+
+import pytest
+
+from anvilate.standards.steel_grades import (
+    SteelGradeTable,
+    UnknownSteelGradeError,
+    canonical_grade,
+    default_steel_grade_table,
+)
+from anvilate.units import Quantity
+
+Q = Quantity.parse
+
+# EN 1993-1-1 Table 3.1, as eurocodeapplied.com reproduces it (read 2026-12-01): for each
+# grade, the (f_y, f_u) in MPa at t ≤ 40 mm and at 40 < t ≤ 80 mm.
+_TABLE_3_1 = {
+    "S235": ((235, 360), (215, 360)),
+    "S275": ((275, 430), (255, 410)),
+    "S355": ((355, 490), (335, 470)),
+    "S450": ((440, 550), (410, 550)),
+    "S275 N": ((275, 390), (255, 370)),
+    "S355 N": ((355, 490), (335, 470)),
+    "S420 N": ((420, 520), (390, 520)),
+    "S460 N": ((460, 540), (430, 540)),
+    "S275 M": ((275, 370), (255, 360)),
+    "S355 M": ((355, 470), (335, 450)),
+    "S420 M": ((420, 520), (390, 500)),
+    "S460 M": ((460, 540), (430, 530)),
+}
+
+
+def _mpa(q) -> float:
+    return q.to("MPa").magnitude
+
+
+def test_every_grade_gives_table_3_1s_strengths_at_both_thicknesses():
+    table = default_steel_grade_table()
+    assert set(table.designations()) == set(_TABLE_3_1)
+    for designation, ((fy40, fu40), (fy80, fu80)) in _TABLE_3_1.items():
+        grade = table.get(designation)
+        fy, fu = grade.strength(Q("20 mm"))  # inside the first band
+        assert (_mpa(fy), _mpa(fu)) == (fy40, fu40), designation
+        fy, fu = grade.strength(Q("40 mm"))  # on the first band's boundary
+        assert (_mpa(fy), _mpa(fu)) == (fy40, fu40), designation
+        fy, fu = grade.strength(Q("60 mm"))  # inside the second band
+        assert (_mpa(fy), _mpa(fu)) == (fy80, fu80), designation
+        fy, fu = grade.strength(Q("80 mm"))  # on the second band's boundary
+        assert (_mpa(fy), _mpa(fu)) == (fy80, fu80), designation
+
+
+def test_the_yield_strength_falls_with_thickness():
+    """The whole reason to record by band: a thick element yields lower."""
+    table = default_steel_grade_table()
+    for designation in table.designations():
+        grade = table.get(designation)
+        thin = _mpa(grade.strength(Q("20 mm"))[0])
+        thick = _mpa(grade.strength(Q("60 mm"))[0])
+        assert thick <= thin, designation
+    # S355 specifically: 355 thin, 335 thick.
+    s355 = table.get("S355")
+    assert _mpa(s355.strength(Q("20 mm"))[0]) == 355
+    assert _mpa(s355.strength(Q("60 mm"))[0]) == 335
+
+
+@pytest.mark.parametrize(
+    ("written", "canonical"),
+    [
+        ("S355", "S355"),
+        ("s355", "S355"),
+        ("  S 355 ", "S355"),
+        ("S355 N", "S355 N"),
+        ("s355nl", "S355 N"),
+        ("S460 ML", "S460 M"),
+        ("S460M", "S460 M"),
+    ],
+)
+def test_a_grade_resolves_however_it_is_written(written, canonical):
+    assert canonical_grade(written) == canonical
+    assert default_steel_grade_table().get(written).designation == canonical
+
+
+def test_a_thickness_beyond_the_table_is_refused_not_guessed():
+    grade = default_steel_grade_table().get("S355")
+    with pytest.raises(ValueError) as refused:
+        grade.strength(Q("100 mm"))
+    assert "80" in str(refused.value)
+    with pytest.raises(ValueError):
+        grade.strength(Q("0 mm"))
+
+
+def test_a_grade_the_table_does_not_hold_is_refused_with_a_suggestion():
+    with pytest.raises(UnknownSteelGradeError) as refused:
+        default_steel_grade_table().get("S356")
+    assert "did you mean" in str(refused.value) and "S355" in str(refused.value)
+    assert canonical_grade("HEB 300") is None
+    assert canonical_grade("355") is None
+
+
+def test_the_table_carries_its_source_and_version():
+    table = default_steel_grade_table()
+    note = table.source_note()
+    assert note is not None
+    assert "EN 1993-1-1:2005 Table 3.1" in note
+    assert f"v{table.version}" in note and table.retrieved in note
+    assert SteelGradeTable({}).source_note() is None

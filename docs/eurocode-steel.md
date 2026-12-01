@@ -283,8 +283,12 @@ The fillet weld methods are read from Gresnigt's paper as well, which is linked 
 `en1993_welds`. All the EN 1993-1-8 checks are the **2005** edition, and EN 1993-1-8:2024 has
 not been read.
 
-Not implemented: §6.3.3's Method 1 (Annex A), steel-grade records by thickness range,
-sections other than IPE, HEA, HEB and HEM, and screens for anything but a beam. The beam's entries cite
+The f_y and f_u the resistances take are read, by grade and thickness, from
+`anvilate.standards.default_steel_grade_table` — EN 1993-1-1 Table 3.1's nominal strengths for
+the hot-rolled grades S235-S460, where a 60 mm S355 flange yields at 335 MPa, not 355.
+
+Not implemented: §6.3.3's Method 1 (Annex A), the beam screen on sections other than IPE, HEA,
+HEB and HEM, and screens for anything but a beam. The beam's entries cite
 EN 1993-1-1:2005, so a design basis can be compared against that edition. The screen does not
 read the basis itself: under a basis pinning another edition, its entries still carry
 verdicts, and the mismatch shows up only in the design-basis check.

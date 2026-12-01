@@ -1986,6 +1986,7 @@ def test_every_bundled_dataset_records_a_redistributable_license():
         "twenty-six": 26,
         "twenty-seven": 27,
         "twenty-eight": 28,
+        "twenty-nine": 29,
     }
     assert counted[claim.group(1)] == len(datasets)
     # One sentence per licence, "<Count> is/are <SPDX>", each stating how many carry it.

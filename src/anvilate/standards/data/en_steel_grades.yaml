@@ -1,0 +1,39 @@
+# Nominal strengths of hot-rolled structural steel to Eurocode 3 (schema: standards-data).
+#
+# The nominal yield strength f_y and ultimate strength f_u of each grade, by nominal element
+# thickness, as EN 1993-1-1:2005 Table 3.1 gives them (its simplification of the product
+# standards EN 10025-2/-3/-4). Each grade lists its thickness bands as
+# [max_thickness_mm, f_y_MPa, f_u_MPa], in order: the first band an element at or below
+# `max_thickness` falls in gives its strengths. Table 3.1 covers up to 80 mm; a thicker
+# element is referred to its product standard.
+#
+# The strengths fall with thickness — a 60 mm S355 flange yields at 335 MPa, not 355 — which is
+# the whole reason to record them by band rather than by a single headline value.
+#
+# The values are a published standard's, recorded as facts; EN 1993-1-1 and the EN 10025
+# product standards are not redistributed. Read 2026-12-01 from eurocodeapplied.com's table
+# of design material properties, which reproduces EN 1993-1-1 Table 3.1. Carried: the
+# hot-rolled structural grades S235-S460 (non-alloy EN 10025-2, normalized EN 10025-3,
+# thermomechanical EN 10025-4). Not carried: weathering (W), quenched-and-tempered (Q) and
+# hollow-section (H) grades, which Table 3.1 also lists.
+dataset:
+  name: anvilate-en-steel-grades
+  version: "0.1.0"
+  source: "EN 1993-1-1:2005 Table 3.1 nominal values of yield strength f_y and ultimate strength f_u for hot rolled structural steel, as tabulated by eurocodeapplied.com"
+  license: "CC0-1.0 (strength values only; EN 1993-1-1 and EN 10025 not redistributed)"
+  retrieved: "2026-12-01"
+
+# designation: {standard, bands: [[max_thickness_mm, f_y_MPa, f_u_MPa], ...]}
+grades:
+  "S235": {standard: "EN 10025-2", bands: [[40, 235, 360], [80, 215, 360]]}
+  "S275": {standard: "EN 10025-2", bands: [[40, 275, 430], [80, 255, 410]]}
+  "S355": {standard: "EN 10025-2", bands: [[40, 355, 490], [80, 335, 470]]}
+  "S450": {standard: "EN 10025-2", bands: [[40, 440, 550], [80, 410, 550]]}
+  "S275 N": {standard: "EN 10025-3", bands: [[40, 275, 390], [80, 255, 370]]}
+  "S355 N": {standard: "EN 10025-3", bands: [[40, 355, 490], [80, 335, 470]]}
+  "S420 N": {standard: "EN 10025-3", bands: [[40, 420, 520], [80, 390, 520]]}
+  "S460 N": {standard: "EN 10025-3", bands: [[40, 460, 540], [80, 430, 540]]}
+  "S275 M": {standard: "EN 10025-4", bands: [[40, 275, 370], [80, 255, 360]]}
+  "S355 M": {standard: "EN 10025-4", bands: [[40, 355, 470], [80, 335, 450]]}
+  "S420 M": {standard: "EN 10025-4", bands: [[40, 420, 520], [80, 390, 500]]}
+  "S460 M": {standard: "EN 10025-4", bands: [[40, 460, 540], [80, 430, 530]]}

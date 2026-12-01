@@ -5910,6 +5910,8 @@ _UNBOUNDED_READERS = {
     "ExtrusionProfile": _BUNDLED_TABLE,
     "RolledProfile": _BUNDLED_TABLE,
     "HollowProfile": _BUNDLED_TABLE,
+    "SteelGrade": _BUNDLED_TABLE,
+    "StrengthBand": _BUNDLED_TABLE,
     "HexBolt": _BUNDLED_TABLE,
     "HexNut": _BUNDLED_TABLE,
     "Material": _BUNDLED_TABLE,

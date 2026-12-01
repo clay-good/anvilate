@@ -150,6 +150,14 @@ from .records import (
     require_basis,
 )
 from .resolver import StandardsResolver, default_standards_resolver
+from .steel_grades import (
+    SteelGrade,
+    SteelGradeTable,
+    StrengthBand,
+    UnknownSteelGradeError,
+    canonical_grade,
+    default_steel_grade_table,
+)
 from .threads import (
     ClearanceHoleTable,
     Fit,
@@ -297,9 +305,15 @@ __all__ = [
     "canonical_channel_designation",
     "canonical_designation",
     "canonical_en_hollow_designation",
+    "canonical_grade",
     "cached_aisc_profile_table",
     "default_en_hollow_table",
     "default_profile_table",
+    "default_steel_grade_table",
+    "SteelGrade",
+    "SteelGradeTable",
+    "StrengthBand",
+    "UnknownSteelGradeError",
     "fetch_aisc_profile_table",
     "resolve_profile",
     "Fit",

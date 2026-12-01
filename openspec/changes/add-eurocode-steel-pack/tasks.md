@@ -20,7 +20,18 @@ Depends on `add-standards-effectivity` (design basis and edition) and
       clause. A γ below 1 is refused; a value outside a recommended bound is reported by
       `outside_recommendation` rather than refused, since an annex may choose outside.
       Nothing defaults to an annex: the resistances still take their factors explicitly)
-- [ ] 1.3 Steel grade records S235 to S460 by thickness range, cited to the product standard
+- [x] 1.3 Steel grade records S235 to S460 by thickness range, cited to the product standard
+      (`anvilate.standards.steel_grades`: `SteelGrade` and `default_steel_grade_table` over a
+      bundled `en_steel_grades.yaml` of EN 1993-1-1 Table 3.1's nominal f_y/f_u for the
+      hot-rolled structural grades S235-S460 (EN 10025-2/-3/-4), each with its two thickness
+      bands (≤40 mm and 40-80 mm). `grade.strength(thickness)` returns the (f_y, f_u) of the
+      band the element falls in — a 60 mm S355 yields at 335 MPa, not 355 — and refuses a
+      thickness beyond 80 mm (Table 3.1's range) rather than guessing. `S355`, `s355nl` and
+      `S460 ML` all resolve (the L sub-grades share the strengths). Read from
+      eurocodeapplied.com's reproduction of Table 3.1; a test holds every grade to both bands.
+      Not carried: weathering (W), quenched (Q) and hollow-section (H) grades, which Table 3.1
+      also lists but members rarely take; and the wiring that would have the beam screen read
+      the table from a declared grade rather than taking f_y as an argument)
 - [ ] 1.4 European profiles through the open-geometry importer; properties computed
       (IPE, HEA, HEB and HEM — 90 profiles — resolve offline from the bundled table at
       dataset v0.2.0, with properties computed and the root fillets included in W_pl. HEB and

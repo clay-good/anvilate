@@ -705,3 +705,15 @@ standards.default_edition_differences
 standards.edition_differences.default_edition_differences
 standards.effectivity.standard_identity
 standards.standard_identity
+standards.SteelGrade
+standards.SteelGradeTable
+standards.StrengthBand
+standards.UnknownSteelGradeError
+standards.canonical_grade
+standards.default_steel_grade_table
+standards.steel_grades.SteelGrade
+standards.steel_grades.SteelGradeTable
+standards.steel_grades.StrengthBand
+standards.steel_grades.UnknownSteelGradeError
+standards.steel_grades.canonical_grade
+standards.steel_grades.default_steel_grade_table
