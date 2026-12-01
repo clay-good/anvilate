@@ -507,7 +507,9 @@ def test_every_shipped_element_reaches_a_mode_or_is_recorded_as_debt() -> None:
     # 44 with the Eurocode hollow section, which fails by yielding and by local buckling of a
     # compressed wall (and, for a slender tube, as a shell). The catalogue carries none of
     # these, the same gap the beam records; one cited local-buckling mode would reach both.
-    assert len(recorded) <= 44, f"the uncatalogued list grew to {len(recorded)}"
+    # 45 with the Eurocode column, which fails by flexural buckling and by squashing — the
+    # member-stability modes the catalogue does not carry, the same gap as the beam and hollow.
+    assert len(recorded) <= 45, f"the uncatalogued list grew to {len(recorded)}"
     assert len(reached) >= 6
 
 
@@ -667,7 +669,9 @@ def test_every_screen_declares_its_modes_or_is_recorded_as_declaring_none() -> N
     # 84 with the Eurocode beam screen, for the reason at the uncatalogued ledger's cap.
     # 85 with the Eurocode hollow-section screen, for the same reason: the catalogue carries
     # no local-buckling or yielding mode a structural steel section reaches.
-    assert len(none) <= 85, f"the declares-none list grew to {len(none)}"
+    # 86 with the Eurocode column screen: flexural buckling and squashing are member-stability
+    # modes the catalogue does not carry, the same gap the beam and hollow screens record.
+    assert len(none) <= 86, f"the declares-none list grew to {len(none)}"
     # The page quotes both counts, and it said "five" while fourteen screens declared one.
     page = (Path(__file__).resolve().parents[1] / "docs" / "failure-mode-coverage.md").read_text()
     stated = f"{len(declares)} screens declare a mode today, and {len(none)} declare none"

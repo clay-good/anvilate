@@ -58,6 +58,7 @@ combination.py:_stack | {mate.id} bolt clearance | a data-coverage limit: the bu
 combination.py:_stack | {mate.id} bolt length | a capability gap: with no nut declared the bolt threads into a tapped hole, and thread engagement is not screened whatever else is declared
 combination.py:build_combination | {mate.id} weld | a capability gap: a weld is a declared joint here, and its strength is screened by a welded_connection element with its own load
 packs/eurocode.py:screen_eurocode_hollow_section | {section.name} section class | a capability gap: a class 4 section needs an effective cross-section (or EN 1993-1-6 for a slender tube), neither of which this pack carries and no user declaration supplies
+packs/eurocode.py:screen_eurocode_column | {column.name} section class | a capability gap: a class 4 column needs an effective cross-section (§6.2.5.3), which this pack does not carry and no user declaration supplies
 packs/parts.py:_bend_radius_entry | name | an answer at one site (the radius is at or over the empirical minimum, which the shop bend table decides); the other site states its need
 industry.py:apply_profile | rule.check | a profile's requirement, not a missing value: the check was never triggered, its inputs are the profile's own words in `needs`, and the check's own screen states its declaration once something runs it
 search.py:evaluate | spec validation | a correction, not a gap: the candidate's own values are what the spec refuses, and the search ranks it infeasible and moves on

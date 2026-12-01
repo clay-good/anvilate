@@ -203,6 +203,7 @@ _BOLTS = "structural.screen_bolted_connection"
 _COLUMN = "structural.screen_column_member"
 _EUROCODE_BEAM = "eurocode.screen_eurocode_beam"
 _EUROCODE_HOLLOW = "eurocode.screen_eurocode_hollow_section"
+_EUROCODE_COLUMN = "eurocode.screen_eurocode_column"
 _GUARDRAIL = "walking_working.screen_guardrail"
 _STAIR = "walking_working.screen_stair"
 _LADDER = "walking_working.screen_fixed_ladder"
@@ -647,6 +648,27 @@ DEFAULT_LIMIT_STATES = LimitStateRegistry(
             "eurocode.hollow_bending",
             "a hollow section's cross-section reaching its bending resistance",
             (_EUROCODE_HOLLOW, "bending"),
+        ),
+        _state(
+            "eurocode.column_section_class",
+            "a column's compressed plate buckling locally before the cross-section reaches "
+            "the squash load",
+            (_EUROCODE_COLUMN, "section class"),
+        ),
+        _state(
+            "eurocode.column_compression",
+            "a column's cross-section yielding under the design axial force",
+            (_EUROCODE_COLUMN, "compression"),
+        ),
+        _state(
+            "eurocode.column_major_axis_buckling",
+            "a column buckling in flexure about its major (y-y) axis",
+            (_EUROCODE_COLUMN, "major-axis (y-y) buckling"),
+        ),
+        _state(
+            "eurocode.column_minor_axis_buckling",
+            "a column buckling in flexure about its minor (z-z) axis",
+            (_EUROCODE_COLUMN, "minor-axis (z-z) buckling"),
         ),
         # 29 CFR 1910 Subpart D's criteria, each a limit state in the ordinary sense: a
         # way the thing stops doing its job. The guardrail's are strength and

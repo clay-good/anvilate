@@ -74,8 +74,10 @@ packs._guarded.disclosed
 packs.electrical.Feeder
 packs.electrical.screen_feeder
 packs.eurocode.EurocodeBeam
+packs.eurocode.EurocodeColumn
 packs.eurocode.EurocodeHollowSection
 packs.eurocode.screen_eurocode_beam
+packs.eurocode.screen_eurocode_column
 packs.eurocode.screen_eurocode_hollow_section
 packs.geotechnical.DrivenPile
 packs.geotechnical.InfiniteSlope

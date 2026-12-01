@@ -43,9 +43,12 @@ from .._models import Named, Provenance
 from ..analysis.beam import i_section_plastic_section_modulus
 from ..analysis.en1993_buckling import (
     buckling_reduction_factor,
+    flexural_buckling_resistance,
     lateral_torsional_buckling_resistance,
     lateral_torsional_curve,
     lateral_torsional_slenderness,
+    reference_slenderness,
+    rolled_i_flexural_buckling_curve,
 )
 from ..analysis.en1993_classification import (
     PartStress,
@@ -60,6 +63,7 @@ from ..analysis.en1993_resistance import (
     NationalParameter,
     bending_resistance,
     bending_resistance_with_shear,
+    compression_resistance,
     hollow_section_shear_area,
     i_section_shear_area,
     national_annex,
@@ -83,8 +87,10 @@ from ._guarded import GuardedInputs
 
 __all__ = [
     "EurocodeBeam",
+    "EurocodeColumn",
     "EurocodeHollowSection",
     "screen_eurocode_beam",
+    "screen_eurocode_column",
     "screen_eurocode_hollow_section",
 ]
 
@@ -93,7 +99,12 @@ _CLASS_CLAUSE = f"{_STANDARD} 5.5.2(6), Table 5.2"
 _SHEAR_CLAUSE = f"{_STANDARD} 6.2.6"
 _BENDING_CLAUSE = f"{_STANDARD} 6.2.5 and 6.2.8"
 _LTB_CLAUSE = f"{_STANDARD} 6.3.2.2"
+_COMPRESSION_CLAUSE = f"{_STANDARD} 6.2.4"
+_BUCKLING_CLAUSE = f"{_STANDARD} 6.3.1, Table 6.2"
 _MAX_YIELD_MPA = 460.0
+
+#: Steel's modulus of elasticity, EN 1993-1-1 §3.2.6: E = 210 000 N/mm².
+_STEEL_E = Quantity(magnitude=210000.0, unit="MPa")
 
 _PROFILE_SOURCE = "the member schedule's EN 10365 IPE, HEA, HEB or HEM designation"
 _HOLLOW_SOURCE = "the member schedule's EN 10210 CHS, SHS or RHS designation"
@@ -389,6 +400,126 @@ class EurocodeHollowSection(GuardedInputs):
         except UnknownSteelGradeError as unknown:
             raise _refuse(str(unknown), subject="grade", source=_STEEL_SOURCE) from unknown
         return grade.strength(self._hollow().wall_thickness.quantity)[0]
+
+
+class EurocodeColumn(GuardedInputs):
+    """A rolled I or H section as an axially compressed member, with its design force.
+
+    ``profile`` names a bundled IPE, HEA, HEB or HEM section. ``design_axial`` is the
+    compression force N_Ed. ``buckling_length_major`` and ``buckling_length_minor`` are the
+    effective buckling lengths L_cr about the major (y-y) and minor (z-z) axes — ``k·L`` for
+    the end restraints, which EN 1993-1-1 does not give, so they are declared. ``gamma_m0``
+    and ``gamma_m1`` are left out to use the recommended values; ``annex_source`` is required
+    with either and refused without one. Only flexural buckling is screened: a torsional or
+    flexural-torsional mode, and any bending, are the caller's to rule out.
+    """
+
+    model_config = ConfigDict(extra="forbid", frozen=True, arbitrary_types_allowed=True)
+    positive_fields = (
+        "yield_strength",
+        "design_axial",
+        "buckling_length_major",
+        "buckling_length_minor",
+    )
+
+    name: Named
+    profile: Named
+    #: The nominal yield strength f_y, or ``None`` to read it from ``grade`` at the profile's
+    #: flange thickness. Exactly one of ``yield_strength`` and ``grade`` is declared.
+    yield_strength: Quantity | None = None
+    #: An EN 1993-1-1 Table 3.1 grade (``S355``, ``S460 N``), whose f_y is read at the
+    #: profile's flange thickness. The alternative to a raw ``yield_strength``.
+    grade: Named | None = None
+    design_axial: Quantity
+    buckling_length_major: Quantity
+    buckling_length_minor: Quantity
+    gamma_m0: float | None = None
+    gamma_m1: float | None = None
+    annex_source: Provenance | None = None
+
+    @model_validator(mode="after")
+    def _a_column_this_pack_can_screen(self) -> EurocodeColumn:
+        for field, dimension in (
+            ("yield_strength", "[pressure]"),
+            ("design_axial", "[force]"),
+            ("buckling_length_major", "[length]"),
+            ("buckling_length_minor", "[length]"),
+        ):
+            value = getattr(self, field)
+            if value is not None and not value.has_dimension(dimension):
+                raise _refuse(
+                    f"{field} must be a {dimension} quantity; got {value.dimensionality}",
+                    subject=field,
+                    source="the drawing, the profile table or the structural analysis",
+                )
+        if (self.yield_strength is None) == (self.grade is None):
+            raise _refuse(
+                "declare the steel exactly once: either yield_strength (the nominal f_y) or "
+                "grade (an EN 1993-1-1 Table 3.1 grade, whose f_y is read at the profile's "
+                "flange thickness)",
+                subject="yield_strength and grade",
+                source=_STEEL_SOURCE,
+            )
+        if self._yield_strength().to("MPa").magnitude > _MAX_YIELD_MPA:
+            raise _refuse(
+                f"yield_strength is {self.yield_strength}, and {_STANDARD} covers steels up "
+                f"to S460 ({_MAX_YIELD_MPA:g} MPa)",
+                subject="yield_strength",
+                source=_STEEL_SOURCE,
+            )
+        overridden = [f for f in ("gamma_m0", "gamma_m1") if getattr(self, f) is not None]
+        if overridden and self.annex_source is None:
+            raise _refuse(
+                f"{' and '.join(overridden)} replaces a recommended value, so annex_source "
+                "must cite the National Annex clause it came from",
+                subject="annex_source",
+                source=_ANNEX_SOURCE,
+            )
+        if self.annex_source is not None and not overridden:
+            raise _refuse(
+                "annex_source cites a National Annex, and neither gamma_m0 nor gamma_m1 is "
+                "taken from it, so it would have no effect",
+                subject="annex_source",
+                source=_ANNEX_SOURCE,
+            )
+        self._annex()
+        self._rolled()
+        return self
+
+    def _annex(self) -> NationalAnnex:
+        """The recommended values, or the column's cited overrides of them."""
+        overrides = [
+            (parameter, value, self.annex_source)
+            for parameter, value in (
+                (NationalParameter.GAMMA_M0, self.gamma_m0),
+                (NationalParameter.GAMMA_M1, self.gamma_m1),
+            )
+            if value is not None
+        ]
+        if not overrides:
+            return recommended_annex()
+        return national_annex("user-supplied National Annex values", overrides=overrides)
+
+    def _rolled(self) -> RolledProfile:
+        try:
+            return default_profile_table().get(self.profile)
+        except UnknownProfileError as unknown:
+            raise _refuse(
+                f"profile {self.profile!r} is not a bundled IPE, HEA, HEB or HEM section: "
+                f"{unknown.args[0]}",
+                subject="profile",
+                source=_PROFILE_SOURCE,
+            ) from unknown
+
+    def _yield_strength(self) -> Quantity:
+        """The nominal f_y: the declared value, or the grade's at the profile's flange thickness."""
+        if self.yield_strength is not None:
+            return self.yield_strength
+        try:
+            grade = default_steel_grade_table().get(self.grade)
+        except UnknownSteelGradeError as unknown:
+            raise _refuse(str(unknown), subject="grade", source=_STEEL_SOURCE) from unknown
+        return grade.strength(self._rolled().flange_thickness.quantity)[0]
 
 
 def _plastic_modulus(profile: RolledProfile) -> Quantity:
@@ -809,6 +940,120 @@ def screen_eurocode_hollow_section(section: EurocodeHollowSection) -> Scorecard:
                 symbols=("M_Ed", "M_Rd"),
                 detail=f"cross-section bending on {modulus_name}; {gamma_m0_note}",
                 reference=_BENDING_CLAUSE,
+            )
+        )
+    return Scorecard(entries=tuple(entries))
+
+
+def screen_eurocode_column(column: EurocodeColumn) -> Scorecard:
+    """Screen a :class:`EurocodeColumn` to EN 1993-1-1:2005 and return its scorecard.
+
+    Four entries: section class (in compression), cross-section compression resistance, and
+    flexural buckling about each of the major (y-y) and minor (z-z) axes. The governing
+    buckling check is the weaker of the two. A class 4 section is reported not evaluated,
+    because this pack carries no effective cross-section.
+    """
+    profile, annex = column._rolled(), column._annex()
+    yield_strength = column._yield_strength()
+    section = profile.section()
+    area = section.area
+    height, width = profile.depth.quantity, profile.flange_width.quantity
+    flange = profile.flange_thickness.quantity
+    source_note = default_profile_table().source_note()
+    geometry_note = f"; geometry from {source_note}" if source_note else ""
+    if column.grade is not None:
+        flange_mm = flange.to("mm").magnitude
+        grade_note = (
+            f"; f_y = {yield_strength.to('MPa').magnitude:g} MPa, read for {column.grade} at "
+            f"the {flange_mm:g} mm flange (EN 1993-1-1 Table 3.1)"
+        )
+    else:
+        grade_note = ""
+
+    section_class, web_class, flange_class = rolled_i_section_class(
+        height=height,
+        width=width,
+        web_thickness=profile.web_thickness.quantity,
+        flange_thickness=flange,
+        root_radius=profile.root_radius.quantity,
+        yield_strength=yield_strength,
+        stress=PartStress.COMPRESSION,
+    )
+    entries = [
+        ScorecardEntry(
+            name=f"{column.name} section class",
+            status=(
+                CheckStatus.PASS
+                if section_class <= SectionClass.CLASS_3
+                else CheckStatus.NOT_EVALUATED
+            ),
+            detail=(
+                f"{profile.designation} is class {int(section_class)} in uniform compression "
+                f"(web {int(web_class)}, flange {int(flange_class)}){grade_note}{geometry_note}"
+                if section_class <= SectionClass.CLASS_3
+                else (
+                    f"not evaluated — {profile.designation} is class 4 in compression; an "
+                    "effective cross-section (§6.2.5.3) is not carried by this pack"
+                )
+            ),
+            reference=_CLASS_CLAUSE,
+            underived=Underived(
+                kind=DerivationAbsence.LOOKUP,
+                reason="the class is read from Table 5.2's limits on c/t for a compressed part",
+            ),
+        )
+    ]
+    if section_class > SectionClass.CLASS_3:
+        return Scorecard(entries=tuple(entries))
+
+    gamma_m0_note = _factor_note(annex, NationalParameter.GAMMA_M0)
+    entries.append(
+        _resisted(
+            f"{column.name} compression",
+            demand=column.design_axial,
+            resistance=compression_resistance(
+                area=area, yield_strength=yield_strength, partial_factor_m0=annex.gamma_m0
+            ),
+            unit="kN",
+            symbols=("N_Ed", "N_c"),
+            detail=f"cross-section resistance N_c,Rd = A·f_y/γ_M0; {gamma_m0_note}",
+            reference=_COMPRESSION_CLAUSE,
+        )
+    )
+
+    lambda_1 = reference_slenderness(elastic_modulus=_STEEL_E, yield_strength=yield_strength)
+    gamma_m1_note = _factor_note(annex, NationalParameter.GAMMA_M1)
+    radius_minor = section.radius_of_gyration_transverse or section.radius_of_gyration
+    for axis_name, buckling_length, radius, minor_axis in (
+        ("major-axis (y-y)", column.buckling_length_major, section.radius_of_gyration, False),
+        ("minor-axis (z-z)", column.buckling_length_minor, radius_minor, True),
+    ):
+        slenderness = (buckling_length.to("mm").magnitude / radius.to("mm").magnitude) / lambda_1
+        curve = rolled_i_flexural_buckling_curve(
+            height=height,
+            width=width,
+            flange_thickness=flange,
+            minor_axis=minor_axis,
+            yield_strength=yield_strength,
+        )
+        entries.append(
+            _resisted(
+                f"{column.name} {axis_name} buckling",
+                demand=column.design_axial,
+                resistance=flexural_buckling_resistance(
+                    area=area,
+                    yield_strength=yield_strength,
+                    partial_factor_m1=annex.gamma_m1,
+                    slenderness=slenderness,
+                    curve=curve,
+                ),
+                unit="kN",
+                symbols=("N_Ed", "N_b"),
+                detail=(
+                    f"flexural buckling, curve {curve.value}, slenderness {slenderness:.3f}; "
+                    f"{gamma_m1_note}"
+                ),
+                reference=_BUCKLING_CLAUSE,
             )
         )
     return Scorecard(entries=tuple(entries))

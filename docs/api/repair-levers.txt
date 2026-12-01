@@ -142,6 +142,7 @@ dfm.screen_dfm
 drivetrain.screen_output_speed
 drivetrain.screen_shaft_curve
 eurocode.screen_eurocode_beam
+eurocode.screen_eurocode_column
 eurocode.screen_eurocode_hollow_section
 frame.frame_over_combination_scorecard
 frame.screen_frame

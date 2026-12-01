@@ -570,6 +570,26 @@
       "unit": "MPa"
     }
   },
+  "eurocode_column": {
+    "buckling_length_major": {
+      "magnitude": 6.0,
+      "unit": "m"
+    },
+    "buckling_length_minor": {
+      "magnitude": 4.0,
+      "unit": "m"
+    },
+    "design_axial": {
+      "magnitude": 3000.0,
+      "unit": "kN"
+    },
+    "name": "C1",
+    "profile": "HEB 340",
+    "yield_strength": {
+      "magnitude": 355.0,
+      "unit": "MPa"
+    }
+  },
   "eurocode_hollow_section": {
     "design_moment": {
       "magnitude": 120.0,

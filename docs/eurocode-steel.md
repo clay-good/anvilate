@@ -179,6 +179,34 @@ card = screen_eurocode_hollow_section(EurocodeHollowSection(
 The steel is either a raw `yield_strength` or a `grade`, read from Table 3.1 at the section's
 wall thickness. The same partial-factor and S460 rules as the beam apply.
 
+## A column on a card
+
+`anvilate.packs.eurocode` screens a bundled IPE, HEA, HEB or HEM as a compressed member — the
+`eurocode_column` element. You declare the axial force and the two buckling lengths (`k·L` for
+the end restraints, which EN 1993-1-1 gives no formula for); the screen does the buckling.
+
+```python
+from anvilate.packs.eurocode import EurocodeColumn, screen_eurocode_column
+from anvilate.units import Quantity
+
+Q = Quantity.parse
+card = screen_eurocode_column(EurocodeColumn(
+    name="C1", profile="HEB 340", yield_strength=Q("355 MPa"),
+    design_axial=Q("3000 kN"),
+    buckling_length_major=Q("6 m"), buckling_length_minor=Q("4 m"),
+))
+```
+
+| Entry | Clause of EN 1993-1-1:2005 | Worth knowing |
+| --- | --- | --- |
+| section class | 5.5.2(6), Table 5.2 | classified in uniform compression. A class 4 section is not evaluated |
+| compression | 6.2.4 | the cross-section squash load N_c,Rd = A·f_y/γ_M0 |
+| major-axis (y-y) buckling | 6.3.1, Table 6.2 | the curve is read from the section's h/b, flange thickness and grade |
+| minor-axis (z-z) buckling | 6.3.1, Table 6.2 | always one curve weaker than y-y, so usually the governing check |
+
+Only flexural buckling is screened; a torsional or flexural-torsional mode, and any bending,
+are the caller's to rule out. The buckling resistances take γ_M1, the cross-section one γ_M0.
+
 ## Fillet welds, by the declared method
 
 EN 1993-1-8 gives two methods, and `fillet_weld_utilisations` takes one as a required

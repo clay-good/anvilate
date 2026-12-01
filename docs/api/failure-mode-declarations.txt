@@ -52,6 +52,7 @@ dynamics.isolator_selection_scorecard
 electrical.screen_feeder
 embodied_carbon.embodied_carbon_scorecard
 eurocode.screen_eurocode_beam
+eurocode.screen_eurocode_column
 eurocode.screen_eurocode_hollow_section
 fatigue.gerber_scorecard
 fatigue.goodman_scorecard

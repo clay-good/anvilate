@@ -10,9 +10,11 @@ from pydantic import ValidationError
 from anvilate.analysis.en1993_classification import PartStress, rolled_i_section_class
 from anvilate.packs.eurocode import (
     EurocodeBeam,
+    EurocodeColumn,
     EurocodeHollowSection,
     _plastic_modulus,
     screen_eurocode_beam,
+    screen_eurocode_column,
     screen_eurocode_hollow_section,
 )
 from anvilate.scorecard import CheckStatus
@@ -391,3 +393,100 @@ def test_the_published_hollow_example_screens_through_the_front_door():
     card = screen_spec(parse_spec(dict(part.example)))
     checks = {e.name: e.check_id for e in card.entries if e.name.startswith("H1 ")}
     assert len(checks) == 3 and all(checks.values()), checks
+
+
+# --- The column screen (compression + flexural buckling) ------------------------------------
+
+
+def _column(**changes):
+    base = {
+        "name": "C1",
+        "profile": "HEB 340",
+        "yield_strength": Q("355 MPa"),
+        "design_axial": Q("1000 kN"),
+        "buckling_length_major": Q("4.315 m"),
+        "buckling_length_minor": Q("4.315 m"),
+    }
+    card = screen_eurocode_column(EurocodeColumn(**{**base, **changes}))
+    return card, {e.name.removeprefix("C1 "): e for e in card.entries}
+
+
+def test_a_column_reproduces_the_jrc_report_minor_axis_buckling():
+    """JRC report worked HEB 340: curve c, slenderness 0.75, chi 0.69 about z-z.
+
+    The buckling resistance is chi times the cross-section compression resistance, so their
+    ratio is chi, which the report prints as 0.69."""
+    _, entries = _column()
+    chi_z = _resistance(entries["minor-axis (z-z) buckling"]) / _resistance(entries["compression"])
+    assert chi_z == pytest.approx(0.69, abs=5e-3)
+    assert "curve c" in entries["minor-axis (z-z) buckling"].detail
+    # The cross-section squash load N_c,Rd = A·f_y: HEB 340 is 170.9 cm2 at 355 MPa = 6067 kN.
+    assert _resistance(entries["compression"]) == pytest.approx(170.9e2 * 355 / 1e3, rel=1e-3)
+
+
+def test_the_major_axis_buckles_less_than_the_minor():
+    """The strong axis is stiffer and takes a straighter curve, so it is never the governing
+    buckling check at equal lengths."""
+    _, entries = _column()
+    assert _resistance(entries["major-axis (y-y) buckling"]) > _resistance(
+        entries["minor-axis (z-z) buckling"]
+    )
+    assert "curve b" in entries["major-axis (y-y) buckling"].detail
+
+
+def test_a_longer_column_fails_buckling():
+    card, entries = _column(design_axial=Q("4500 kN"), buckling_length_minor=Q("8 m"))
+    assert entries["minor-axis (z-z) buckling"].status is CheckStatus.FAIL
+    assert card.status is CheckStatus.FAIL
+
+
+def test_a_column_grade_reads_the_yield_at_the_flange():
+    card, entries = _column(grade="S355", yield_strength=None)
+    assert "read for S355 at the 21.5 mm flange" in entries["section class"].detail
+
+
+def test_the_column_steel_is_declared_exactly_once():
+    with pytest.raises(ValidationError, match="declare the steel exactly once"):
+        EurocodeColumn(
+            name="C1",
+            profile="HEB 340",
+            design_axial=Q("1000 kN"),
+            buckling_length_major=Q("4 m"),
+            buckling_length_minor=Q("4 m"),
+        )
+
+
+def test_a_column_annex_override_needs_a_source():
+    with pytest.raises(ValidationError, match="annex_source must cite"):
+        EurocodeColumn(
+            name="C1",
+            profile="HEB 340",
+            yield_strength=Q("355 MPa"),
+            design_axial=Q("1000 kN"),
+            buckling_length_major=Q("4 m"),
+            buckling_length_minor=Q("4 m"),
+            gamma_m1=1.1,
+        )
+
+
+def test_an_unknown_column_profile_is_refused():
+    with pytest.raises(ValidationError, match="not a bundled IPE, HEA, HEB or HEM"):
+        EurocodeColumn(
+            name="C1",
+            profile="HEB 999",
+            yield_strength=Q("355 MPa"),
+            design_axial=Q("1000 kN"),
+            buckling_length_major=Q("4 m"),
+            buckling_length_minor=Q("4 m"),
+        )
+
+
+def test_the_published_column_example_screens_through_the_front_door():
+    from anvilate.patterns import describe_part
+    from anvilate.screening import screen_spec
+    from anvilate.spec import parse_spec
+
+    (part,) = describe_part("eurocode_column")
+    card = screen_spec(parse_spec(dict(part.example)))
+    checks = {e.name: e.check_id for e in card.entries if e.name.startswith("C1 ")}
+    assert len(checks) == 4 and all(checks.values()), checks
