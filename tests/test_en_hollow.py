@@ -289,6 +289,30 @@ def test_a_round_hollow_section_screens_to_en_1993_1_1():
             assert m_pl == pytest.approx(m_rd, rel=5e-3, abs=0.05), designation
 
 
+# A box's plastic modulus W_pl in 10³ mm³, as eurocodeapplied publishes it. The EN 10210
+# rounded corners (r_o = 1.5·t, r_i = 1.0·t) are what make these match: with the AISC
+# `r_o − wall` inner rule the modulus came out 1-2% low.
+_BOX_PLASTIC_MODULUS = {
+    "SHS 40 / 2.6": 5.312,
+    "SHS 90 / 5": 52.99,
+    "SHS 120 / 16": 243.5,
+    "SHS 150 / 16": 410.7,
+    "SHS 220 / 10": 649.8,
+    "SHS 260 / 8": 753.2,
+    "SHS 350 / 10": 1715,
+}
+
+
+def test_a_box_plastic_modulus_matches_the_published_value_with_its_en_corners():
+    """`CrossSection.plastic_modulus` for a square or rectangular box reproduces the W_pl the
+    EN 10210 tables publish, now that it reads the stored inner corner radius (1.0·t) rather
+    than deriving r_o − wall (0.5·t), which left it 1-2% low."""
+    table = default_en_hollow_table()
+    for designation, published in _BOX_PLASTIC_MODULUS.items():
+        wpl = table.get(designation).section().plastic_modulus
+        assert wpl.to("mm**3").magnitude == pytest.approx(published * 1e3, rel=2e-3), designation
+
+
 def test_a_square_takes_half_its_area_and_feeds_the_shear_resistance():
     """A square box's A_v is A/2 (h = b), and it flows into the §6.2.6 plastic shear."""
     shs = default_en_hollow_table().get("SHS 200 / 10")

@@ -534,12 +534,18 @@ class CrossSection(RevalidatedModel):
             plastic = (sizes[0] ** 3 - (sizes[0] - 2 * wall) ** 3) / 6
         else:
             corner = 0.0 if self.corner_radius is None else self.corner_radius.to("mm").magnitude
+            # The inside corner: the stored radius when the section carries one (an EN 10210
+            # box, r_i = 1.0·t while r_o = 1.5·t), else the AISC `corner − wall` rule — the
+            # same choice the area and second moment make, so all three agree on the corners.
+            inner_corner = (
+                max(corner - wall, 0.0)
+                if self.inner_corner_radius is None
+                else self.inner_corner_radius.to("mm").magnitude
+            )
             breadth, depth = sizes
             plastic = (
                 _rounded_rectangle(breadth, depth, corner)[2]
-                - _rounded_rectangle(breadth - 2 * wall, depth - 2 * wall, max(corner - wall, 0.0))[
-                    2
-                ]
+                - _rounded_rectangle(breadth - 2 * wall, depth - 2 * wall, inner_corner)[2]
             )
         return Quantity(magnitude=plastic, unit="mm**3")
 
