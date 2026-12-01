@@ -670,11 +670,15 @@ class CrossSection(RevalidatedModel):
             if inner_corner_radius is None
             else _require_length(inner_corner_radius, "inner_corner_radius")
         )
-        if inner is not None and not 0 <= inner <= min(b, h) / 2 - t:
+        # The inside fillet sits within the outside one, so it is at most the outside radius.
+        # EN 10210 §A.3's nominal r_i = 1.0·t may exceed half the bore and still be applied —
+        # the corner correction is a nominal property, not a drawn fillet — so the bore is not
+        # the bound; the outside radius is.
+        if inner is not None and not 0 <= inner <= corner:
             raise _section_refusal(
-                f"inner_corner_radius ({inner_corner_radius}) must be between zero and half "
-                f"the bore ({width} x {height}, wall {wall_thickness})",
-                subject="inner_corner_radius, width, height, and wall_thickness",
+                f"inner_corner_radius ({inner_corner_radius}) is the inside fillet, at most the "
+                f"outside corner_radius ({corner_radius})",
+                subject="inner_corner_radius and corner_radius",
                 source=_DRAWING_SOURCE,
             )
         area, second_moment, fibre = _box_properties(b, h, t, corner, inner)

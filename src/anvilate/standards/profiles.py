@@ -120,6 +120,13 @@ _EN_SHS = re.compile(
     r"\s{0,8}SHS\s{0,8}(\d{1,4}(?:\.\d)?)\s{0,8}[/xX×]\s{0,8}(\d{1,3}(?:\.\d)?)\s{0,8}",
     re.IGNORECASE,
 )
+# A rectangular `RHS h x b / t`: the two sides then the wall. The two sides are normalised
+# to depth ≥ breadth, so `RHS 30x50 / 5` and `RHS 50x30 / 5` name the one section.
+_EN_RHS = re.compile(
+    r"\s{0,8}RHS\s{0,8}(\d{1,4}(?:\.\d)?)\s{0,8}[xX×]\s{0,8}(\d{1,4}(?:\.\d)?)"
+    r"\s{0,8}[/xX×]\s{0,8}(\d{1,3}(?:\.\d)?)\s{0,8}",
+    re.IGNORECASE,
+)
 
 
 def _hollow_number(text: str) -> str:
@@ -128,15 +135,25 @@ def _hollow_number(text: str) -> str:
 
 
 def canonical_en_hollow_designation(text: str) -> str | None:
-    """``CHS 273 / 5`` or ``SHS 100 / 5`` for any spacing, case or separator of an EN circular
-    or square hollow section, or ``None`` for something else. ``CHS273x5`` and ``shs 100 / 5``
-    both canonicalise here."""
+    """``CHS 273 / 5``, ``SHS 100 / 5`` or ``RHS 200x100 / 8`` for any spacing, case or
+    separator of an EN circular, square or rectangular hollow section, or ``None`` otherwise.
+    ``CHS273x5`` and ``rhs 100x200/8`` both canonicalise here (the rectangle to depth ≥ breadth).
+    """
     circular = _EN_CHS.fullmatch(text)
     if circular is not None:
         return f"CHS {_hollow_number(circular.group(1))} / {_hollow_number(circular.group(2))}"
     square = _EN_SHS.fullmatch(text)
     if square is not None:
         return f"SHS {_hollow_number(square.group(1))} / {_hollow_number(square.group(2))}"
+    rectangle = _EN_RHS.fullmatch(text)
+    if rectangle is not None:
+        depth = max(float(rectangle.group(1)), float(rectangle.group(2)))
+        breadth = min(float(rectangle.group(1)), float(rectangle.group(2)))
+        wall = float(rectangle.group(3))
+        return (
+            f"RHS {_hollow_number(str(depth))}x{_hollow_number(str(breadth))} / "
+            f"{_hollow_number(str(wall))}"
+        )
     return None
 
 
@@ -727,8 +744,8 @@ class EnHollowTable:
             suggestions,
             detail=(
                 f"no record for hollow section {designation!r}{hint} This table holds the "
-                "EN 10210/10219 circular and square hollow sections, written `CHS D / t` "
-                "and `SHS b / t`"
+                "EN 10210 circular, square and rectangular hollow sections, written "
+                "`CHS D / t`, `SHS b / t` and `RHS h x b / t`"
             ),
         )
 
@@ -741,19 +758,30 @@ _EN_HOT_OUTER_WALLS = 1.5
 _EN_HOT_INNER_WALLS = 1.0
 
 
-def _hollow_key(designation: str) -> tuple[str, float, float]:
-    kind, dim, wall = _hollow_dimensions(designation)
-    return (kind, dim, wall)
+def _hollow_key(designation: str) -> tuple[str, float, float, float]:
+    kind, depth, breadth, wall = _hollow_dimensions(designation)
+    return (kind, depth, breadth or 0.0, wall)
 
 
-def _hollow_dimensions(designation: str) -> tuple[str, float, float]:
-    """``("CHS", D, t)`` or ``("SHS", b, t)`` in mm, of a canonical EN hollow designation."""
+def _hollow_dimensions(designation: str) -> tuple[str, float, float | None, float]:
+    """``(kind, depth, breadth, wall)`` in mm of a canonical EN hollow designation: a circular
+    ``("CHS", D, None, t)``, a square ``("SHS", b, b, t)`` or a rectangle ``("RHS", h, b, t)``.
+    """
     circular = _EN_CHS.fullmatch(designation)
     if circular is not None:
-        return "CHS", float(circular.group(1)), float(circular.group(2))
+        return "CHS", float(circular.group(1)), None, float(circular.group(2))
     square = _EN_SHS.fullmatch(designation)
     if square is not None:
-        return "SHS", float(square.group(1)), float(square.group(2))
+        side = float(square.group(1))
+        return "SHS", side, side, float(square.group(2))
+    rectangle = _EN_RHS.fullmatch(designation)
+    if rectangle is not None:
+        return (
+            "RHS",
+            float(rectangle.group(1)),
+            float(rectangle.group(2)),
+            float(rectangle.group(3)),
+        )
     raise ValueError(f"not an EN hollow designation: {designation!r}")
 
 
@@ -777,22 +805,26 @@ def _load_en_hollow(text: str) -> tuple[dict[str, HollowProfile], dict]:
         return Quantity(magnitude=value_mm, unit="mm")
 
     profiles: dict[str, HollowProfile] = {}
-    for designation in (*doc.get("circular", ()), *doc.get("square", ())):
+    for designation in (
+        *doc.get("circular", ()),
+        *doc.get("square", ()),
+        *doc.get("rectangular", ()),
+    ):
         key = canonical_en_hollow_designation(designation)
         if key != designation:
             raise ValueError(f"hollow designation {designation!r} is not in canonical form")
-        kind, dim, wall = _hollow_dimensions(key)
-        if kind == "CHS":
+        kind, depth, breadth, wall = _hollow_dimensions(key)
+        if breadth is None:  # CHS: a circular annulus, no corner
             record: dict = {
                 "designation": key,
-                "depth": _prop(dim, key, "outside diameter"),
+                "depth": _prop(depth, key, "outside diameter"),
                 "wall_thickness": _prop(wall, key, "wall thickness"),
             }
-        else:  # SHS: a square box with the hot-finished EN 10210 corners, derived from t
+        else:  # SHS/RHS: a box with the hot-finished EN 10210 corners, derived from t
             record = {
                 "designation": key,
-                "depth": _prop(dim, key, "side dimension"),
-                "breadth": _prop(dim, key, "side dimension"),
+                "depth": _prop(depth, key, "depth"),
+                "breadth": _prop(breadth, key, "breadth"),
                 "wall_thickness": _prop(wall, key, "wall thickness"),
                 "outer_corner_radius": _mm_quantity(_EN_HOT_OUTER_WALLS * wall),
                 "inner_corner_radius": _mm_quantity(_EN_HOT_INNER_WALLS * wall),

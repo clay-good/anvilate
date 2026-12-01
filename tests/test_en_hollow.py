@@ -74,6 +74,28 @@ _SHS_PUBLISHED = {
     "SHS 350 / 8": (10875, 211.3),
     "SHS 400 / 8": (12475, 318.6),
 }
+# One RHS of every depth (A mm², I_y 10⁶ mm⁴ — the major axis, which `section()` returns).
+_RHS_PUBLISHED = {
+    "RHS 50x30 / 2.6": (382, 0.1218),
+    "RHS 60x40 / 2.6": (486, 0.2358),
+    "RHS 80x40 / 3.2": (716, 0.5718),
+    "RHS 90x50 / 3.2": (844, 0.8913),
+    "RHS 100x50 / 3.2": (908, 1.159),
+    "RHS 120x60 / 3.6": (1230, 2.273),
+    "RHS 140x80 / 4": (1679, 4.406),
+    "RHS 150x100 / 4": (1919, 6.073),
+    "RHS 160x80 / 4": (1839, 6.122),
+    "RHS 180x100 / 4": (2159, 9.445),
+    "RHS 200x100 / 4": (2319, 12.23),
+    "RHS 220x120 / 5": (3273, 21.25),
+    "RHS 250x100 / 5": (3373, 26.1),
+    "RHS 260x140 / 5": (3873, 35.32),
+    "RHS 300x100 / 5": (3873, 41.46),
+    "RHS 350x150 / 5": (4873, 76.55),
+    "RHS 400x120 / 6.3": (6351, 117.9),
+    "RHS 450x250 / 8": (10875, 300.8),
+    "RHS 500x200 / 8": (10875, 340.5),
+}
 
 
 def _mm2(q) -> float:
@@ -86,8 +108,8 @@ def _mm4_e6(q) -> float:
 
 def test_a_section_of_every_size_reproduces_its_published_properties():
     table = default_en_hollow_table()
-    assert len(table) == 404  # 245 CHS + 159 SHS
-    for published in (_CHS_PUBLISHED, _SHS_PUBLISHED):
+    assert len(table) == 662  # 245 CHS + 159 SHS + 258 RHS
+    for published in (_CHS_PUBLISHED, _SHS_PUBLISHED, _RHS_PUBLISHED):
         for designation, (area, inertia) in published.items():
             section = table.get(designation).section()
             assert _mm2(section.area) == pytest.approx(area, rel=3e-3), designation
@@ -95,20 +117,27 @@ def test_a_section_of_every_size_reproduces_its_published_properties():
 
 
 def test_every_bundled_section_is_a_positive_doubly_symmetric_section():
-    """CHS (round) and SHS (square) are both doubly symmetric: equal strong and weak inertia.
-    A round tube carries no breadth; a square box's breadth equals its depth."""
+    """All three are doubly symmetric. CHS (no breadth) and SHS (breadth = depth) have equal
+    strong and weak inertia; RHS has a deeper major axis, so its breadth is below its depth
+    and its major second moment is the larger."""
     table = default_en_hollow_table()
     for designation in table.designations():
         profile = table.get(designation)
         section = profile.section()
         assert _mm2(section.area) > 0, designation
-        assert _mm4_e6(section.second_moment) == pytest.approx(
-            _mm4_e6(section.second_moment_transverse), rel=1e-9
-        ), designation
+        strong = _mm4_e6(section.second_moment)
+        weak = _mm4_e6(section.second_moment_transverse)
         if designation.startswith("CHS"):
             assert profile.breadth is None, designation
-        else:
+            assert strong == pytest.approx(weak, rel=1e-9), designation
+        elif designation.startswith("SHS"):
             assert profile.breadth.quantity == profile.depth.quantity, designation
+            assert strong == pytest.approx(weak, rel=1e-9), designation
+        else:  # RHS
+            assert profile.breadth.quantity.magnitude < profile.depth.quantity.magnitude, (
+                designation
+            )
+            assert strong >= weak > 0, designation
 
 
 @pytest.mark.parametrize(
@@ -123,6 +152,9 @@ def test_every_bundled_section_is_a_positive_doubly_symmetric_section():
         ("SHS 100 / 5", "SHS 100 / 5"),
         ("shs100x5", "SHS 100 / 5"),
         ("  SHS 200 X 10 ", "SHS 200 / 10"),
+        ("RHS 200x100 / 8", "RHS 200x100 / 8"),
+        ("rhs200x100x8", "RHS 200x100 / 8"),
+        ("RHS 100x200 / 8", "RHS 200x100 / 8"),  # swapped sides normalise to depth >= breadth
     ],
 )
 def test_a_designation_resolves_however_it_is_written(written, canonical):
@@ -133,7 +165,16 @@ def test_a_designation_resolves_however_it_is_written(written, canonical):
 
 @pytest.mark.parametrize(
     "written",
-    ["CHS 273 / 7", "CHS 200 / 5", "CHS 1500 / 10", "SHS 100 / 7", "SHS 45 / 3", "HSS6X4X1/4"],
+    [
+        "CHS 273 / 7",
+        "CHS 200 / 5",
+        "CHS 1500 / 10",
+        "SHS 100 / 7",
+        "SHS 45 / 3",
+        "RHS 200x100 / 7",
+        "RHS 999x111 / 8",
+        "HSS6X4X1/4",
+    ],
 )
 def test_a_tube_the_table_does_not_hold_is_refused(written):
     """A wall or size the standard does not roll is refused, never snapped to a neighbour."""
@@ -158,3 +199,4 @@ def test_the_table_carries_its_source_and_version():
 def test_resolve_returns_a_hollow_profile():
     assert isinstance(resolve_profile("CHS 323.9 / 10"), HollowProfile)
     assert isinstance(resolve_profile("SHS 200 / 10"), HollowProfile)
+    assert isinstance(resolve_profile("RHS 300x200 / 10"), HollowProfile)
