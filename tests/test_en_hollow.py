@@ -4,7 +4,12 @@ from __future__ import annotations
 
 import pytest
 
-from anvilate.analysis.en1993_classification import en1993_epsilon, tubular_section_class
+from anvilate.analysis.en1993_classification import (
+    PartStress,
+    en1993_epsilon,
+    rolled_box_section_class,
+    tubular_section_class,
+)
 from anvilate.analysis.en1993_resistance import hollow_section_shear_area, shear_resistance
 from anvilate.standards.profiles import (
     EnHollowTable,
@@ -301,6 +306,50 @@ _BOX_PLASTIC_MODULUS = {
     "SHS 260 / 8": 753.2,
     "SHS 350 / 10": 1715,
 }
+
+
+# A box's section class in major-axis bending at S235, as eurocodeapplied publishes it. The
+# stocky sections are class 1; the thin large ones walk through class 2, 3 and 4 as the
+# flange slenderness grows. The flat width c = b − 2t − 2·r_i is what reproduces them — the
+# radius-free b − 3t calls the boundary SHS 260/6.3 class 3 (one class pessimistic).
+_SHS_CLASS_S235 = {
+    "SHS 140 / 25": 1,
+    "SHS 150 / 5": 1,
+    "SHS 150 / 4": 2,
+    "SHS 200 / 5": 2,
+    "SHS 250 / 8": 1,
+    "SHS 250 / 6.3": 2,
+    "SHS 260 / 6.3": 2,
+    "SHS 250 / 5": 4,
+    "SHS 300 / 10": 1,
+    "SHS 300 / 8": 2,
+    "SHS 300 / 6.3": 4,
+    "SHS 350 / 10": 1,
+    "SHS 350 / 8": 3,
+    "SHS 400 / 12.5": 1,
+    "SHS 400 / 10": 2,
+    "SHS 400 / 8": 4,
+}
+
+
+def test_a_box_section_class_reproduces_the_published_value():
+    """`rolled_box_section_class` walks a box from class 1 to class 4 as its flange slenderness
+    grows, matching every published EN 10210 class at S235 — the flat width c = b − 2t − 2·r_i
+    is read from the section's own inner corner radius, the same one its properties use."""
+    table = default_en_hollow_table()
+    for designation, published in _SHS_CLASS_S235.items():
+        profile = table.get(designation)
+        section_class, flange, _web = rolled_box_section_class(
+            depth=profile.depth.quantity,
+            breadth=profile.breadth.quantity,
+            wall_thickness=profile.wall_thickness.quantity,
+            inner_corner_radius=profile.section().inner_corner_radius,
+            yield_strength=Q("235 MPa"),
+            stress=PartStress.BENDING,
+        )
+        assert int(section_class) == published, designation
+        # a square box's flange (uniform compression) is the stricter wall, so it governs
+        assert section_class == flange, designation
 
 
 def test_a_box_plastic_modulus_matches_the_published_value_with_its_en_corners():

@@ -2060,6 +2060,7 @@ from .en1993_classification import (
     en1993_epsilon,
     internal_part_class,
     outstand_flange_class,
+    rolled_box_section_class,
     rolled_i_section_class,
     tubular_section_class,
 )
@@ -4496,6 +4497,7 @@ __all__ = [
     "angle_in_compression_class",
     "tubular_section_class",
     "rolled_i_section_class",
+    "rolled_box_section_class",
     "NationalParameter",
     "NationallyDeterminedParameter",
     "NationalAnnex",

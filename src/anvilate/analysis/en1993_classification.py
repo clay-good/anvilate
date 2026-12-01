@@ -88,6 +88,7 @@ __all__ = [
     "angle_in_compression_class",
     "tubular_section_class",
     "rolled_i_section_class",
+    "rolled_box_section_class",
 ]
 
 _STEEL_SOURCE = "the steel grade's product standard, by the thickness the element is at"
@@ -519,3 +520,70 @@ def rolled_i_section_class(
         stress=PartStress.COMPRESSION,
     )
     return (max(web, flange), web, flange)
+
+
+def rolled_box_section_class(
+    *,
+    depth: Quantity,
+    breadth: Quantity,
+    wall_thickness: Quantity,
+    inner_corner_radius: Quantity,
+    yield_strength: Quantity,
+    stress: PartStress = PartStress.BENDING,
+) -> tuple[SectionClass, SectionClass, SectionClass]:
+    """A rolled square or rectangular hollow section's class, and its flange's and web's
+    (EN 1993-1-1 Table 5.2). Returns ``(section, flange, web)``.
+
+    Both walls of a box are internal parts (supported on both edges), unlike an I-section's
+    outstand flange. In major-axis bending the flange — the wall across ``breadth``, the one
+    the load bears down on — is in uniform compression, and the two webs along ``depth`` are
+    in bending; under uniform compression both are compressed. The section takes the highest,
+    least favourable of the two classes.
+
+    Each wall's flat width is its outside dimension less the two walls and the two inner
+    corner fillets, ``c = dim − 2·t − 2·r_i`` — the value that reproduces every one of the
+    EN 10210 section classes eurocodeapplied publishes (b − 3·t, the radius-free
+    approximation, is one class pessimistic right at the class 2/3 boundary). ``r_i`` is the
+    section's own inner corner radius, the same one its area, inertia and plastic modulus use.
+    """
+    dimensions = {
+        "depth": depth,
+        "breadth": breadth,
+        "wall_thickness": wall_thickness,
+        "inner_corner_radius": inner_corner_radius,
+    }
+    values: dict[str, float] = {}
+    for name, value in dimensions.items():
+        if not isinstance(value, Quantity) or not value.has_dimension("[length]"):
+            raise _refuse(
+                f"{name} must be a [length] quantity; got {value!r}",
+                subject=name,
+                source=_SECTION_SOURCE,
+            )
+        magnitude = require_finite(value.to("mm"), name=name)
+        if magnitude < 0 or (magnitude == 0 and name != "inner_corner_radius"):
+            raise _refuse(
+                f"{name} must be positive; got {value}. A sharp-cornered box takes "
+                f"inner_corner_radius = 0",
+                subject=name,
+                source=_SECTION_SOURCE,
+            )
+        values[name] = magnitude
+
+    t = values["wall_thickness"]
+    flat = 2.0 * t + 2.0 * values["inner_corner_radius"]
+    flange_c = values["breadth"] - flat
+    web_c = values["depth"] - flat
+    for name, c in (("flange", flange_c), ("web", web_c)):
+        if c <= 0:
+            raise _refuse(
+                f"the {name}'s flat width comes out {c:.4g} mm, so the walls and corner "
+                f"fillets consume the whole of it; these are not a rolled box's dimensions",
+                subject="depth, breadth, wall_thickness and inner_corner_radius",
+                source=_SECTION_SOURCE,
+            )
+    epsilon = en1993_epsilon(yield_strength=yield_strength)
+    flange = internal_part_class(ratio=flange_c / t, epsilon=epsilon, stress=PartStress.COMPRESSION)
+    web_stress = PartStress.COMPRESSION if stress is PartStress.COMPRESSION else PartStress.BENDING
+    web = internal_part_class(ratio=web_c / t, epsilon=epsilon, stress=web_stress)
+    return (max(flange, web), flange, web)
