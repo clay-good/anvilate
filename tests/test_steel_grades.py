@@ -150,3 +150,34 @@ def test_the_table_carries_its_source_and_version():
     assert "EN 1993-1-1:2005 Table 3.1" in note
     assert f"v{table.version}" in note and table.retrieved in note
     assert SteelGradeTable({}).source_note() is None
+
+
+def test_the_grade_renderings_show_every_distinguishing_field():
+    """A `__str__` nobody reads can drop the field telling two grades apart and stay green.
+
+    Every field of each model has to appear in its rendering, and the fields checked are the
+    models' own `model_fields`, so adding a field fails this test until the renderer and this
+    list are updated together. (The renderings sweep in tests/test_renderings.py detects only
+    `__str__` bodies; this pins their content.)
+    """
+    grade = default_steel_grade_table().get("S355")
+
+    band = grade.bands[0]
+    assert set(StrengthBand.model_fields) == {
+        "max_thickness",
+        "yield_strength",
+        "ultimate_strength",
+    }
+    rendered_band = str(band)
+    for field in StrengthBand.model_fields:
+        assert str(getattr(band, field)) in rendered_band, field
+
+    assert set(SteelGrade.model_fields) == {"designation", "standard", "bands"}
+    rendered_grade = str(grade)
+    assert str(grade.designation) in rendered_grade
+    assert str(grade.standard) in rendered_grade
+    for a_band in grade.bands:
+        assert str(a_band) in rendered_grade
+    # S355's two bands differ in f_y (355 vs 335 MPa), so a rendering that dropped the second
+    # band or its strengths would read the same for both — this catches that.
+    assert "335 MPa" in rendered_grade and "355 MPa" in rendered_grade
