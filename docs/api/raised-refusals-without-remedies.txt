@@ -11,8 +11,10 @@
 #   mcp.py             five ToolDefinition rules over the library's own tool catalogue
 #   refusal.py         the two guards on building a remedy, which cannot carry one
 #   standards/pipe.py  the bundled pipe-schedule table naming an NPS it has no OD for
-#   standards/profiles.py  seven checks on the bundled profile tables and the pinned
-#                      (sha256-verified) AISC workbook
+#   standards/profiles.py  nine checks on the bundled profile tables and the pinned
+#                      (sha256-verified) AISC workbook, including the EN hollow table's
+#                      designation form
+#   standards/steel_grades.py  the bundled EN grade table's designation form
 #   uncertainty.py     a quantile of no samples, after the caller already needs two
 
 src/anvilate/bundle.py 1
@@ -22,5 +24,6 @@ src/anvilate/keepouts.py 2
 src/anvilate/mcp.py 5
 src/anvilate/refusal.py 2
 src/anvilate/standards/pipe.py 1
-src/anvilate/standards/profiles.py 7
+src/anvilate/standards/profiles.py 9
+src/anvilate/standards/steel_grades.py 1
 src/anvilate/uncertainty.py 1

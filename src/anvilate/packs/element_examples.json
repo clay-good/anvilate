@@ -570,6 +570,22 @@
       "unit": "MPa"
     }
   },
+  "eurocode_hollow_section": {
+    "design_moment": {
+      "magnitude": 120.0,
+      "unit": "kN * m"
+    },
+    "design_shear": {
+      "magnitude": 150.0,
+      "unit": "kN"
+    },
+    "name": "H1",
+    "profile": "CHS 219.1 / 16",
+    "yield_strength": {
+      "magnitude": 355.0,
+      "unit": "MPa"
+    }
+  },
   "feeder": {
     "conductor_ampacity": {
       "magnitude": 115.0,

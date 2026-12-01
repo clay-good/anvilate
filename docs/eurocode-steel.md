@@ -153,6 +153,32 @@ The entries say which were used. No annex is inferred. A steel above S460, or a 
 is not bundled, is refused. Deflection, web bearing, shear buckling, minor-axis bending,
 axial force and torsion are not checked.
 
+## A hollow section on a card
+
+`anvilate.packs.eurocode` screens a bundled EN 10210 circular, square or rectangular hollow
+section as the `eurocode_hollow_section` element. A closed section does not buckle laterally,
+so there is no critical moment to declare and no lateral-torsional check.
+
+```python
+from anvilate.packs.eurocode import EurocodeHollowSection, screen_eurocode_hollow_section
+from anvilate.units import Quantity
+
+Q = Quantity.parse
+card = screen_eurocode_hollow_section(EurocodeHollowSection(
+    name="H1", profile="CHS 219.1 / 16", grade="S355",
+    design_moment=Q("120 kN*m"), design_shear=Q("150 kN"),
+))
+```
+
+| Entry | Clause of EN 1993-1-1:2005 | Worth knowing |
+| --- | --- | --- |
+| section class | 5.5.2(6), Table 5.2 | a tube is read from d/t (limits in ε²); a box from the governing of its two walls. A class 4 section is not evaluated |
+| shear | 6.2.6(3) | A_v is derived from the section — 2·A/π for a tube, A·h/(b+h) for a box — not declared |
+| bending | 6.2.5 | W_pl for class 1–2, W_el for class 3. Above half V_pl,Rd the section's high-shear reduction is not carried, so bending is not evaluated |
+
+The steel is either a raw `yield_strength` or a `grade`, read from Table 3.1 at the section's
+wall thickness. The same partial-factor and S460 rules as the beam apply.
+
 ## Fillet welds, by the declared method
 
 EN 1993-1-8 gives two methods, and `fillet_weld_utilisations` takes one as a required

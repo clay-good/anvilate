@@ -504,7 +504,10 @@ def test_every_shipped_element_reaches_a_mode_or_is_recorded_as_debt() -> None:
     # 43 with the Eurocode beam, which fails the ways the AISC `beam_member` above does: by
     # yielding and by lateral-torsional buckling. The catalogue carries neither, so the fix
     # is one cited mode that reaches both elements.
-    assert len(recorded) <= 43, f"the uncatalogued list grew to {len(recorded)}"
+    # 44 with the Eurocode hollow section, which fails by yielding and by local buckling of a
+    # compressed wall (and, for a slender tube, as a shell). The catalogue carries none of
+    # these, the same gap the beam records; one cited local-buckling mode would reach both.
+    assert len(recorded) <= 44, f"the uncatalogued list grew to {len(recorded)}"
     assert len(reached) >= 6
 
 
@@ -662,7 +665,9 @@ def test_every_screen_declares_its_modes_or_is_recorded_as_declaring_none() -> N
     # requirement the product states, met or not by the tooth counts; it is not a way the
     # machine fails in service, and the catalogue carries nothing it reaches.
     # 84 with the Eurocode beam screen, for the reason at the uncatalogued ledger's cap.
-    assert len(none) <= 84, f"the declares-none list grew to {len(none)}"
+    # 85 with the Eurocode hollow-section screen, for the same reason: the catalogue carries
+    # no local-buckling or yielding mode a structural steel section reaches.
+    assert len(none) <= 85, f"the declares-none list grew to {len(none)}"
     # The page quotes both counts, and it said "five" while fourteen screens declared one.
     page = (Path(__file__).resolve().parents[1] / "docs" / "failure-mode-coverage.md").read_text()
     stated = f"{len(declares)} screens declare a mode today, and {len(none)} declare none"

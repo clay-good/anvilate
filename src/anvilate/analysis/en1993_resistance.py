@@ -699,10 +699,13 @@ def hollow_section_shear_area(
     :func:`shear_resistance`.
     """
     _quantity(area, "[area]", "area", source=_SECTION_SOURCE)
+    # `depth` is validated here, before the branch, so a non-finite outside dimension is
+    # refused even for a round section — whose A_v = 2·A/π does not read it, which would
+    # otherwise let a NaN depth through to a definite answer.
+    _quantity(depth, "[length]", "depth", source=_SECTION_SOURCE)
     a = area.to("mm^2").magnitude
     if breadth is None:
         return Quantity(magnitude=2.0 * a / pi, unit="mm^2")
-    _quantity(depth, "[length]", "depth", source=_SECTION_SOURCE)
     _quantity(breadth, "[length]", "breadth", source=_SECTION_SOURCE)
     h = depth.to("mm").magnitude
     b = breadth.to("mm").magnitude
@@ -736,6 +739,15 @@ def i_section_shear_area(
     if not isinstance(root_radius, Quantity) or not root_radius.has_dimension("[length]"):
         raise _refuse(
             f"root_radius must be a [length] quantity; got {root_radius!r}",
+            subject="root_radius",
+            source=_SECTION_SOURCE,
+        )
+    # Checked here, not through `_quantity`, because a square-cornered section takes
+    # root_radius = 0, which `_quantity`'s positivity would refuse — but a non-finite radius
+    # must still be refused rather than carried into the result.
+    if not isfinite(root_radius.to("mm").magnitude) or root_radius.to("mm").magnitude < 0:
+        raise _refuse(
+            f"root_radius must be a finite, non-negative length; got {root_radius}",
             subject="root_radius",
             source=_SECTION_SOURCE,
         )

@@ -244,6 +244,18 @@ def test_the_shear_area_reproduces_the_published_en_1993_1_1_value():
         assert av.to("mm**2").magnitude == pytest.approx(published, rel=5e-3), designation
 
 
+def test_a_non_finite_depth_is_refused_even_for_a_round_section():
+    """A round section's A_v = 2·A/π does not read `depth`, so a NaN depth would reach a
+    definite answer unless the outside dimension is validated before the branch."""
+    import math
+
+    with pytest.raises(ValueError, match="depth"):
+        hollow_section_shear_area(
+            area=Quantity(magnitude=100.0, unit="cm^2"),
+            depth=Quantity(magnitude=math.nan, unit="mm"),
+        )
+
+
 # A round hollow section's EN 1993-1-1 resistance, as eurocodeapplied publishes it for S235
 # and γ_M0 = 1.0: (W_pl 10³ mm³, V_pl,Rd kN, M_pl,Rd kNm, section class). The slender tubes
 # are class 3 and 4 — the point of carrying the classification, not only the resistance.

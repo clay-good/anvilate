@@ -407,12 +407,13 @@ MODULE_MANIFESTS = ModuleRegistry(
         ),
         _manifest(
             "eurocode",
-            covers=("eurocode_beam",),
-            screens=("screen_eurocode_beam",),
+            covers=("eurocode_beam", "eurocode_hollow_section"),
+            screens=("screen_eurocode_beam", "screen_eurocode_hollow_section"),
             standards=("EN",),
             summary=(
-                "rolled IPE, HEA, HEB and HEM beams to EN 1993-1-1:2005: section class, "
-                "shear, bending with shear, and lateral-torsional buckling"
+                "rolled IPE, HEA, HEB and HEM beams and EN 10210 CHS, SHS and RHS hollow "
+                "sections to EN 1993-1-1:2005: section class, shear, bending with shear, "
+                "and lateral-torsional buckling"
             ),
         ),
         _manifest(

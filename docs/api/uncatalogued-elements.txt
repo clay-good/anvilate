@@ -16,6 +16,7 @@ concrete_bearing
 cover_plate
 driven_pile
 eurocode_beam
+eurocode_hollow_section
 feeder
 fixed_ladder
 guardrail_system

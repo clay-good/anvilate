@@ -50,13 +50,17 @@ from ..analysis.en1993_buckling import (
 from ..analysis.en1993_classification import (
     PartStress,
     SectionClass,
+    en1993_epsilon,
+    rolled_box_section_class,
     rolled_i_section_class,
+    tubular_section_class,
 )
 from ..analysis.en1993_resistance import (
     NationalAnnex,
     NationalParameter,
     bending_resistance,
     bending_resistance_with_shear,
+    hollow_section_shear_area,
     i_section_shear_area,
     national_annex,
     recommended_annex,
@@ -66,12 +70,23 @@ from ..analysis.en1993_resistance import (
 from ..derivation import Derivation, DerivationAbsence, SymbolValue, Underived
 from ..refusal import RefusalError, Remedy
 from ..scorecard import CheckStatus, Need, Scorecard, ScorecardEntry, ValueSource
-from ..standards.profiles import RolledProfile, UnknownProfileError, default_profile_table
+from ..standards.profiles import (
+    HollowProfile,
+    RolledProfile,
+    UnknownProfileError,
+    default_en_hollow_table,
+    default_profile_table,
+)
 from ..standards.steel_grades import UnknownSteelGradeError, default_steel_grade_table
 from ..units import Quantity
 from ._guarded import GuardedInputs
 
-__all__ = ["EurocodeBeam", "screen_eurocode_beam"]
+__all__ = [
+    "EurocodeBeam",
+    "EurocodeHollowSection",
+    "screen_eurocode_beam",
+    "screen_eurocode_hollow_section",
+]
 
 _STANDARD = "EN 1993-1-1:2005"
 _CLASS_CLAUSE = f"{_STANDARD} 5.5.2(6), Table 5.2"
@@ -81,6 +96,8 @@ _LTB_CLAUSE = f"{_STANDARD} 6.3.2.2"
 _MAX_YIELD_MPA = 460.0
 
 _PROFILE_SOURCE = "the member schedule's EN 10365 IPE, HEA, HEB or HEM designation"
+_HOLLOW_SOURCE = "the member schedule's EN 10210 CHS, SHS or RHS designation"
+_SHEAR_ALREADY_FAILED = "the shear check has already failed, so there is nothing to compute"
 _STEEL_SOURCE = "the product standard's yield strength at the flange's thickness"
 _ANNEX_SOURCE = "the National Annex clause the partial factor was read from"
 
@@ -94,6 +111,14 @@ _NEEDS_A_CRITICAL_MOMENT = Need(
 _NEEDS_A_SMALLER_SHEAR = Need(
     declaration="element_params.design_shear",
     takes="a design shear of at most half V_pl,Rd, or a section of class 1 or 2",
+    dimension="[force]",
+    units=("kN", "N"),
+    sources=(ValueSource.USER,),
+)
+_NEEDS_A_SMALLER_SHEAR_HOLLOW = Need(
+    declaration="element_params.design_shear",
+    takes="a design shear of at most half V_pl,Rd (this pack does not reduce a hollow "
+    "section's bending for high shear)",
     dimension="[force]",
     units=("kN", "N"),
     sources=(ValueSource.USER,),
@@ -257,6 +282,115 @@ class EurocodeBeam(GuardedInputs):
         )
 
 
+class EurocodeHollowSection(GuardedInputs):
+    """A hot-finished EN 10210 hollow section in major-axis bending, with its design effects.
+
+    ``profile`` names a bundled circular, square or rectangular hollow section (``CHS 273 / 5``,
+    ``SHS 200 / 6.3``, ``RHS 200x100 / 8``). ``design_moment`` and ``design_shear`` are M_Ed
+    and V_Ed; screened together, so give values that act at the same section or the largest of
+    each. A closed section does not buckle laterally, so there is no critical moment to declare
+    and no lateral-torsional check. ``gamma_m0`` is left out to use the recommended value, and
+    ``annex_source`` is required with it and refused without it.
+    """
+
+    model_config = ConfigDict(extra="forbid", frozen=True, arbitrary_types_allowed=True)
+    positive_fields = ("yield_strength", "design_moment", "design_shear")
+
+    name: Named
+    profile: Named
+    #: The nominal yield strength f_y, or ``None`` to read it from ``grade`` at the section's
+    #: wall thickness. Exactly one of ``yield_strength`` and ``grade`` is declared.
+    yield_strength: Quantity | None = None
+    #: An EN 1993-1-1 Table 3.1 grade (``S355``, ``S460 N``), whose f_y is read at the
+    #: section's wall thickness. The alternative to a raw ``yield_strength``.
+    grade: Named | None = None
+    design_moment: Quantity
+    design_shear: Quantity
+    gamma_m0: float | None = None
+    annex_source: Provenance | None = None
+
+    @model_validator(mode="after")
+    def _a_section_this_pack_can_screen(self) -> EurocodeHollowSection:
+        for field, dimension in (
+            ("yield_strength", "[pressure]"),
+            ("design_moment", "[force] * [length]"),
+            ("design_shear", "[force]"),
+        ):
+            value = getattr(self, field)
+            if value is not None and not value.has_dimension(dimension):
+                raise _refuse(
+                    f"{field} must be a {dimension} quantity; got {value.dimensionality}",
+                    subject=field,
+                    source="the drawing, the section table or the structural analysis",
+                )
+        if (self.yield_strength is None) == (self.grade is None):
+            raise _refuse(
+                "declare the steel exactly once: either yield_strength (the nominal f_y) or "
+                "grade (an EN 1993-1-1 Table 3.1 grade, whose f_y is read at the section's "
+                "wall thickness)",
+                subject="yield_strength and grade",
+                source=_STEEL_SOURCE,
+            )
+        if self._yield_strength().to("MPa").magnitude > _MAX_YIELD_MPA:
+            raise _refuse(
+                f"yield_strength is {self.yield_strength}, and {_STANDARD} covers steels up "
+                f"to S460 ({_MAX_YIELD_MPA:g} MPa)",
+                subject="yield_strength",
+                source=_STEEL_SOURCE,
+            )
+        if self.gamma_m0 is not None and self.annex_source is None:
+            raise _refuse(
+                "gamma_m0 replaces a recommended value, so annex_source must cite the "
+                "National Annex clause it came from",
+                subject="annex_source",
+                source=_ANNEX_SOURCE,
+            )
+        if self.annex_source is not None and self.gamma_m0 is None:
+            raise _refuse(
+                "annex_source cites a National Annex, and gamma_m0 is not taken from it, so "
+                "it would have no effect",
+                subject="annex_source",
+                source=_ANNEX_SOURCE,
+            )
+        self._annex()
+        self._hollow()
+        return self
+
+    def _annex(self) -> NationalAnnex:
+        """The recommended values, or the section's cited override of gamma_m0."""
+        if self.gamma_m0 is None:
+            return recommended_annex()
+        return national_annex(
+            "user-supplied National Annex values",
+            overrides=[(NationalParameter.GAMMA_M0, self.gamma_m0, self.annex_source)],
+        )
+
+    def _hollow(self) -> HollowProfile:
+        try:
+            return default_en_hollow_table().get(self.profile)
+        except UnknownProfileError as unknown:
+            raise _refuse(
+                f"profile {self.profile!r} is not a bundled EN 10210 hollow section: "
+                f"{unknown.args[0]}",
+                subject="profile",
+                source=_HOLLOW_SOURCE,
+            ) from unknown
+
+    def _yield_strength(self) -> Quantity:
+        """The nominal f_y: the declared value, or the grade's at the section's wall thickness.
+
+        EN 1993-1-1 §3.2.1 reads f_y at the element's nominal thickness; a uniform-wall hollow
+        section has the one thickness, so the wall governs.
+        """
+        if self.yield_strength is not None:
+            return self.yield_strength
+        try:
+            grade = default_steel_grade_table().get(self.grade)
+        except UnknownSteelGradeError as unknown:
+            raise _refuse(str(unknown), subject="grade", source=_STEEL_SOURCE) from unknown
+        return grade.strength(self._hollow().wall_thickness.quantity)[0]
+
+
 def _plastic_modulus(profile: RolledProfile) -> Quantity:
     """W_pl,y of a rolled I or H: its three plates plus the four root fillets.
 
@@ -416,7 +550,7 @@ def screen_eurocode_beam(beam: EurocodeBeam) -> Scorecard:
                 reference=_BENDING_CLAUSE,
                 underived=Underived(
                     kind=DerivationAbsence.LOOKUP,
-                    reason="the shear check has already failed, so there is nothing to compute",
+                    reason=_SHEAR_ALREADY_FAILED,
                 ),
             )
         )
@@ -520,4 +654,161 @@ def screen_eurocode_beam(beam: EurocodeBeam) -> Scorecard:
                     reference=_LTB_CLAUSE,
                 )
             )
+    return Scorecard(entries=tuple(entries))
+
+
+def _hollow_class(hollow: HollowProfile, yield_strength: Quantity) -> tuple[SectionClass, str]:
+    """A hollow section's class to EN 1993-1-1 Table 5.2, with a note of how it was read.
+
+    A circular section is read from d/t on sheet 3 (limits in ε²); a square or rectangular one
+    from the governing of its flange and web walls on sheets 1–2 (limits in ε).
+    """
+    if hollow.breadth is None:
+        wall = hollow.wall_thickness.quantity
+        d_over_t = hollow.depth.quantity.to("mm").magnitude / wall.to("mm").magnitude
+        section_class = tubular_section_class(
+            diameter_ratio=d_over_t, epsilon=en1993_epsilon(yield_strength=yield_strength)
+        )
+        return section_class, f"circular, d/t = {d_over_t:.1f}"
+    section_class, flange_class, web_class = rolled_box_section_class(
+        depth=hollow.depth.quantity,
+        breadth=hollow.breadth.quantity,
+        wall_thickness=hollow.wall_thickness.quantity,
+        inner_corner_radius=hollow.inner_corner_radius,
+        yield_strength=yield_strength,
+        stress=PartStress.BENDING,
+    )
+    return section_class, f"box, flange {int(flange_class)}, web {int(web_class)}"
+
+
+def screen_eurocode_hollow_section(section: EurocodeHollowSection) -> Scorecard:
+    """Screen a :class:`EurocodeHollowSection` to EN 1993-1-1:2005 and return its scorecard.
+
+    Three entries: section class, shear and bending. A closed section does not buckle
+    laterally, so there is no lateral-torsional entry. If the shear exceeds V_pl,Rd, bending
+    fails too; if it exceeds half V_pl,Rd, bending is not evaluated, because this pack does
+    not carry a hollow section's high-shear bending reduction.
+    """
+    hollow, annex = section._hollow(), section._annex()
+    yield_strength = section._yield_strength()
+    geometry = hollow.section()
+    source_note = default_en_hollow_table().source_note()
+    geometry_note = f"; geometry from {source_note}" if source_note else ""
+    if section.grade is not None:
+        wall_mm = hollow.wall_thickness.quantity.to("mm").magnitude
+        grade_note = (
+            f"; f_y = {yield_strength.to('MPa').magnitude:g} MPa, read for {section.grade} at "
+            f"the {wall_mm:g} mm wall (EN 1993-1-1 Table 3.1)"
+        )
+    else:
+        grade_note = ""
+
+    section_class, class_note = _hollow_class(hollow, yield_strength)
+    plastic = section_class <= SectionClass.CLASS_2
+    if plastic:
+        modulus, modulus_name = geometry.plastic_modulus, "W_pl"
+    else:
+        modulus, modulus_name = geometry.section_modulus, "W_el"
+    gamma_m0_note = _factor_note(annex, NationalParameter.GAMMA_M0)
+    entries = [
+        ScorecardEntry(
+            name=f"{section.name} section class",
+            status=(
+                CheckStatus.PASS
+                if section_class <= SectionClass.CLASS_3
+                else CheckStatus.NOT_EVALUATED
+            ),
+            detail=(
+                f"{hollow.designation} is class {int(section_class)} in major-axis bending "
+                f"({class_note}), so it bends on {modulus_name} = "
+                f"{modulus.to('cm**3').magnitude:.1f} cm³{grade_note}{geometry_note}"
+                if section_class <= SectionClass.CLASS_3
+                else (
+                    f"not evaluated — {hollow.designation} is class 4 ({class_note}); an "
+                    "effective cross-section (or EN 1993-1-6 for a slender tube) is not "
+                    "carried by this pack"
+                )
+            ),
+            reference=_CLASS_CLAUSE,
+            underived=Underived(
+                kind=DerivationAbsence.LOOKUP,
+                reason="the class is read from Table 5.2's limits on d/t or c/t",
+            ),
+        )
+    ]
+    if section_class > SectionClass.CLASS_3:
+        return Scorecard(entries=tuple(entries))
+
+    shear_area = hollow_section_shear_area(
+        area=geometry.area,
+        depth=hollow.depth.quantity,
+        breadth=None if hollow.breadth is None else hollow.breadth.quantity,
+    )
+    shear_capacity = shear_resistance(
+        shear_area=shear_area,
+        yield_strength=yield_strength,
+        partial_factor_m0=annex.gamma_m0,
+    )
+    entries.append(
+        _resisted(
+            f"{section.name} shear",
+            demand=section.design_shear,
+            resistance=shear_capacity,
+            unit="kN",
+            symbols=("V_Ed", "V_pl"),
+            detail=f"plastic shear resistance on A_v by §6.2.6(3); {gamma_m0_note}",
+            reference=_SHEAR_CLAUSE,
+        )
+    )
+
+    bending_name = f"{section.name} bending"
+    shear_ratio = section.design_shear.to("N").magnitude / shear_capacity.to("N").magnitude
+    if shear_ratio > 1.0:
+        entries.append(
+            ScorecardEntry(
+                name=bending_name,
+                status=CheckStatus.FAIL,
+                detail=(
+                    "V_Ed exceeds V_pl,Rd, so the section fails in shear and has no bending "
+                    "resistance to check"
+                ),
+                reference=_BENDING_CLAUSE,
+                underived=Underived(
+                    kind=DerivationAbsence.LOOKUP,
+                    reason=_SHEAR_ALREADY_FAILED,
+                ),
+            )
+        )
+    elif shear_ratio > 0.5:
+        entries.append(
+            ScorecardEntry(
+                name=bending_name,
+                status=CheckStatus.NOT_EVALUATED,
+                detail=(
+                    "not evaluated — V_Ed exceeds half V_pl,Rd, so bending must be reduced "
+                    "for shear (§6.2.8), and this pack does not carry that reduction for a "
+                    "hollow section"
+                ),
+                reference=_BENDING_CLAUSE,
+                needs=(_NEEDS_A_SMALLER_SHEAR_HOLLOW,),
+            )
+        )
+    else:
+        moment_capacity = bending_resistance(
+            section_class=section_class,
+            yield_strength=yield_strength,
+            partial_factor_m0=annex.gamma_m0,
+            **({"plastic_modulus": modulus} if plastic else {"elastic_modulus": modulus}),
+        )
+        entries.append(
+            _resisted(
+                bending_name,
+                demand=section.design_moment,
+                resistance=moment_capacity,
+                unit="kN*m",
+                symbols=("M_Ed", "M_Rd"),
+                detail=f"cross-section bending on {modulus_name}; {gamma_m0_note}",
+                reference=_BENDING_CLAUSE,
+            )
+        )
     return Scorecard(entries=tuple(entries))

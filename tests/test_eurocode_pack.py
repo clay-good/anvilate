@@ -8,7 +8,13 @@ import pytest
 from pydantic import ValidationError
 
 from anvilate.analysis.en1993_classification import PartStress, rolled_i_section_class
-from anvilate.packs.eurocode import EurocodeBeam, _plastic_modulus, screen_eurocode_beam
+from anvilate.packs.eurocode import (
+    EurocodeBeam,
+    EurocodeHollowSection,
+    _plastic_modulus,
+    screen_eurocode_beam,
+    screen_eurocode_hollow_section,
+)
 from anvilate.scorecard import CheckStatus
 from anvilate.standards.profiles import default_profile_table
 from anvilate.units import Quantity
@@ -287,3 +293,101 @@ def test_a_declaration_the_screen_cannot_use_is_refused(changes, said):
 def test_a_yield_strength_at_the_limit_is_accepted():
     _, entries = _screen(yield_strength=Q("460 MPa"))
     assert entries["section class"].status is CheckStatus.PASS
+
+
+# --- The hollow-section screen --------------------------------------------------------------
+
+# eurocodeapplied's published S235, γ_M0 = 1.0 design resistances: (V_pl,Rd kN, M_c,Rd kN·m).
+_CHS_PUBLISHED_S235 = {
+    "CHS 219.1 / 16": (881.79, 155.42),
+    "CHS 457 / 16": (1914.68, 731.57),
+}
+
+
+def _hollow(**changes):
+    base = {
+        "name": "H1",
+        "profile": "CHS 219.1 / 16",
+        "yield_strength": Q("235 MPa"),
+        "design_moment": Q("20 kN*m"),
+        "design_shear": Q("50 kN"),
+    }
+    card = screen_eurocode_hollow_section(EurocodeHollowSection(**{**base, **changes}))
+    return card, {e.name.removeprefix("H1 "): e for e in card.entries}
+
+
+def test_a_circular_hollow_section_screens_to_its_published_resistances():
+    for designation, (v_pub, m_pub) in _CHS_PUBLISHED_S235.items():
+        _, entries = _hollow(profile=designation)
+        assert _resistance(entries["shear"]) == pytest.approx(v_pub, rel=5e-3)
+        assert _resistance(entries["bending"]) == pytest.approx(m_pub, rel=5e-3)
+
+
+def test_a_square_and_a_rectangular_hollow_section_screen_on_the_plastic_modulus():
+    for designation in ("SHS 200 / 6.3", "RHS 200x100 / 8"):
+        card, entries = _hollow(profile=designation, grade="S355", yield_strength=None)
+        assert set(entries) == {"section class", "shear", "bending"}
+        assert card.status is CheckStatus.PASS
+        assert "box" in entries["section class"].detail
+
+
+def test_a_slender_tube_is_class_4_and_is_not_evaluated():
+    """CHS 914 / 8 is class 4 (d/t past 90ε²): an effective section this pack does not carry."""
+    card, entries = _hollow(profile="CHS 914 / 8")
+    assert set(entries) == {"section class"}
+    assert entries["section class"].status is CheckStatus.NOT_EVALUATED
+
+
+def test_a_closed_section_has_no_lateral_torsional_entry():
+    _, entries = _hollow()
+    assert not any("lateral" in name for name in entries)
+
+
+def test_a_shear_over_half_the_resistance_leaves_bending_unevaluated():
+    card, entries = _hollow(design_shear=Q("700 kN"))  # between 0.5 V_pl and V_pl
+    assert entries["shear"].status is CheckStatus.PASS
+    assert entries["bending"].status is CheckStatus.NOT_EVALUATED
+    assert entries["bending"].needs
+
+
+def test_a_shear_over_the_resistance_fails_bending_too():
+    card, entries = _hollow(design_shear=Q("1300 kN"))
+    assert entries["shear"].status is CheckStatus.FAIL
+    assert entries["bending"].status is CheckStatus.FAIL
+
+
+def test_a_grade_reads_the_hollow_yield_at_the_wall_thickness():
+    card, entries = _hollow(profile="CHS 219.1 / 16", grade="S355", yield_strength=None)
+    assert "read for S355 at the 16 mm wall" in entries["section class"].detail
+
+
+def test_the_hollow_steel_is_declared_exactly_once():
+    with pytest.raises(ValidationError, match="declare the steel exactly once"):
+        EurocodeHollowSection(
+            name="H1",
+            profile="CHS 219.1 / 16",
+            design_moment=Q("20 kN*m"),
+            design_shear=Q("50 kN"),
+        )
+
+
+def test_an_unknown_hollow_profile_is_refused():
+    with pytest.raises(ValidationError, match="not a bundled EN 10210 hollow section"):
+        EurocodeHollowSection(
+            name="H1",
+            profile="CHS 999 / 9",
+            yield_strength=Q("235 MPa"),
+            design_moment=Q("20 kN*m"),
+            design_shear=Q("50 kN"),
+        )
+
+
+def test_the_published_hollow_example_screens_through_the_front_door():
+    from anvilate.patterns import describe_part
+    from anvilate.screening import screen_spec
+    from anvilate.spec import parse_spec
+
+    (part,) = describe_part("eurocode_hollow_section")
+    card = screen_spec(parse_spec(dict(part.example)))
+    checks = {e.name: e.check_id for e in card.entries if e.name.startswith("H1 ")}
+    assert len(checks) == 3 and all(checks.values()), checks

@@ -1361,12 +1361,12 @@ def _for_revision(response: dict[str, Any] | None, revision: str) -> dict[str, A
 _AGENT_RULES = """Anvilate is a local, deterministic engineering checker: you write the
 Design Spec, it validates and screens it. describe_part gives a part's fields and an
 example spec; run_validation and build_part each return a subject the other tools
-take. Fix what a refusal names and call again; never report a check that did not run.
+take. Fix what a refusal names and retry; never report a check that did not run.
 - Write only what the user stated: never invent an interface, dimension, export or
-  load. Ask for a missing one; do not guess.
+  load; ask for it, don't guess.
 - A stated minimum safety factor is constraints.min_safety_factor ({"value": 2.0,
   "origin": "user_stated"}); max_safety_factor is an upper limit only.
-- To screen or draw a part, set element_type to a part below and its fields in
+- To screen or draw a part, set element_type below and its fields in
   element_params. acceptance.tiers is ["T1_analytical"].
 - Copy ids exactly. A quantity is {"magnitude": 50, "unit": "kN"} in the user's units;
   unit products use "*": "kN*m"."""
