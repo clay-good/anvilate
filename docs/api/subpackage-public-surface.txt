@@ -365,6 +365,8 @@ standards.DowelPin
 standards.DowelPinTable
 standards.EN1993_NORMAL_DETAIL_CATEGORIES
 standards.EditionAgreement
+standards.EnChannel
+standards.EnChannelTable
 standards.ExtrusionProfile
 standards.ExtrusionTable
 standards.FatigueCurve
@@ -422,6 +424,7 @@ standards.UnknownBearingError
 standards.UnknownCapScrewError
 standards.UnknownComponentError
 standards.UnknownDowelPinError
+standards.UnknownEnChannelError
 standards.UnknownExtrusionError
 standards.UnknownHexBoltError
 standards.UnknownHexNutError
@@ -468,6 +471,7 @@ standards.default_cap_screw_table
 standards.default_clearance_table
 standards.default_components_db
 standards.default_dowel_pin_table
+standards.default_en_channel_table
 standards.default_extrusion_table
 standards.default_hex_bolt_table
 standards.default_hex_nut_table
@@ -498,6 +502,10 @@ standards.effectivity.design_basis_scorecard
 standards.effectivity.names_a_standard
 standards.effectivity.parse_citation
 standards.en1993_detail_category_curve
+standards.en_channels.EnChannel
+standards.en_channels.EnChannelTable
+standards.en_channels.UnknownEnChannelError
+standards.en_channels.default_en_channel_table
 standards.extrusions.ExtrusionProfile
 standards.extrusions.ExtrusionTable
 standards.extrusions.UnknownExtrusionError

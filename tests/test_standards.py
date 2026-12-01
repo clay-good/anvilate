@@ -901,6 +901,72 @@ def test_iec_flange_unknown_designation_surfaces_gap(iec_flanges) -> None:
     assert exc.value.suggestions  # 215 is the near miss
 
 
+# --- EN channels (EN 10365 Tables 11 and 13) ---
+
+
+@pytest.fixture(scope="module")
+def en_channels():
+    from anvilate.standards import default_en_channel_table
+
+    return default_en_channel_table()
+
+
+def test_en_channel_dimensions_with_citation(en_channels) -> None:
+    # EN 10365 Table 13, UPN 160: h 160, b 65, s 7.5, t 10.5, A 24.0 cm2, G 18.8 kg/m.
+    c = en_channels.get("UPN 160")
+    assert c.height.quantity.to("mm").magnitude == pytest.approx(160.0)
+    assert c.flange_width.quantity.to("mm").magnitude == pytest.approx(65.0)
+    assert c.web_thickness.quantity.to("mm").magnitude == pytest.approx(7.5)
+    assert c.flange_thickness.quantity.to("mm").magnitude == pytest.approx(10.5)
+    assert c.area.quantity.to("cm^2").magnitude == pytest.approx(24.0)
+    assert c.mass.quantity.to("kg/m").magnitude == pytest.approx(18.8)
+    assert "EN 10365" in c.height.citation.source
+    # Table 11, UPE 200 (parallel flange): h 200, b 80, s 6.0, t 11.0.
+    u = en_channels.get("UPE 200")
+    assert u.height.quantity.to("mm").magnitude == pytest.approx(200.0)
+    assert u.flange_width.quantity.to("mm").magnitude == pytest.approx(80.0)
+    assert u.web_thickness.quantity.to("mm").magnitude == pytest.approx(6.0)
+
+
+def test_en_channel_covers_both_families(en_channels) -> None:
+    designations = en_channels.designations()
+    assert sum(d.startswith("UPE") for d in designations) == 14
+    assert sum(d.startswith("UPN") for d in designations) == 18
+    # UPE sorts before UPN, each family in ascending depth.
+    assert designations[0] == "UPE 80" and designations[-1] == "UPN 400"
+
+
+def test_en_channel_area_scales_with_depth(en_channels) -> None:
+    # Within a family the area grows monotonically with the section depth.
+    for family in ("UPE", "UPN"):
+        rows = [en_channels.get(d) for d in en_channels.designations() if d.startswith(family)]
+        areas = [r.area.quantity.to("cm^2").magnitude for r in rows]
+        assert areas == sorted(areas), family
+
+
+def test_en_channel_unknown_designation_surfaces_gap(en_channels) -> None:
+    from anvilate.standards import UnknownEnChannelError
+
+    with pytest.raises(UnknownEnChannelError) as exc:
+        en_channels.get("UPN 170")  # between 160 and 180; a gap, not a guess
+    assert exc.value.suggestions
+
+
+def test_en_channel_citations_expose_the_evidence_trail(en_channels) -> None:
+    citations = en_channels.get("UPE 240").citations()
+    assert set(citations) == {
+        "height",
+        "flange_width",
+        "web_thickness",
+        "flange_thickness",
+        "area",
+        "mass",
+    }
+    for name, cite in citations.items():
+        assert isinstance(cite, PropertyCitation), name
+        assert cite.source and cite.license, name
+
+
 # --- Parallel dowel pins (ISO 2338) ---
 
 
@@ -2118,6 +2184,7 @@ def test_every_bundled_dataset_records_a_redistributable_license():
         "twenty-nine": 29,
         "thirty": 30,
         "thirty-one": 31,
+        "thirty-two": 32,
     }
     assert counted[claim.group(1)] == len(datasets)
     # One sentence per licence, "<Count> is/are <SPDX>", each stating how many carry it.

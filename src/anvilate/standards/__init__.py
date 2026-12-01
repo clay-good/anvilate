@@ -63,6 +63,12 @@ from .effectivity import (
     parse_citation,
     standard_identity,
 )
+from .en_channels import (
+    EnChannel,
+    EnChannelTable,
+    UnknownEnChannelError,
+    default_en_channel_table,
+)
 from .extrusions import (
     ExtrusionProfile,
     ExtrusionTable,
@@ -309,6 +315,10 @@ __all__ = [
     "ExtrusionTable",
     "UnknownExtrusionError",
     "default_extrusion_table",
+    "EnChannel",
+    "EnChannelTable",
+    "UnknownEnChannelError",
+    "default_en_channel_table",
     "RolledProfile",
     "AngleProfile",
     "ChannelProfile",
