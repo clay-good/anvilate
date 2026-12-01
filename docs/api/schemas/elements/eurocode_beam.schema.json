@@ -20,7 +20,7 @@
       "type": "object"
     }
   },
-  "$id": "urn:anvilate:schema:elements:eurocode_beam:1.1.0",
+  "$id": "urn:anvilate:schema:elements:eurocode_beam:1.2.0",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
   "description": "Anvilate pack element 'eurocode_beam': the fields a Design Spec puts in `element_params` when it declares `element_type: eurocode_beam`. Generated from anvilate.packs.eurocode.EurocodeBeam.",
@@ -83,6 +83,18 @@
       "default": null,
       "title": "Gamma M1"
     },
+    "grade": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Grade"
+    },
     "name": {
       "title": "Name",
       "type": "string"
@@ -92,21 +104,35 @@
       "type": "string"
     },
     "shear_area": {
-      "$ref": "#/$defs/Quantity"
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Quantity"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
     },
     "yield_strength": {
-      "$ref": "#/$defs/Quantity"
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Quantity"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
     }
   },
   "required": [
     "name",
     "profile",
-    "yield_strength",
     "design_moment",
-    "design_shear",
-    "shear_area"
+    "design_shear"
   ],
   "title": "EurocodeBeam",
   "type": "object",
-  "x-anvilate-version": "1.1.0"
+  "x-anvilate-version": "1.2.0"
 }

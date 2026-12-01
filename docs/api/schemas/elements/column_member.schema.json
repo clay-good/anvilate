@@ -31,6 +31,17 @@
         "extreme_fibre": {
           "$ref": "#/$defs/Quantity"
         },
+        "inner_corner_radius": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Quantity"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "minor_principal_second_moment": {
           "anyOf": [
             {
@@ -146,7 +157,7 @@
       "type": "object"
     }
   },
-  "$id": "urn:anvilate:schema:elements:column_member:1.8.0",
+  "$id": "urn:anvilate:schema:elements:column_member:1.9.0",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
   "description": "Anvilate pack element 'column_member': the fields a Design Spec puts in `element_params` when it declares `element_type: column_member`. Generated from anvilate.packs.structural.ColumnMember.",
@@ -189,5 +200,5 @@
   ],
   "title": "ColumnMember",
   "type": "object",
-  "x-anvilate-version": "1.8.0"
+  "x-anvilate-version": "1.9.0"
 }
