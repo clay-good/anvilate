@@ -1,4 +1,4 @@
-"""Eurocode 3 steel beams: name an IPE or HEA, declare the design effects, get a scorecard.
+"""Eurocode 3 steel beams: name an IPE, HEA, HEB or HEM, declare the effects, get a scorecard.
 
 :class:`EurocodeBeam` names a bundled profile, and :func:`screen_eurocode_beam` checks it to
 EN 1993-1-1:2005 in major-axis bending: section class, shear, bending with the shear
@@ -74,7 +74,7 @@ _BENDING_CLAUSE = f"{_STANDARD} 6.2.5 and 6.2.8"
 _LTB_CLAUSE = f"{_STANDARD} 6.3.2.2"
 _MAX_YIELD_MPA = 460.0
 
-_PROFILE_SOURCE = "the member schedule's EN 10365 IPE or HEA designation"
+_PROFILE_SOURCE = "the member schedule's EN 10365 IPE, HEA, HEB or HEM designation"
 _STEEL_SOURCE = "the product standard's yield strength at the flange's thickness"
 _ANNEX_SOURCE = "the National Annex clause the partial factor was read from"
 
@@ -202,7 +202,8 @@ class EurocodeBeam(GuardedInputs):
             return default_profile_table().get(self.profile)
         except UnknownProfileError as unknown:
             raise _refuse(
-                f"profile {self.profile!r} is not a bundled IPE or HEA section: {unknown.args[0]}",
+                f"profile {self.profile!r} is not a bundled IPE, HEA, HEB or HEM section: "
+                f"{unknown.args[0]}",
                 subject="profile",
                 source=_PROFILE_SOURCE,
             ) from unknown

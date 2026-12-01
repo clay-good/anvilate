@@ -274,7 +274,7 @@ build rather than going stale in a document.
 | `standards/data/cap_screws.yaml` | ISO 4762 (DIN 912) socket-head cap screw head dimensions | 0.1.0 | CC0-1.0 | 2026-07-08 |
 | `standards/data/dowel_pins.yaml` | ISO 2338 parallel-pin dimensions | 0.1.0 | CC0-1.0 | 2026-07-08 |
 | `standards/data/edition_differences.yaml` | AISC, Comparison of ANSI/AISC 360-22 to ANSI/AISC 360-16 (Desch and Gudhibandi), https://www.aisc.org/media/myzl4doa/2022-to-2016-spec-comparison.pdf | 0.1.0 | CC0-1.0 | 2026-10-08 |
-| `standards/data/en_profiles.yaml` | EN 10365:2017 hot-rolled I and H section dimensions, as tabulated by eurocodeapplied.com (IPE) and prontubeam.com (HEA) | 0.1.0 | CC0-1.0 | 2026-09-19 |
+| `standards/data/en_profiles.yaml` | EN 10365:2017 hot-rolled I and H section dimensions, as tabulated by eurocodeapplied.com (IPE, HEB, HEM) and prontubeam.com (HEA) | 0.2.0 | CC0-1.0 | 2026-12-01 |
 | `standards/data/extrusions.yaml` | T-slot profile geometry (Bosch Rexroth / Misumi HFS common metric convention) | 0.1.0 | CC0-1.0 | 2026-07-08 |
 | `standards/data/hex_bolts.yaml` | ISO 4014 / ISO 4017 hexagon-head bolt and screw head dimensions | 0.1.0 | CC0-1.0 | 2026-07-08 |
 | `standards/data/hex_nuts.yaml` | ISO 4032 style-1 hexagon nut dimensions | 0.1.0 | CC0-1.0 | 2026-07-08 |
@@ -314,15 +314,15 @@ element_params:
   section: IPE 200
 ```
 
-The 42 IPE and HEA profiles of EN 10365 ship in `standards/data/en_profiles.yaml` as their
-five dimensions: depth, flange width, web and flange thickness, and root radius. A name
-resolves in any case, with or without a space, hyphen or underscore, and in EN 10365's own
-spelling of the H series (`HE 300 A` is `HEA 300`). `HE 300 B` is refused rather than read
-as the lighter A section. Resolving a name makes no network call. The section properties are computed from those dimensions
+The 90 IPE, HEA, HEB and HEM profiles of EN 10365 ship in `standards/data/en_profiles.yaml`
+as their five dimensions: depth, flange width, web and flange thickness, and root radius. A
+name resolves in any case, with or without a space, hyphen or underscore, and in EN 10365's
+own spelling of the H series (`HE 300 A` is `HEA 300`, `HE 300 B` is `HEB 300`, `HE 300 M` is
+`HEM 300`). Resolving a name makes no network call. The section properties are computed from those dimensions
 with the root fillets included (`CrossSection.rolled_i_section`). The plate-built I shape
 leaves the fillets out and is 4% short on the area of an IPE 200. A test holds every bundled
-profile to the published tabulations' own area and second moments: IPE to 0.1%, and HEA to
-0.5% because that tabulation rounds its areas. The evidence bundle records the section as a
+profile to the published tabulations' own area and second moments: IPE to 0.1%, HEB and HEM
+to 0.03%, and HEA to 0.5% because that tabulation rounds its areas. The evidence bundle records the section as a
 `section` source with the dataset's citation. A name the table does not hold is refused with
 the profiles it nearly named, and any other section is declared by its properties.
 

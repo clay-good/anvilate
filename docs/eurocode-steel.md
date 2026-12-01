@@ -126,7 +126,7 @@ of a joint layout this module does not model.
 
 ## A beam on a card
 
-`anvilate.packs.eurocode` screens a bundled IPE or HEA as the `eurocode_beam` element. It
+`anvilate.packs.eurocode` screens a bundled IPE, HEA, HEB or HEM as the `eurocode_beam` element. It
 takes design effects, so each check passes at a factor of one.
 
 ```python
@@ -284,7 +284,7 @@ The fillet weld methods are read from Gresnigt's paper as well, which is linked 
 not been read.
 
 Not implemented: §6.3.3's Method 1 (Annex A), steel-grade records by thickness range,
-sections other than IPE and HEA, and screens for anything but a beam. The beam's entries cite
+sections other than IPE, HEA, HEB and HEM, and screens for anything but a beam. The beam's entries cite
 EN 1993-1-1:2005, so a design basis can be compared against that edition. The screen does not
 read the basis itself: under a basis pinning another edition, its entries still carry
 verdicts, and the mismatch shows up only in the design-basis check.

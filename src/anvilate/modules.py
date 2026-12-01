@@ -411,8 +411,8 @@ MODULE_MANIFESTS = ModuleRegistry(
             screens=("screen_eurocode_beam",),
             standards=("EN",),
             summary=(
-                "rolled IPE and HEA beams to EN 1993-1-1:2005: section class, shear, "
-                "bending with shear, and lateral-torsional buckling"
+                "rolled IPE, HEA, HEB and HEM beams to EN 1993-1-1:2005: section class, "
+                "shear, bending with shear, and lateral-torsional buckling"
             ),
         ),
         _manifest(

@@ -73,6 +73,61 @@ _HEA_PUBLISHED = {  # A cm², I_y cm⁴
     "HEA 900": (320.5, 422075),
     "HEA 1000": (346.8, 553846),
 }
+# A mm², I_y 10⁶ mm⁴, as eurocodeapplied.com's EN 10365 table publishes them. Its own
+# derived values, read 2026-12-01, not the dimensions under test — so a mistyped dimension
+# throws the computed A or I_y off these. The computed values land within 0.03%.
+_HEB_PUBLISHED = {
+    "HEB 100": (2604, 4.495),
+    "HEB 120": (3401, 8.644),
+    "HEB 140": (4296, 15.09),
+    "HEB 160": (5425, 24.92),
+    "HEB 180": (6525, 38.31),
+    "HEB 200": (7808, 56.96),
+    "HEB 220": (9104, 80.91),
+    "HEB 240": (10599, 112.6),
+    "HEB 260": (11844, 149.2),
+    "HEB 280": (13136, 192.7),
+    "HEB 300": (14908, 251.7),
+    "HEB 320": (16134, 308.2),
+    "HEB 340": (17090, 366.6),
+    "HEB 360": (18063, 431.9),
+    "HEB 400": (19778, 576.8),
+    "HEB 450": (21798, 798.9),
+    "HEB 500": (23864, 1072),
+    "HEB 550": (25406, 1367),
+    "HEB 600": (26996, 1710),
+    "HEB 650": (28634, 2106),
+    "HEB 700": (30638, 2569),
+    "HEB 800": (33418, 3591),
+    "HEB 900": (37128, 4941),
+    "HEB 1000": (40005, 6447),
+}
+_HEM_PUBLISHED = {
+    "HEM 100": (5324, 11.43),
+    "HEM 120": (6641, 20.18),
+    "HEM 140": (8056, 32.91),
+    "HEM 160": (9705, 50.98),
+    "HEM 180": (11325, 74.83),
+    "HEM 200": (13128, 106.4),
+    "HEM 220": (14944, 146.0),
+    "HEM 240": (19959, 242.9),
+    "HEM 260": (21964, 313.1),
+    "HEM 280": (24016, 395.5),
+    "HEM 300": (30308, 592.0),
+    "HEM 320": (31205, 681.3),
+    "HEM 340": (31583, 763.7),
+    "HEM 360": (31881, 848.7),
+    "HEM 400": (32578, 1041),
+    "HEM 450": (33544, 1315),
+    "HEM 500": (34430, 1619),
+    "HEM 550": (35438, 1980),
+    "HEM 600": (36366, 2374),
+    "HEM 650": (37374, 2817),
+    "HEM 700": (38302, 3293),
+    "HEM 800": (40427, 4426),
+    "HEM 900": (42363, 5704),
+    "HEM 1000": (44421, 7223),
+}
 
 
 def _mm2(value: Quantity) -> float:
@@ -86,7 +141,9 @@ def _mm4(value: Quantity | None) -> float:
 
 def test_every_bundled_profile_reproduces_its_published_properties():
     table = default_profile_table()
-    assert set(table.designations()) == set(_IPE_PUBLISHED) | set(_HEA_PUBLISHED)
+    assert set(table.designations()) == (
+        set(_IPE_PUBLISHED) | set(_HEA_PUBLISHED) | set(_HEB_PUBLISHED) | set(_HEM_PUBLISHED)
+    )
     for designation, (area, strong, weak) in _IPE_PUBLISHED.items():
         section = table.get(designation).section()
         assert _mm2(section.area) == pytest.approx(area, rel=5e-4), designation
@@ -97,6 +154,12 @@ def test_every_bundled_profile_reproduces_its_published_properties():
         section = table.get(designation).section()
         assert _mm2(section.area) / 100 == pytest.approx(area, rel=5e-3), designation
         assert _mm4(section.second_moment) / 1e4 == pytest.approx(strong, rel=5e-3), designation
+    # HEB and HEM in mm² and 10⁶ mm⁴, from a tabulation that keeps more figures than the HEA one.
+    for published in (_HEB_PUBLISHED, _HEM_PUBLISHED):
+        for designation, (area, strong) in published.items():
+            section = table.get(designation).section()
+            assert _mm2(section.area) == pytest.approx(area, rel=1e-3), designation
+            assert _mm4(section.second_moment) / 1e6 == pytest.approx(strong, rel=1e-3), designation
 
 
 def test_the_bundled_table_carries_its_source_and_version():
@@ -170,10 +233,14 @@ def test_a_root_radius_that_cannot_fit_is_refused():
         ("IPE-200", "IPE 200"),
         ("IPE_200", "IPE 200"),
         ("HEA 300", "HEA 300"),
-        # EN 10365's own spelling of the H series, which the table refused before.
+        ("HEB 300", "HEB 300"),
+        ("HEM 300", "HEM 300"),
+        # EN 10365's own spelling of the H series: HE <size> A/B/M.
         ("HE 300 A", "HEA 300"),
+        ("HE 300 B", "HEB 300"),
+        ("HE 1000 M", "HEM 1000"),
         ("HE300A", "HEA 300"),
-        ("he 300a", "HEA 300"),
+        ("he 300b", "HEB 300"),
     ],
 )
 def test_a_designation_resolves_however_it_is_written(written, profile):
@@ -181,9 +248,11 @@ def test_a_designation_resolves_however_it_is_written(written, profile):
     assert default_profile_table().get(written).designation == profile
 
 
-@pytest.mark.parametrize("written", ["HE 300 B", "HE 300 M", "HEB 300", "IPE 2OO", "HE A 300"])
+@pytest.mark.parametrize("written", ["IPE 2OO", "HE A 300", "HEB 42", "HEM 2000"])
 def test_a_near_spelling_of_a_profile_the_table_does_not_hold_is_not_read_as_one_it_does(written):
-    """HE 300 B is a heavier section than HE 300 A; resolving it as the A would under-state it."""
+    """A typo (``IPE 2OO``, ``HE A 300``) or a size the series does not roll (``HEB 42``) is
+    refused, never silently snapped to a neighbour. ``HE 300 B`` is a heavier section than
+    ``HE 300 A``; now that both are bundled, each resolves to its own row."""
     with pytest.raises(UnknownProfileError):
         default_profile_table().get(written)
 

@@ -49,7 +49,10 @@ def test_the_plastic_modulus_includes_the_root_fillets():
     for designation in default_profile_table().designations():
         profile = default_profile_table().get(designation)
         shape = _plastic_modulus(profile).magnitude / profile.section().section_modulus.magnitude
-        assert 1.08 < shape < 1.20, (designation, shape)
+        # Shape factor W_pl/W_el: ~1.10-1.15 for the slender sections, up to 1.24 for the
+        # stockiest HEM (HEM 100, flanges 20 mm on a 120 mm depth). Below 1.08 would mean the
+        # fillets were dropped; above 1.25 would mean they were double-counted.
+        assert 1.08 < shape < 1.25, (designation, shape)
 
 
 def test_no_bundled_profile_is_class_4_up_to_the_steel_limit():

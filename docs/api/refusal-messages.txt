@@ -1427,7 +1427,7 @@ _a_beam_this_pack_can_screen: yield_strength is {self.yield_strength}, and {_STA
 _a_beam_this_pack_can_screen: critical_moment is declared on a continuously restrained beam, which does not buckle laterally, so the two declarations contradict each other
 _a_beam_this_pack_can_screen: {' and '.join(overridden)} replaces a recommended value, so annex_source must cite the National Annex clause it came from
 _a_beam_this_pack_can_screen: annex_source cites a National Annex, and neither gamma_m0 nor gamma_m1 is taken from it, so it would have no effect
-_rolled: profile {self.profile} is not a bundled IPE or HEA section: {unknown.args[0]}
+_rolled: profile {self.profile} is not a bundled IPE, HEA, HEB or HEM section: {unknown.args[0]}
 
 [packs/geotechnical.py]
 _check_geometry: width and length must be positive

@@ -22,16 +22,17 @@ Depends on `add-standards-effectivity` (design basis and edition) and
       Nothing defaults to an annex: the resistances still take their factors explicitly)
 - [ ] 1.3 Steel grade records S235 to S460 by thickness range, cited to the product standard
 - [ ] 1.4 European profiles through the open-geometry importer; properties computed
-      (IPE and HEA resolve offline from the bundled table, with properties computed and the
-      root fillets included in W_pl. The beam card now records the table's source and version:
-      `ProfileTable.source_note()` carries the dataset name, EN 10365 source tabulation and
-      version, and the section-class entry states it — so a resolved profile's dimensions are
-      traceable, not just named. HEB, HEM, UPN, UPE, angles and hollow sections still do not
-      resolve: adding them needs a citable public tabulation of their dimensions **with**
-      independent A and I_y to anchor the compute-vs-published gate, and the eurocodeapplied
-      calculator serves per-profile values only through a stateful AJAX endpoint, not a
-      citable table — resting a bundled dimension on that is the same refusal task 2.2 of
-      `add-equipment-anchorage` records for ACI 318 coefficients)
+      (IPE, HEA, HEB and HEM — 90 profiles — resolve offline from the bundled table at
+      dataset v0.2.0, with properties computed and the root fillets included in W_pl. HEB and
+      HEM were read 2026-12-01 from eurocodeapplied.com's EN 10365 table, the same
+      tabulation the pack already cites for IPE; each row's computed A and I_y land within
+      0.03% of the tabulation's own, which the property gate in `test_profiles.py` holds them
+      to. `HE 300 B`/`HE 300 M` resolve to `HEB 300`/`HEM 300`, and every I-shape exports as
+      `IfcIShapeProfileDef`. The beam card records the table's source and version via
+      `ProfileTable.source_note()`, stated on the section-class entry.
+      UPN and UPE (channels), equal and unequal angles, and hollow sections still do not
+      resolve: channels and angles are singly-symmetric and need `CrossSection.channel`'s
+      weak-axis handling wired through, and a citable dimension-plus-A/I tabulation for each.)
 
 ## 2. Members (EN 1993-1-1)
 

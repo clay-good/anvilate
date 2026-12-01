@@ -2,7 +2,7 @@
 
 A structural check wants a :class:`~anvilate.analysis.section.CrossSection` — area, second
 moments, extreme fibre — and an engineer writes ``IPE 200``. This table bridges the two with
-no network call: the five EN 10365 dimensions of each IPE and HEA profile ship with the
+no network call: the five EN 10365 dimensions of each IPE, HEA, HEB and HEM profile ship with the
 package (``data/en_profiles.yaml``), and :meth:`RolledProfile.section` computes the properties
 from them, root fillets included, with
 :meth:`~anvilate.analysis.section.CrossSection.rolled_i_section`.
@@ -72,11 +72,11 @@ __all__ = [
 Length = Annotated[QuantityProperty, dimensioned("[length]", "profile dimension")]
 
 # A designation as people write it: the series, a separator or none, the nominal depth —
-# and EN 10365's own spelling of the H series, ``HE 200 A``. Bounded on every count, because
-# a spec field is a free string.
+# and EN 10365's own spelling of the H series, ``HE 200 A`` for ``HEA 200`` (likewise B and
+# M). Bounded on every count, because a spec field is a free string.
 _SEP = r"[\s_-]{0,8}"
 _DESIGNATION = re.compile(
-    rf"\s{{0,8}}(?:(IPE|HEA){_SEP}(\d{{2,4}})|HE{_SEP}(\d{{2,4}}){_SEP}A)\s{{0,8}}",
+    rf"\s{{0,8}}(?:(IPE|HEA|HEB|HEM){_SEP}(\d{{2,4}})|HE{_SEP}(\d{{2,4}}){_SEP}([ABM]))\s{{0,8}}",
     re.IGNORECASE,
 )
 _AISC_DESIGNATION = re.compile(
@@ -96,13 +96,13 @@ AISC_SHAPES_V16 = DatasetRecipe(
 
 
 def canonical_designation(text: str) -> str | None:
-    """``IPE 200`` for any spacing, case or separator of it, ``HEA 200`` for ``HE 200 A``, or
-    ``None`` for something else."""
+    """``IPE 200`` for any spacing, case or separator of it, ``HEB 200`` for ``HE 200 B``
+    (likewise HEA and HEM), or ``None`` for something else."""
     match = _DESIGNATION.fullmatch(text)
     if match is None:
         return None
-    if match.group(3) is not None:
-        return f"HEA {int(match.group(3))}"
+    if match.group(3) is not None:  # EN 10365's own spelling, e.g. "HE 200 B"
+        return f"HE{match.group(4).upper()} {int(match.group(3))}"
     return f"{match.group(1).upper()} {int(match.group(2))}"
 
 
@@ -381,7 +381,7 @@ class UnknownProfileError(KeyError):
             detail
             or (
                 f"no record for profile {designation!r}{hint} This table holds the EN 10365 "
-                "IPE and HEA series; any other section is declared by its properties"
+                "IPE, HEA, HEB and HEM series; any other section is declared by its properties"
             )
         )
 
@@ -414,7 +414,7 @@ def _profile_key(designation: str) -> tuple[str, int]:
 
 
 class ProfileTable:
-    """IPE and HEA profiles keyed by designation (``IPE 200``, ``HEA 300``)."""
+    """IPE, HEA, HEB and HEM profiles keyed by designation (``IPE 200``, ``HEB 300``)."""
 
     def __init__(
         self,
@@ -463,7 +463,7 @@ class ProfileTable:
         if key is not None and key in self._profiles:
             return self._profiles[key]
         probe = key or designation.strip()[:32].upper()
-        nearest = _neighbours(probe, list(self._profiles), r"(IPE|HEA) (\d+)")
+        nearest = _neighbours(probe, list(self._profiles), r"(IPE|HEA|HEB|HEM) (\d+)")
         raise UnknownProfileError(
             designation,
             nearest or difflib.get_close_matches(probe, self._profiles, n=3, cutoff=0.6),
@@ -617,7 +617,7 @@ def _load_profiles(text: str) -> tuple[dict[str, RolledProfile], dict]:
 
 @cache
 def default_profile_table() -> ProfileTable:
-    """The bundled EN 10365 IPE and HEA profile table, carrying its source and version."""
+    """The bundled EN 10365 IPE, HEA, HEB and HEM profile table, with its source and version."""
     from importlib.resources import files
 
     text = (files("anvilate.standards") / "data" / "en_profiles.yaml").read_text(encoding="utf-8")
