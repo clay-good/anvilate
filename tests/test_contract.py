@@ -5907,6 +5907,7 @@ _UNBOUNDED_READERS = {
     "SocketHeadCapScrew": _BUNDLED_TABLE,
     "NemaFrame": _BUNDLED_TABLE,
     "IecFrame": _BUNDLED_TABLE,
+    "IecFlange": _BUNDLED_TABLE,
     "DowelPin": _BUNDLED_TABLE,
     "ExtrusionProfile": _BUNDLED_TABLE,
     "RolledProfile": _BUNDLED_TABLE,

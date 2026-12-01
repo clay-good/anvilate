@@ -1,0 +1,41 @@
+# IEC flange-mounted motor dimensions (schema: standards-data).
+#
+# IEC 60072-1:2022 Table 2 — the mounting dimensions of flange-mounted rotating
+# electrical machines, keyed by flange number (the pitch circle diameter M). The
+# pitch circle M carries the fixing holes; the spigot N is the raised locating
+# register the mating part bores to; P is the outside diameter of the flange; S
+# is the free (clearance) fixing-hole diameter of an FF flange, and a machine has
+# `number_of_holes` of them. These are standardized across manufacturers, so a
+# gearbox or pump bolts to the flange directly. Shaft-end dimensions and ratings
+# are deliberately omitted (the same "mount, not body" rule the bearing, NEMA and
+# IEC foot-frame tables follow). The source standard is not redistributed — only
+# the dimension table.
+dataset:
+  name: anvilate-iec-flanges-seed
+  version: "0.1.0"
+  source: "IEC 60072-1:2022 Table 2 flange-mounting dimensions"
+  license: "CC0-1.0 (dimension values only; source standard not redistributed)"
+  retrieved: "2026-12-01"
+
+# designation (flange number = pitch circle M): {pitch_circle (M), spigot (N),
+# outside (P max), free_hole (S), number_of_holes, spigot_fit (ISO tolerance of
+# N), tapped_thread (FT fixing thread)} — lengths in mm.
+flanges:
+  "55": {pitch_circle: 55, spigot: 40, outside: 70, free_hole: 5.8, number_of_holes: 4, spigot_fit: "j6", tapped_thread: "M5"}
+  "65": {pitch_circle: 65, spigot: 50, outside: 80, free_hole: 5.8, number_of_holes: 4, spigot_fit: "j6", tapped_thread: "M5"}
+  "75": {pitch_circle: 75, spigot: 60, outside: 90, free_hole: 5.8, number_of_holes: 4, spigot_fit: "j6", tapped_thread: "M5"}
+  "85": {pitch_circle: 85, spigot: 70, outside: 105, free_hole: 7, number_of_holes: 4, spigot_fit: "j6", tapped_thread: "M6"}
+  "100": {pitch_circle: 100, spigot: 80, outside: 120, free_hole: 7, number_of_holes: 4, spigot_fit: "j6", tapped_thread: "M6"}
+  "115": {pitch_circle: 115, spigot: 95, outside: 140, free_hole: 10, number_of_holes: 4, spigot_fit: "j6", tapped_thread: "M8"}
+  "130": {pitch_circle: 130, spigot: 110, outside: 160, free_hole: 10, number_of_holes: 4, spigot_fit: "j6", tapped_thread: "M8"}
+  "165": {pitch_circle: 165, spigot: 130, outside: 200, free_hole: 12, number_of_holes: 4, spigot_fit: "j6", tapped_thread: "M10"}
+  "215": {pitch_circle: 215, spigot: 180, outside: 250, free_hole: 14.5, number_of_holes: 4, spigot_fit: "j6", tapped_thread: "M12"}
+  "265": {pitch_circle: 265, spigot: 230, outside: 300, free_hole: 14.5, number_of_holes: 4, spigot_fit: "j6", tapped_thread: "M12"}
+  "300": {pitch_circle: 300, spigot: 250, outside: 350, free_hole: 18.5, number_of_holes: 4, spigot_fit: "j6", tapped_thread: "M16"}
+  "350": {pitch_circle: 350, spigot: 300, outside: 400, free_hole: 18.5, number_of_holes: 4, spigot_fit: "h6", tapped_thread: "M16"}
+  "400": {pitch_circle: 400, spigot: 350, outside: 450, free_hole: 18.5, number_of_holes: 8, spigot_fit: "h6", tapped_thread: "M16"}
+  "500": {pitch_circle: 500, spigot: 450, outside: 550, free_hole: 18.5, number_of_holes: 8, spigot_fit: "h6", tapped_thread: "M16"}
+  "600": {pitch_circle: 600, spigot: 550, outside: 660, free_hole: 24, number_of_holes: 8, spigot_fit: "h6", tapped_thread: "M20"}
+  "740": {pitch_circle: 740, spigot: 680, outside: 800, free_hole: 24, number_of_holes: 8, spigot_fit: "h6", tapped_thread: "M20"}
+  "940": {pitch_circle: 940, spigot: 880, outside: 1000, free_hole: 28, number_of_holes: 8, spigot_fit: "h6", tapped_thread: "M24"}
+  "1080": {pitch_circle: 1080, spigot: 1000, outside: 1150, free_hole: 28, number_of_holes: 8, spigot_fit: "h6", tapped_thread: "M24"}

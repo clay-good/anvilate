@@ -114,9 +114,13 @@ from .materials import (
     default_materials_db,
 )
 from .motor_frames import (
+    IecFlange,
+    IecFlangeTable,
     IecFrame,
     IecFrameTable,
+    UnknownIecFlangeError,
     UnknownIecFrameError,
+    default_iec_flange_table,
     default_iec_frame_table,
 )
 from .pipe import (
@@ -265,6 +269,10 @@ __all__ = [
     "IecFrameTable",
     "UnknownIecFrameError",
     "default_iec_frame_table",
+    "IecFlange",
+    "IecFlangeTable",
+    "UnknownIecFlangeError",
+    "default_iec_flange_table",
     "Bearing",
     "BearingTable",
     "UnknownBearingError",

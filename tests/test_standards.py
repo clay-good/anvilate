@@ -849,6 +849,58 @@ def test_iec_frame_citations_expose_the_evidence_trail(iec_frames) -> None:
         assert cite.source and cite.license, name
 
 
+# --- IEC motor flanges (IEC 60072-1 Table 2) ---
+
+
+@pytest.fixture(scope="module")
+def iec_flanges():
+    from anvilate.standards import default_iec_flange_table
+
+    return default_iec_flange_table()
+
+
+def test_iec_flange_mounting_dimensions_with_citation(iec_flanges) -> None:
+    # IEC 60072-1:2022 Table 2, flange 215: M 215, N 180, P 250, S 14.5, 4 holes, j6, M12.
+    f = iec_flanges.get("215")
+    assert f.pitch_circle.quantity.to("mm").magnitude == pytest.approx(215.0)
+    assert f.spigot.quantity.to("mm").magnitude == pytest.approx(180.0)
+    assert f.outside.quantity.to("mm").magnitude == pytest.approx(250.0)
+    assert f.free_hole.quantity.to("mm").magnitude == pytest.approx(14.5)
+    assert f.number_of_holes == 4
+    assert f.spigot_fit == "j6" and f.tapped_thread == "M12"
+    assert "IEC 60072-1" in f.pitch_circle.citation.source
+    # The larger flanges take eight holes and the h6 spigot fit.
+    g = iec_flanges.get("600")
+    assert g.number_of_holes == 8 and g.spigot_fit == "h6"
+    assert g.pitch_circle.quantity.to("mm").magnitude == pytest.approx(600.0)
+
+
+def test_iec_flange_number_is_its_pitch_circle(iec_flanges) -> None:
+    # The flange number IS the pitch circle diameter M, by definition.
+    for designation in iec_flanges.designations():
+        assert iec_flanges.get(designation).pitch_circle.quantity.to("mm").magnitude == int(
+            designation
+        )
+
+
+def test_iec_flange_spigot_is_smaller_than_the_pitch_circle(iec_flanges) -> None:
+    # The locating spigot N sits inside the bolt circle M, which sits inside the outside P.
+    for designation in iec_flanges.designations():
+        rec = iec_flanges.get(designation)
+        n = rec.spigot.quantity.to("mm").magnitude
+        m = rec.pitch_circle.quantity.to("mm").magnitude
+        p = rec.outside.quantity.to("mm").magnitude
+        assert n < m < p, designation
+
+
+def test_iec_flange_unknown_designation_surfaces_gap(iec_flanges) -> None:
+    from anvilate.standards import UnknownIecFlangeError
+
+    with pytest.raises(UnknownIecFlangeError) as exc:
+        iec_flanges.get("216")  # near 215 but not a standard flange; a gap, not a guess
+    assert exc.value.suggestions  # 215 is the near miss
+
+
 # --- Parallel dowel pins (ISO 2338) ---
 
 
@@ -2065,6 +2117,7 @@ def test_every_bundled_dataset_records_a_redistributable_license():
         "twenty-eight": 28,
         "twenty-nine": 29,
         "thirty": 30,
+        "thirty-one": 31,
     }
     assert counted[claim.group(1)] == len(datasets)
     # One sentence per licence, "<Count> is/are <SPDX>", each stating how many carry it.
