@@ -5914,6 +5914,7 @@ _UNBOUNDED_READERS = {
     "HollowProfile": _BUNDLED_TABLE,
     "EnChannel": _BUNDLED_TABLE,
     "UniversalColumn": _BUNDLED_TABLE,
+    "UniversalBeam": _BUNDLED_TABLE,
     "SteelGrade": _BUNDLED_TABLE,
     "StrengthBand": _BUNDLED_TABLE,
     "HexBolt": _BUNDLED_TABLE,

@@ -420,6 +420,8 @@ standards.SpecimenMetadata
 standards.StandardsResolver
 standards.TimberDesignValue
 standards.TimberProperty
+standards.UniversalBeam
+standards.UniversalBeamTable
 standards.UniversalColumn
 standards.UniversalColumnTable
 standards.UnknownBearingError
@@ -436,6 +438,7 @@ standards.UnknownMaterialError
 standards.UnknownPipeError
 standards.UnknownProfileError
 standards.UnknownThreadSizeError
+standards.UnknownUniversalBeamError
 standards.UnknownUniversalColumnError
 standards.UnknownWasherError
 standards.WRITTEN_AGAINST
@@ -486,6 +489,7 @@ standards.default_profile_table
 standards.default_en_hollow_table
 standards.default_standards_resolver
 standards.default_thread_table
+standards.default_universal_beam_table
 standards.default_universal_column_table
 standards.default_washer_table
 standards.design_basis_scorecard
@@ -510,6 +514,10 @@ standards.en_channels.EnChannel
 standards.en_channels.EnChannelTable
 standards.en_channels.UnknownEnChannelError
 standards.en_channels.default_en_channel_table
+standards.en_universal_beams.UniversalBeam
+standards.en_universal_beams.UniversalBeamTable
+standards.en_universal_beams.UnknownUniversalBeamError
+standards.en_universal_beams.default_universal_beam_table
 standards.en_universal_columns.UniversalColumn
 standards.en_universal_columns.UniversalColumnTable
 standards.en_universal_columns.UnknownUniversalColumnError

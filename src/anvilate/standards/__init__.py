@@ -69,6 +69,12 @@ from .en_channels import (
     UnknownEnChannelError,
     default_en_channel_table,
 )
+from .en_universal_beams import (
+    UniversalBeam,
+    UniversalBeamTable,
+    UnknownUniversalBeamError,
+    default_universal_beam_table,
+)
 from .en_universal_columns import (
     UniversalColumn,
     UniversalColumnTable,
@@ -325,6 +331,10 @@ __all__ = [
     "EnChannelTable",
     "UnknownEnChannelError",
     "default_en_channel_table",
+    "UniversalBeam",
+    "UniversalBeamTable",
+    "UnknownUniversalBeamError",
+    "default_universal_beam_table",
     "UniversalColumn",
     "UniversalColumnTable",
     "UnknownUniversalColumnError",

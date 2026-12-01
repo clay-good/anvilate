@@ -967,6 +967,52 @@ def test_en_channel_citations_expose_the_evidence_trail(en_channels) -> None:
         assert cite.source and cite.license, name
 
 
+# --- EN universal beams (EN 10365 Table 7) ---
+
+
+@pytest.fixture(scope="module")
+def universal_beams():
+    from anvilate.standards import default_universal_beam_table
+
+    return default_universal_beam_table()
+
+
+def test_universal_beam_dimensions_with_citation(universal_beams) -> None:
+    # EN 10365 Table 7, UB 457x191x67: h 453.4, b 189.9, s 8.5, t 12.7, A 85.5, G 67.1.
+    b = universal_beams.get("UB 457x191x67")
+    assert b.height.quantity.to("mm").magnitude == pytest.approx(453.4)
+    assert b.flange_width.quantity.to("mm").magnitude == pytest.approx(189.9)
+    assert b.web_thickness.quantity.to("mm").magnitude == pytest.approx(8.5)
+    assert b.flange_thickness.quantity.to("mm").magnitude == pytest.approx(12.7)
+    assert b.area.quantity.to("cm^2").magnitude == pytest.approx(85.5)
+    assert b.mass.quantity.to("kg/m").magnitude == pytest.approx(67.1)
+    assert "EN 10365" in b.height.citation.source
+
+
+def test_universal_beam_table_spans_the_serial_sizes(universal_beams) -> None:
+    designations = universal_beams.designations()
+    assert len(designations) == 91
+    assert designations[0] == "UB 127x76x13"
+    assert designations[-1] == "UB 1016x305x584"
+
+
+def test_universal_beam_mass_matches_the_section_density(universal_beams) -> None:
+    # Mass per metre is the area times steel's density (~0.785 kg/m per cm2).
+    for d in universal_beams.designations():
+        rec = universal_beams.get(d)
+        a = rec.area.quantity.to("cm^2").magnitude
+        g = rec.mass.quantity.to("kg/m").magnitude
+        assert 0.76 < g / a < 0.80, (d, a, g)
+
+
+def test_universal_beam_unknown_designation_surfaces_gap(universal_beams) -> None:
+    from anvilate.standards import UnknownUniversalBeamError
+
+    with pytest.raises(UnknownUniversalBeamError) as exc:
+        universal_beams.get("UB 457x191x68")  # near 67 but not standard; a gap
+    assert exc.value.suggestions
+
+
 # --- EN universal columns (EN 10365 Table 8) ---
 
 
@@ -2233,6 +2279,7 @@ def test_every_bundled_dataset_records_a_redistributable_license():
         "thirty-one": 31,
         "thirty-two": 32,
         "thirty-three": 33,
+        "thirty-four": 34,
     }
     assert counted[claim.group(1)] == len(datasets)
     # One sentence per licence, "<Count> is/are <SPDX>", each stating how many carry it.

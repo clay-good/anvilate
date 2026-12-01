@@ -74,11 +74,10 @@ class EnChannel(RevalidatedModel):
 class UnknownEnChannelError(KeyError):
     """A requested channel designation has no record in the table."""
 
-    def __init__(self, designation: str, suggestions: list[str]) -> None:
+    def __init__(self, message: str, designation: str, suggestions: list[str]) -> None:
         self.designation = designation
         self.suggestions = suggestions
-        hint = f"; did you mean {', '.join(suggestions)}?" if suggestions else ""
-        super().__init__(f"no record for EN channel {designation!r}{hint}")
+        super().__init__(message)
 
 
 class EnChannelTable:
@@ -102,8 +101,10 @@ class EnChannelTable:
         try:
             return self._channels[designation]
         except KeyError:
+            suggestions = difflib.get_close_matches(designation, self._channels, n=3)
+            hint = f"; did you mean {', '.join(suggestions)}?" if suggestions else ""
             raise UnknownEnChannelError(
-                designation, difflib.get_close_matches(designation, self._channels, n=3)
+                f"no record for EN channel {designation!r}{hint}", designation, suggestions
             ) from None
 
     def extension_ids(self) -> list[str]:

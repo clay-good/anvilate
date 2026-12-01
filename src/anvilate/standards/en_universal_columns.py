@@ -73,11 +73,10 @@ class UniversalColumn(RevalidatedModel):
 class UnknownUniversalColumnError(KeyError):
     """A requested universal-column designation has no record in the table."""
 
-    def __init__(self, designation: str, suggestions: list[str]) -> None:
+    def __init__(self, message: str, designation: str, suggestions: list[str]) -> None:
         self.designation = designation
         self.suggestions = suggestions
-        hint = f"; did you mean {', '.join(suggestions)}?" if suggestions else ""
-        super().__init__(f"no record for universal column {designation!r}{hint}")
+        super().__init__(message)
 
 
 class UniversalColumnTable:
@@ -101,8 +100,10 @@ class UniversalColumnTable:
         try:
             return self._columns[designation]
         except KeyError:
+            suggestions = difflib.get_close_matches(designation, self._columns, n=3)
+            hint = f"; did you mean {', '.join(suggestions)}?" if suggestions else ""
             raise UnknownUniversalColumnError(
-                designation, difflib.get_close_matches(designation, self._columns, n=3)
+                f"no record for universal column {designation!r}{hint}", designation, suggestions
             ) from None
 
     def extension_ids(self) -> list[str]:

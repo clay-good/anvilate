@@ -236,11 +236,11 @@ is `not_evaluated` with the reason, never an extrapolation.
 ## Every bundled table says what it may be redistributed under
 
 A table bundled in the package travels with it, so whatever the data is licensed under, a
-redistributor inherits. Each of the thirty-three bundled datasets — the dimension tables, the six industry profiles, the
+redistributor inherits. Each of the thirty-four bundled datasets — the dimension tables, the six industry profiles, the
 materials seed, the MIL-HDBK-5J allowables pack, the welded-joint fatigue pack, the ISO 286
 and ISO 2768 tolerance tables, the process-capability estimates — declares a name, a
 version, the source it was read from, an SPDX licence identifier, and the date it was
-retrieved. Thirty-two are CC0-1.0: the *values* are facts, and no source standard is
+retrieved. Thirty-three are CC0-1.0: the *values* are facts, and no source standard is
 redistributed. MIL-HDBK-5J is itself a US Government work approved for public release.
 One is CC-BY-4.0: the welded-joint fatigue pack, whose test points come from a CC BY
 compilation. Its one condition is credit, and every record it yields carries the dataset's
@@ -276,6 +276,7 @@ build rather than going stale in a document.
 | `standards/data/edition_differences.yaml` | AISC, Comparison of ANSI/AISC 360-22 to ANSI/AISC 360-16 (Desch and Gudhibandi), https://www.aisc.org/media/myzl4doa/2022-to-2016-spec-comparison.pdf | 0.1.0 | CC0-1.0 | 2026-10-08 |
 | `standards/data/en_channels.yaml` | EN 10365:2017 Tables 11 and 13 channel dimensions | 0.1.0 | CC0-1.0 | 2026-12-01 |
 | `standards/data/en_hollow_sections.yaml` | EN 10210-2:2019 circular, square and rectangular hollow section dimensions (hot finished, Annex A/§A.3), as tabulated by eurocodeapplied.com | 0.3.0 | CC0-1.0 | 2026-12-01 |
+| `standards/data/en_universal_beams.yaml` | EN 10365:2017 Table 7 universal beam dimensions | 0.1.0 | CC0-1.0 | 2026-12-01 |
 | `standards/data/en_universal_columns.yaml` | EN 10365:2017 Table 8 universal column dimensions | 0.1.0 | CC0-1.0 | 2026-12-01 |
 | `standards/data/en_profiles.yaml` | EN 10365:2017 hot-rolled I and H section dimensions, as tabulated by eurocodeapplied.com (IPE, HEB, HEM) and prontubeam.com (HEA) | 0.2.0 | CC0-1.0 | 2026-12-01 |
 | `standards/data/en_steel_grades.yaml` | EN 1993-1-1:2005 Table 3.1 nominal values of yield strength f_y and ultimate strength f_u for hot rolled structural steel, as tabulated by eurocodeapplied.com | 0.1.0 | CC0-1.0 | 2026-12-01 |
