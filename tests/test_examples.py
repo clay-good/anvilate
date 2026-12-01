@@ -9873,6 +9873,26 @@ def test_eurocode_classification_example_reproduces_the_reports_two_sections():
     _assert_narrates_computed("eurocode_section_classification.py", namespace)
 
 
+def test_eurocode_beam_grade_example_reads_the_yield_from_the_grade_and_thickness():
+    """A beam naming its grade screens the same as one naming a raw yield, and the grade's
+    f_y falls with thickness — the point of reading it from Table 3.1 rather than typing it."""
+    namespace = runpy.run_path(str(_EXAMPLES / "eurocode_beam_grade.py"))
+    d = namespace["eurocode_beam_grade"]()
+
+    # S355: full strength up to 40 mm, reduced above it.
+    assert d["s355_thin_mpa"] == 355
+    assert d["s355_thick_60mm_mpa"] == 335
+    assert d["s355_thick_60mm_mpa"] < d["s355_thin_mpa"]
+    # The factors the prose quotes: the cross-section bending, and the governing LTB.
+    assert round(d["bending_safety_factor"], 2) == 3.87
+    assert round(d["ltb_safety_factor"], 2) == 1.10
+    # The grade route and the raw-yield route agree, and the card is annotated.
+    screened = namespace["by_grade_matches_by_yield"]()
+    assert screened["match"] is True
+    assert screened["grade_note_on_card"] is True
+    _assert_narrates_computed("eurocode_beam_grade.py", namespace)
+
+
 def test_eurocode_beam_column_example_carries_the_class_through_to_a_resistance():
     """Classification is a branch, not an answer: this is the branch taken.
 
