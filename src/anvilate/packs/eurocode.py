@@ -8,11 +8,13 @@ cites its clause and edition.
 **The effects are design values.** M_Ed and V_Ed come from the project's own combination of
 actions, so each check passes at a factor of one. Nothing here factors a load.
 
+``shear_area`` A_v is derived from the profile by clause 6.2.6(3):
+``en1993_resistance.i_section_shear_area`` gives A − 2·b·t_f + (t_w + 2·r)·t_f for a rolled
+I-section (its root fillets), and ``hollow_section_shear_area`` gives 2·A/π for a tube and
+A·h/(b+h) for a box. Declare ``shear_area`` only to override the derived value.
+
 **What is declared, because nothing here can supply it:**
 
-- ``shear_area`` A_v, from the profile table. Clause 6.2.6(3)'s formula is not read for a
-  rolled I-section (its root fillets), but it is for a hollow section:
-  ``en1993_resistance.hollow_section_shear_area`` gives 2·A/π for a tube and A·h/(b+h) for a box.
 - ``critical_moment`` M_cr, which EN 1993-1-1 gives no formula for. Without it,
   lateral-torsional buckling is not evaluated, unless ``continuously_restrained`` says the
   compression flange is held along its whole length.
@@ -55,6 +57,7 @@ from ..analysis.en1993_resistance import (
     NationalParameter,
     bending_resistance,
     bending_resistance_with_shear,
+    i_section_shear_area,
     national_annex,
     recommended_annex,
     shear_reduction_rho,
@@ -135,7 +138,9 @@ class EurocodeBeam(GuardedInputs):
     grade: Named | None = None
     design_moment: Quantity
     design_shear: Quantity
-    shear_area: Quantity
+    #: The shear area A_v. Left out, it is derived from the profile by EN 1993-1-1 §6.2.6(3)
+    #: (``i_section_shear_area``); declare it only to override that.
+    shear_area: Quantity | None = None
     critical_moment: Quantity | None = None
     continuously_restrained: bool = False
     gamma_m0: float | None = None
@@ -237,6 +242,19 @@ class EurocodeBeam(GuardedInputs):
         except UnknownSteelGradeError as unknown:
             raise _refuse(str(unknown), subject="grade", source=_STEEL_SOURCE) from unknown
         return grade.strength(self._rolled().flange_thickness.quantity)[0]
+
+    def _shear_area(self) -> Quantity:
+        """A_v: the declared value, or the profile's by EN 1993-1-1 §6.2.6(3)."""
+        if self.shear_area is not None:
+            return self.shear_area
+        profile = self._rolled()
+        return i_section_shear_area(
+            area=profile.section().area,
+            flange_width=profile.flange_width.quantity,
+            flange_thickness=profile.flange_thickness.quantity,
+            web_thickness=profile.web_thickness.quantity,
+            root_radius=profile.root_radius.quantity,
+        )
 
 
 def _plastic_modulus(profile: RolledProfile) -> Quantity:
@@ -368,7 +386,7 @@ def screen_eurocode_beam(beam: EurocodeBeam) -> Scorecard:
     ]
 
     shear_capacity = shear_resistance(
-        shear_area=beam.shear_area,
+        shear_area=beam._shear_area(),
         yield_strength=yield_strength,
         partial_factor_m0=annex.gamma_m0,
     )

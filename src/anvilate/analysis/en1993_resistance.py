@@ -85,6 +85,7 @@ __all__ = [
     "bending_resistance",
     "shear_resistance",
     "hollow_section_shear_area",
+    "i_section_shear_area",
     "shear_buckling_check_needed",
     "shear_reduction_rho",
     "bending_resistance_with_shear",
@@ -706,6 +707,44 @@ def hollow_section_shear_area(
     h = depth.to("mm").magnitude
     b = breadth.to("mm").magnitude
     return Quantity(magnitude=a * h / (b + h), unit="mm^2")
+
+
+def i_section_shear_area(
+    *,
+    area: Quantity,
+    flange_width: Quantity,
+    flange_thickness: Quantity,
+    web_thickness: Quantity,
+    root_radius: Quantity,
+) -> Quantity:
+    """The shear area A_v of a rolled I or H section loaded parallel to its web, which is the
+    shear that goes with major-axis bending (EN 1993-1-1 §6.2.6(3)):
+    A_v = A − 2·b·t_f + (t_w + 2·r)·t_f.
+
+    The clause's own formula, with the root radius in it — not the h·t_w approximation, which
+    is a different section for a rolled shape and is why :func:`shear_resistance` takes A_v as
+    given rather than guessing. This reproduces the A_v the profile tables publish (42.69 cm²
+    for an IPE 400, 37.28 for an HEA 300). Feed the result to :func:`shear_resistance`.
+    """
+    _quantity(area, "[area]", "area", source=_SECTION_SOURCE)
+    for name, value in (
+        ("flange_width", flange_width),
+        ("flange_thickness", flange_thickness),
+        ("web_thickness", web_thickness),
+    ):
+        _quantity(value, "[length]", name, source=_SECTION_SOURCE)
+    if not isinstance(root_radius, Quantity) or not root_radius.has_dimension("[length]"):
+        raise _refuse(
+            f"root_radius must be a [length] quantity; got {root_radius!r}",
+            subject="root_radius",
+            source=_SECTION_SOURCE,
+        )
+    a_mm2 = area.to("mm^2").magnitude
+    b = flange_width.to("mm").magnitude
+    t_f = flange_thickness.to("mm").magnitude
+    t_w = web_thickness.to("mm").magnitude
+    r = root_radius.to("mm").magnitude
+    return Quantity(magnitude=a_mm2 - 2.0 * b * t_f + (t_w + 2.0 * r) * t_f, unit="mm^2")
 
 
 def shear_buckling_check_needed(

@@ -108,6 +108,17 @@ def test_shear_is_the_declared_area_at_the_von_mises_yield():
     assert _resistance(entries["shear"]) == pytest.approx(4269 * 355 / sqrt(3) / 1e3, rel=1e-9)
 
 
+def test_an_omitted_shear_area_is_derived_from_the_profile():
+    """Dropping ``shear_area`` reads A_v = 42.69 cm² off the IPE 400 by §6.2.6(3)."""
+    without = {k: v for k, v in _BEAM.items() if k != "shear_area"}
+    beam = EurocodeBeam(**without)
+    assert beam.shear_area is None
+    assert beam._shear_area().to("cm**2").magnitude == pytest.approx(42.69, abs=5e-3)
+    derived = screen_eurocode_beam(beam)
+    entries = {e.name.removeprefix("B1 "): e for e in derived.entries}
+    assert _resistance(entries["shear"]) == pytest.approx(4269 * 355 / sqrt(3) / 1e3, rel=1e-3)
+
+
 def test_high_shear_reduces_the_plastic_moment():
     """Eq. 1.54 worked by hand at V_Ed = 700 kN on the IPE 400."""
     _, entries = _screen(design_shear=Q("700 kN"))
