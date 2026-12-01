@@ -14,8 +14,9 @@ from __future__ import annotations
 import difflib
 import re
 from functools import cache
+from math import isfinite
 
-from pydantic import ConfigDict
+from pydantic import ConfigDict, model_validator
 
 from .._models import Named, Provenance, RevalidatedModel, parse_yaml
 from ..refusal import RefusalError, Remedy
@@ -72,6 +73,29 @@ class StrengthBand(RevalidatedModel):
     yield_strength: Quantity
     ultimate_strength: Quantity
 
+    @model_validator(mode="after")
+    def _a_physical_band(self) -> StrengthBand:
+        for name, quantity, unit in (
+            ("max_thickness", self.max_thickness, "mm"),
+            ("yield_strength", self.yield_strength, "MPa"),
+            ("ultimate_strength", self.ultimate_strength, "MPa"),
+        ):
+            magnitude = quantity.to(unit).magnitude
+            if not (isfinite(magnitude) and magnitude > 0):
+                raise _refuse(
+                    f"{name} must be a positive, finite quantity; got {quantity}",
+                    subject=name,
+                    source=_GRADE_SOURCE,
+                )
+        if self.ultimate_strength.to("MPa").magnitude < self.yield_strength.to("MPa").magnitude:
+            raise _refuse(
+                f"ultimate_strength {self.ultimate_strength} is below yield_strength "
+                f"{self.yield_strength}; a steel does not fail before it yields",
+                subject="ultimate_strength",
+                source=_GRADE_SOURCE,
+            )
+        return self
+
     def __str__(self) -> str:
         return (
             f"t ≤ {self.max_thickness}: f_y = {self.yield_strength}, f_u = {self.ultimate_strength}"
@@ -88,6 +112,25 @@ class SteelGrade(RevalidatedModel):
     #: Bands in increasing thickness order; the first whose ``max_thickness`` a thickness does
     #: not exceed gives its strengths.
     bands: tuple[StrengthBand, ...]
+
+    @model_validator(mode="after")
+    def _bands_are_ordered(self) -> SteelGrade:
+        if not self.bands:
+            raise _refuse(
+                f"grade {self.designation} lists no thickness bands",
+                subject="bands",
+                source=_GRADE_SOURCE,
+            )
+        thicknesses = [band.max_thickness.to("mm").magnitude for band in self.bands]
+        if thicknesses != sorted(set(thicknesses)) or len(set(thicknesses)) != len(thicknesses):
+            raise _refuse(
+                f"grade {self.designation}'s bands must be in strictly increasing thickness "
+                f"order; got {thicknesses} mm. `strength()` returns the first band a thickness "
+                "falls in, so an out-of-order list would hand back the wrong strengths",
+                subject="bands",
+                source=_GRADE_SOURCE,
+            )
+        return self
 
     def strength(self, thickness: Quantity) -> tuple[Quantity, Quantity]:
         """The nominal ``(f_y, f_u)`` for an element of ``thickness``.

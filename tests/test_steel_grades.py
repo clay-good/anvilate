@@ -3,9 +3,12 @@
 from __future__ import annotations
 
 import pytest
+from pydantic import ValidationError
 
 from anvilate.standards.steel_grades import (
+    SteelGrade,
     SteelGradeTable,
+    StrengthBand,
     UnknownSteelGradeError,
     canonical_grade,
     default_steel_grade_table,
@@ -97,6 +100,47 @@ def test_a_grade_the_table_does_not_hold_is_refused_with_a_suggestion():
     assert "did you mean" in str(refused.value) and "S355" in str(refused.value)
     assert canonical_grade("HEB 300") is None
     assert canonical_grade("355") is None
+
+
+def _band(t: float, fy: float, fu: float) -> StrengthBand:
+    return StrengthBand(
+        max_thickness=Q(f"{t} mm"),
+        yield_strength=Q(f"{fy} MPa"),
+        ultimate_strength=Q(f"{fu} MPa"),
+    )
+
+
+def test_a_band_whose_ultimate_is_below_its_yield_is_refused():
+    """A steel does not rupture before it yields; a band that says so is a typo, not a steel."""
+    _band(40, 355, 490)  # fine
+    with pytest.raises(ValidationError):
+        _band(40, 500, 360)
+    with pytest.raises(ValidationError):
+        _band(0, 355, 490)  # a non-positive thickness
+    with pytest.raises(ValidationError):
+        _band(40, -355, 490)
+
+
+def test_bands_out_of_thickness_order_are_refused():
+    """`strength()` returns the first band a thickness falls in, so an unordered list would hand
+    back the wrong f_y silently. The model refuses it instead of answering wrongly."""
+    SteelGrade(
+        designation="S355", standard="EN 10025-2", bands=(_band(40, 355, 490), _band(80, 335, 470))
+    )
+    with pytest.raises(ValidationError):  # reversed
+        SteelGrade(
+            designation="S355",
+            standard="EN 10025-2",
+            bands=(_band(80, 335, 470), _band(40, 355, 490)),
+        )
+    with pytest.raises(ValidationError):  # duplicate boundary
+        SteelGrade(
+            designation="S355",
+            standard="EN 10025-2",
+            bands=(_band(40, 355, 490), _band(40, 335, 470)),
+        )
+    with pytest.raises(ValidationError):  # no bands
+        SteelGrade(designation="S355", standard="EN 10025-2", bands=())
 
 
 def test_the_table_carries_its_source_and_version():
