@@ -84,6 +84,7 @@ __all__ = [
     "buckling_reduction_factor",
     "flexural_buckling_resistance",
     "buckling_may_be_neglected",
+    "rolled_i_flexural_buckling_curve",
     "lateral_torsional_curve",
     "lateral_torsional_slenderness",
     "lateral_torsional_reduction_rolled",
@@ -337,6 +338,67 @@ def buckling_may_be_neglected(
     _quantity(critical_load, "[force]", "critical_load", source=_MEMBER_SOURCE)
     share = axial_force.to("N").magnitude / critical_load.to("N").magnitude
     return share <= _NEGLIGIBLE_LOAD_SHARE
+
+
+_S460_YIELD_MPA = 460.0
+
+
+def rolled_i_flexural_buckling_curve(
+    *,
+    height: Quantity,
+    width: Quantity,
+    flange_thickness: Quantity,
+    minor_axis: bool,
+    yield_strength: Quantity,
+) -> EuropeanBucklingCurve:
+    """The flexural buckling curve of a rolled I or H section (EN 1993-1-1 Table 6.2).
+
+    Table 6.2 selects the curve from three things: the slenderness of the shape (h/b against
+    1,2), the flange thickness (40 mm and 100 mm are the breaks), and whether the steel is
+    S460 — which the clause lists in its own column, every case one curve straighter. The
+    minor (z-z) axis is always one curve weaker than the major (y-y) one, because a column
+    bends out of plane the easier way:
+
+    | h/b | t_f | y-y | z-z | S460 y-y | S460 z-z |
+    | --- | --- | --- | --- | --- | --- |
+    | > 1,2 | ≤ 40 mm | a | b | a0 | a0 |
+    | > 1,2 | 40–100 mm | b | c | a | a |
+    | ≤ 1,2 | ≤ 100 mm | b | c | a | a |
+    | ≤ 1,2 | > 100 mm | d | d | c | c |
+
+    ``minor_axis`` is False for buckling about y-y (in the plane of the web) and True for
+    z-z. For a rolled HEB 340 (h/b = 1,13, t_f = 21,5 mm) in S355 this returns curve b about
+    y-y and curve c about z-z, the latter being the one the JRC report's worked column uses.
+    This is the rolled I/H row of Table 6.2 only; a welded, hollow, channel or angle section
+    reads a different row and declares its curve directly.
+    """
+    h = _quantity(height, "[length]", "height", source=_SECTION_SOURCE)
+    b = _quantity(width, "[length]", "width", source=_SECTION_SOURCE)
+    tf = _quantity(flange_thickness, "[length]", "flange_thickness", source=_SECTION_SOURCE)
+    fy = _quantity(yield_strength, "[pressure]", "yield_strength", source=_STEEL_SOURCE)
+    if not isinstance(minor_axis, bool):
+        raise _refuse(
+            f"minor_axis is True for buckling about z-z and False for y-y; got {minor_axis!r}. "
+            f"The two axes take curves one apart",
+            subject="minor_axis",
+            source=_SECTION_SOURCE,
+        )
+    slender_shape = height.to("mm").magnitude / width.to("mm").magnitude > 1.2
+    tf_mm = flange_thickness.to("mm").magnitude
+    s460 = fy >= _S460_YIELD_MPA
+    del h, b, tf
+    _C = EuropeanBucklingCurve
+    if slender_shape and tf_mm <= 40.0:
+        base = (_C.A, _C.B)
+        high = (_C.A0, _C.A0)
+    elif tf_mm <= 100.0:
+        base = (_C.B, _C.C)
+        high = (_C.A, _C.A)
+    else:
+        base = (_C.D, _C.D)
+        high = (_C.C, _C.C)
+    curves = high if s460 else base
+    return curves[1] if minor_axis else curves[0]
 
 
 def lateral_torsional_curve(

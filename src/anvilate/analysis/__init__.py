@@ -2051,6 +2051,7 @@ from .en1993_buckling import (
     lateral_torsional_slenderness,
     non_dimensional_slenderness,
     reference_slenderness,
+    rolled_i_flexural_buckling_curve,
 )
 from .en1993_classification import (
     FlangeTip,
@@ -4560,6 +4561,7 @@ __all__ = [
     "buckling_reduction_factor",
     "flexural_buckling_resistance",
     "buckling_may_be_neglected",
+    "rolled_i_flexural_buckling_curve",
     "lateral_torsional_curve",
     "lateral_torsional_slenderness",
     "lateral_torsional_reduction_rolled",

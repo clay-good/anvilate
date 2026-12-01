@@ -28,6 +28,7 @@ from anvilate.analysis.en1993_buckling import (
     lateral_torsional_slenderness,
     non_dimensional_slenderness,
     reference_slenderness,
+    rolled_i_flexural_buckling_curve,
 )
 from anvilate.refusal import RefusalError
 from anvilate.units import Quantity
@@ -269,6 +270,47 @@ def test_the_two_methods_choose_differently_from_the_same_geometry():
     assert curve_imperfection_factor(EuropeanBucklingCurve.A) < curve_imperfection_factor(
         EuropeanBucklingCurve.B
     )
+
+
+@pytest.mark.parametrize(
+    ("h", "b", "tf", "fy", "y_curve", "z_curve"),
+    [
+        # EN 1993-1-1 Table 6.2, rolled I/H rows. h/b > 1.2, tf <= 40: a / b (S460 a0/a0).
+        (400, 180, 13.5, 355, "a", "b"),
+        (400, 180, 13.5, 460, "a0", "a0"),
+        # h/b > 1.2, 40 < tf <= 100: b / c (S460 a/a).
+        (400, 180, 60, 355, "b", "c"),
+        (400, 180, 60, 460, "a", "a"),
+        # h/b <= 1.2, tf <= 100: b / c (S460 a/a). HEB 340 (h/b = 1.13, tf 21.5).
+        (340, 300, 21.5, 355, "b", "c"),
+        (340, 300, 21.5, 460, "a", "a"),
+        # h/b <= 1.2, tf > 100: d / d (S460 c/c).
+        (400, 400, 120, 355, "d", "d"),
+        (400, 400, 120, 460, "c", "c"),
+    ],
+)
+def test_the_flexural_buckling_curve_reads_table_6_2(h, b, tf, fy, y_curve, z_curve):
+    """Every rolled I/H row of Table 6.2, both axes and both grade bands. The z-z axis is
+    always one curve weaker than y-y, and S460 is one curve straighter than the rest."""
+    common = {
+        "height": Q(f"{h} mm"),
+        "width": Q(f"{b} mm"),
+        "flange_thickness": Q(f"{tf} mm"),
+        "yield_strength": Q(f"{fy} MPa"),
+    }
+    assert rolled_i_flexural_buckling_curve(minor_axis=False, **common).value == y_curve
+    assert rolled_i_flexural_buckling_curve(minor_axis=True, **common).value == z_curve
+
+
+def test_the_flexural_buckling_minor_axis_must_be_a_boolean():
+    with pytest.raises(RefusalError, match="minor_axis is True"):
+        rolled_i_flexural_buckling_curve(
+            height=Q("340 mm"),
+            width=Q("300 mm"),
+            flange_thickness=Q("21.5 mm"),
+            minor_axis="z",
+            yield_strength=Q("355 MPa"),
+        )
 
 
 def test_rolled_must_be_declared_as_a_boolean():
