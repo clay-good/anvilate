@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import pytest
 
+from anvilate.analysis.en1993_classification import en1993_epsilon, tubular_section_class
 from anvilate.analysis.en1993_resistance import hollow_section_shear_area, shear_resistance
 from anvilate.standards.profiles import (
     EnHollowTable,
@@ -236,6 +237,56 @@ def test_the_shear_area_reproduces_the_published_en_1993_1_1_value():
             breadth=profile.breadth.quantity if profile.breadth is not None else None,
         )
         assert av.to("mm**2").magnitude == pytest.approx(published, rel=5e-3), designation
+
+
+# A round hollow section's EN 1993-1-1 resistance, as eurocodeapplied publishes it for S235
+# and γ_M0 = 1.0: (W_pl 10³ mm³, V_pl,Rd kN, M_pl,Rd kNm, section class). The slender tubes
+# are class 3 and 4 — the point of carrying the classification, not only the resistance.
+_CHS_RESISTANCE_S235 = {
+    "CHS 21.3 / 2.3": (0.8344, 11.86, 0.2, 1),
+    "CHS 76.1 / 4": (20.81, 78.26, 4.89, 1),
+    "CHS 139.7 / 8": (138.9, 285.9, 32.65, 1),
+    "CHS 219.1 / 16": (661.4, 881.79, 155.42, 1),
+    "CHS 323.9 / 17.5": (1645, 1455, 386.51, 1),
+    "CHS 457 / 16": (3113, 1914.68, 731.57, 1),
+    "CHS 711 / 8": (3954, 1526.1, 929.15, 3),
+    "CHS 914 / 8": (6567, 1966.78, 1543.21, 4),
+    "CHS 1219 / 12.5": (18200, 4092.37, 4276.1, 4),
+}
+
+
+def test_a_round_hollow_section_screens_to_en_1993_1_1():
+    """A CHS composes end to end: its class (`tubular_section_class`), plastic modulus
+    (exact for a tube), plastic shear and plastic bending reproduce the design resistances
+    eurocodeapplied publishes for S235, γ_M0 = 1.0. The slender tubes come back class 3 and 4
+    (EN 1993-1-6's shell range), so a plastic bending resistance is checked only where the
+    class allows it. The band is 0.5% — eurocodeapplied rounds, and the smallest tube's
+    M_pl,Rd is printed to one decimal."""
+    table = default_en_hollow_table()
+    eps = en1993_epsilon(yield_strength=Q("235 MPa"))
+    for designation, (wpl3, v_rd, m_rd, section_class) in _CHS_RESISTANCE_S235.items():
+        profile = table.get(designation)
+        section = profile.section()
+        ratio = (
+            profile.depth.quantity.to("mm").magnitude
+            / profile.wall_thickness.quantity.to("mm").magnitude
+        )
+        assert int(tubular_section_class(diameter_ratio=ratio, epsilon=eps)) == section_class, (
+            designation
+        )
+        assert section.plastic_modulus.to("mm**3").magnitude == pytest.approx(
+            wpl3 * 1e3, rel=5e-3
+        ), designation
+        shear = shear_resistance(
+            shear_area=hollow_section_shear_area(area=section.area, depth=profile.depth.quantity),
+            yield_strength=Q("235 MPa"),
+            partial_factor_m0=1.0,
+        )
+        assert shear.to("kN").magnitude == pytest.approx(v_rd, rel=5e-3), designation
+        if section_class <= 2:  # a plastic bending resistance applies
+            m_pl = section.plastic_modulus.to("mm**3").magnitude * 235 / 1e6
+            # abs=0.05 for the smallest tube, whose M_pl,Rd is printed to one decimal (0.2).
+            assert m_pl == pytest.approx(m_rd, rel=5e-3, abs=0.05), designation
 
 
 def test_a_square_takes_half_its_area_and_feeds_the_shear_resistance():
