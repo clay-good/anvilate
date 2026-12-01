@@ -69,6 +69,12 @@ from .en_channels import (
     UnknownEnChannelError,
     default_en_channel_table,
 )
+from .en_universal_columns import (
+    UniversalColumn,
+    UniversalColumnTable,
+    UnknownUniversalColumnError,
+    default_universal_column_table,
+)
 from .extrusions import (
     ExtrusionProfile,
     ExtrusionTable,
@@ -319,6 +325,10 @@ __all__ = [
     "EnChannelTable",
     "UnknownEnChannelError",
     "default_en_channel_table",
+    "UniversalColumn",
+    "UniversalColumnTable",
+    "UnknownUniversalColumnError",
+    "default_universal_column_table",
     "RolledProfile",
     "AngleProfile",
     "ChannelProfile",

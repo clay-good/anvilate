@@ -967,6 +967,53 @@ def test_en_channel_citations_expose_the_evidence_trail(en_channels) -> None:
         assert cite.source and cite.license, name
 
 
+# --- EN universal columns (EN 10365 Table 8) ---
+
+
+@pytest.fixture(scope="module")
+def universal_columns():
+    from anvilate.standards import default_universal_column_table
+
+    return default_universal_column_table()
+
+
+def test_universal_column_dimensions_with_citation(universal_columns) -> None:
+    # EN 10365 Table 8, UC 254x254x73: h 254.1, b 254.6, s 8.6, t 14.2, A 93.1, G 73.1.
+    c = universal_columns.get("UC 254x254x73")
+    assert c.height.quantity.to("mm").magnitude == pytest.approx(254.1)
+    assert c.flange_width.quantity.to("mm").magnitude == pytest.approx(254.6)
+    assert c.web_thickness.quantity.to("mm").magnitude == pytest.approx(8.6)
+    assert c.flange_thickness.quantity.to("mm").magnitude == pytest.approx(14.2)
+    assert c.area.quantity.to("cm^2").magnitude == pytest.approx(93.1)
+    assert c.mass.quantity.to("kg/m").magnitude == pytest.approx(73.1)
+    assert "EN 10365" in c.height.citation.source
+
+
+def test_universal_column_table_spans_the_serial_sizes(universal_columns) -> None:
+    designations = universal_columns.designations()
+    assert len(designations) == 41
+    assert designations[0] == "UC 152x152x23"
+    assert designations[-1] == "UC 356x406x1299"
+
+
+def test_universal_column_mass_matches_the_section_density(universal_columns) -> None:
+    # Mass per metre is the area times steel's density: 1 cm2 over 1 m of steel at
+    # 7.85 g/cm3 is 0.785 kg/m, so G/A sits near 0.785 for every row.
+    for d in universal_columns.designations():
+        rec = universal_columns.get(d)
+        a = rec.area.quantity.to("cm^2").magnitude
+        g = rec.mass.quantity.to("kg/m").magnitude
+        assert 0.76 < g / a < 0.80, (d, a, g)
+
+
+def test_universal_column_unknown_designation_surfaces_gap(universal_columns) -> None:
+    from anvilate.standards import UnknownUniversalColumnError
+
+    with pytest.raises(UnknownUniversalColumnError) as exc:
+        universal_columns.get("UC 254x254x74")  # near 73 but not standard; a gap
+    assert exc.value.suggestions
+
+
 # --- Parallel dowel pins (ISO 2338) ---
 
 
@@ -2185,6 +2232,7 @@ def test_every_bundled_dataset_records_a_redistributable_license():
         "thirty": 30,
         "thirty-one": 31,
         "thirty-two": 32,
+        "thirty-three": 33,
     }
     assert counted[claim.group(1)] == len(datasets)
     # One sentence per licence, "<Count> is/are <SPDX>", each stating how many carry it.

@@ -26,6 +26,9 @@
   "en_steel_grades.yaml": {
     "0.1.0": "b0a9a70770924c2ad9d28e5f59f54c524c7f1713fde6f6f56f335cdb77665c7c"
   },
+  "en_universal_columns.yaml": {
+    "0.1.0": "472c94b31b525049e78d42aedbeda4e0cefccd33b3b25414a8c1892b63bd966e"
+  },
   "extrusions.yaml": {
     "0.1.0": "2529fc21369611d932d992526dc9670ec1b6bb54832e9ace58123213c88d9e92"
   },
