@@ -182,6 +182,32 @@ def test_the_published_example_screens_through_the_front_door():
     assert len(checks) == 4 and all(checks.values()), checks
 
 
+# --- The steel: a grade or a declared yield -------------------------------------------------
+
+
+def test_a_grade_reads_the_yield_from_table_3_1_and_matches_a_declared_yield():
+    """`grade="S355"` reads f_y at the profile's flange thickness, so the verdicts are the same
+    as declaring the yield (355 MPa) directly, and the card says where f_y came from."""
+    declared = {k: v for k, v in _BEAM.items() if k != "yield_strength"}
+    card = screen_eurocode_beam(EurocodeBeam(**declared, grade="S355"))
+    entries = {e.name.removeprefix("B1 "): e for e in card.entries}
+    assert "read for S355 at the 13.5 mm flange" in entries["section class"].detail
+    by_yield, _ = _screen()  # yield_strength = 355 MPa
+    assert [(e.name, e.status, e.safety_factor) for e in card.entries] == [
+        (e.name, e.status, e.safety_factor) for e in by_yield.entries
+    ]
+
+
+def test_the_steel_is_declared_exactly_once():
+    declared = {k: v for k, v in _BEAM.items() if k != "yield_strength"}
+    with pytest.raises(ValidationError):  # neither yield_strength nor grade
+        EurocodeBeam(**declared)
+    with pytest.raises(ValidationError):  # both
+        EurocodeBeam(**_BEAM, grade="S355")
+    with pytest.raises(ValidationError):  # a grade the table does not hold
+        EurocodeBeam(**declared, grade="S999")
+
+
 # --- The declarations -------------------------------------------------------------------
 
 

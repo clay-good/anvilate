@@ -62,6 +62,7 @@ from ..derivation import Derivation, DerivationAbsence, SymbolValue, Underived
 from ..refusal import RefusalError, Remedy
 from ..scorecard import CheckStatus, Need, Scorecard, ScorecardEntry, ValueSource
 from ..standards.profiles import RolledProfile, UnknownProfileError, default_profile_table
+from ..standards.steel_grades import UnknownSteelGradeError, default_steel_grade_table
 from ..units import Quantity
 from ._guarded import GuardedInputs
 
@@ -124,7 +125,12 @@ class EurocodeBeam(GuardedInputs):
 
     name: Named
     profile: Named
-    yield_strength: Quantity
+    #: The nominal yield strength f_y, or ``None`` to read it from ``grade`` at the profile's
+    #: flange thickness. Exactly one of ``yield_strength`` and ``grade`` is declared.
+    yield_strength: Quantity | None = None
+    #: An EN 1993-1-1 Table 3.1 grade (``S355``, ``S460 N``), whose f_y is read at the
+    #: profile's flange thickness. The alternative to a raw ``yield_strength``.
+    grade: Named | None = None
     design_moment: Quantity
     design_shear: Quantity
     shear_area: Quantity
@@ -150,7 +156,15 @@ class EurocodeBeam(GuardedInputs):
                     subject=field,
                     source="the drawing, the profile table or the structural analysis",
                 )
-        if self.yield_strength.to("MPa").magnitude > _MAX_YIELD_MPA:
+        if (self.yield_strength is None) == (self.grade is None):
+            raise _refuse(
+                "declare the steel exactly once: either yield_strength (the nominal f_y) or "
+                "grade (an EN 1993-1-1 Table 3.1 grade, whose f_y is read at the profile's "
+                "flange thickness)",
+                subject="yield_strength and grade",
+                source=_STEEL_SOURCE,
+            )
+        if self._yield_strength().to("MPa").magnitude > _MAX_YIELD_MPA:
             raise _refuse(
                 f"yield_strength is {self.yield_strength}, and {_STANDARD} covers steels up "
                 f"to S460 ({_MAX_YIELD_MPA:g} MPa)",
@@ -207,6 +221,20 @@ class EurocodeBeam(GuardedInputs):
                 subject="profile",
                 source=_PROFILE_SOURCE,
             ) from unknown
+
+    def _yield_strength(self) -> Quantity:
+        """The nominal f_y: the declared value, or the grade's at the profile's flange thickness.
+
+        EN 1993-1-1 §3.2.1 reads f_y at the element's nominal thickness; the flange is the
+        thicker element of a rolled I or H, so it gives the lower, governing value.
+        """
+        if self.yield_strength is not None:
+            return self.yield_strength
+        try:
+            grade = default_steel_grade_table().get(self.grade)
+        except UnknownSteelGradeError as unknown:
+            raise _refuse(str(unknown), subject="grade", source=_STEEL_SOURCE) from unknown
+        return grade.strength(self._rolled().flange_thickness.quantity)[0]
 
 
 def _plastic_modulus(profile: RolledProfile) -> Quantity:
@@ -292,8 +320,17 @@ def screen_eurocode_beam(beam: EurocodeBeam) -> Scorecard:
     V_pl,Rd, bending fails too, because the section has no moment left to reduce.
     """
     profile, annex = beam._rolled(), beam._annex()
+    yield_strength = beam._yield_strength()
     source_note = default_profile_table().source_note()
     geometry_note = f"; geometry from {source_note}" if source_note else ""
+    if beam.grade is not None:
+        flange_mm = profile.flange_thickness.quantity.to("mm").magnitude
+        grade_note = (
+            f"; f_y = {yield_strength.to('MPa').magnitude:g} MPa, read for {beam.grade} at the "
+            f"{flange_mm:g} mm flange (EN 1993-1-1 Table 3.1)"
+        )
+    else:
+        grade_note = ""
     height, width = profile.depth.quantity, profile.flange_width.quantity
     section_class, web_class, flange_class = rolled_i_section_class(
         height=height,
@@ -301,7 +338,7 @@ def screen_eurocode_beam(beam: EurocodeBeam) -> Scorecard:
         web_thickness=profile.web_thickness.quantity,
         flange_thickness=profile.flange_thickness.quantity,
         root_radius=profile.root_radius.quantity,
-        yield_strength=beam.yield_strength,
+        yield_strength=yield_strength,
         stress=PartStress.BENDING,
     )
     plastic = section_class <= SectionClass.CLASS_2
@@ -318,7 +355,7 @@ def screen_eurocode_beam(beam: EurocodeBeam) -> Scorecard:
                 f"{profile.designation} is class {int(section_class)} in major-axis bending "
                 f"(web {int(web_class)}, flange {int(flange_class)}), so it bends on "
                 f"{modulus_name} = {modulus.to('cm**3').magnitude:.1f} cm³"
-                f"{geometry_note}"
+                f"{grade_note}{geometry_note}"
             ),
             reference=_CLASS_CLAUSE,
             underived=Underived(
@@ -330,7 +367,7 @@ def screen_eurocode_beam(beam: EurocodeBeam) -> Scorecard:
 
     shear_capacity = shear_resistance(
         shear_area=beam.shear_area,
-        yield_strength=beam.yield_strength,
+        yield_strength=yield_strength,
         partial_factor_m0=annex.gamma_m0,
     )
     entries.append(
@@ -392,7 +429,7 @@ def screen_eurocode_beam(beam: EurocodeBeam) -> Scorecard:
                         magnitude=clear_web * web_thickness.to("mm").magnitude, unit="mm**2"
                     ),
                     web_thickness=web_thickness,
-                    yield_strength=beam.yield_strength,
+                    yield_strength=yield_strength,
                     partial_factor_m0=annex.gamma_m0,
                     shear_force=beam.design_shear,
                     shear_capacity=shear_capacity,
@@ -401,7 +438,7 @@ def screen_eurocode_beam(beam: EurocodeBeam) -> Scorecard:
                 moment_capacity = bending_resistance(
                     section_class=section_class,
                     elastic_modulus=modulus,
-                    yield_strength=beam.yield_strength,
+                    yield_strength=yield_strength,
                     partial_factor_m0=annex.gamma_m0,
                 )
             entries.append(
@@ -438,7 +475,7 @@ def screen_eurocode_beam(beam: EurocodeBeam) -> Scorecard:
         else:
             slenderness = lateral_torsional_slenderness(
                 section_modulus=modulus,
-                yield_strength=beam.yield_strength,
+                yield_strength=yield_strength,
                 critical_moment=beam.critical_moment,
             )
             curve = lateral_torsional_curve(height=height, width=width, rolled=True)
@@ -449,7 +486,7 @@ def screen_eurocode_beam(beam: EurocodeBeam) -> Scorecard:
                     demand=beam.design_moment,
                     resistance=lateral_torsional_buckling_resistance(
                         section_modulus=modulus,
-                        yield_strength=beam.yield_strength,
+                        yield_strength=yield_strength,
                         partial_factor_m1=annex.gamma_m1,
                         reduction=chi,
                     ),
