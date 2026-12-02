@@ -10041,6 +10041,24 @@ def test_clevis_pin_joint_example_screens_four_modes_and_pin_shear_governs():
     _assert_narrates_computed("clevis_pin_joint.py", namespace)
 
 
+def test_stepped_shaft_shoulder_example_lets_the_combined_stress_govern():
+    """The drive shaft: τ and σ each pass, but the von Mises σ′ = 101.23 MPa governs at 2.47."""
+    namespace = runpy.run_path(str(_EXAMPLES / "stepped_shaft_shoulder.py"))
+    d = namespace["stepped_shaft_figures"]()
+    assert round(d["torsion_safety_factor"], 2) == 3.56
+    assert round(d["bending_safety_factor"], 2) == 3.44
+    assert round(d["combined_safety_factor"], 2) == 2.47
+    assert round(d["torsion_stress_mpa"], 2) == 40.74
+    assert round(d["bending_stress_mpa"], 2) == 72.57
+    assert round(d["von_mises_stress_mpa"], 2) == 101.23
+    # The combined check is the smallest of the three — neither pure mode governs.
+    assert d["combined_safety_factor"] == min(
+        d["torsion_safety_factor"], d["bending_safety_factor"], d["combined_safety_factor"]
+    )
+    assert namespace["stepped_shaft"]().status is CheckStatus.PASS
+    _assert_narrates_computed("stepped_shaft_shoulder.py", namespace)
+
+
 def test_eurocode_beam_column_example_carries_the_class_through_to_a_resistance():
     """Classification is a branch, not an answer: this is the branch taken.
 

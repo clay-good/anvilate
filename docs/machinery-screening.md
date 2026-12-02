@@ -229,7 +229,9 @@ document states (they are the caller's, as a key's are) at the document's
 and `a` the material from the edge of the hole to the top of the ear. A check whose
 allowable is not declared is not evaluated and names it; a clevis with no `load` is drawn
 and not checked. The base, and whatever holds it, are not part of the element. See
-[`examples/parts/clevis.spec.yaml`](../examples/parts/clevis.spec.yaml).
+[`examples/parts/clevis.spec.yaml`](../examples/parts/clevis.spec.yaml), and
+[`examples/clevis_pin_joint.py`](../examples/clevis_pin_joint.py) for the four modes worked by
+hand, where the pin in double shear governs.
 
 ## An angle bracket under a load on its upright
 
@@ -267,7 +269,10 @@ covers every shoulder, so state the largest. A factor below 1 is refused. A load
 factor, or no allowable, is not evaluated and names what is missing; a shaft with neither
 load is drawn and not checked. A keyway's own stress raiser and fatigue are not checked
 here: `transmission_shaft` screens one section for fatigue. See
-[`examples/parts/stepped_shaft.spec.yaml`](../examples/parts/stepped_shaft.spec.yaml).
+[`examples/parts/stepped_shaft.spec.yaml`](../examples/parts/stepped_shaft.spec.yaml), and
+[`examples/stepped_shaft_shoulder.py`](../examples/stepped_shaft_shoulder.py) for the
+arithmetic worked by hand — torsion and bending each pass, yet their von Mises combination is
+the check that governs.
 
 ## Helical compression springs
 
