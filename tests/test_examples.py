@@ -9938,6 +9938,30 @@ def test_eurocode_hollow_section_example_reproduces_published_resistances():
     _assert_narrates_computed("eurocode_hollow_section.py", namespace)
 
 
+def test_timber_beam_nds_example_screens_the_joist_by_hand_worked_numbers():
+    """The 2x10 DF-L No.2 joist: bending governs, shear is comfortable, deflection clears."""
+    namespace = runpy.run_path(str(_EXAMPLES / "timber_beam_nds.py"))
+    d = namespace["timber_beam"]()
+    assert round(d["bending_safety_factor"], 2) == 1.23
+    assert round(d["shear_safety_factor"], 2) == 3.47
+    card = namespace["nds_joist"]()
+    assert card.status is CheckStatus.PASS
+    assert {e.name for e in card.entries} == {"joist bending", "joist shear", "joist deflection"}
+    _assert_narrates_computed("timber_beam_nds.py", namespace)
+
+
+def test_pipe_run_head_budget_example_resolves_the_darcy_weisbach_loss():
+    """0.05 m³/s through a 150 mm, 100 m pipe: velocity, friction factor and head loss vs 10 m."""
+    namespace = runpy.run_path(str(_EXAMPLES / "pipe_run_head_budget.py"))
+    d = namespace["pipe_run_head_budget"]()
+    assert round(d["velocity_ms"], 2) == 2.83
+    assert round(d["friction_factor"], 4) == 0.0166
+    assert round(d["head_loss_m"], 2) == 6.55
+    assert round(d["safety_factor"], 2) == 1.53
+    assert namespace["pipe_run"]().status is CheckStatus.PASS
+    _assert_narrates_computed("pipe_run_head_budget.py", namespace)
+
+
 def test_eurocode_beam_column_example_carries_the_class_through_to_a_resistance():
     """Classification is a branch, not an answer: this is the branch taken.
 

@@ -421,6 +421,9 @@ reason.
 
 ## Examples
 
+- [`examples/timber_beam_nds.py`](../examples/timber_beam_nds.py) — the canonical 2x10
+  Douglas Fir-Larch No. 2 joist, 12 ft at 80 lb/ft: bending governs (SF 1.23), shear is
+  comfortable (3.47) and deflection clears, each reproducing the NDS hand calc.
 - [`examples/timber_beam_lateral_stability.py`](../examples/timber_beam_lateral_stability.py)
   — a 2x12 rafter with 42% in hand on bending stress and C_L = 0.402 unbraced: it
   fails at 0.57, still fails at 0.97 with one strut at midspan, and passes at 1.18

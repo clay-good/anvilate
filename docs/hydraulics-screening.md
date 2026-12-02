@@ -34,7 +34,9 @@ head = darcy_weisbach_head_loss(
 - **`joukowsky_surge_pressure`** `ρ·a·Δv` and **`surge_wave_period`** `2L/a` — the water-
   hammer transient a fast valve closure produces, the burst risk steady head loss never shows.
 
-See [`examples/pump_line_pressure_drop.py`](../examples/pump_line_pressure_drop.py),
+See [`examples/pipe_run_head_budget.py`](../examples/pipe_run_head_budget.py) for a pipe run
+screened against its available head,
+[`examples/pump_line_pressure_drop.py`](../examples/pump_line_pressure_drop.py),
 [`examples/water_main_hazen_williams.py`](../examples/water_main_hazen_williams.py), and
 [`examples/water_hammer_valve_closure.py`](../examples/water_hammer_valve_closure.py).
 
