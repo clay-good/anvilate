@@ -21,6 +21,7 @@ from anvilate.analysis.en1993_classification import (
     PartStress,
     SectionClass,
     angle_in_compression_class,
+    bending_and_compression_web_parameters,
     en1993_epsilon,
     internal_part_class,
     outstand_flange_class,
@@ -356,6 +357,66 @@ def test_a_missing_alpha_or_psi_under_combined_stress_names_what_it_needs():
     with pytest.raises(RefusalError, match="psi is required"):
         internal_part_class(
             ratio=50.0, epsilon=1.0, stress=PartStress.BENDING_AND_COMPRESSION, alpha=0.6
+        )
+
+
+def test_the_combined_stress_web_parameters_relieve_a_slender_ipe_web():
+    """IPE 360 in S355 is class 4 in pure compression (c/t_w = 37.3 > 38ε = 30.9), but under a
+    moment its web carries bending-and-compression. The α and ψ this helper returns feed
+    Table 5.2's combined-stress column, and for N_Ed = 280 kN, M_y,Ed = 220 kN·m the web is
+    class 1 — the relief the JRC's and SCI's worked IPE beam-columns rest on.
+
+    α = 0.5 + N/(2·c·t_w·f_y) = 0.5 + 280e3/(2·298.6·8·355) = 0.665 (the plastic neutral axis
+    sits above mid-depth); ψ = (σ_N − σ_M)/(σ_N + σ_M) is the elastic end-stress ratio.
+    """
+    web_depth = Q("298.6 mm")  # 360 − 2·12.7 − 2·18
+    alpha, psi = bending_and_compression_web_parameters(
+        axial_force=Q("280 kN"),
+        major_moment=Q("220 kN*m"),
+        web_depth=web_depth,
+        web_thickness=Q("8 mm"),
+        area=Q("7273 mm^2"),
+        second_moment=Q("16270 cm^4"),
+        yield_strength=_S355,
+    )
+    assert alpha == pytest.approx(0.665, abs=0.002)
+    assert psi == pytest.approx(-0.680, abs=0.002)
+
+    combined, web, _flange = rolled_i_section_class(
+        height=Q("360 mm"),
+        width=Q("170 mm"),
+        web_thickness=Q("8 mm"),
+        flange_thickness=Q("12.7 mm"),
+        root_radius=Q("18 mm"),
+        yield_strength=_S355,
+        stress=PartStress.BENDING_AND_COMPRESSION,
+        alpha=alpha,
+        psi=psi,
+    )
+    assert web is SectionClass.CLASS_1 and combined is SectionClass.CLASS_1
+    strut, strut_web, _ = rolled_i_section_class(
+        height=Q("360 mm"),
+        width=Q("170 mm"),
+        web_thickness=Q("8 mm"),
+        flange_thickness=Q("12.7 mm"),
+        root_radius=Q("18 mm"),
+        yield_strength=_S355,
+        stress=PartStress.COMPRESSION,
+    )
+    assert strut_web is SectionClass.CLASS_4 and strut is SectionClass.CLASS_4
+
+
+@pytest.mark.parametrize("bad_axial", [Q("-280 kN"), Q("0 kN")])
+def test_a_non_positive_axial_force_is_refused_by_the_web_parameters(bad_axial):
+    with pytest.raises((RefusalError, ValueError)):
+        bending_and_compression_web_parameters(
+            axial_force=bad_axial,
+            major_moment=Q("220 kN*m"),
+            web_depth=Q("298.6 mm"),
+            web_thickness=Q("8 mm"),
+            area=Q("7273 mm^2"),
+            second_moment=Q("16270 cm^4"),
+            yield_strength=_S355,
         )
 
 

@@ -579,6 +579,7 @@ def test_the_beam_column_utilisations_are_the_analysis_functions_wired_up():
         ),
         curve=lateral_torsional_curve(height=h, width=b, rolled=True),
     )
+
     def n(reduction):
         return axial_utilisation(
             axial_force=Q("1000 kN"),
@@ -626,12 +627,50 @@ def test_a_bigger_moment_uses_more_of_the_member():
     )
 
 
-def test_a_slender_web_section_is_a_class_4_beam_column():
-    """An IPE is class 4 in pure compression (slender web); the combined-state classification
-    that would relieve it is not carried, so the member is reported not evaluated."""
-    card, entries = _beam_column(profile="IPE 360", critical_moment=Q("400 kN*m"))
+def test_a_slender_web_beam_column_is_classified_under_its_combined_stress():
+    """IPE 360 is class 4 in pure compression (slender web), but a beam-column's web carries
+    bending-and-compression, which relieves it — here to class 1, so the member screens.
+
+    SCI's and the JRC's worked IPE beam-columns rest on exactly this: the pure-compression
+    class 4 would wrongly stop a member that is class 1 or 2 with a moment on it.
+    """
+    card, entries = _beam_column(
+        profile="IPE 360", design_axial=Q("280 kN"),
+        design_major_moment=Q("220 kN*m"), critical_moment=Q("600 kN*m"),
+    )  # fmt: skip
+    assert set(entries) == {
+        "section class",
+        "beam-column Eq 6.61 (major (y-y))",
+        "beam-column Eq 6.62 (minor (z-z))",
+    }
+    assert entries["section class"].status is CheckStatus.PASS
+    assert "class 1" in entries["section class"].detail
+    assert "bending and compression" in entries["section class"].detail
+    # The same section as a pure strut still sees uniform compression and is class 4.
+    strut = EurocodeColumn(
+        name="S",
+        profile="IPE 360",
+        yield_strength=Q("355 MPa"),
+        design_axial=Q("280 kN"),
+        buckling_length_major=Q("5 m"),
+        buckling_length_minor=Q("3 m"),
+    )
+    strut_entries = {e.name.removeprefix("S "): e for e in screen_eurocode_column(strut).entries}
+    assert strut_entries["section class"].status is CheckStatus.NOT_EVALUATED
+
+
+def test_a_class_3_beam_column_is_not_evaluated_rather_than_crashing():
+    """A heavier axial load leaves IPE 360's combined-stress web class 3, which §6.3.3's
+    Method 2 interaction factors (Annex B, Tables B.1/B.2) do not cover here — so the screen
+    reports the section class as not evaluated instead of raising from the interaction module."""
+    card, entries = _beam_column(
+        profile="IPE 360", design_axial=Q("1000 kN"),
+        design_major_moment=Q("200 kN*m"), critical_moment=Q("600 kN*m"),
+    )  # fmt: skip
     assert set(entries) == {"section class"}
     assert entries["section class"].status is CheckStatus.NOT_EVALUATED
+    assert "class 3" in entries["section class"].detail
+    assert "class 1 and class 2" in entries["section class"].detail
 
 
 def test_the_bending_inputs_are_declared_together_or_not_at_all():

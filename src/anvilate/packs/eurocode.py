@@ -54,6 +54,7 @@ from ..analysis.en1993_buckling import (
 from ..analysis.en1993_classification import (
     PartStress,
     SectionClass,
+    bending_and_compression_web_parameters,
     en1993_epsilon,
     rolled_box_section_class,
     rolled_i_section_class,
@@ -1057,32 +1058,76 @@ def screen_eurocode_column(column: EurocodeColumn) -> Scorecard:
     else:
         grade_note = ""
 
-    section_class, web_class, flange_class = rolled_i_section_class(
-        height=height,
-        width=width,
-        web_thickness=profile.web_thickness.quantity,
-        flange_thickness=flange,
-        root_radius=profile.root_radius.quantity,
-        yield_strength=yield_strength,
-        stress=PartStress.COMPRESSION,
-    )
+    # A beam-column's web is classified under its combined axial-and-bending stress, which is
+    # less onerous than the pure compression a strut sees — so a slender-web I-section that is
+    # class 4 as a strut can be class 1 or 2 with a moment on it.
+    if column.design_major_moment is not None:
+        web_depth = Quantity(
+            magnitude=(
+                height.to("mm").magnitude
+                - 2.0 * flange.to("mm").magnitude
+                - 2.0 * profile.root_radius.quantity.to("mm").magnitude
+            ),
+            unit="mm",
+        )
+        alpha, psi = bending_and_compression_web_parameters(
+            axial_force=column.design_axial,
+            major_moment=column.design_major_moment,
+            web_depth=web_depth,
+            web_thickness=profile.web_thickness.quantity,
+            area=area,
+            second_moment=section.second_moment,
+            yield_strength=yield_strength,
+        )
+        section_class, web_class, flange_class = rolled_i_section_class(
+            height=height,
+            width=width,
+            web_thickness=profile.web_thickness.quantity,
+            flange_thickness=flange,
+            root_radius=profile.root_radius.quantity,
+            yield_strength=yield_strength,
+            stress=PartStress.BENDING_AND_COMPRESSION,
+            alpha=alpha,
+            psi=psi,
+        )
+        stress_state = "bending and compression"
+    else:
+        section_class, web_class, flange_class = rolled_i_section_class(
+            height=height,
+            width=width,
+            web_thickness=profile.web_thickness.quantity,
+            flange_thickness=flange,
+            root_radius=profile.root_radius.quantity,
+            yield_strength=yield_strength,
+            stress=PartStress.COMPRESSION,
+        )
+        stress_state = "uniform compression"
+    # A strut is screened to class 3 (compression and flexural-buckling resistances use the
+    # gross section); a beam-column needs class 1 or 2, because §6.3.3's Method 2 interaction
+    # factors (Annex B, Tables B.1/B.2) are only carried for those classes here.
+    is_beam_column = column.design_major_moment is not None
+    screenable = SectionClass.CLASS_2 if is_beam_column else SectionClass.CLASS_3
+    if section_class <= screenable:
+        class_detail = (
+            f"{profile.designation} is class {int(section_class)} in {stress_state} "
+            f"(web {int(web_class)}, flange {int(flange_class)}){grade_note}{geometry_note}"
+        )
+    elif section_class > SectionClass.CLASS_3:
+        class_detail = (
+            f"not evaluated — {profile.designation} is class 4 in {stress_state}; an "
+            "effective cross-section (§6.2.5.3) is not carried by this pack"
+        )
+    else:
+        class_detail = (
+            f"not evaluated — {profile.designation} is class {int(section_class)} in "
+            f"{stress_state}; §6.3.3's interaction factors (Annex B, Tables B.1 and B.2) are "
+            "carried for class 1 and class 2 members only"
+        )
     entries = [
         ScorecardEntry(
             name=f"{column.name} section class",
-            status=(
-                CheckStatus.PASS
-                if section_class <= SectionClass.CLASS_3
-                else CheckStatus.NOT_EVALUATED
-            ),
-            detail=(
-                f"{profile.designation} is class {int(section_class)} in uniform compression "
-                f"(web {int(web_class)}, flange {int(flange_class)}){grade_note}{geometry_note}"
-                if section_class <= SectionClass.CLASS_3
-                else (
-                    f"not evaluated — {profile.designation} is class 4 in compression; an "
-                    "effective cross-section (§6.2.5.3) is not carried by this pack"
-                )
-            ),
+            status=(CheckStatus.PASS if section_class <= screenable else CheckStatus.NOT_EVALUATED),
+            detail=class_detail,
             reference=_CLASS_CLAUSE,
             underived=Underived(
                 kind=DerivationAbsence.LOOKUP,
@@ -1090,7 +1135,7 @@ def screen_eurocode_column(column: EurocodeColumn) -> Scorecard:
             ),
         )
     ]
-    if section_class > SectionClass.CLASS_3:
+    if section_class > screenable:
         return Scorecard(entries=tuple(entries))
 
     lambda_1 = reference_slenderness(elastic_modulus=_STEEL_E, yield_strength=yield_strength)
@@ -1157,18 +1202,9 @@ def screen_eurocode_column(column: EurocodeColumn) -> Scorecard:
         return Scorecard(entries=tuple(entries))
 
     # Beam-column: EN 1993-1-1 §6.3.3, Method 2 (Annex B), susceptible to lateral-torsional
-    # buckling. The section's bending class drives its moment resistance and the interaction
-    # formula; the member's class is the worse of that and its compression class.
-    bending_class, _, _ = rolled_i_section_class(
-        height=height,
-        width=width,
-        web_thickness=profile.web_thickness.quantity,
-        flange_thickness=flange,
-        root_radius=profile.root_radius.quantity,
-        yield_strength=yield_strength,
-        stress=PartStress.BENDING,
-    )
-    member_class = max(section_class, bending_class)
+    # buckling. ``section_class`` already reflects the combined axial-and-bending stress, and
+    # it drives both the moment resistance (W_pl or W_el) and the interaction formula.
+    member_class = section_class
     modulus = (
         _plastic_modulus(profile)
         if member_class <= SectionClass.CLASS_2

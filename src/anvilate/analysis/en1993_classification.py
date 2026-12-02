@@ -89,6 +89,7 @@ __all__ = [
     "tubular_section_class",
     "rolled_i_section_class",
     "rolled_box_section_class",
+    "bending_and_compression_web_parameters",
 ]
 
 _STEEL_SOURCE = "the steel grade's product standard, by the thickness the element is at"
@@ -520,6 +521,64 @@ def rolled_i_section_class(
         stress=PartStress.COMPRESSION,
     )
     return (max(web, flange), web, flange)
+
+
+def bending_and_compression_web_parameters(
+    *,
+    axial_force: Quantity,
+    major_moment: Quantity,
+    web_depth: Quantity,
+    web_thickness: Quantity,
+    area: Quantity,
+    second_moment: Quantity,
+    yield_strength: Quantity,
+) -> tuple[float, float]:
+    """α and ψ of a rolled I or H web under major-axis bending and axial compression.
+
+    :func:`rolled_i_section_class` under ``BENDING_AND_COMPRESSION`` reads the web's class from
+    ``α`` (the plastic stress-block parameter, for classes 1 and 2) and ``ψ`` (the elastic
+    edge-stress ratio, for class 3); this is where the two come from for the common case of a
+    compression force N_Ed with a major-axis moment M_y,Ed. The plastic neutral axis shifts
+    off the web's centre by the depth that carries N_Ed, so ``α = 0,5 + N_Ed/(2·c·t_w·f_y)``,
+    capped at 1; the elastic web-edge stresses are ``N_Ed/A ± M_y,Ed·(c/2)/I_y`` and ``ψ`` is
+    the lower over the higher. ``web_depth`` is the web's flat height c (``h − 2·t_f − 2·r``).
+
+    A pure strut (M_y,Ed = 0) gives α = 1 and ψ = 1, uniform compression; the axial force
+    relieves the web of the full compression a pure strut sees, which is how a slender-web
+    I-section that is class 4 in compression can be class 1 or 2 as a beam-column.
+    """
+    checks = (
+        ("axial_force", axial_force, "[force]"),
+        ("major_moment", major_moment, "[force] * [length]"),
+        ("web_depth", web_depth, "[length]"),
+        ("web_thickness", web_thickness, "[length]"),
+        ("area", area, "[area]"),
+        ("second_moment", second_moment, "[length] ** 4"),
+        ("yield_strength", yield_strength, "[pressure]"),
+    )
+    for name, value, dimension in checks:
+        if not isinstance(value, Quantity) or not value.has_dimension(dimension):
+            raise _refuse(
+                f"{name} must be a {dimension} quantity; got {value!r}",
+                subject=name,
+                source=_SECTION_SOURCE,
+            )
+        magnitude = require_finite(value, name=name)
+        if magnitude <= 0:
+            raise _refuse(
+                f"{name} must be positive; got {value}",
+                subject=name,
+                source=_SECTION_SOURCE,
+            )
+    c = web_depth.to("mm").magnitude
+    t_w = web_thickness.to("mm").magnitude
+    fy = yield_strength.to("MPa").magnitude
+    n = axial_force.to("N").magnitude
+    alpha = min(0.5 + n / (2.0 * c * t_w * fy), 1.0)
+    sigma_n = n / area.to("mm^2").magnitude
+    sigma_m = major_moment.to("N*mm").magnitude * (c / 2.0) / second_moment.to("mm^4").magnitude
+    psi = (sigma_n - sigma_m) / (sigma_n + sigma_m)
+    return alpha, psi
 
 
 def rolled_box_section_class(

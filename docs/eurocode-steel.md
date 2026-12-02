@@ -199,7 +199,7 @@ card = screen_eurocode_column(EurocodeColumn(
 
 | Entry | Clause of EN 1993-1-1:2005 | Worth knowing |
 | --- | --- | --- |
-| section class | 5.5.2(6), Table 5.2 | classified in uniform compression. A class 4 section is not evaluated |
+| section class | 5.5.2(6), Table 5.2 | a strut is classified in uniform compression, a beam-column's web under its combined axial-and-bending stress. A class 4 section is not evaluated |
 | compression | 6.2.4 | the cross-section squash load N_c,Rd = A·f_y/γ_M0 |
 | major-axis (y-y) buckling | 6.3.1, Table 6.2 | the curve is read from the section's h/b, flange thickness and grade |
 | minor-axis (z-z) buckling | 6.3.1, Table 6.2 | always one curve weaker than y-y, so usually the governing check |
@@ -208,10 +208,14 @@ Declare a `design_major_moment` and the member becomes a **beam-column**: it is 
 §6.3.3's interaction (Eqs 6.61 and 6.62, Annex B Method 2) in place of the pure-buckling
 entries, each a utilisation that must stay at most 1. It then also takes a `critical_moment`
 (for χ_LT) and the `c_my` and `c_mlt` moment factors from the moment diagram (Table B.3). Minor-
-axis bending is not carried, and a slender-web section that is class 4 in pure compression is
-reported not evaluated — its more favourable combined-state classification is a later step. A
-torsional or flexural-torsional mode is the caller's to rule out. The buckling and interaction
-resistances take γ_M1, the cross-section compression one γ_M0.
+axis bending is not carried. The web is classified under its **combined axial-and-bending
+stress** (Table 5.2's α- and ψ-based limits), which is less onerous than the pure compression
+a strut sees — so a slender-web section that is class 4 as a strut can be class 1 or 2 with a
+moment on it, and then it screens. A member still class 3 or 4 under the combined stress is
+reported not evaluated: §6.3.3's Method 2 interaction factors (Annex B, Tables B.1 and B.2)
+are carried for class 1 and 2 only. A torsional or flexural-torsional mode is the caller's to
+rule out. The buckling and interaction resistances take γ_M1, the cross-section compression
+one γ_M0.
 
 ## Fillet welds, by the declared method
 
