@@ -504,6 +504,42 @@ def test_the_class_three_member_reaches_its_major_axis_factors():
     assert round(k_zy, 2) == 0.93
 
 
+def test_the_class_three_member_closes_both_inequalities():
+    """SCI P364 Example 12 end to end: §6.3.3's inequalities close at 0,70 and 0,88.
+
+    The same 457×191×67 UKB in S355, class 3 under its combined axial-and-bending stress:
+    N_Ed = 1100 kN, M_y,Ed = 146 kN·m and M_y,Rk = W_el,y·f_y = 461,5 kN·m (the elastic
+    modulus, because the section is class 3), χ_LT,mod = 1,0. The axial terms and the class
+    3/4 k_yy and k_zy feed both left-hand sides, held to the two decimals P364 prints.
+    """
+    n_rk = Q("3035.3 kN")
+    n_ed = Q("1100 kN")
+    n_y = axial_utilisation(
+        axial_force=n_ed, reduction=0.94, characteristic_axial_resistance=n_rk,
+        partial_factor_m1=1.0,
+    )  # fmt: skip
+    n_z = axial_utilisation(
+        axial_force=n_ed, reduction=0.62, characteristic_axial_resistance=n_rk,
+        partial_factor_m1=1.0,
+    )  # fmt: skip
+    k_yy = interaction_factor_kyy(
+        moment_factor=0.9, slenderness=0.43, axial_term=n_y,
+        section_class=SectionClass.CLASS_3, method=M2,
+    )  # fmt: skip
+    k_zy = interaction_factor_kzy(
+        moment_factor_lt=0.63, slenderness=0.96, axial_term=n_z,
+        section_class=SectionClass.CLASS_3, susceptibility=SUSCEPTIBLE, method=M2,
+    )  # fmt: skip
+    about_y, about_z = beam_column_utilisations(
+        axial_term_y=n_y, axial_term_z=n_z,
+        major_moment=Q("146 kN*m"), characteristic_major_moment=Q("461.5 kN*m"),
+        lateral_torsional_reduction=1.0, partial_factor_m1=1.0,
+        factor_kyy=k_yy, factor_kzy=k_zy,
+    )  # fmt: skip
+    assert round(about_y, 2) == 0.70
+    assert round(about_z, 2) == 0.88
+
+
 def test_class_four_reads_the_same_elastic_column_as_class_three():
     """Tables B.1 and B.2 give classes 3 and 4 one shared expression, so the factors agree."""
     k_yy_3 = interaction_factor_kyy(

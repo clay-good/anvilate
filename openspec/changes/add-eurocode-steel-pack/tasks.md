@@ -88,9 +88,11 @@ Depends on `add-standards-effectivity` (design basis and edition) and
       And k_yy and k_zy are now carried for **classes 3 and 4** — Annex B's elastic column,
       `k_yy = C_my·[1 + 0,6·λ̄_y·n_y] ≤ C_my·(1 + 0,6·n_y)` and k_zy with half the numerator —
       read from SCI P364 Example 12 (a class 3 member) and held to its printed k_yy = 0,99,
-      k_zy = 0,93. Still refused: k_zz/k_yz for class 3/4 (no biaxial class-3 example), and
-      k_zy below λ̄_z = 0,4. The pack's §6.3.3 screen stays class 1/2 because it takes M_y,Rk
-      from the plastic modulus; a class 3 member's elastic M_y,Rk is not yet wired there)
+      k_zy = 0,93, with the two inequalities closing at 0,70 and 0,88. Still refused:
+      k_zz/k_yz for class 3/4 (no biaxial class-3 example), and k_zy below λ̄_z = 0,4. The
+      **pack's §6.3.3 screen now carries class 3** major-axis beam-columns, taking M_y,Rk on
+      the elastic modulus W_el,y (§6.2.5(2)); a class 3 member with a minor-axis moment, and
+      any class 4 member, are reported not evaluated)
 - [ ] 2.5 Edition differences registered where the two generations diverge
 
 ## 3. Joints (EN 1993-1-8)

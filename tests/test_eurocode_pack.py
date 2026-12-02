@@ -788,18 +788,37 @@ def test_a_slender_web_beam_column_is_classified_under_its_combined_stress():
     assert strut_entries["section class"].status is CheckStatus.NOT_EVALUATED
 
 
-def test_a_class_3_beam_column_is_not_evaluated_rather_than_crashing():
-    """A heavier axial load leaves IPE 360's combined-stress web class 3, whose elastic
-    bending resistance this pack's §6.3.3 screen does not wire (it uses the plastic modulus) —
-    so the screen reports the section class as not evaluated rather than crashing."""
+def test_a_class_3_beam_column_screens_on_the_elastic_modulus():
+    """A heavier axial load leaves IPE 360's combined-stress web class 3. §6.3.3's interaction
+    factors now carry class 3 (Annex B's elastic column), so the member screens: M_y,Rk is
+    taken on the elastic modulus W_el, and both inequalities are evaluated rather than the
+    section class alone being reported."""
     card, entries = _beam_column(
         profile="IPE 360", design_axial=Q("1000 kN"),
         design_major_moment=Q("200 kN*m"), critical_moment=Q("600 kN*m"),
     )  # fmt: skip
+    assert set(entries) == {
+        "section class",
+        "beam-column Eq 6.61 (major (y-y))",
+        "beam-column Eq 6.62 (minor (z-z))",
+    }
+    assert entries["section class"].status is CheckStatus.PASS
+    assert "class 3" in entries["section class"].detail
+    assert "W_el" in entries["beam-column Eq 6.61 (major (y-y))"].detail
+
+
+def test_a_class_3_beam_column_with_a_minor_moment_is_not_evaluated():
+    """k_zz and k_yz are carried for class 1 and 2 only, so a class 3 member with a minor-axis
+    moment is reported not evaluated rather than raising from the interaction module."""
+    card, entries = _beam_column(
+        profile="IPE 360", design_axial=Q("1000 kN"),
+        design_major_moment=Q("200 kN*m"), design_minor_moment=Q("10 kN*m"),
+        critical_moment=Q("600 kN*m"), c_mz=0.6,
+    )  # fmt: skip
     assert set(entries) == {"section class"}
     assert entries["section class"].status is CheckStatus.NOT_EVALUATED
     assert "class 3" in entries["section class"].detail
-    assert "class 1 and class 2" in entries["section class"].detail
+    assert "minor-axis" in entries["section class"].detail
 
 
 def test_the_bending_inputs_are_declared_together_or_not_at_all():

@@ -223,11 +223,11 @@ term k_yz·M_z / k_zz·M_z enters both inequalities, M_z,Rk taken on the weak-ax
 modulus W_pl,z. The web is classified under its **combined axial-and-bending
 stress** (Table 5.2's α- and ψ-based limits), which is less onerous than the pure compression
 a strut sees — so a slender-web section that is class 4 as a strut can be class 1 or 2 with a
-moment on it, and then it screens. A member still class 3 or 4 under the combined stress is
-reported not evaluated: this pack takes M_y,Rk from the plastic modulus, so its §6.3.3 screen
-is carried for class 1 and 2 only — a class 3 member's elastic bending resistance (§6.2.5(2))
-is not wired here, though the interaction factors themselves now carry class 3. A torsional
-or flexural-torsional mode is the caller's to rule out. The buckling and interaction resistances take γ_M1, the cross-section compression
+moment on it, and then it screens. A **class 3** member screens too: M_y,Rk is taken on the
+elastic modulus W_el,y (§6.2.5(2)) and k_yy and k_zy read Annex B's elastic column. What is
+reported not evaluated is a **class 3 member with a minor-axis moment** (k_zz and k_yz are
+carried for class 1 and 2 only) and a **class 4** member (an effective cross-section,
+§6.2.5.3, is not carried). A torsional or flexural-torsional mode is the caller's to rule out. The buckling and interaction resistances take γ_M1, the cross-section compression
 one γ_M0.
 
 ## Fillet welds, by the declared method

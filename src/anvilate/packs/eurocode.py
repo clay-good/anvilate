@@ -1159,14 +1159,16 @@ def screen_eurocode_column(column: EurocodeColumn) -> Scorecard:
             stress=PartStress.COMPRESSION,
         )
         stress_state = "uniform compression"
-    # A strut is screened to class 3 (compression and flexural-buckling resistances use the
-    # gross section); a beam-column is screened to class 1 or 2, because this pack takes
-    # M_y,Rk from the plastic section modulus (W_pl). A class 3 member's bending resistance is
-    # elastic (W_el, §6.2.5(2)) — the interaction factors themselves now carry class 3 — and
-    # that elastic path is not wired here, so a class 3 beam-column is not evaluated.
-    is_beam_column = column.design_major_moment is not None
-    screenable = SectionClass.CLASS_2 if is_beam_column else SectionClass.CLASS_3
-    if section_class <= screenable:
+    # A strut and a beam-column are both screened to class 3. The compression and
+    # flexural-buckling resistances use the gross section, and §6.3.3's major-axis interaction
+    # takes M_y,Rk from the plastic modulus (class 1/2) or the elastic modulus (class 3,
+    # §6.2.5(2)). The minor-axis factors k_zz and k_yz are carried for class 1/2 only, so a
+    # class 3 member with a minor-axis moment is not screened; and a class 4 section needs an
+    # effective cross-section (§6.2.5.3), which this pack does not carry.
+    minor_on_class_3 = (
+        section_class == SectionClass.CLASS_3 and column.design_minor_moment is not None
+    )
+    if section_class <= SectionClass.CLASS_3 and not minor_on_class_3:
         class_detail = (
             f"{profile.designation} is class {int(section_class)} in {stress_state} "
             f"(web {int(web_class)}, flange {int(flange_class)}){grade_note}{geometry_note}"
@@ -1178,15 +1180,15 @@ def screen_eurocode_column(column: EurocodeColumn) -> Scorecard:
         )
     else:
         class_detail = (
-            f"not evaluated — {profile.designation} is class {int(section_class)} in "
-            f"{stress_state}; this pack's §6.3.3 beam-column screen takes M_y,Rk from the "
-            "plastic modulus, so it is carried for class 1 and class 2 members only — a class "
-            "3 member's elastic bending resistance (§6.2.5(2)) is not wired here"
+            f"not evaluated — {profile.designation} is class 3 in {stress_state} with a "
+            "minor-axis moment; §6.3.3's minor-axis interaction factors (k_zz, k_yz, Annex B) "
+            "are carried for class 1 and class 2 members only"
         )
+    screenable = section_class <= SectionClass.CLASS_3 and not minor_on_class_3
     entries = [
         ScorecardEntry(
             name=f"{column.name} section class",
-            status=(CheckStatus.PASS if section_class <= screenable else CheckStatus.NOT_EVALUATED),
+            status=CheckStatus.PASS if screenable else CheckStatus.NOT_EVALUATED,
             detail=class_detail,
             reference=_CLASS_CLAUSE,
             underived=Underived(
@@ -1195,7 +1197,7 @@ def screen_eurocode_column(column: EurocodeColumn) -> Scorecard:
             ),
         )
     ]
-    if section_class > screenable:
+    if not screenable:
         return Scorecard(entries=tuple(entries))
 
     lambda_1 = reference_slenderness(elastic_modulus=_STEEL_E, yield_strength=yield_strength)
