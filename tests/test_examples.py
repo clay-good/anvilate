@@ -10059,6 +10059,20 @@ def test_stepped_shaft_shoulder_example_lets_the_combined_stress_govern():
     _assert_narrates_computed("stepped_shaft_shoulder.py", namespace)
 
 
+def test_angle_bracket_example_lets_the_cantilever_root_govern_over_the_bolts():
+    """The shelf bracket: leg bending σ = 53.33 MPa governs at 3.09, far below the bolts' 18.15."""
+    namespace = runpy.run_path(str(_EXAMPLES / "angle_bracket_cantilever.py"))
+    d = namespace["angle_bracket_figures"]()
+    assert round(d["bending_safety_factor"], 2) == 3.09
+    assert round(d["bending_stress_mpa"], 2) == 53.33
+    assert round(d["bolt_bearing_safety_factor"], 2) == 18.15
+    assert round(d["bolt_bearing_stress_mpa"], 2) == 12.12
+    # The cantilever leg bending is the smaller margin — the bolts are not the weak link.
+    assert d["bending_safety_factor"] < d["bolt_bearing_safety_factor"]
+    assert namespace["angle_bracket"]().status is CheckStatus.PASS
+    _assert_narrates_computed("angle_bracket_cantilever.py", namespace)
+
+
 def test_eurocode_beam_column_example_carries_the_class_through_to_a_resistance():
     """Classification is a branch, not an answer: this is the branch taken.
 
