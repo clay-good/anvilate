@@ -228,7 +228,9 @@ elastic modulus W_el,y (§6.2.5(2)) and k_yy and k_zy read Annex B's elastic col
 reported not evaluated is a **class 3 member with a minor-axis moment** (k_zz and k_yz are
 carried for class 1 and 2 only) and a **class 4** member (an effective cross-section,
 §6.2.5.3, is not carried). A torsional or flexural-torsional mode is the caller's to rule out. The buckling and interaction resistances take γ_M1, the cross-section compression
-one γ_M0.
+one γ_M0. [`examples/eurocode_beam_column.py`](../examples/eurocode_beam_column.py) screens
+one IPE 360 twice, light then heavy in axial, to show the web crossing from class 1 to class
+3 and the bending resistance switching from W_pl to W_el with it.
 
 ## Fillet welds, by the declared method
 

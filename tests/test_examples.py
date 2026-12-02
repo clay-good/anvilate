@@ -9893,6 +9893,31 @@ def test_eurocode_beam_grade_example_reads_the_yield_from_the_grade_and_thicknes
     _assert_narrates_computed("eurocode_beam_grade.py", namespace)
 
 
+def test_eurocode_beam_column_example_screens_class_three_on_the_elastic_modulus():
+    """Raising the axial load on one IPE 360 pushes its web from class 1 to class 3, and the
+    §6.3.3 interaction then runs on the elastic modulus rather than the plastic one — the
+    distinction the pack's class-3 path exists to carry. Both cases screen cleanly."""
+    namespace = runpy.run_path(str(_EXAMPLES / "eurocode_beam_column.py"))
+    d = namespace["eurocode_beam_column"]()
+
+    low, high = namespace["class_one_two_beam_column"](), namespace["class_three_beam_column"]()
+    # The branch: the same profile, class 1 under light axial and class 3 under heavy axial.
+    assert "class 1" in next(e for e in low.entries if e.name.endswith("section class")).detail
+    assert "class 3" in next(e for e in high.entries if e.name.endswith("section class")).detail
+    # Which section modulus the bending resistance is taken on — the point of the example.
+    assert namespace["_modulus_of"](low) == "W_pl"
+    assert namespace["_modulus_of"](high) == "W_el"
+    # Both screen (no refusal, no crash) and the class-3 member is the tighter of the two.
+    assert low.status is CheckStatus.PASS and high.status is CheckStatus.PASS
+    assert namespace["_governing"](high) < namespace["_governing"](low)
+    # The factors the prose quotes.
+    assert round(d["class1_major_sf"], 2) == 2.45
+    assert round(d["class1_minor_sf"], 2) == 2.00
+    assert round(d["class3_major_sf"], 2) == 1.40
+    assert round(d["class3_minor_sf"], 2) == 1.05
+    _assert_narrates_computed("eurocode_beam_column.py", namespace)
+
+
 def test_eurocode_beam_column_example_carries_the_class_through_to_a_resistance():
     """Classification is a branch, not an answer: this is the branch taken.
 
