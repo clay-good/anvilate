@@ -188,6 +188,9 @@ card = screen_eurocode_hollow_section(EurocodeHollowSection(
 
 The steel is either a raw `yield_strength` or a `grade`, read from Table 3.1 at the section's
 wall thickness. The same partial-factor and S460 rules as the beam apply.
+[`examples/eurocode_hollow_section.py`](../examples/eurocode_hollow_section.py) screens a CHS
+and reproduces eurocodeapplied.com's published S235 resistances for it exactly, then screens an
+SHS as a box.
 
 ## A column on a card
 

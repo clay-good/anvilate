@@ -9918,6 +9918,26 @@ def test_eurocode_beam_column_example_screens_class_three_on_the_elastic_modulus
     _assert_narrates_computed("eurocode_beam_column.py", namespace)
 
 
+def test_eurocode_hollow_section_example_reproduces_published_resistances():
+    """A CHS screens to EN 1993-1-1 and its computed resistances match eurocodeapplied's
+    published S235 values; an SHS is the same screen on a box section, bending on W_pl."""
+    namespace = runpy.run_path(str(_EXAMPLES / "eurocode_hollow_section.py"))
+    d = namespace["eurocode_hollow_section"]()
+
+    # The CHS resistances reproduce the published S235, gamma_M0 = 1.0 figures.
+    assert d["chs_shear_resistance_kn"] == pytest.approx(881.79, rel=5e-3)
+    assert d["chs_bending_resistance_knm"] == pytest.approx(155.42, rel=5e-3)
+    assert d["shs_bending_resistance_knm"] == pytest.approx(124.37, rel=5e-3)
+    # The CHS is a class-1 circular section; the SHS a class-2 box — both pass, both on W_pl.
+    chs, shs = namespace["circular_hollow_section"](), namespace["square_hollow_section"]()
+    assert chs.status is CheckStatus.PASS and shs.status is CheckStatus.PASS
+    chs_class = next(e for e in chs.entries if e.name.endswith("section class"))
+    shs_class = next(e for e in shs.entries if e.name.endswith("section class"))
+    assert "circular" in chs_class.detail and "class 1" in chs_class.detail
+    assert "box" in shs_class.detail and "W_pl" in shs_class.detail
+    _assert_narrates_computed("eurocode_hollow_section.py", namespace)
+
+
 def test_eurocode_beam_column_example_carries_the_class_through_to_a_resistance():
     """Classification is a branch, not an answer: this is the branch taken.
 
