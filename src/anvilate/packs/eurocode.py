@@ -1160,8 +1160,10 @@ def screen_eurocode_column(column: EurocodeColumn) -> Scorecard:
         )
         stress_state = "uniform compression"
     # A strut is screened to class 3 (compression and flexural-buckling resistances use the
-    # gross section); a beam-column needs class 1 or 2, because §6.3.3's Method 2 interaction
-    # factors (Annex B, Tables B.1/B.2) are only carried for those classes here.
+    # gross section); a beam-column is screened to class 1 or 2, because this pack takes
+    # M_y,Rk from the plastic section modulus (W_pl). A class 3 member's bending resistance is
+    # elastic (W_el, §6.2.5(2)) — the interaction factors themselves now carry class 3 — and
+    # that elastic path is not wired here, so a class 3 beam-column is not evaluated.
     is_beam_column = column.design_major_moment is not None
     screenable = SectionClass.CLASS_2 if is_beam_column else SectionClass.CLASS_3
     if section_class <= screenable:
@@ -1177,8 +1179,9 @@ def screen_eurocode_column(column: EurocodeColumn) -> Scorecard:
     else:
         class_detail = (
             f"not evaluated — {profile.designation} is class {int(section_class)} in "
-            f"{stress_state}; §6.3.3's interaction factors (Annex B, Tables B.1 and B.2) are "
-            "carried for class 1 and class 2 members only"
+            f"{stress_state}; this pack's §6.3.3 beam-column screen takes M_y,Rk from the "
+            "plastic modulus, so it is carried for class 1 and class 2 members only — a class "
+            "3 member's elastic bending resistance (§6.2.5(2)) is not wired here"
         )
     entries = [
         ScorecardEntry(

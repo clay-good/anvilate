@@ -789,9 +789,9 @@ def test_a_slender_web_beam_column_is_classified_under_its_combined_stress():
 
 
 def test_a_class_3_beam_column_is_not_evaluated_rather_than_crashing():
-    """A heavier axial load leaves IPE 360's combined-stress web class 3, which §6.3.3's
-    Method 2 interaction factors (Annex B, Tables B.1/B.2) do not cover here — so the screen
-    reports the section class as not evaluated instead of raising from the interaction module."""
+    """A heavier axial load leaves IPE 360's combined-stress web class 3, whose elastic
+    bending resistance this pack's §6.3.3 screen does not wire (it uses the plastic modulus) —
+    so the screen reports the section class as not evaluated rather than crashing."""
     card, entries = _beam_column(
         profile="IPE 360", design_axial=Q("1000 kN"),
         design_major_moment=Q("200 kN*m"), critical_moment=Q("600 kN*m"),

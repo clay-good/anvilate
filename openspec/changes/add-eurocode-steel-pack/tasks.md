@@ -82,7 +82,15 @@ Depends on `add-standards-effectivity` (design basis and edition) and
       One figure of the source's does not reproduce and is recorded rather than matched:
       it prints k_zy's unbounded value as 0,966 and its floor as 0,947, where its own
       printed inputs give 0,9646 and 0,9660. The governing k_zy is 0,966 either way, so
-      the example's conclusion stands; the two intermediates are asserted nowhere)
+      the example's conclusion stands; the two intermediates are asserted nowhere.
+      **Extended since:** the minor-axis factors k_zz and k_yz are now carried for class 1/2
+      (SCI P364 Example 11, a biaxial member), so a minor-axis moment no longer refuses there.
+      And k_yy and k_zy are now carried for **classes 3 and 4** — Annex B's elastic column,
+      `k_yy = C_my·[1 + 0,6·λ̄_y·n_y] ≤ C_my·(1 + 0,6·n_y)` and k_zy with half the numerator —
+      read from SCI P364 Example 12 (a class 3 member) and held to its printed k_yy = 0,99,
+      k_zy = 0,93. Still refused: k_zz/k_yz for class 3/4 (no biaxial class-3 example), and
+      k_zy below λ̄_z = 0,4. The pack's §6.3.3 screen stays class 1/2 because it takes M_y,Rk
+      from the plastic modulus; a class 3 member's elastic M_y,Rk is not yet wired there)
 - [ ] 2.5 Edition differences registered where the two generations diverge
 
 ## 3. Joints (EN 1993-1-8)

@@ -1,5 +1,6 @@
-"""EN 1993-1-1 §6.3.3 beam-columns, against the JRC report's two worked examples and,
-for the minor-axis factors, SCI P364 Example 11's biaxial member."""
+"""EN 1993-1-1 §6.3.3 beam-columns, against the JRC report's two worked examples and two of
+SCI P364's: Example 11's biaxial member for the minor-axis factors, and Example 12's class 3
+member for k_yy and k_zy's Table B.1/B.2 elastic column."""
 
 from __future__ import annotations
 
@@ -443,7 +444,8 @@ def test_the_minor_axis_term_carries_no_lateral_torsional_reduction():
 
 
 def test_the_minor_axis_factors_refuse_a_class_3_section():
-    """Like the major-axis factors, k_zz and k_yz read Tables B.1/B.2's class 1/2 rows only."""
+    """k_zz and k_yz read Tables B.1/B.2's class 1/2 rows only — unlike k_yy and k_zy, there
+    is no class 3/4 worked example for the minor-axis pair, so they are not carried."""
     with pytest.raises(RefusalError, match="class 1 and class 2"):
         interaction_factor_kzz(
             moment_factor=0.6, slenderness=1.0, axial_term=0.5,
@@ -472,26 +474,64 @@ def test_method_one_refuses_rather_than_returning_method_twos_answer():
         )
 
 
-def test_a_slender_class_refuses_in_both_factors():
-    """Tables B.1 and B.2 give classes 3 and 4 different expressions, not carried here."""
-    for section_class in (SectionClass.CLASS_3, SectionClass.CLASS_4):
-        with pytest.raises(RefusalError, match="class 1 and class 2"):
-            interaction_factor_kyy(
-                moment_factor=0.6,
-                slenderness=0.5,
-                axial_term=0.1,
-                section_class=section_class,
-                method=M2,
-            )
-        with pytest.raises(RefusalError, match="class 1 and class 2"):
-            interaction_factor_kzy(
-                moment_factor_lt=0.6,
-                slenderness=1.0,
-                axial_term=0.1,
-                section_class=section_class,
-                susceptibility=SUSCEPTIBLE,
-                method=M2,
-            )
+def test_the_class_three_member_reaches_its_major_axis_factors():
+    """SCI P364 Example 12: a class 3 254 UC reads Table B.1/B.2's elastic column.
+
+    k_yy and k_zy take the class 3/4 expressions — 0,6·λ̄_y and a halved k_zy numerator —
+    printed and worked in the same document as the class 1/2 examples. The axial terms are
+    rebuilt from the published χ, N_Rk and N_Ed, and the factors are held to the two decimals
+    P364 prints: k_yy = 0,99 (cap 1,11) and k_zy = 0,93 (floor 0,92).
+    """
+    n_rk = Q("3035.3 kN")
+    n_ed = Q("1100 kN")
+    n_y = axial_utilisation(
+        axial_force=n_ed, reduction=0.94, characteristic_axial_resistance=n_rk,
+        partial_factor_m1=1.0,
+    )  # fmt: skip
+    n_z = axial_utilisation(
+        axial_force=n_ed, reduction=0.62, characteristic_axial_resistance=n_rk,
+        partial_factor_m1=1.0,
+    )  # fmt: skip
+    k_yy = interaction_factor_kyy(
+        moment_factor=0.9, slenderness=0.43, axial_term=n_y,
+        section_class=SectionClass.CLASS_3, method=M2,
+    )  # fmt: skip
+    k_zy = interaction_factor_kzy(
+        moment_factor_lt=0.63, slenderness=0.96, axial_term=n_z,
+        section_class=SectionClass.CLASS_3, susceptibility=SUSCEPTIBLE, method=M2,
+    )  # fmt: skip
+    assert round(k_yy, 2) == 0.99
+    assert round(k_zy, 2) == 0.93
+
+
+def test_class_four_reads_the_same_elastic_column_as_class_three():
+    """Tables B.1 and B.2 give classes 3 and 4 one shared expression, so the factors agree."""
+    k_yy_3 = interaction_factor_kyy(
+        moment_factor=0.9, slenderness=0.43, axial_term=0.386,
+        section_class=SectionClass.CLASS_3, method=M2,
+    )  # fmt: skip
+    k_yy_4 = interaction_factor_kyy(
+        moment_factor=0.9, slenderness=0.43, axial_term=0.386,
+        section_class=SectionClass.CLASS_4, method=M2,
+    )  # fmt: skip
+    assert k_yy_3 == k_yy_4
+    k_zy_3 = interaction_factor_kzy(
+        moment_factor_lt=0.63, slenderness=0.96, axial_term=0.585,
+        section_class=SectionClass.CLASS_3, susceptibility=SUSCEPTIBLE, method=M2,
+    )  # fmt: skip
+    k_zy_4 = interaction_factor_kzy(
+        moment_factor_lt=0.63, slenderness=0.96, axial_term=0.585,
+        section_class=SectionClass.CLASS_4, susceptibility=SUSCEPTIBLE, method=M2,
+    )  # fmt: skip
+    assert k_zy_3 == k_zy_4
+
+
+def test_the_elastic_column_differs_from_the_plastic_one():
+    """The class 3/4 k_yy and k_zy are not the class 1/2 expressions evaluated again."""
+    kwargs = {"moment_factor": 0.9, "slenderness": 0.43, "axial_term": 0.386, "method": M2}
+    assert interaction_factor_kyy(section_class=SectionClass.CLASS_1, **kwargs) != pytest.approx(
+        interaction_factor_kyy(section_class=SectionClass.CLASS_3, **kwargs)
+    )
 
 
 def test_kzy_refuses_below_the_slenderness_where_table_b2_branches():

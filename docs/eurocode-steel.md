@@ -84,8 +84,14 @@ A **minor-axis moment** is carried too: `k_zz = C_mz·[1 + (2·λ̄_z − 0.6)·
 inequalities with no χ_LT (lateral-torsional buckling does not reduce minor-axis bending).
 These two come from SCI P364 Example 11, since the JRC report works only uniaxial members.
 
+For a **class 3 or 4 section**, `k_yy` and `k_zy` read Annex B's elastic column instead:
+`k_yy = C_my·[1 + 0.6·λ̄_y·n_y] ≤ C_my·(1 + 0.6·n_y)`, and `k_zy` with half the class 1/2
+numerator. Both are read from SCI P364 Example 12, a class 3 member worked end to end.
+`k_zz` and `k_yz` stay class 1 and 2 only — no class 3/4 worked example here exercises the
+minor-axis pair.
+
 **Where it refuses**, because the source does not state it and this pack does not ship a
-clause it has not read: class 3 and 4 sections; `k_zy` below a
+clause it has not read: `k_zz` and `k_yz` for class 3 and 4 sections; `k_zy` below a
 slenderness of 0.4, where Table B.2 branches; and `k_zy` for a member not susceptible to
 torsional deformation, except the one allowance the source works — a rectangular hollow
 section in compression and uniaxial major-axis bending may take `k_zy` = 0, which makes the
@@ -218,9 +224,10 @@ modulus W_pl,z. The web is classified under its **combined axial-and-bending
 stress** (Table 5.2's α- and ψ-based limits), which is less onerous than the pure compression
 a strut sees — so a slender-web section that is class 4 as a strut can be class 1 or 2 with a
 moment on it, and then it screens. A member still class 3 or 4 under the combined stress is
-reported not evaluated: §6.3.3's Method 2 interaction factors (Annex B, Tables B.1 and B.2)
-are carried for class 1 and 2 only. A torsional or flexural-torsional mode is the caller's to
-rule out. The buckling and interaction resistances take γ_M1, the cross-section compression
+reported not evaluated: this pack takes M_y,Rk from the plastic modulus, so its §6.3.3 screen
+is carried for class 1 and 2 only — a class 3 member's elastic bending resistance (§6.2.5(2))
+is not wired here, though the interaction factors themselves now carry class 3. A torsional
+or flexural-torsional mode is the caller's to rule out. The buckling and interaction resistances take γ_M1, the cross-section compression
 one γ_M0.
 
 ## Fillet welds, by the declared method

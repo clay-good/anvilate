@@ -33,7 +33,9 @@ criteria in prose, keyed on restraint conditions that a cross-section alone does
     C_my, C_mz, C_mLT = 0,60 + 0,4·ψ,  ≥ 0,40   Table B.3, **linear moment diagram only**
     n_y         = N_Ed/(χ_y·N_Rk/γ_M1)         the axial term of the first inequality
     k_yy        = C_my·[1 + (λ̄_y − 0,2)·n_y],  ≤ C_my·(1 + 0,8·n_y)      class 1 and 2
-    k_zy        = 1 − (0,1·λ̄_z)/(C_mLT − 0,25)·n_z,  ≥ 1 − 0,1/(C_mLT − 0,25)·n_z
+                = C_my·[1 + 0,6·λ̄_y·n_y],      ≤ C_my·(1 + 0,6·n_y)      class 3 and 4
+    k_zy        = 1 − (0,1·λ̄_z)/(C_mLT − 0,25)·n_z,  ≥ 1 − 0,1/(C_mLT − 0,25)·n_z   class 1 and 2
+                = 1 − (0,05·λ̄_z)/(C_mLT − 0,25)·n_z, ≥ 1 − 0,05/(C_mLT − 0,25)·n_z  class 3 and 4
     k_zz        = C_mz·[1 + (2·λ̄_z − 0,6)·n_z],  ≤ C_mz·(1 + 1,4·n_z)    class 1 and 2
     k_yz        = 0,6·k_zz                                               class 1 and 2
 
@@ -50,7 +52,13 @@ lateral-torsional buckling does not reduce minor-axis bending resistance.
 **What is deliberately not here**, because the source does not state it and this package does
 not ship a clause it has not read:
 
-* **Classes 3 and 4**, which take different expressions in both tables.
+* **k_zz and k_yz for classes 3 and 4.** Both read Table B.1/B.2's elastic column, which this
+  module has read for k_yy and k_zy (from a major-axis worked example) but not for the
+  minor-axis pair — the only class 3/4 worked example here is uniaxial. A class 3 or 4
+  member with a minor-axis moment therefore refuses at k_zz.
+* **Class 4 section properties.** The k_yy and k_zy expressions are the same for classes 3
+  and 4, so both are carried; but a class 4 member's N_Rk and M_Rk use the effective area and
+  modulus, which are the caller's to supply (as everywhere else here) and are not computed.
 * **k_zy below λ̄_z = 0,4**, where Table B.2 has a separate branch the source never prints.
 * **k_zy for a member not susceptible to torsional deformation** in general. The source
   works only the allowance that a rectangular hollow section in compression and uniaxial
@@ -64,7 +72,10 @@ pages were read as images: the text layer turns every χ, λ̄ and ψ into punct
 the direction of every inequality. The JRC report works only uniaxial examples, so **k_zz
 and k_yz are read from SCI P364, Example 11**, in
 [*Steel Building Design: Worked Examples for Students*](https://www.steelconstruction.info/images/5/50/Sci_p364.pdf),
-which prints the Table B.1 expressions and a biaxial member end to end.
+which prints the Table B.1 expressions and a biaxial member end to end. **The class 3 and 4
+expressions for k_yy and k_zy are read from SCI P364 Example 12**, a major-axis beam-column
+on a class 3 section in the same document, which prints both the Table B.1/B.2 elastic-column
+expressions and the member worked through them.
 
 **What the arithmetic is checked against.** Three worked beam-columns, each replayed end to
 end. An IPE 360 column susceptible to torsional deformation (JRC Example 6), where ψ = 0,0
@@ -74,8 +85,11 @@ susceptible (JRC), where ψ = −0,50 puts C_my exactly on its 0,40 floor, k_yy 
 a cap of 0,60, k_zy is taken as zero, and the inequalities close at 0,90 and 0,72. And a
 **biaxial** 203×203×46 UKC in S275 susceptible (SCI P364 Example 11), N_Ed = 590 kN,
 M_y,Ed = 30 kN·m, M_z,Ed = 1 kN·m, where k_yy = 0,73, k_zz = 1,25 (its cap governing),
-k_yz = 0,75, k_zy = 0,78, and the inequalities close at 0,64 and 0,98. The three cover one
-member on each table, one C_m on the floor and two above it, and the minor-axis term.
+k_yz = 0,75, k_zy = 0,78, and the inequalities close at 0,64 and 0,98. And a **class 3** 254
+UC in S355 (SCI P364 Example 12), N_Ed = 1100 kN, where C_my = 0,9, λ̄_y = 0,43 and χ_y = 0,94
+give k_yy = 0,99 (cap 1,11), and C_mLT = 0,63, λ̄_z = 0,96 and χ_z = 0,62 give k_zy = 0,93
+(floor 0,92). The four cover one member on each table, one C_m on the floor and two above it,
+the minor-axis term, and both class bands of k_yy and k_zy.
 
 **One figure in the source does not reproduce, and it is recorded rather than matched.** For
 the IPE 360 the report prints k_zy's unbounded value as 0,966 and its floor as 0,947. From
@@ -133,10 +147,18 @@ _KZZ_SLENDERNESS_COEFFICIENT, _KZZ_PLATEAU = 2.0, 0.6
 _KZZ_CAP_COEFFICIENT = 1.4
 #: The share of k_zz that k_yz takes for a class 1 or 2 section (Table B.1).
 _KYZ_SHARE = 0.6
+#: k_yy's slenderness coefficient and cap for a class 3 or 4 section (Table B.1's elastic
+#: column): the 0,6·λ̄_y replaces (λ̄_y − 0,2), and the cap coefficient drops from 0,8 to 0,6.
+_KYY_ELASTIC_COEFFICIENT = 0.6
+_KYY_ELASTIC_CAP_COEFFICIENT = 0.6
+#: k_zy's numerator for a class 3 or 4 section (Table B.2's elastic column), half class 1/2's.
+_KZY_ELASTIC_NUMERATOR = 0.05
 #: Below this λ̄_z, Table B.2 takes a separate branch the source does not print.
 _KZY_SLENDERNESS_FLOOR = 0.4
-#: The classes whose Table B.1 and B.2 expressions this module carries.
+#: The classes whose k_zz and k_yz Table B.1/B.2 expressions this module carries.
 _PLASTIC_CLASSES = (SectionClass.CLASS_1, SectionClass.CLASS_2)
+#: The classes whose k_yy and k_zy read Table B.1/B.2's elastic (class 3 and 4) column.
+_ELASTIC_CLASSES = (SectionClass.CLASS_3, SectionClass.CLASS_4)
 
 
 class _En1993InteractionInputError(RefusalError, ValueError):
@@ -308,11 +330,29 @@ def _plastic_class(section_class: object, factor: str) -> SectionClass:
         raise _refuse(
             f"{factor} is carried here for class 1 and class 2 sections only; got "
             f"{section_class.name.replace('_', ' ').lower()}. Tables B.1 and B.2 give "
-            "different expressions for classes 3 and 4, and this module has not read them",
+            "different expressions for classes 3 and 4, and this module has not read them "
+            "for this factor",
             subject="section_class",
             source=_SECTION_SOURCE,
         )
     return section_class
+
+
+def _interaction_class(section_class: object) -> bool:
+    """Validate ``section_class`` for k_yy / k_zy and say whether it reads the elastic column.
+
+    Unlike k_zz and k_yz, these two factors are carried for every class: Tables B.1 and B.2
+    give a class 1 or 2 section one expression and a class 3 or 4 section another, both read
+    from a worked example. Returns ``True`` for a class 3 or 4 section, which reads the
+    elastic column.
+    """
+    if not isinstance(section_class, SectionClass):
+        raise _refuse(
+            f"section_class must be a SectionClass; got {section_class!r}",
+            subject="section_class",
+            source=_SECTION_SOURCE,
+        )
+    return section_class in _ELASTIC_CLASSES
 
 
 def interaction_factor_kyy(
@@ -323,22 +363,26 @@ def interaction_factor_kyy(
     section_class: SectionClass,
     method: InteractionMethod,
 ) -> float:
-    """k_yy by Method 2, for a class 1 or 2 section (Tables B.1 and B.2).
+    """k_yy by Method 2 (Tables B.1 and B.2), for a section of any class.
 
-        k_yy = C_my·[1 + (λ̄_y − 0,2)·n_y],  but ≤ C_my·(1 + 0,8·n_y)
+        class 1, 2:  k_yy = C_my·[1 + (λ̄_y − 0,2)·n_y],  but ≤ C_my·(1 + 0,8·n_y)
+        class 3, 4:  k_yy = C_my·[1 + 0,6·λ̄_y·n_y],      but ≤ C_my·(1 + 0,6·n_y)
 
-    Both of EN 1993-1-1's Annex B tables give k_yy this same form for a class 1 or 2
-    section, so a member's torsional susceptibility does not change it — it changes k_zy.
-    That is why this takes no :class:`TorsionalSusceptibility`, and it was checked on the
-    source's two worked examples, one from each table.
+    Both of EN 1993-1-1's Annex B tables give k_yy the same form within a class band, so a
+    member's torsional susceptibility does not change it — it changes k_zy. That is why this
+    takes no :class:`TorsionalSusceptibility`. The class 1/2 expression was checked on the
+    JRC report's two worked examples, one from each table; the class 3/4 expression on SCI
+    P364 Example 12, a 254 UC in S355 where C_my = 0,9, λ̄_y = 0,43 and n_y = 0,386 give an
+    unbounded 0,99 against a cap of 1,11, so k_yy = 0,99.
 
-    The cap is a **ceiling**, unlike k_zy's bound. It binds when λ̄_y exceeds 1,0, and on
-    neither worked example does it: 0,624 against 0,658, and 0,53 against 0,60.
+    The cap is a **ceiling**, unlike k_zy's bound. For a class 1/2 section it binds when λ̄_y
+    exceeds 1,0; for a class 3/4 section the line and cap meet only as λ̄_y → 1,0 from below
+    and the line governs up to there. On none of the three worked examples does the cap bind.
 
     ``axial_term`` is :func:`axial_utilisation` computed with χ_y.
     """
     _method(method)
-    _plastic_class(section_class, "k_yy")
+    elastic = _interaction_class(section_class)
     c_my = _finite(moment_factor, "moment_factor", source=_DIAGRAM_SOURCE)
     lambda_y = _finite(slenderness, "slenderness", source=_MEMBER_SOURCE)
     n_y = _finite(axial_term, "axial_term", source=_MEMBER_SOURCE)
@@ -355,8 +399,12 @@ def interaction_factor_kyy(
             subject="slenderness and axial_term",
             source=_MEMBER_SOURCE,
         )
-    unbounded = c_my * (1.0 + (lambda_y - _PLATEAU) * n_y)
-    cap = c_my * (1.0 + _KYY_CAP_COEFFICIENT * n_y)
+    if elastic:
+        unbounded = c_my * (1.0 + _KYY_ELASTIC_COEFFICIENT * lambda_y * n_y)
+        cap = c_my * (1.0 + _KYY_ELASTIC_CAP_COEFFICIENT * n_y)
+    else:
+        unbounded = c_my * (1.0 + (lambda_y - _PLATEAU) * n_y)
+        cap = c_my * (1.0 + _KYY_CAP_COEFFICIENT * n_y)
     return min(unbounded, cap)
 
 
@@ -371,12 +419,17 @@ def interaction_factor_kzy(
 ) -> float:
     """k_zy by Method 2, member **susceptible** to torsion (EN 1993-1-1 Table B.2).
 
-        k_zy = 1 − (0,1·λ̄_z)/(C_mLT − 0,25)·n_z,  but ≥ 1 − 0,1/(C_mLT − 0,25)·n_z
+        class 1, 2:  k_zy = 1 − (0,1·λ̄_z)/(C_mLT − 0,25)·n_z,  but ≥ 1 − 0,1/(C_mLT − 0,25)·n_z
+        class 3, 4:  k_zy = 1 − (0,05·λ̄_z)/(C_mLT − 0,25)·n_z, but ≥ 1 − 0,05/(C_mLT − 0,25)·n_z
+
+    The class 3/4 numerator is half the class 1/2 one; the structure is otherwise identical.
 
     **The bound is a floor.** It is the larger of the two that governs, which is the reverse
-    of k_yy's cap and is easy to get backwards: on the source's worked column the unbounded
-    expression gives 0,9646 and the floor 0,9660, so the floor wins by a sixth of a percent
-    and a reading that took it as a ceiling would look right.
+    of k_yy's cap and is easy to get backwards: on the JRC report's worked column the
+    unbounded expression gives 0,9646 and the floor 0,9660, so the floor wins by a sixth of a
+    percent and a reading that took it as a ceiling would look right. On SCI P364 Example 12
+    (class 3/4) the unbounded value is 0,93 and the floor 0,92, and the floor again governs:
+    k_zy = 0,93.
 
     The floor is the same expression with λ̄_z removed from the numerator, so the two
     coincide at λ̄_z = 1 and the floor governs whenever λ̄_z > 1 — that is, whenever the
@@ -391,7 +444,7 @@ def interaction_factor_kzy(
     simply the wrong table under another.
     """
     _method(method)
-    _plastic_class(section_class, "k_zy")
+    elastic = _interaction_class(section_class)
     if not isinstance(susceptibility, TorsionalSusceptibility):
         raise _refuse(
             f"susceptibility must be a TorsionalSusceptibility; got {susceptibility!r}",
@@ -430,9 +483,10 @@ def interaction_factor_kzy(
             subject="slenderness",
             source=_MEMBER_SOURCE,
         )
+    numerator = _KZY_ELASTIC_NUMERATOR if elastic else _KZY_NUMERATOR
     divisor = c_mlt - _KZY_OFFSET
-    unbounded = 1.0 - (_KZY_NUMERATOR * lambda_z) / divisor * n_z
-    floor = 1.0 - _KZY_NUMERATOR / divisor * n_z
+    unbounded = 1.0 - (numerator * lambda_z) / divisor * n_z
+    floor = 1.0 - numerator / divisor * n_z
     return max(unbounded, floor)
 
 
