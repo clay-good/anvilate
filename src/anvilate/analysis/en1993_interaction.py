@@ -30,22 +30,26 @@ A circular hollow section is not; an unrestrained open I or H section is. The tw
 different tables (B.1 and B.2), and this is also a declaration: the source gives the
 criteria in prose, keyed on restraint conditions that a cross-section alone does not state.
 
-    C_my, C_mLT = 0,60 + 0,4·ψ,  ≥ 0,40        Table B.3, **linear moment diagram only**
+    C_my, C_mz, C_mLT = 0,60 + 0,4·ψ,  ≥ 0,40   Table B.3, **linear moment diagram only**
     n_y         = N_Ed/(χ_y·N_Rk/γ_M1)         the axial term of the first inequality
     k_yy        = C_my·[1 + (λ̄_y − 0,2)·n_y],  ≤ C_my·(1 + 0,8·n_y)      class 1 and 2
     k_zy        = 1 − (0,1·λ̄_z)/(C_mLT − 0,25)·n_z,  ≥ 1 − 0,1/(C_mLT − 0,25)·n_z
+    k_zz        = C_mz·[1 + (2·λ̄_z − 0,6)·n_z],  ≤ C_mz·(1 + 1,4·n_z)    class 1 and 2
+    k_yz        = 0,6·k_zz                                               class 1 and 2
 
 **The bound on k_zy is a floor, not a ceiling,** which is the opposite of k_yy's, and it is
 the one that governs on the source's own example: the unbounded expression gives 0,9646 and
 the floor 0,9660, so the floor wins. A reading that took it as a ceiling would return
-0,9646, be wrong by a sixth of a percent, and look entirely plausible.
+0,9646, be wrong by a sixth of a percent, and look entirely plausible. **k_zz's cap is a
+ceiling,** like k_yy's — the line and cap meet at λ̄_z = 1,0, so the cap governs above it.
+
+A member with a **minor-axis moment** as well takes the full M_z term in both inequalities,
+k_yz·M_z,Ed/(M_z,Rk/γ_M1) and k_zz·M_z,Ed/(M_z,Rk/γ_M1) — with no χ_LT, because
+lateral-torsional buckling does not reduce minor-axis bending resistance.
 
 **What is deliberately not here**, because the source does not state it and this package does
 not ship a clause it has not read:
 
-* **k_yz and k_zz**, so only bending about the major axis is screened. A non-zero M_z,Ed
-  refuses rather than being dropped from the inequality, because dropping a term makes a
-  member look safer.
 * **Classes 3 and 4**, which take different expressions in both tables.
 * **k_zy below λ̄_z = 0,4**, where Table B.2 has a separate branch the source never prints.
 * **k_zy for a member not susceptible to torsional deformation** in general. The source
@@ -53,19 +57,25 @@ not ship a clause it has not read:
   major-axis bending may take k_zy = 0, which is :func:`hollow_section_kzy_allowance`.
 
 **Source, read rather than recalled.** EN 1993-1-1 is copyrighted and is not bundled. The
-equations, Table 6.7, the Table B.3 factor and both interaction factors are read from
+major-axis equations, Table 6.7, the Table B.3 factor and k_yy / k_zy are read from
 [*Eurocodes: Background and Applications — Design of Steel Buildings*](https://orbi.uliege.be/bitstream/2268/194798/1/Eurocodes%20Background&applications%20design%20of%20steel%20buildings.pdf),
 the European Commission JRC report, §1.3.5.1 and the two worked examples in §1.3.5.2. The
 pages were read as images: the text layer turns every χ, λ̄ and ψ into punctuation and loses
-the direction of every inequality.
+the direction of every inequality. The JRC report works only uniaxial examples, so **k_zz
+and k_yz are read from SCI P364, Example 11**, in
+[*Steel Building Design: Worked Examples for Students*](https://www.steelconstruction.info/images/5/50/Sci_p364.pdf),
+which prints the Table B.1 expressions and a biaxial member end to end.
 
-**What the arithmetic is checked against.** Both of the source's worked beam-columns, each
-replayed end to end. An IPE 360 column susceptible to torsional deformation, where ψ = 0,0
+**What the arithmetic is checked against.** Three worked beam-columns, each replayed end to
+end. An IPE 360 column susceptible to torsional deformation (JRC Example 6), where ψ = 0,0
 gives C_my = 0,60 and ψ = 0,5 gives C_mLT = 0,80, k_yy = 0,624 against its cap of 0,658,
-k_zy = 0,966, and the two inequalities close at 0,56 and 0,88. And an RHS 200x150x8 **not**
-susceptible, where ψ = −0,50 puts C_my exactly on its 0,40 floor, k_yy = 0,53 against a cap
-of 0,60, k_zy is taken as zero, and the inequalities close at 0,90 and 0,72. The pair is the
-useful part: one member on each table, and one C_m on the floor and one above it.
+k_zy = 0,966, and the two inequalities close at 0,56 and 0,88. An RHS 200x150x8 **not**
+susceptible (JRC), where ψ = −0,50 puts C_my exactly on its 0,40 floor, k_yy = 0,53 against
+a cap of 0,60, k_zy is taken as zero, and the inequalities close at 0,90 and 0,72. And a
+**biaxial** 203×203×46 UKC in S275 susceptible (SCI P364 Example 11), N_Ed = 590 kN,
+M_y,Ed = 30 kN·m, M_z,Ed = 1 kN·m, where k_yy = 0,73, k_zz = 1,25 (its cap governing),
+k_yz = 0,75, k_zy = 0,78, and the inequalities close at 0,64 and 0,98. The three cover one
+member on each table, one C_m on the floor and two above it, and the minor-axis term.
 
 **One figure in the source does not reproduce, and it is recorded rather than matched.** For
 the IPE 360 the report prints k_zy's unbounded value as 0,966 and its floor as 0,947. From
@@ -95,6 +105,8 @@ __all__ = [
     "axial_utilisation",
     "interaction_factor_kyy",
     "interaction_factor_kzy",
+    "interaction_factor_kzz",
+    "interaction_factor_kyz",
     "hollow_section_kzy_allowance",
     "beam_column_utilisations",
 ]
@@ -116,6 +128,11 @@ _PLATEAU = 0.2
 _KYY_CAP_COEFFICIENT = 0.8
 _KZY_NUMERATOR = 0.1
 _KZY_OFFSET = 0.25
+#: k_zz's slenderness coefficient and plateau, and its cap coefficient (Table B.1, class 1/2).
+_KZZ_SLENDERNESS_COEFFICIENT, _KZZ_PLATEAU = 2.0, 0.6
+_KZZ_CAP_COEFFICIENT = 1.4
+#: The share of k_zz that k_yz takes for a class 1 or 2 section (Table B.1).
+_KYZ_SHARE = 0.6
 #: Below this λ̄_z, Table B.2 takes a separate branch the source does not print.
 _KZY_SLENDERNESS_FLOOR = 0.4
 #: The classes whose Table B.1 and B.2 expressions this module carries.
@@ -419,6 +436,83 @@ def interaction_factor_kzy(
     return max(unbounded, floor)
 
 
+def interaction_factor_kzz(
+    *,
+    moment_factor: float,
+    slenderness: float,
+    axial_term: float,
+    section_class: SectionClass,
+    method: InteractionMethod,
+) -> float:
+    """k_zz by Method 2, for a class 1 or 2 section (Tables B.1 and B.2).
+
+        k_zz = C_mz·[1 + (2·λ̄_z − 0,6)·n_z],  but ≤ C_mz·(1 + 1,4·n_z)
+
+    The minor-axis counterpart of k_yy, and like it the cap is a **ceiling**, not a floor:
+    the line and the cap meet where 2·λ̄_z − 0,6 = 1,4, i.e. at λ̄_z = 1,0, so the cap governs
+    above that. Both of EN 1993-1-1's Annex B tables give k_zz this same form for a class 1
+    or 2 section, so a member's torsional susceptibility does not change it — the same reason
+    k_yy takes no :class:`TorsionalSusceptibility`.
+
+    Checked on SCI P364 Example 11 (203×203×46 UKC, S275): C_mz = 0,6, λ̄_z = 1,13 and
+    n_z = 0,778 give an unbounded 1,37 against a cap of 1,25, so the cap governs and
+    k_zz = 1,25 — the member is slender about z (λ̄_z > 1,0), which is exactly when the cap
+    binds.
+
+    ``moment_factor`` is C_mz, and ``axial_term`` is :func:`axial_utilisation` with χ_z.
+    """
+    _method(method)
+    _plastic_class(section_class, "k_zz")
+    c_mz = _finite(moment_factor, "moment_factor", source=_DIAGRAM_SOURCE)
+    lambda_z = _finite(slenderness, "slenderness", source=_MEMBER_SOURCE)
+    n_z = _finite(axial_term, "axial_term", source=_MEMBER_SOURCE)
+    if c_mz < _MOMENT_FACTOR_FLOOR:
+        raise _refuse(
+            f"moment_factor is an equivalent uniform moment factor and Table B.3 floors it "
+            f"at {_MOMENT_FACTOR_FLOOR}; got {c_mz}",
+            subject="moment_factor",
+            source=_DIAGRAM_SOURCE,
+        )
+    if lambda_z < 0 or n_z < 0:
+        raise _refuse(
+            f"slenderness and axial_term are both non-negative; got {lambda_z} and {n_z}",
+            subject="slenderness and axial_term",
+            source=_MEMBER_SOURCE,
+        )
+    unbounded = c_mz * (1.0 + (_KZZ_SLENDERNESS_COEFFICIENT * lambda_z - _KZZ_PLATEAU) * n_z)
+    cap = c_mz * (1.0 + _KZZ_CAP_COEFFICIENT * n_z)
+    return min(unbounded, cap)
+
+
+def interaction_factor_kyz(
+    *,
+    factor_kzz: float,
+    section_class: SectionClass,
+    method: InteractionMethod,
+) -> float:
+    """k_yz by Method 2, for a class 1 or 2 section (Tables B.1 and B.2): k_yz = 0,6·k_zz.
+
+    Both Annex B tables give k_yz as this fixed share of k_zz for a class 1 or 2 section —
+    0,6, the same share k_zy takes of k_yy for a member not susceptible to torsion. It is a
+    function rather than a bare 0,6 multiply at the call site so that the class and method it
+    rests on are checked, and so the coefficient is read from the table once rather than
+    written wherever an M_z term is assembled. On SCI P364 Example 11, k_zz = 1,25 gives
+    k_yz = 0,75.
+
+    ``factor_kzz`` is :func:`interaction_factor_kzz`.
+    """
+    _method(method)
+    _plastic_class(section_class, "k_yz")
+    k_zz = _finite(factor_kzz, "factor_kzz", source=_MEMBER_SOURCE)
+    if k_zz < 0:
+        raise _refuse(
+            f"factor_kzz is non-negative; got {k_zz}",
+            subject="factor_kzz",
+            source=_MEMBER_SOURCE,
+        )
+    return _KYZ_SHARE * k_zz
+
+
 def hollow_section_kzy_allowance(
     *,
     susceptibility: TorsionalSusceptibility,
@@ -463,6 +557,9 @@ def beam_column_utilisations(
     factor_kyy: float,
     factor_kzy: float,
     minor_moment: Quantity | None = None,
+    characteristic_minor_moment: Quantity | None = None,
+    factor_kyz: float | None = None,
+    factor_kzz: float | None = None,
 ) -> tuple[float, float]:
     """Both of §6.3.3's inequalities (EN 1993-1-1 Eqs. 6.61 and 6.62), as left-hand sides.
 
@@ -475,9 +572,15 @@ def beam_column_utilisations(
     ``lateral_torsional_reduction`` is χ_LT, and is 1,0 for a member not susceptible to
     torsional deformation — which is the source's own treatment of its hollow section.
 
-    **A minor-axis moment refuses.** k_yz and k_zz are not carried, so there is no honest
-    coefficient to put on an M_z term. Silently omitting it would subtract a positive
-    quantity from both left-hand sides and report a member as verified that has not been.
+    **A minor-axis moment is carried** when ``minor_moment`` is given and non-zero: its term
+    is k_yz·M_z,Ed/(M_z,Rk/γ_M1) in Eq 6.61 and k_zz·M_z,Ed/(M_z,Rk/γ_M1) in Eq 6.62 — with
+    **no χ_LT**, because lateral-torsional buckling does not reduce minor-axis bending
+    resistance. It then needs ``characteristic_minor_moment`` (M_z,Rk) and the two factors
+    ``factor_kyz`` and ``factor_kzz`` (:func:`interaction_factor_kyz` and
+    :func:`interaction_factor_kzz`), and refuses if any is missing rather than dropping the
+    term and reporting a member as verified on a load case it was not checked for. A ``None``
+    or declared-zero minor moment leaves the pure major-axis check. The full biaxial path is
+    checked on SCI P364 Example 11, which closes at 0,64 and 0,98.
     """
     for name, value in (
         ("major_moment", major_moment),
@@ -492,17 +595,39 @@ def beam_column_utilisations(
         if not isfinite(value.magnitude):
             raise _refuse(f"{name} must be finite; got {value}", subject=name,
                           source=_MEMBER_SOURCE)  # fmt: skip
-    if minor_moment is not None and (
-        not isinstance(minor_moment, Quantity) or minor_moment.to("N*m").magnitude != 0.0
-    ):
-        raise _refuse(
-            f"a minor-axis moment of {minor_moment} cannot be screened: the interaction "
-            "factors k_yz and k_zz are not carried here, so there is no coefficient for its "
-            "term. Omitting the term would make both inequalities smaller and report the "
-            "member as verified on a load case it was not checked for",
-            subject="minor_moment",
-            source=_MEMBER_SOURCE,
-        )
+    minor_present = False
+    if minor_moment is not None:
+        if not isinstance(minor_moment, Quantity) or not minor_moment.has_dimension(
+            "[force] * [length]"
+        ):
+            raise _refuse(
+                f"minor_moment must be a moment quantity; got {minor_moment!r}",
+                subject="minor_moment",
+                source=_MEMBER_SOURCE,
+            )
+        if not isfinite(minor_moment.magnitude):
+            raise _refuse(f"minor_moment must be finite; got {minor_moment}",
+                          subject="minor_moment", source=_MEMBER_SOURCE)  # fmt: skip
+        minor_present = minor_moment.to("N*m").magnitude != 0.0
+    if minor_present:
+        missing = [
+            n
+            for n, v in (
+                ("characteristic_minor_moment", characteristic_minor_moment),
+                ("factor_kyz", factor_kyz),
+                ("factor_kzz", factor_kzz),
+            )
+            if v is None
+        ]
+        if missing:
+            raise _refuse(
+                f"a minor-axis moment also needs {', '.join(missing)}: its term is "
+                "k_yz·M_z,Ed/(M_z,Rk/γ_M1) in Eq 6.61 and k_zz·M_z,Ed/(M_z,Rk/γ_M1) in "
+                "Eq 6.62. interaction_factor_kyz and interaction_factor_kzz carry the two "
+                "factors, and characteristic_minor_moment is M_z,Rk",
+                subject=missing[0],
+                source=_MEMBER_SOURCE,
+            )
     n_y = _finite(axial_term_y, "axial_term_y", source=_MEMBER_SOURCE)
     n_z = _finite(axial_term_z, "axial_term_z", source=_MEMBER_SOURCE)
     chi_lt = _finite(lateral_torsional_reduction, "lateral_torsional_reduction",
@@ -538,4 +663,35 @@ def beam_column_utilisations(
             source=_SECTION_SOURCE,
         )
     moment_term = abs(applied) / (chi_lt * resistance / gamma)
-    return (n_y + k_yy * moment_term, n_z + k_zy * moment_term)
+    about_y = n_y + k_yy * moment_term
+    about_z = n_z + k_zy * moment_term
+    if minor_present:
+        k_yz = _finite(factor_kyz, "factor_kyz", source=_MEMBER_SOURCE)
+        k_zz = _finite(factor_kzz, "factor_kzz", source=_MEMBER_SOURCE)
+        for name, value in (("factor_kyz", k_yz), ("factor_kzz", k_zz)):
+            if value < 0:
+                raise _refuse(
+                    f"{name} is non-negative; got {value}", subject=name, source=_MEMBER_SOURCE
+                )
+        if not isinstance(
+            characteristic_minor_moment, Quantity
+        ) or not characteristic_minor_moment.has_dimension("[force] * [length]"):
+            raise _refuse(
+                f"characteristic_minor_moment must be a moment quantity; got "
+                f"{characteristic_minor_moment!r}",
+                subject="characteristic_minor_moment",
+                source=_SECTION_SOURCE,
+            )
+        minor_resistance = characteristic_minor_moment.to("N*m").magnitude
+        if not isfinite(minor_resistance) or minor_resistance <= 0:
+            raise _refuse(
+                f"characteristic_minor_moment must be positive; got {characteristic_minor_moment}",
+                subject="characteristic_minor_moment",
+                source=_SECTION_SOURCE,
+            )
+        # No χ_LT on the minor-axis term: lateral-torsional buckling does not reduce
+        # minor-axis bending resistance (SCI P364 Example 11, Eqs 6.61/6.62).
+        minor_term = abs(minor_moment.to("N*m").magnitude) / (minor_resistance / gamma)
+        about_y += k_yz * minor_term
+        about_z += k_zz * minor_term
+    return (about_y, about_z)

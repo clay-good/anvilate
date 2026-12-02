@@ -2074,7 +2074,9 @@ from .en1993_interaction import (
     equivalent_uniform_moment_factor,
     hollow_section_kzy_allowance,
     interaction_factor_kyy,
+    interaction_factor_kyz,
     interaction_factor_kzy,
+    interaction_factor_kzz,
 )
 from .en1993_resistance import (
     NationalAnnex,
@@ -4550,7 +4552,9 @@ __all__ = [
     "equivalent_uniform_moment_factor",
     "hollow_section_kzy_allowance",
     "interaction_factor_kyy",
+    "interaction_factor_kyz",
     "interaction_factor_kzy",
+    "interaction_factor_kzz",
     "FilletWeldMethod",
     "WeldedSteelGrade",
     "fillet_weld_design_shear_strength",

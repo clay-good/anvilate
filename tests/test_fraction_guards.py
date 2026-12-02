@@ -1772,7 +1772,14 @@ def test_the_probe_population_covers_the_share_of_the_surface_it_claims_to():
     # belongs to a surface preparation that nothing in a bolt can imply. Widening these
     # signatures so the binder could reach them would delete the module's whole point. Their
     # non-finite inputs are refused by name in tests/test_en1993_bolts.py.
-    assert share >= 0.838, (
+    # 0.838 -> 0.837 on 2026-12-01, for two functions and the same cause as the 2026-11-26
+    # line above: the EN 1993 beam-column module gained the biaxial factors
+    # `interaction_factor_kzz` and `interaction_factor_kyz`, each taking the same enum-typed
+    # REQUIRED declarations — the section class and the interaction method — that the binder
+    # builds no call out of. These are the module's reason to exist, not incidental, exactly
+    # as k_yy and k_zy before them. Their non-finite inputs are refused by name in
+    # tests/test_en1993_interaction.py (the same non-finite test as k_yy).
+    assert share >= 0.837, (
         f"the probes reach {len(reached):,} of {len(surface):,} public analysis functions "
         f"({share:.1%}); the gates above are written as claims about the whole surface, so "
         "a drop here is a claim quietly narrowing"

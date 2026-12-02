@@ -1,4 +1,5 @@
-"""EN 1993-1-1 §6.3.3 beam-columns, against the JRC report's two worked examples."""
+"""EN 1993-1-1 §6.3.3 beam-columns, against the JRC report's two worked examples and,
+for the minor-axis factors, SCI P364 Example 11's biaxial member."""
 
 from __future__ import annotations
 
@@ -13,7 +14,9 @@ from anvilate.analysis.en1993_interaction import (
     equivalent_uniform_moment_factor,
     hollow_section_kzy_allowance,
     interaction_factor_kyy,
+    interaction_factor_kyz,
     interaction_factor_kzy,
+    interaction_factor_kzz,
 )
 from anvilate.refusal import RefusalError
 from anvilate.units import Quantity
@@ -318,6 +321,138 @@ def test_the_hollow_section_allowance_makes_the_second_check_purely_axial():
     assert about_z == pytest.approx(n_z), "a large moment changed it by nothing"
 
 
+# --- The third worked example: 203x203x46 UKC, biaxial (SCI P364 Example 11) -----------
+
+
+@pytest.fixture
+def biaxial():
+    """SCI P364 Example 11's inputs, as its own sheets print them.
+
+    203×203×46 UKC in S275, N_Ed = 590 kN, M_y,Ed = 30 kN·m, M_z,Ed = 1 kN·m; N_Rk = 1614,3
+    kN, M_y,Rk = 136,7 kN·m, M_z,Rk = 63,5 kN·m; χ_y = 0,80, χ_z = 0,47, χ_LT = 0,94; ψ = 0
+    on both axes so C_my = C_mz = C_mLT = 0,6; λ̄_y = 0,66, λ̄_z = 1,13; γ_M1 = 1,0.
+    """
+    n_rk, gamma = Q("1614.3 kN"), 1.0
+    return {
+        "n_y": axial_utilisation(
+            axial_force=Q("590 kN"),
+            reduction=0.80,
+            characteristic_axial_resistance=n_rk,
+            partial_factor_m1=gamma,
+        ),  # fmt: skip
+        "n_z": axial_utilisation(
+            axial_force=Q("590 kN"),
+            reduction=0.47,
+            characteristic_axial_resistance=n_rk,
+            partial_factor_m1=gamma,
+        ),  # fmt: skip
+    }
+
+
+def test_the_biaxial_member_reaches_its_minor_axis_factors(biaxial):
+    """k_zz = 1,25 (cap governing) and k_yz = 0,75, from SCI P364 Example 11's inputs."""
+    c_mz = equivalent_uniform_moment_factor(moment_ratio=0.0)
+    k_zz = interaction_factor_kzz(
+        moment_factor=c_mz,
+        slenderness=1.13,
+        axial_term=biaxial["n_z"],
+        section_class=SectionClass.CLASS_1,
+        method=M2,
+    )
+    k_yz = interaction_factor_kyz(factor_kzz=k_zz, section_class=SectionClass.CLASS_1, method=M2)
+    assert k_zz == pytest.approx(1.25, abs=0.005)
+    assert k_yz == pytest.approx(0.75, abs=0.005)
+    assert k_yz == pytest.approx(0.6 * k_zz), "k_yz is exactly six tenths of k_zz"
+
+
+def test_the_kzz_cap_is_a_ceiling_that_binds_above_unit_slenderness(biaxial):
+    """The cap and the line meet at λ̄_z = 1,0, and above it the cap governs.
+
+    On Example 11 (λ̄_z = 1,13) the unbounded expression is 1,37 and the cap 1,25, so the cap
+    wins — the reverse of k_zy's floor, and the same shape as k_yy's cap.
+    """
+    c_mz = equivalent_uniform_moment_factor(moment_ratio=0.0)
+    cap = c_mz * (1.0 + 1.4 * biaxial["n_z"])
+    assert cap == pytest.approx(1.25, abs=0.005)
+    governed = interaction_factor_kzz(
+        moment_factor=c_mz, slenderness=1.13, axial_term=biaxial["n_z"],
+        section_class=SectionClass.CLASS_1, method=M2,
+    )  # fmt: skip
+    assert governed == pytest.approx(cap), "the cap governs where λ̄_z > 1,0"
+    at_unity = interaction_factor_kzz(
+        moment_factor=c_mz, slenderness=1.0, axial_term=biaxial["n_z"],
+        section_class=SectionClass.CLASS_1, method=M2,
+    )  # fmt: skip
+    assert at_unity == pytest.approx(cap), "the line and the cap meet at λ̄_z = 1,0"
+
+
+def test_the_biaxial_member_closes_both_inequalities(biaxial):
+    """Eqs 6.61 and 6.62 close at 0,64 and 0,98 in SCI P364 Example 11, both minor-axis
+    terms carried and neither reduced by χ_LT."""
+    c_m = equivalent_uniform_moment_factor(moment_ratio=0.0)
+    k_yy = interaction_factor_kyy(
+        moment_factor=c_m, slenderness=0.66, axial_term=biaxial["n_y"],
+        section_class=SectionClass.CLASS_1, method=M2,
+    )  # fmt: skip
+    k_zy = interaction_factor_kzy(
+        moment_factor_lt=c_m, slenderness=1.13, axial_term=biaxial["n_z"],
+        section_class=SectionClass.CLASS_1, susceptibility=SUSCEPTIBLE, method=M2,
+    )  # fmt: skip
+    k_zz = interaction_factor_kzz(
+        moment_factor=c_m, slenderness=1.13, axial_term=biaxial["n_z"],
+        section_class=SectionClass.CLASS_1, method=M2,
+    )  # fmt: skip
+    k_yz = interaction_factor_kyz(factor_kzz=k_zz, section_class=SectionClass.CLASS_1, method=M2)
+    about_y, about_z = beam_column_utilisations(
+        axial_term_y=biaxial["n_y"],
+        axial_term_z=biaxial["n_z"],
+        major_moment=Q("30 kN*m"),
+        characteristic_major_moment=Q("136.7 kN*m"),
+        lateral_torsional_reduction=0.94,
+        partial_factor_m1=1.0,
+        factor_kyy=k_yy,
+        factor_kzy=k_zy,
+        minor_moment=Q("1 kN*m"),
+        characteristic_minor_moment=Q("63.5 kN*m"),
+        factor_kyz=k_yz,
+        factor_kzz=k_zz,
+    )
+    assert about_y == pytest.approx(0.64, abs=0.005)
+    assert about_z == pytest.approx(0.98, abs=0.005)
+    assert about_y <= 1.0 and about_z <= 1.0, "the source concludes the member is adequate"
+
+
+def test_the_minor_axis_term_carries_no_lateral_torsional_reduction():
+    """Minor-axis bending is not reduced by χ_LT, so the M_z term uses M_z,Rk/γ directly.
+
+    Compared against a hand-built left-hand side: lowering χ_LT magnifies only the major-axis
+    term, and the minor term k_zz·M_z,Ed/(M_z,Rk/γ) is unchanged by it.
+    """
+    common = {
+        "axial_term_y": 0.1, "axial_term_z": 0.1,
+        "major_moment": Q("0 kN*m"), "characteristic_major_moment": Q("200 kN*m"),
+        "partial_factor_m1": 1.0, "factor_kyy": 0.5, "factor_kzy": 0.5,
+        "minor_moment": Q("20 kN*m"), "characteristic_minor_moment": Q("80 kN*m"),
+        "factor_kyz": 0.7, "factor_kzz": 1.2,
+    }  # fmt: skip
+    _, about_z_a = beam_column_utilisations(lateral_torsional_reduction=1.0, **common)
+    _, about_z_b = beam_column_utilisations(lateral_torsional_reduction=0.5, **common)
+    expected = 0.1 + 1.2 * (20.0 / 80.0)  # n_z + k_zz·M_z,Ed/(M_z,Rk/γ), no χ_LT
+    assert about_z_a == pytest.approx(expected)
+    assert about_z_b == pytest.approx(expected), "χ_LT does not touch the minor-axis term"
+
+
+def test_the_minor_axis_factors_refuse_a_class_3_section():
+    """Like the major-axis factors, k_zz and k_yz read Tables B.1/B.2's class 1/2 rows only."""
+    with pytest.raises(RefusalError, match="class 1 and class 2"):
+        interaction_factor_kzz(
+            moment_factor=0.6, slenderness=1.0, axial_term=0.5,
+            section_class=SectionClass.CLASS_3, method=M2,
+        )  # fmt: skip
+    with pytest.raises(RefusalError, match="class 1 and class 2"):
+        interaction_factor_kyz(factor_kzz=1.2, section_class=SectionClass.CLASS_3, method=M2)
+
+
 # --- What the module refuses ------------------------------------------------------------
 
 
@@ -399,9 +534,9 @@ def test_the_two_kzy_routes_each_refuse_the_others_member():
         hollow_section_kzy_allowance(susceptibility=SUSCEPTIBLE, method=M2)
 
 
-def test_a_minor_axis_moment_refuses_instead_of_being_dropped():
-    """k_yz and k_zz are not carried, and omitting the term would understate both sides."""
-    with pytest.raises(RefusalError, match="k_yz and k_zz are not carried"):
+def test_a_minor_axis_moment_without_its_factors_refuses_instead_of_being_dropped():
+    """A minor moment needs M_z,Rk, k_yz and k_zz; omitting the term understates both sides."""
+    with pytest.raises(RefusalError, match="a minor-axis moment also needs"):
         beam_column_utilisations(
             axial_term_y=0.2,
             axial_term_z=0.3,
@@ -411,9 +546,9 @@ def test_a_minor_axis_moment_refuses_instead_of_being_dropped():
             partial_factor_m1=1.0,
             factor_kyy=0.6,
             factor_kzy=0.5,
-            minor_moment=Q("10 kN*m"),
+            minor_moment=Q("10 kN*m"),  # no characteristic_minor_moment / k_yz / k_zz
         )
-    # A declared zero is not a minor-axis moment and is allowed through.
+    # A declared zero is not a minor-axis moment and is allowed through as the major-only check.
     about_y, _ = beam_column_utilisations(
         axial_term_y=0.2,
         axial_term_z=0.3,
@@ -494,6 +629,16 @@ def test_a_non_finite_input_refuses_rather_than_poisoning_a_utilisation():
                 section_class=SectionClass.CLASS_1,
                 method=M2,
             )
+        with pytest.raises(RefusalError, match="finite"):
+            interaction_factor_kzz(
+                moment_factor=0.6,
+                slenderness=bad,
+                axial_term=0.1,
+                section_class=SectionClass.CLASS_1,
+                method=M2,
+            )
+        with pytest.raises(RefusalError, match="finite"):
+            interaction_factor_kyz(factor_kzz=bad, section_class=SectionClass.CLASS_1, method=M2)
 
 
 def test_the_axial_term_is_computed_once_and_the_units_are_honoured():
