@@ -795,7 +795,9 @@ ELEMENT_SCHEMA_VERSIONS: dict[str, str] = {
     "eurocode_beam": "1.2.0",
     # 1.2.0: a column takes an optional major-axis moment (with the critical moment and the
     # C_my/C_mLT factors), which turns it into a §6.3.3 beam-column.
-    "eurocode_column": "1.2.0",
+    # 1.3.0: and an optional minor-axis moment (with C_mz), screening it biaxially — the M_z
+    # term enters both of §6.3.3's inequalities (k_yz·M_z and k_zz·M_z).
+    "eurocode_column": "1.3.0",
     "feeder": "1.3.0",
     # 1.4.0 adds the optional outline a gusset, a shear plate and a tension member draw from.
     "gusset_plate": "1.4.0",

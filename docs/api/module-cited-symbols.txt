@@ -82,6 +82,7 @@ beam.fixed_fixed_uniform_load
 beam.fixed_pinned_triangular_load_peak_at_prop
 beam.hollow_circular_plastic_section_modulus
 beam.hollow_circular_second_moment
+beam.i_section_minor_axis_plastic_section_modulus
 beam.i_section_plastic_section_modulus
 beam.i_section_second_moment
 beam.max_transverse_shear_stress

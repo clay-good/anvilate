@@ -1830,7 +1830,13 @@ def test_the_probe_population_covers_the_share_of_the_surface_it_claims_to():
         ]
         (unbuildable if exotic else unpersuaded).append(label)
 
-    assert len(unpersuaded) <= 190, (
+    # 190 -> 191 on 2026-12-01: `i_section_minor_axis_plastic_section_modulus` joins its
+    # strong-axis sibling `i_section_plastic_section_modulus` here. Both refuse an all-ones
+    # call on the same geometric guard — flanges cannot be thicker than half the depth
+    # (2·t_f < h) and the web cannot be wider than the flange — which is correct, not a hole:
+    # a section with those proportions is not an I-section. Its non-finite inputs are refused
+    # by `_require` and exercised in tests/test_analysis.py. Raise this only with such a cause.
+    assert len(unpersuaded) <= 191, (
         f"{len(unpersuaded)} functions take an all-quantity/number call the binder can "
         "build and still refuse it — the bucket the rotational-speed hole was in. Teach "
         f"the binder to read the new refusal rather than raising this cap: {unpersuaded[:10]}"

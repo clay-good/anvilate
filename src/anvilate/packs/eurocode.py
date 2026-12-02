@@ -40,7 +40,10 @@ from math import isfinite, pi
 from pydantic import ConfigDict, model_validator
 
 from .._models import Named, Provenance
-from ..analysis.beam import i_section_plastic_section_modulus
+from ..analysis.beam import (
+    i_section_minor_axis_plastic_section_modulus,
+    i_section_plastic_section_modulus,
+)
 from ..analysis.en1993_buckling import (
     EuropeanBucklingCurve,
     buckling_reduction_factor,
@@ -66,7 +69,9 @@ from ..analysis.en1993_interaction import (
     axial_utilisation,
     beam_column_utilisations,
     interaction_factor_kyy,
+    interaction_factor_kyz,
     interaction_factor_kzy,
+    interaction_factor_kzz,
 )
 from ..analysis.en1993_resistance import (
     NationalAnnex,
@@ -425,9 +430,10 @@ class EurocodeColumn(GuardedInputs):
 
     Declare ``design_major_moment`` and the member becomes a **beam-column**: it is screened
     to §6.3.3's interaction (Eqs 6.61 and 6.62) instead of pure flexural buckling, and takes
-    ``critical_moment`` (for χ_LT) and the ``c_my`` and ``c_mlt`` moment factors with it.
-    Minor-axis bending, and a torsional or flexural-torsional mode, are the caller's to rule
-    out.
+    ``critical_moment`` (for χ_LT) and the ``c_my`` and ``c_mlt`` moment factors with it. Add
+    ``design_minor_moment`` (with ``c_mz``) and the member is screened **biaxially** — the
+    M_z term enters both inequalities. A torsional or flexural-torsional mode is the caller's
+    to rule out.
     """
 
     model_config = ConfigDict(extra="forbid", frozen=True, arbitrary_types_allowed=True)
@@ -437,6 +443,7 @@ class EurocodeColumn(GuardedInputs):
         "buckling_length_major",
         "buckling_length_minor",
         "design_major_moment",
+        "design_minor_moment",
         "critical_moment",
     )
 
@@ -452,15 +459,22 @@ class EurocodeColumn(GuardedInputs):
     buckling_length_major: Quantity
     buckling_length_minor: Quantity
     #: The design major-axis moment M_y,Ed. Given, the member is screened as a beam-column
-    #: (§6.3.3, Eqs 6.61 and 6.62); left out, as a pure strut. Minor-axis bending is not
-    #: carried, so ``critical_moment``, ``c_my`` and ``c_mlt`` are given with it.
+    #: (§6.3.3, Eqs 6.61 and 6.62); left out, as a pure strut. ``critical_moment``, ``c_my``
+    #: and ``c_mlt`` are given with it.
     design_major_moment: Quantity | None = None
+    #: The design minor-axis moment M_z,Ed, screening the member biaxially: its term is added
+    #: to both inequalities (k_yz·M_z and k_zz·M_z). It is an addition to a major-axis
+    #: beam-column, so ``design_major_moment`` and ``c_mz`` are given with it.
+    design_minor_moment: Quantity | None = None
     #: The elastic critical moment M_cr, for the member's χ_LT (as the beam screen's).
     critical_moment: Quantity | None = None
     #: The equivalent uniform moment factors C_my and C_mLT (Annex B, Table B.3), from the
     #: moment diagram's shape — :func:`~anvilate.analysis.en1993_buckling` gives no formula.
     c_my: float | None = None
     c_mlt: float | None = None
+    #: The equivalent uniform moment factor C_mz for the minor-axis moment diagram (Annex B,
+    #: Table B.3), given with ``design_minor_moment``.
+    c_mz: float | None = None
     gamma_m0: float | None = None
     gamma_m1: float | None = None
     annex_source: Provenance | None = None
@@ -473,6 +487,7 @@ class EurocodeColumn(GuardedInputs):
             ("buckling_length_major", "[length]"),
             ("buckling_length_minor", "[length]"),
             ("design_major_moment", "[force] * [length]"),
+            ("design_minor_moment", "[force] * [length]"),
             ("critical_moment", "[force] * [length]"),
         ):
             value = getattr(self, field)
@@ -508,7 +523,23 @@ class EurocodeColumn(GuardedInputs):
                     subject=", ".join(missing),
                     source="the member's moment diagram and restraints",
                 )
-            for field in ("c_my", "c_mlt"):
+            if self.design_minor_moment is not None and self.c_mz is None:
+                raise _refuse(
+                    "design_minor_moment screens the member biaxially, so c_mz must be given "
+                    "too: the minor-axis moment's equivalent uniform moment factor (Annex B, "
+                    "Table B.3)",
+                    subject="c_mz",
+                    source="the member's minor-axis moment diagram",
+                )
+            if self.c_mz is not None and self.design_minor_moment is None:
+                raise _refuse(
+                    "c_mz is the minor-axis moment factor, but no design_minor_moment is "
+                    "declared, so it would have no effect",
+                    subject="c_mz",
+                    source="the member's minor-axis moment diagram",
+                )
+            minor_factors = ("c_mz",) if self.design_minor_moment is not None else ()
+            for field in ("c_my", "c_mlt", *minor_factors):
                 value = getattr(self, field)
                 if not isfinite(value) or not 0.0 < value <= 1.0:
                     raise _refuse(
@@ -518,7 +549,8 @@ class EurocodeColumn(GuardedInputs):
                         source="the member's moment diagram (Annex B, Table B.3)",
                     )
         else:
-            present = [f for f in bending_inputs if getattr(self, f) is not None]
+            strut_only = (*bending_inputs, "design_minor_moment", "c_mz")
+            present = [f for f in strut_only if getattr(self, f) is not None]
             if present:
                 raise _refuse(
                     f"{', '.join(present)} is for a beam-column, but no design_major_moment is "
@@ -600,6 +632,31 @@ def _plastic_modulus(profile: RolledProfile) -> Quantity:
     centroid = r * (10 - 3 * pi) / (12 - 3 * pi)
     return Quantity(
         magnitude=plated.to("mm**3").magnitude + 4 * fillet * (h / 2 - t_f - centroid),
+        unit="mm**3",
+    )
+
+
+def _plastic_modulus_minor(profile: RolledProfile) -> Quantity:
+    """W_pl,z of a rolled I or H: its three plates plus the four root fillets.
+
+    The plates are :func:`i_section_minor_axis_plastic_section_modulus`; the four fillets sit
+    against the web, so their lever about the minor axis is ``t_w/2`` plus the quarter-fillet's
+    own centroid offset — the same offset ``_plastic_modulus`` uses, in the perpendicular
+    direction. On an SCI P364 203×203×46 UKC the plates give 230,3 cm³ and the fillets carry
+    it to the table's 231 cm³.
+    """
+    plated = i_section_minor_axis_plastic_section_modulus(
+        flange_width=profile.flange_width.quantity,
+        total_height=profile.depth.quantity,
+        flange_thickness=profile.flange_thickness.quantity,
+        web_thickness=profile.web_thickness.quantity,
+    )
+    t_w = profile.web_thickness.quantity.to("mm").magnitude
+    r = profile.root_radius.quantity.to("mm").magnitude
+    fillet = (1 - pi / 4) * r * r
+    centroid = r * (10 - 3 * pi) / (12 - 3 * pi)
+    return Quantity(
+        magnitude=plated.to("mm**3").magnitude + 4 * fillet * (t_w / 2 + centroid),
         unit="mm**3",
     )
 
@@ -1251,6 +1308,31 @@ def screen_eurocode_column(column: EurocodeColumn) -> Scorecard:
         susceptibility=TorsionalSusceptibility.SUSCEPTIBLE,
         method=InteractionMethod.METHOD_2,
     )
+    # A minor-axis moment makes the member biaxial: its term k_yz·M_z,Ed / k_zz·M_z,Ed enters
+    # both inequalities (no χ_LT — lateral-torsional buckling does not reduce minor bending).
+    minor_kwargs: dict[str, object] = {}
+    minor_notes = ("", "")
+    if column.design_minor_moment is not None:
+        m_z_rk = Quantity(
+            magnitude=_plastic_modulus_minor(profile).to("mm^3").magnitude * fy, unit="N*mm"
+        )
+        k_zz = interaction_factor_kzz(
+            moment_factor=column.c_mz,
+            slenderness=slenderness_z,
+            axial_term=n_z,
+            section_class=member_class,
+            method=InteractionMethod.METHOD_2,
+        )
+        k_yz = interaction_factor_kyz(
+            factor_kzz=k_zz, section_class=member_class, method=InteractionMethod.METHOD_2
+        )
+        minor_kwargs = {
+            "minor_moment": column.design_minor_moment,
+            "characteristic_minor_moment": m_z_rk,
+            "factor_kyz": k_yz,
+            "factor_kzz": k_zz,
+        }
+        minor_notes = (f", k_yz = {k_yz:.3f}", f", k_zz = {k_zz:.3f}")
     about_y, about_z = beam_column_utilisations(
         axial_term_y=n_y,
         axial_term_z=n_z,
@@ -1260,11 +1342,13 @@ def screen_eurocode_column(column: EurocodeColumn) -> Scorecard:
         partial_factor_m1=annex.gamma_m1,
         factor_kyy=k_yy,
         factor_kzy=k_zy,
+        **minor_kwargs,
     )
     modulus_name = "W_pl" if member_class <= SectionClass.CLASS_2 else "W_el"
-    for equation, axis, about, k_note in (
-        ("6.61", "major (y-y)", about_y, f"k_yy = {k_yy:.3f}"),
-        ("6.62", "minor (z-z)", about_z, f"k_zy = {k_zy:.3f}"),
+    resistance_note = "M_y,Rk and M_z,Rk" if minor_kwargs else "M_y,Rk"
+    for equation, axis, about, k_note, minor_note in (
+        ("6.61", "major (y-y)", about_y, f"k_yy = {k_yy:.3f}", minor_notes[0]),
+        ("6.62", "minor (z-z)", about_z, f"k_zy = {k_zy:.3f}", minor_notes[1]),
     ):
         entries.append(
             _utilisation_entry(
@@ -1272,7 +1356,8 @@ def screen_eurocode_column(column: EurocodeColumn) -> Scorecard:
                 utilisation=about,
                 detail=(
                     f"axial-plus-bending interaction about the {axis} axis, Method 2; "
-                    f"M_y,Rk on {modulus_name}, χ_LT {chi_lt:.3f}, {k_note}; {gamma_m1_note}"
+                    f"{resistance_note} on {modulus_name}, χ_LT {chi_lt:.3f}, {k_note}"
+                    f"{minor_note}; {gamma_m1_note}"
                 ),
                 reference=_INTERACTION_CLAUSE,
             )

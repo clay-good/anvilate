@@ -618,6 +618,135 @@ def test_the_beam_column_utilisations_are_the_analysis_functions_wired_up():
     )
 
 
+def test_a_minor_moment_screens_the_member_biaxially():
+    """design_minor_moment adds the M_z term to both entries, named in their detail."""
+    card, entries = _beam_column(design_minor_moment=Q("40 kN*m"), c_mz=0.6)
+    assert set(entries) == {
+        "section class",
+        "beam-column Eq 6.61 (major (y-y))",
+        "beam-column Eq 6.62 (minor (z-z))",
+    }
+    assert "k_yz" in entries["beam-column Eq 6.61 (major (y-y))"].detail
+    assert "k_zz" in entries["beam-column Eq 6.62 (minor (z-z))"].detail
+    assert "M_z,Rk" in entries["beam-column Eq 6.61 (major (y-y))"].detail
+
+
+def test_a_bigger_minor_moment_uses_more_of_the_member():
+    """A larger M_z lowers the safety factor on both inequalities — it enters each."""
+    _, small = _beam_column(design_minor_moment=Q("20 kN*m"), c_mz=0.6)
+    _, large = _beam_column(design_minor_moment=Q("80 kN*m"), c_mz=0.6)
+    for equation in ("6.61 (major (y-y))", "6.62 (minor (z-z))"):
+        name = f"beam-column Eq {equation}"
+        assert large[name].safety_factor < small[name].safety_factor
+
+
+def test_the_biaxial_utilisations_are_the_analysis_functions_wired_up():
+    """Rebuild the biaxial chain — including k_zz, k_yz and M_z,Rk — and match the screen."""
+    from anvilate.analysis.en1993_buckling import (
+        buckling_reduction_factor,
+        lateral_torsional_curve,
+        lateral_torsional_slenderness,
+        reference_slenderness,
+        rolled_i_flexural_buckling_curve,
+    )
+    from anvilate.analysis.en1993_interaction import (
+        InteractionMethod,
+        TorsionalSusceptibility,
+        axial_utilisation,
+        beam_column_utilisations,
+        interaction_factor_kyy,
+        interaction_factor_kyz,
+        interaction_factor_kzy,
+        interaction_factor_kzz,
+    )
+    from anvilate.packs.eurocode import _STEEL_E, _plastic_modulus, _plastic_modulus_minor
+
+    profile = default_profile_table().get("HEB 340")
+    section = profile.section()
+    fy = Q("355 MPa")
+    h, b, tf = (
+        profile.depth.quantity,
+        profile.flange_width.quantity,
+        profile.flange_thickness.quantity,
+    )
+    lam1 = reference_slenderness(elastic_modulus=_STEEL_E, yield_strength=fy)
+
+    def chi(length, radius, minor):
+        slen = (length.to("mm").magnitude / radius.to("mm").magnitude) / lam1
+        curve = rolled_i_flexural_buckling_curve(
+            height=h, width=b, flange_thickness=tf, minor_axis=minor, yield_strength=fy
+        )
+        return slen, buckling_reduction_factor(slenderness=slen, curve=curve)
+
+    slen_y, chi_y = chi(Q("6 m"), section.radius_of_gyration, False)
+    slen_z, chi_z = chi(Q("4 m"), section.radius_of_gyration_transverse, True)
+    modulus = _plastic_modulus(profile)
+    n_rk = Q(f"{section.area.to('mm^2').magnitude * 355} N")
+    m_y_rk = Q(f"{modulus.to('mm^3').magnitude * 355} N*mm")
+    m_z_rk = Q(f"{_plastic_modulus_minor(profile).to('mm^3').magnitude * 355} N*mm")
+    chi_lt = buckling_reduction_factor(
+        slenderness=lateral_torsional_slenderness(
+            section_modulus=modulus, yield_strength=fy, critical_moment=Q("800 kN*m")
+        ),
+        curve=lateral_torsional_curve(height=h, width=b, rolled=True),
+    )
+
+    def n(reduction):
+        return axial_utilisation(
+            axial_force=Q("1000 kN"),
+            reduction=reduction,
+            characteristic_axial_resistance=n_rk,
+            partial_factor_m1=1.0,
+        )
+
+    n_y, n_z = n(chi_y), n(chi_z)
+    m2, cls = InteractionMethod.METHOD_2, SectionClass.CLASS_1
+    k_yy = interaction_factor_kyy(
+        moment_factor=0.6, slenderness=slen_y, axial_term=n_y, section_class=cls, method=m2
+    )
+    k_zy = interaction_factor_kzy(
+        moment_factor_lt=0.8, slenderness=slen_z, axial_term=n_z, section_class=cls,
+        susceptibility=TorsionalSusceptibility.SUSCEPTIBLE, method=m2,
+    )  # fmt: skip
+    k_zz = interaction_factor_kzz(
+        moment_factor=0.6, slenderness=slen_z, axial_term=n_z, section_class=cls, method=m2
+    )
+    k_yz = interaction_factor_kyz(factor_kzz=k_zz, section_class=cls, method=m2)
+    about_y, about_z = beam_column_utilisations(
+        axial_term_y=n_y, axial_term_z=n_z, major_moment=Q("200 kN*m"),
+        characteristic_major_moment=m_y_rk, lateral_torsional_reduction=chi_lt,
+        partial_factor_m1=1.0, factor_kyy=k_yy, factor_kzy=k_zy,
+        minor_moment=Q("40 kN*m"), characteristic_minor_moment=m_z_rk,
+        factor_kyz=k_yz, factor_kzz=k_zz)  # fmt: skip
+
+    _, entries = _beam_column(design_minor_moment=Q("40 kN*m"), c_mz=0.6)
+    assert entries["beam-column Eq 6.61 (major (y-y))"].safety_factor == pytest.approx(
+        1.0 / about_y, rel=1e-9
+    )
+    assert entries["beam-column Eq 6.62 (minor (z-z))"].safety_factor == pytest.approx(
+        1.0 / about_z, rel=1e-9
+    )
+
+
+def test_a_minor_moment_needs_its_factor_and_a_major_moment():
+    """c_mz is required with design_minor_moment, and a minor moment needs a major one."""
+    base = {
+        "name": "C", "profile": "HEB 340", "yield_strength": Q("355 MPa"),
+        "design_axial": Q("1000 kN"), "buckling_length_major": Q("6 m"),
+        "buckling_length_minor": Q("4 m"),
+        "design_major_moment": Q("200 kN*m"), "critical_moment": Q("800 kN*m"),
+        "c_my": 0.6, "c_mlt": 0.8,
+    }  # fmt: skip
+    with pytest.raises(ValidationError, match="c_mz must be given"):
+        EurocodeColumn(**base, design_minor_moment=Q("40 kN*m"))
+    with pytest.raises(ValidationError, match="no design_minor_moment"):
+        EurocodeColumn(**base, c_mz=0.6)
+    major_only = ("design_major_moment", "critical_moment", "c_my", "c_mlt")
+    strut = {k: v for k, v in base.items() if k not in major_only}
+    with pytest.raises(ValidationError, match="no design_major_moment"):
+        EurocodeColumn(**strut, design_minor_moment=Q("40 kN*m"), c_mz=0.6)
+
+
 def test_a_bigger_moment_uses_more_of_the_member():
     _, small = _beam_column(design_major_moment=Q("100 kN*m"))
     _, large = _beam_column(design_major_moment=Q("300 kN*m"))

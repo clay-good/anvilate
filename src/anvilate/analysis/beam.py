@@ -132,6 +132,7 @@ __all__ = [
     "hollow_circular_plastic_section_modulus",
     "rectangular_tube_plastic_section_modulus",
     "i_section_plastic_section_modulus",
+    "i_section_minor_axis_plastic_section_modulus",
     "plastic_moment",
     "simply_supported_plastic_collapse_load",
     "fixed_fixed_plastic_collapse_load",
@@ -488,6 +489,62 @@ def i_section_plastic_section_modulus(
             source=_SECTION_SOURCE,
         )
     z_p = b * tf * (h - tf) + tw * (h - 2 * tf) ** 2 / 4.0
+    return Quantity(magnitude=z_p, unit="mm**3")
+
+
+def i_section_minor_axis_plastic_section_modulus(
+    *,
+    flange_width: Quantity,
+    total_height: Quantity,
+    flange_thickness: Quantity,
+    web_thickness: Quantity,
+) -> Quantity:
+    """The weak-axis plastic section modulus of a doubly-symmetric I-section.
+
+    Bending about the minor (z-z) axis, the plastic neutral axis is the vertical
+    centreline, and summing area·(distance to it) over the two flanges and the web
+    gives
+
+        Z_p,z = t_f·b²/2 + (h − 2·t_f)·t_w²/4,
+
+    the weak-axis counterpart of :func:`i_section_plastic_section_modulus`. With the
+    flanges grown to fill the depth (2·t_f → h) it recovers the solid rectangle's
+    h·b²/4. Because the flanges — the bulk of the area — behave like a rectangle about
+    this axis, the weak-axis shape factor is near 1,5, far above the strong axis's.
+
+    ``flange_width`` b, ``total_height`` h, ``flange_thickness`` t_f and
+    ``web_thickness`` t_w describe the section, with 2·t_f < h and t_w < b. The plates
+    only; the four root fillets add a further ~0,3 % and are the caller's to include.
+    Returns Z_p,z in mm³.
+    """
+    _require(flange_width, "[length]", "flange_width")
+    _require(total_height, "[length]", "total_height")
+    _require(flange_thickness, "[length]", "flange_thickness")
+    _require(web_thickness, "[length]", "web_thickness")
+    b = flange_width.to("mm").magnitude
+    h = total_height.to("mm").magnitude
+    tf = flange_thickness.to("mm").magnitude
+    tw = web_thickness.to("mm").magnitude
+    for subject, magnitude in (("flange_thickness", tf), ("web_thickness", tw)):
+        if magnitude <= 0:
+            raise _beam_refusal(
+                "flange_thickness and web_thickness must be positive",
+                subject=subject,
+                source=_SECTION_SOURCE,
+            )
+    if 2 * tf >= h:
+        raise _beam_refusal(
+            f"2*flange_thickness ({2 * tf} mm) must be below total_height ({h} mm)",
+            subject="flange_thickness and total_height",
+            source=_SECTION_SOURCE,
+        )
+    if tw >= b:
+        raise _beam_refusal(
+            f"web_thickness ({tw} mm) must be below flange_width ({b} mm)",
+            subject="web_thickness and flange_width",
+            source=_SECTION_SOURCE,
+        )
+    z_p = tf * b**2 / 2.0 + (h - 2 * tf) * tw**2 / 4.0
     return Quantity(magnitude=z_p, unit="mm**3")
 
 

@@ -79,9 +79,13 @@ the wrong way the second inequality comes out 0.8773 instead of 0.8782, which is
 difference anyone would notice. The two bounds coincide at a slenderness of 1.0 and separate
 either side of it.
 
+A **minor-axis moment** is carried too: `k_zz = C_mz·[1 + (2·λ̄_z − 0.6)·n_z] ≤ C_mz·(1 +
+1.4·n_z)` and `k_yz = 0.6·k_zz` for a class 1 or 2 section, and its term enters both
+inequalities with no χ_LT (lateral-torsional buckling does not reduce minor-axis bending).
+These two come from SCI P364 Example 11, since the JRC report works only uniaxial members.
+
 **Where it refuses**, because the source does not state it and this pack does not ship a
-clause it has not read: a minor-axis moment (`k_yz` and `k_zz` are not carried, and dropping
-the term would make both inequalities *smaller*); class 3 and 4 sections; `k_zy` below a
+clause it has not read: class 3 and 4 sections; `k_zy` below a
 slenderness of 0.4, where Table B.2 branches; and `k_zy` for a member not susceptible to
 torsional deformation, except the one allowance the source works — a rectangular hollow
 section in compression and uniaxial major-axis bending may take `k_zy` = 0, which makes the
@@ -207,8 +211,10 @@ card = screen_eurocode_column(EurocodeColumn(
 Declare a `design_major_moment` and the member becomes a **beam-column**: it is screened to
 §6.3.3's interaction (Eqs 6.61 and 6.62, Annex B Method 2) in place of the pure-buckling
 entries, each a utilisation that must stay at most 1. It then also takes a `critical_moment`
-(for χ_LT) and the `c_my` and `c_mlt` moment factors from the moment diagram (Table B.3). Minor-
-axis bending is not carried. The web is classified under its **combined axial-and-bending
+(for χ_LT) and the `c_my` and `c_mlt` moment factors from the moment diagram (Table B.3). Add
+a `design_minor_moment` (with its `c_mz`) and the member is screened **biaxially**: the M_z
+term k_yz·M_z / k_zz·M_z enters both inequalities, M_z,Rk taken on the weak-axis plastic
+modulus W_pl,z. The web is classified under its **combined axial-and-bending
 stress** (Table 5.2's α- and ψ-based limits), which is less onerous than the pure compression
 a strut sees — so a slender-web section that is class 4 as a strut can be class 1 or 2 with a
 moment on it, and then it screens. A member still class 3 or 4 under the combined stress is

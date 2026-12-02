@@ -201,6 +201,7 @@ from anvilate.analysis import (
     hollow_shaft_torsional_stress,
     hollow_shaft_twist_angle,
     horizontal_impact_force,
+    i_section_minor_axis_plastic_section_modulus,
     i_section_plastic_section_modulus,
     i_section_second_moment,
     impact_factor,
@@ -12579,6 +12580,36 @@ def test_plastic_section_modulus_and_hinge_moment():
         rectangular_plastic_section_modulus(_q("50 mm"), _q("100 mm")).to("mm**3").magnitude,
         rel=1e-4,
     )
+    # Minor-axis I-section Z_p,z = t_f*b^2/2 + (h - 2*t_f)*t_w^2/4.
+    izz = i_section_minor_axis_plastic_section_modulus(
+        flange_width=_q("100 mm"),
+        total_height=_q("200 mm"),
+        flange_thickness=_q("15 mm"),
+        web_thickness=_q("10 mm"),
+    )
+    assert izz.to("mm**3").magnitude == pytest.approx(15 * 100**2 / 2 + 170 * 10**2 / 4, rel=1e-12)
+    # SCI P364's 203x203x46 UKC: the plates give 230.3 cm^3 against the table's 231 (fillets).
+    ukc = i_section_minor_axis_plastic_section_modulus(
+        flange_width=_q("203.6 mm"),
+        total_height=_q("203.2 mm"),
+        flange_thickness=_q("11.0 mm"),
+        web_thickness=_q("7.2 mm"),
+    )
+    assert ukc.to("cm**3").magnitude == pytest.approx(230.3, abs=0.2)
+    # Growing the flanges to fill the depth recovers the solid rectangle's h*b^2/4 = b*h^2/4
+    # about its own minor axis (a 50-wide, 100-tall rectangle bent about the 50 dimension).
+    near_solid_z = i_section_minor_axis_plastic_section_modulus(
+        flange_width=_q("50 mm"),
+        total_height=_q("100 mm"),
+        flange_thickness=_q("49.999 mm"),
+        web_thickness=_q("10 mm"),
+    )
+    assert near_solid_z.to("mm**3").magnitude == pytest.approx(100 * 50**2 / 4, rel=1e-4)
+    with pytest.raises(ValueError, match="2\\*flange_thickness"):
+        i_section_minor_axis_plastic_section_modulus(
+            flange_width=_q("100 mm"), total_height=_q("20 mm"),
+            flange_thickness=_q("15 mm"), web_thickness=_q("10 mm"),
+        )  # fmt: skip
 
 
 def test_simply_supported_support_slope_is_the_bearing_misalignment():
