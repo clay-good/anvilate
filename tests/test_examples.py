@@ -10059,6 +10059,30 @@ def test_stepped_shaft_shoulder_example_lets_the_combined_stress_govern():
     _assert_narrates_computed("stepped_shaft_shoulder.py", namespace)
 
 
+def test_bolted_connection_example_lets_the_combined_interaction_govern():
+    """The splice: bolt shear and tension each pass, but §J3.7 σ′ = 147.61 MPa governs at 1.69."""
+    namespace = runpy.run_path(str(_EXAMPLES / "bolted_connection_combined_load.py"))
+    d = namespace["bolted_connection_figures"]()
+    assert round(d["combined_safety_factor"], 2) == 1.69
+    assert round(d["combined_stress_mpa"], 2) == 147.61
+    assert round(d["bolt_shear_safety_factor"], 2) == 2.25
+    assert round(d["bolt_shear_stress_mpa"], 2) == 64.10
+    assert round(d["bolt_tension_safety_factor"], 2) == 2.57
+    assert round(d["bolt_tension_stress_mpa"], 2) == 97.26
+    assert round(d["plate_bearing_safety_factor"], 2) == 2.07
+    assert round(d["edge_tear_out_safety_factor"], 2) == 6.29
+    # The §J3.7 interaction is the smallest margin — tighter than either single-axis check.
+    assert d["combined_safety_factor"] == min(
+        d["combined_safety_factor"],
+        d["bolt_shear_safety_factor"],
+        d["bolt_tension_safety_factor"],
+        d["plate_bearing_safety_factor"],
+        d["edge_tear_out_safety_factor"],
+    )
+    assert namespace["bolted_connection"]().status is CheckStatus.PASS
+    _assert_narrates_computed("bolted_connection_combined_load.py", namespace)
+
+
 def test_eurocode_beam_column_example_carries_the_class_through_to_a_resistance():
     """Classification is a branch, not an answer: this is the branch taken.
 
