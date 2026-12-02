@@ -10021,6 +10021,26 @@ def test_concrete_bearing_example_caps_the_confinement_factor_at_two():
     _assert_narrates_computed("concrete_bearing_confinement.py", namespace)
 
 
+def test_clevis_pin_joint_example_screens_four_modes_and_pin_shear_governs():
+    """The clevis: τ_p = 88.42 MPa in double shear governs at 2.71, below bearing and tension."""
+    namespace = runpy.run_path(str(_EXAMPLES / "clevis_pin_joint.py"))
+    d = namespace["clevis_figures"]()
+    assert round(d["pin_shear_safety_factor"], 2) == 2.71
+    assert round(d["pin_shear_stress_mpa"], 2) == 88.42
+    assert round(d["bearing_safety_factor"], 2) == 3.00
+    assert round(d["net_tension_safety_factor"], 2) == 4.50
+    assert round(d["shear_out_safety_factor"], 2) == 2.90
+    # Pin shear is the smallest of the four — the governing mode.
+    assert d["pin_shear_safety_factor"] == min(
+        d["pin_shear_safety_factor"],
+        d["bearing_safety_factor"],
+        d["net_tension_safety_factor"],
+        d["shear_out_safety_factor"],
+    )
+    assert namespace["clevis"]().status is CheckStatus.PASS
+    _assert_narrates_computed("clevis_pin_joint.py", namespace)
+
+
 def test_eurocode_beam_column_example_carries_the_class_through_to_a_resistance():
     """Classification is a branch, not an answer: this is the branch taken.
 
