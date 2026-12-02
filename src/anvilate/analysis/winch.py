@@ -82,7 +82,7 @@ def _positive_mm(value: Quantity, name: str) -> float:
 
 
 def _check_layer(layer: int, name: str = "layer") -> int:
-    if layer < 1:
+    if not layer >= 1:
         raise _LiftingInputError(
             f"{name} must be at least 1; got {layer}",
             action="replace",
@@ -162,7 +162,7 @@ def drum_rope_capacity(
     """
     core = _positive_mm(core_diameter, "core_diameter")
     rope = _positive_mm(rope_diameter, "rope_diameter")
-    if wraps_per_layer < 1:
+    if not wraps_per_layer >= 1:
         raise _LiftingInputError(
             f"wraps_per_layer must be at least 1; got {wraps_per_layer}",
             action="replace",

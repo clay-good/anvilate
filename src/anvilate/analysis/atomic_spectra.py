@@ -56,12 +56,12 @@ def bohr_energy_level(*, principal_quantum_number: int, atomic_number: int = 1) 
     ``atomic_number`` Z (1 for hydrogen): E_n = −13.606·Z²/n² eV. It is negative (the electron is
     bound) and climbs toward zero as n grows; n = 1 is the ground state. Returns the energy in eV.
     """
-    if principal_quantum_number < 1:
+    if not principal_quantum_number >= 1:
         raise _atomic_spectra_refusal(
             "principal_quantum_number must be a positive integer",
             subject="principal_quantum_number",
         )
-    if atomic_number < 1:
+    if not atomic_number >= 1:
         raise _atomic_spectra_refusal(
             "atomic_number must be a positive integer", subject="atomic_number"
         )
@@ -76,12 +76,12 @@ def bohr_orbit_radius(*, principal_quantum_number: int, atomic_number: int = 1) 
     ion of ``atomic_number`` Z: r_n = n²·a₀/Z, with the Bohr radius a₀ ≈ 52.9 pm. The orbits grow
     as n² and shrink with the nuclear charge Z. Returns the radius in m.
     """
-    if principal_quantum_number < 1:
+    if not principal_quantum_number >= 1:
         raise _atomic_spectra_refusal(
             "principal_quantum_number must be a positive integer",
             subject="principal_quantum_number",
         )
-    if atomic_number < 1:
+    if not atomic_number >= 1:
         raise _atomic_spectra_refusal(
             "atomic_number must be a positive integer", subject="atomic_number"
         )
@@ -99,15 +99,15 @@ def rydberg_transition_wavelength(
     1/λ = R·Z²·(1/n₁² − 1/n₂²), with the Rydberg constant R. Hydrogen's Balmer 3 → 2 line lands at
     656 nm. Returns the wavelength in m.
     """
-    if lower_level < 1:
+    if not lower_level >= 1:
         raise _atomic_spectra_refusal(
             "lower_level must be a positive integer", subject="lower_level"
         )
-    if upper_level <= lower_level:
+    if not upper_level > lower_level:
         raise _atomic_spectra_refusal(
             "upper_level must exceed lower_level", subject="lower_level and upper_level"
         )
-    if atomic_number < 1:
+    if not atomic_number >= 1:
         raise _atomic_spectra_refusal(
             "atomic_number must be a positive integer", subject="atomic_number"
         )
@@ -128,7 +128,7 @@ def moseley_k_alpha_wavelength(*, atomic_number: int) -> Quantity:
     identification — copper's K_α is 1.54 Å. ``atomic_number`` must be at least 2. Returns the K_α
     wavelength in metres.
     """
-    if atomic_number < 2:
+    if not atomic_number >= 2:
         raise _atomic_spectra_refusal(
             "atomic_number must be at least 2 (a K_alpha line needs an L shell)",
             subject="atomic_number",

@@ -1597,7 +1597,7 @@ def pile_group_efficiency(
             "spacing must be positive", subject="spacing", source=_GEOMETRY_SOURCE
         )
     for subject, magnitude in (("rows", rows), ("columns", columns)):
-        if magnitude < 1:
+        if not magnitude >= 1:
             raise _geotechnical_refusal(
                 "rows and columns must be positive integers",
                 subject=subject,

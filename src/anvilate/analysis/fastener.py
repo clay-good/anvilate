@@ -681,7 +681,7 @@ def net_width_staggered_holes(
                 subject=subject,
                 source=_GEOMETRY_SOURCE,
             )
-    if hole_count < 1:
+    if not hole_count >= 1:
         raise _fastener_refusal(
             f"hole_count must be a positive integer; got {hole_count}",
             subject="hole_count",

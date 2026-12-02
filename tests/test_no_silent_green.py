@@ -2478,3 +2478,82 @@ def test_a_refusal_never_prints_two_numbers_that_render_the_same():
     overstatement = re.search(r"overstates the column by ([\d.]+)x", str(capped.value))
     assert overstatement is not None, capped.value
     assert float(overstatement.group(1)) > 1.0, str(capped.value)
+
+
+def test_no_analysis_function_computes_on_a_nan_count():
+    """A NaN passed to an integer count parameter must refuse, not compute to a NaN result.
+
+    The twin of the floating-point `_require` NaN guard, for the whole-count side: a count
+    guard written `if n < 1: raise` is a no-op against NaN (every comparison with NaN is
+    False), so a NaN count slips past it and the formula returns NaN — a visible leak the
+    negated-band shape `if not n >= 1:` closes. This sweeps every public analysis function
+    with a required integer-count parameter, poisons that count with NaN while binding every
+    other argument safely, and asserts the call refuses rather than returning a value.
+    """
+    import importlib
+    import inspect
+    import pkgutil
+
+    from pydantic import ValidationError
+
+    import anvilate.analysis as analysis_pkg
+    from anvilate.refusal import RefusalError
+
+    nan = float("nan")
+
+    def _bind(param, *, poison):
+        annotation = str(param.annotation)
+        if "Quantity" in annotation:
+            return Quantity(magnitude=1.0, unit="m")
+        if "bool" in annotation:
+            return False
+        if "int" in annotation:
+            return nan if poison else 2
+        if "float" in annotation:
+            return 1.0
+        return None
+
+    leaks: list[str] = []
+    for module_info in pkgutil.iter_modules(analysis_pkg.__path__):
+        try:
+            module = importlib.import_module(f"anvilate.analysis.{module_info.name}")
+        except Exception:
+            continue
+        for fn_name, fn in inspect.getmembers(module, inspect.isfunction):
+            if fn_name.startswith("_") or fn.__module__ != module.__name__:
+                continue
+            try:
+                signature = inspect.signature(fn)
+            except (ValueError, TypeError):
+                continue
+            required = [
+                (name, p)
+                for name, p in signature.parameters.items()
+                if p.default is inspect.Parameter.empty
+            ]
+            int_counts = [name for name, p in required if "int" in str(p.annotation)]
+            if not int_counts:
+                continue
+            for target in int_counts:
+                kwargs = {}
+                bindable = True
+                for name, p in required:
+                    value = _bind(p, poison=(name == target))
+                    if value is None:
+                        bindable = False
+                        break
+                    kwargs[name] = value
+                if not bindable:
+                    continue
+                try:
+                    result = fn(**kwargs)
+                except (RefusalError, ValidationError, ValueError):
+                    continue
+                except Exception:
+                    # a dimension or other error on the safe bindings is not what this checks
+                    continue
+                magnitude = getattr(result, "magnitude", result)
+                if isinstance(magnitude, (int, float)):
+                    leaks.append(f"{module_info.name}.{fn_name} (NaN {target}) -> {magnitude}")
+
+    assert not leaks, "NaN count computed instead of refusing:\n" + "\n".join(sorted(leaks))

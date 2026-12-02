@@ -83,7 +83,7 @@ def bragg_angle(*, wavelength: Quantity, plane_spacing: Quantity, order: int = 1
         raise _diffraction_refusal(
             "plane_spacing must be positive", subject="plane_spacing", source=_CRYSTAL_SOURCE
         )
-    if order < 1:
+    if not order >= 1:
         raise _diffraction_refusal(
             "order must be a positive integer", subject="order", source=_SETUP_SOURCE
         )
@@ -112,7 +112,7 @@ def bragg_plane_spacing(*, wavelength: Quantity, angle: float, order: int = 1) -
         raise _diffraction_refusal(
             "wavelength must be positive", subject="wavelength", source=_SOURCE_SPEC_SOURCE
         )
-    if order < 1:
+    if not order >= 1:
         raise _diffraction_refusal(
             "order must be a positive integer", subject="order", source=_SETUP_SOURCE
         )
@@ -145,7 +145,7 @@ def grating_diffraction_angle(
         raise _diffraction_refusal(
             "groove_spacing must be positive", subject="groove_spacing", source=_GRATING_SOURCE
         )
-    if order < 1:
+    if not order >= 1:
         raise _diffraction_refusal(
             "order must be a positive integer", subject="order", source=_SETUP_SOURCE
         )
@@ -168,11 +168,11 @@ def grating_resolving_power(*, order: int = 1, illuminated_lines: int) -> float:
     both sharpen it, which is why a spectrometer's resolution scales with beam width. ``order`` and
     ``illuminated_lines`` are positive integers. Returns the dimensionless resolving power.
     """
-    if order < 1:
+    if not order >= 1:
         raise _diffraction_refusal(
             "order must be a positive integer", subject="order", source=_SETUP_SOURCE
         )
-    if illuminated_lines < 1:
+    if not illuminated_lines >= 1:
         raise _diffraction_refusal(
             "illuminated_lines must be a positive integer",
             subject="illuminated_lines",
@@ -198,11 +198,11 @@ def grating_resolved_wavelength_separation(
         raise _diffraction_refusal(
             "wavelength must be positive", subject="wavelength", source=_SOURCE_SPEC_SOURCE
         )
-    if order < 1:
+    if not order >= 1:
         raise _diffraction_refusal(
             "order must be a positive integer", subject="order", source=_SETUP_SOURCE
         )
-    if illuminated_lines < 1:
+    if not illuminated_lines >= 1:
         raise _diffraction_refusal(
             "illuminated_lines must be a positive integer",
             subject="illuminated_lines",
@@ -229,7 +229,7 @@ def grating_angular_dispersion(
         raise _diffraction_refusal(
             "groove_spacing must be positive", subject="groove_spacing", source=_GRATING_SOURCE
         )
-    if order < 1:
+    if not order >= 1:
         raise _diffraction_refusal(
             "order must be a positive integer", subject="order", source=_SETUP_SOURCE
         )
