@@ -9995,6 +9995,32 @@ def test_timber_bolt_dowel_yield_example_ranks_the_modes_by_design_value():
     _assert_narrates_computed("timber_bolt_dowel_yield.py", namespace)
 
 
+def test_gusset_block_shear_example_sums_the_shear_and_tension_terms():
+    """The A36 brace gusset: R_n = 0.6·F_u·A_nv + F_u·A_nt = 560 kN, a safety factor of 2.80."""
+    namespace = runpy.run_path(str(_EXAMPLES / "gusset_block_shear.py"))
+    d = namespace["gusset_plate_figures"]()
+    assert round(d["block_shear_safety_factor"], 2) == 2.80
+    assert round(d["block_shear_capacity_kn"]) == 560
+    card = namespace["gusset_plate"]()
+    assert card.status is CheckStatus.PASS
+    assert card.entries[0].reference == "AISC 360-16 §J4.3"
+    _assert_narrates_computed("gusset_block_shear.py", namespace)
+
+
+def test_concrete_bearing_example_caps_the_confinement_factor_at_two():
+    """The pedestal: A2/A1 = 6.25 would give √6.25 = 2.50, but ACI caps it at 2; B_n = 1700 kN."""
+    namespace = runpy.run_path(str(_EXAMPLES / "concrete_bearing_confinement.py"))
+    d = namespace["concrete_bearing_figures"]()
+    assert round(d["bearing_safety_factor"], 3) == 2.125
+    assert round(d["bearing_capacity_kn"]) == 1700
+    assert round(d["area_ratio"], 2) == 6.25
+    assert round(d["uncapped_confinement_factor"], 2) == 2.50
+    card = namespace["concrete_bearing"]()
+    assert card.status is CheckStatus.PASS
+    assert card.entries[0].reference == "ACI 318-19 §22.8.3"
+    _assert_narrates_computed("concrete_bearing_confinement.py", namespace)
+
+
 def test_eurocode_beam_column_example_carries_the_class_through_to_a_resistance():
     """Classification is a branch, not an answer: this is the branch taken.
 

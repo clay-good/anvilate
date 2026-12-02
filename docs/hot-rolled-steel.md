@@ -56,3 +56,8 @@ and `shear_lag_factor` (§D3 U).
   governs a splice the member checks pass.
 - [`plate_girder_design.py`](../examples/plate_girder_design.py) — the slender web docks
   bending yet, stiffened, nearly doubles the shear.
+- [`gusset_block_shear.py`](../examples/gusset_block_shear.py) — `screen_gusset_plate` on a
+  brace gusset: R_n = 0.6·F_u·A_nv + F_u·A_nt to AISC 360-16 §J4.3.
+- [`concrete_bearing_confinement.py`](../examples/concrete_bearing_confinement.py) —
+  `screen_concrete_bearing` on a base plate: the √(A₂/A₁) confinement credit capped at 2 by
+  ACI 318-19 §22.8.3, the step a shortcut overstates.
