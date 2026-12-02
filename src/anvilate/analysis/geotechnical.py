@@ -635,6 +635,18 @@ def bearing_depth_factors(
     phi = radians(friction_angle)
     if friction_angle == 0.0:
         return {"d_c": 1.0 + 0.4 * ratio, "d_q": 1.0, "d_gamma": 1.0}
+    # d_c's denominator is N_c·tanφ = N_q − 1, and N_q = e^(π·tanφ) outruns a float64 as φ
+    # approaches 90° (the exponent passes exp's ~709 ceiling at φ ≈ 89.75°). The shared [0, 90)
+    # guard admits it, so refuse here rather than let _nc_tan_phi raise OverflowError.
+    if pi * tan(phi) > 709.0:
+        raise _geotechnical_refusal(
+            f"friction_angle is too close to 90 degrees for the depth factors: the d_c factor's "
+            f"denominator N_q − 1 = e^(π·tanφ) − 1 exceeds the representable range at "
+            f"φ = {friction_angle} degrees (it overflows above φ ≈ 89.75); a drained friction "
+            f"angle this high is not a real soil",
+            subject="friction_angle",
+            source=_SOIL_SOURCE,
+        )
     d_q = 1.0 + 2.0 * tan(phi) * (1.0 - sin(phi)) ** 2 * ratio
     d_c = d_q - (1.0 - d_q) / _nc_tan_phi(phi)
     return {"d_c": d_c, "d_q": d_q, "d_gamma": 1.0}

@@ -27930,6 +27930,28 @@ def test_bearing_capacity_factors_refuse_an_overflowing_friction_angle():
         bearing_capacity_factors(friction_angle=89.999)
 
 
+def test_bearing_depth_factors_refuse_an_overflowing_friction_angle():
+    """The d_c depth factor's denominator is N_q − 1 = e^(π·tanφ) − 1, the same term that
+    overflows a float64 as φ nears 90 and the same sliver the shared [0, 90) guard admits.
+
+    A sibling of the bearing-capacity-factors overflow: the depth factors reach the Reissner
+    exponential through ``_nc_tan_phi``, so a near-vertical angle must refuse here too, not
+    raise OverflowError. A high but real soil (φ = 50) still computes finite factors.
+    """
+    import math
+
+    from anvilate.analysis import bearing_depth_factors
+
+    ok = bearing_depth_factors(
+        footing_width=_q("2 m"), embedment_depth=_q("1 m"), friction_angle=50.0
+    )
+    assert math.isfinite(ok["d_c"]) and math.isfinite(ok["d_q"])
+    with pytest.raises(ValueError, match="N_q"):
+        bearing_depth_factors(
+            footing_width=_q("2 m"), embedment_depth=_q("1 m"), friction_angle=89.999
+        )
+
+
 def test_bearing_shape_factors_vesic():
     import math
 
