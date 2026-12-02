@@ -7,7 +7,11 @@ from math import sqrt
 import pytest
 from pydantic import ValidationError
 
-from anvilate.analysis.en1993_classification import PartStress, rolled_i_section_class
+from anvilate.analysis.en1993_classification import (
+    PartStress,
+    SectionClass,
+    rolled_i_section_class,
+)
 from anvilate.packs.eurocode import (
     EurocodeBeam,
     EurocodeColumn,
@@ -490,3 +494,184 @@ def test_the_published_column_example_screens_through_the_front_door():
     card = screen_spec(parse_spec(dict(part.example)))
     checks = {e.name: e.check_id for e in card.entries if e.name.startswith("C1 ")}
     assert len(checks) == 4 and all(checks.values()), checks
+
+
+# --- The column as a beam-column (axial + major-axis bending, §6.3.3) ------------------------
+
+
+def _beam_column(**changes):
+    base = {
+        "name": "BC",
+        "profile": "HEB 340",
+        "yield_strength": Q("355 MPa"),
+        "design_axial": Q("1000 kN"),
+        "design_major_moment": Q("200 kN*m"),
+        "buckling_length_major": Q("6 m"),
+        "buckling_length_minor": Q("4 m"),
+        "critical_moment": Q("800 kN*m"),
+        "c_my": 0.6,
+        "c_mlt": 0.8,
+    }
+    card = screen_eurocode_column(EurocodeColumn(**{**base, **changes}))
+    return card, {e.name.removeprefix("BC "): e for e in card.entries}
+
+
+def test_a_beam_column_screens_to_the_6_3_3_interaction():
+    card, entries = _beam_column()
+    assert set(entries) == {
+        "section class",
+        "beam-column Eq 6.61 (major (y-y))",
+        "beam-column Eq 6.62 (minor (z-z))",
+    }
+    assert card.status is CheckStatus.PASS
+    # The minor axis is weaker, so Eq 6.62 governs (lower safety factor).
+    assert (
+        entries["beam-column Eq 6.62 (minor (z-z))"].safety_factor
+        < entries["beam-column Eq 6.61 (major (y-y))"].safety_factor
+    )
+
+
+def test_the_beam_column_utilisations_are_the_analysis_functions_wired_up():
+    """The screen must pass the right pieces to §6.3.3's functions. Rebuild the chain here
+    from the profile and assert the screen's utilisations match beam_column_utilisations."""
+    from anvilate.analysis.en1993_buckling import (
+        buckling_reduction_factor,
+        lateral_torsional_curve,
+        lateral_torsional_slenderness,
+        reference_slenderness,
+        rolled_i_flexural_buckling_curve,
+    )
+    from anvilate.analysis.en1993_interaction import (
+        InteractionMethod,
+        TorsionalSusceptibility,
+        axial_utilisation,
+        beam_column_utilisations,
+        interaction_factor_kyy,
+        interaction_factor_kzy,
+    )
+    from anvilate.packs.eurocode import _STEEL_E, _plastic_modulus
+
+    profile = default_profile_table().get("HEB 340")
+    section = profile.section()
+    fy = Q("355 MPa")
+    h, b, tf = (
+        profile.depth.quantity,
+        profile.flange_width.quantity,
+        profile.flange_thickness.quantity,
+    )
+    lam1 = reference_slenderness(elastic_modulus=_STEEL_E, yield_strength=fy)
+
+    def chi(length, radius, minor):
+        slen = (length.to("mm").magnitude / radius.to("mm").magnitude) / lam1
+        curve = rolled_i_flexural_buckling_curve(
+            height=h, width=b, flange_thickness=tf, minor_axis=minor, yield_strength=fy
+        )
+        return slen, buckling_reduction_factor(slenderness=slen, curve=curve)
+
+    slen_y, chi_y = chi(Q("6 m"), section.radius_of_gyration, False)
+    slen_z, chi_z = chi(Q("4 m"), section.radius_of_gyration_transverse, True)
+    modulus = _plastic_modulus(profile)  # HEB 340 is class 1
+    n_rk = Q(f"{section.area.to('mm^2').magnitude * 355} N")
+    m_y_rk = Q(f"{modulus.to('mm^3').magnitude * 355} N*mm")
+    chi_lt = buckling_reduction_factor(
+        slenderness=lateral_torsional_slenderness(
+            section_modulus=modulus, yield_strength=fy, critical_moment=Q("800 kN*m")
+        ),
+        curve=lateral_torsional_curve(height=h, width=b, rolled=True),
+    )
+    def n(reduction):
+        return axial_utilisation(
+            axial_force=Q("1000 kN"),
+            reduction=reduction,
+            characteristic_axial_resistance=n_rk,
+            partial_factor_m1=1.0,
+        )
+
+    n_y, n_z = n(chi_y), n(chi_z)
+    k_yy = interaction_factor_kyy(
+        moment_factor=0.6,
+        slenderness=slen_y,
+        axial_term=n_y,
+        section_class=SectionClass.CLASS_1,
+        method=InteractionMethod.METHOD_2,
+    )
+    k_zy = interaction_factor_kzy(
+        moment_factor_lt=0.8,
+        slenderness=slen_z,
+        axial_term=n_z,
+        section_class=SectionClass.CLASS_1,
+        susceptibility=TorsionalSusceptibility.SUSCEPTIBLE,
+        method=InteractionMethod.METHOD_2,
+    )
+    about_y, about_z = beam_column_utilisations(
+        axial_term_y=n_y, axial_term_z=n_z, major_moment=Q("200 kN*m"),
+        characteristic_major_moment=m_y_rk, lateral_torsional_reduction=chi_lt,
+        partial_factor_m1=1.0, factor_kyy=k_yy, factor_kzy=k_zy)  # fmt: skip
+
+    _, entries = _beam_column()
+    assert entries["beam-column Eq 6.61 (major (y-y))"].safety_factor == pytest.approx(
+        1.0 / about_y, rel=1e-9
+    )
+    assert entries["beam-column Eq 6.62 (minor (z-z))"].safety_factor == pytest.approx(
+        1.0 / about_z, rel=1e-9
+    )
+
+
+def test_a_bigger_moment_uses_more_of_the_member():
+    _, small = _beam_column(design_major_moment=Q("100 kN*m"))
+    _, large = _beam_column(design_major_moment=Q("300 kN*m"))
+    assert (
+        large["beam-column Eq 6.61 (major (y-y))"].safety_factor
+        < small["beam-column Eq 6.61 (major (y-y))"].safety_factor
+    )
+
+
+def test_a_slender_web_section_is_a_class_4_beam_column():
+    """An IPE is class 4 in pure compression (slender web); the combined-state classification
+    that would relieve it is not carried, so the member is reported not evaluated."""
+    card, entries = _beam_column(profile="IPE 360", critical_moment=Q("400 kN*m"))
+    assert set(entries) == {"section class"}
+    assert entries["section class"].status is CheckStatus.NOT_EVALUATED
+
+
+def test_the_bending_inputs_are_declared_together_or_not_at_all():
+    strut = {
+        "name": "C1",
+        "profile": "HEB 340",
+        "yield_strength": Q("355 MPa"),
+        "design_axial": Q("1000 kN"),
+        "buckling_length_major": Q("4 m"),
+        "buckling_length_minor": Q("4 m"),
+    }
+    with pytest.raises(ValidationError, match="must be given too"):
+        EurocodeColumn(**strut, design_major_moment=Q("100 kN*m"))  # missing critical_moment/c_m
+    with pytest.raises(ValidationError, match="no design_major_moment"):
+        EurocodeColumn(**strut, critical_moment=Q("800 kN*m"))  # bending input, no moment
+    with pytest.raises(ValidationError, match="c_my is an equivalent"):
+        EurocodeColumn(**strut, design_major_moment=Q("100 kN*m"),
+                       critical_moment=Q("800 kN*m"), c_my=1.5, c_mlt=0.8)  # fmt: skip
+
+
+def test_the_published_beam_column_screens_through_the_front_door():
+    """The §6.3.3 entries reach their limit states — add a moment to the bundled column
+    example and screen it through screen_spec, which crashes if a check has no limit state."""
+    import copy
+
+    from anvilate.patterns import describe_part
+    from anvilate.screening import screen_spec
+    from anvilate.spec import parse_spec
+
+    (part,) = describe_part("eurocode_column")
+    spec = copy.deepcopy(dict(part.example))
+    spec["element_params"].update(
+        {
+            "design_major_moment": {"magnitude": 200, "unit": "kN * m"},
+            "critical_moment": {"magnitude": 800, "unit": "kN * m"},
+            "c_my": 0.6,
+            "c_mlt": 0.8,
+        }
+    )
+    card = screen_spec(parse_spec(spec))
+    checks = {e.name: e.check_id for e in card.entries if e.name.startswith("C1 ")}
+    assert len(checks) == 3 and all(checks.values()), checks
+    assert any("Eq 6.61" in name for name in checks)

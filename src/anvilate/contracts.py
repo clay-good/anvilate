@@ -793,6 +793,9 @@ ELEMENT_SCHEMA_VERSIONS: dict[str, str] = {
     # thickness) as an alternative to a raw `yield_strength`, and `shear_area` is optional,
     # derived from the profile when a document leaves it out.
     "eurocode_beam": "1.2.0",
+    # 1.2.0: a column takes an optional major-axis moment (with the critical moment and the
+    # C_my/C_mLT factors), which turns it into a §6.3.3 beam-column.
+    "eurocode_column": "1.2.0",
     "feeder": "1.3.0",
     # 1.4.0 adds the optional outline a gusset, a shear plate and a tension member draw from.
     "gusset_plate": "1.4.0",

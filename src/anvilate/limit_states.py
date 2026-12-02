@@ -670,6 +670,18 @@ DEFAULT_LIMIT_STATES = LimitStateRegistry(
             "a column buckling in flexure about its minor (z-z) axis",
             (_EUROCODE_COLUMN, "minor-axis (z-z) buckling"),
         ),
+        _state(
+            "eurocode.beam_column_interaction_major",
+            "a beam-column failing the combined axial-and-bending interaction about its major "
+            "(y-y) axis",
+            (_EUROCODE_COLUMN, "beam-column Eq 6.61 (major (y-y))"),
+        ),
+        _state(
+            "eurocode.beam_column_interaction_minor",
+            "a beam-column failing the combined axial-and-bending interaction about its minor "
+            "(z-z) axis",
+            (_EUROCODE_COLUMN, "beam-column Eq 6.62 (minor (z-z))"),
+        ),
         # 29 CFR 1910 Subpart D's criteria, each a limit state in the ordinary sense: a
         # way the thing stops doing its job. The guardrail's are strength and
         # serviceability; the two height checks are conformance to a stated dimension and

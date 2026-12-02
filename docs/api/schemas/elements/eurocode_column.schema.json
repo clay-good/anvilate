@@ -20,7 +20,7 @@
       "type": "object"
     }
   },
-  "$id": "urn:anvilate:schema:elements:eurocode_column:1.1.0",
+  "$id": "urn:anvilate:schema:elements:eurocode_column:1.2.0",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
   "description": "Anvilate pack element 'eurocode_column': the fields a Design Spec puts in `element_params` when it declares `element_type: eurocode_column`. Generated from anvilate.packs.eurocode.EurocodeColumn.",
@@ -43,8 +43,54 @@
     "buckling_length_minor": {
       "$ref": "#/$defs/Quantity"
     },
+    "c_mlt": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "C Mlt"
+    },
+    "c_my": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "C My"
+    },
+    "critical_moment": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Quantity"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
     "design_axial": {
       "$ref": "#/$defs/Quantity"
+    },
+    "design_major_moment": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Quantity"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
     },
     "gamma_m0": {
       "anyOf": [
@@ -111,5 +157,5 @@
   ],
   "title": "EurocodeColumn",
   "type": "object",
-  "x-anvilate-version": "1.1.0"
+  "x-anvilate-version": "1.2.0"
 }

@@ -204,8 +204,14 @@ card = screen_eurocode_column(EurocodeColumn(
 | major-axis (y-y) buckling | 6.3.1, Table 6.2 | the curve is read from the section's h/b, flange thickness and grade |
 | minor-axis (z-z) buckling | 6.3.1, Table 6.2 | always one curve weaker than y-y, so usually the governing check |
 
-Only flexural buckling is screened; a torsional or flexural-torsional mode, and any bending,
-are the caller's to rule out. The buckling resistances take γ_M1, the cross-section one γ_M0.
+Declare a `design_major_moment` and the member becomes a **beam-column**: it is screened to
+§6.3.3's interaction (Eqs 6.61 and 6.62, Annex B Method 2) in place of the pure-buckling
+entries, each a utilisation that must stay at most 1. It then also takes a `critical_moment`
+(for χ_LT) and the `c_my` and `c_mlt` moment factors from the moment diagram (Table B.3). Minor-
+axis bending is not carried, and a slender-web section that is class 4 in pure compression is
+reported not evaluated — its more favourable combined-state classification is a later step. A
+torsional or flexural-torsional mode is the caller's to rule out. The buckling and interaction
+resistances take γ_M1, the cross-section compression one γ_M0.
 
 ## Fillet welds, by the declared method
 

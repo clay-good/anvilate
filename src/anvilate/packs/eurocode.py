@@ -35,13 +35,14 @@ minor-axis bending, axial force and torsion.
 
 from __future__ import annotations
 
-from math import pi
+from math import isfinite, pi
 
 from pydantic import ConfigDict, model_validator
 
 from .._models import Named, Provenance
 from ..analysis.beam import i_section_plastic_section_modulus
 from ..analysis.en1993_buckling import (
+    EuropeanBucklingCurve,
     buckling_reduction_factor,
     flexural_buckling_resistance,
     lateral_torsional_buckling_resistance,
@@ -57,6 +58,14 @@ from ..analysis.en1993_classification import (
     rolled_box_section_class,
     rolled_i_section_class,
     tubular_section_class,
+)
+from ..analysis.en1993_interaction import (
+    InteractionMethod,
+    TorsionalSusceptibility,
+    axial_utilisation,
+    beam_column_utilisations,
+    interaction_factor_kyy,
+    interaction_factor_kzy,
 )
 from ..analysis.en1993_resistance import (
     NationalAnnex,
@@ -101,6 +110,7 @@ _BENDING_CLAUSE = f"{_STANDARD} 6.2.5 and 6.2.8"
 _LTB_CLAUSE = f"{_STANDARD} 6.3.2.2"
 _COMPRESSION_CLAUSE = f"{_STANDARD} 6.2.4"
 _BUCKLING_CLAUSE = f"{_STANDARD} 6.3.1, Table 6.2"
+_INTERACTION_CLAUSE = f"{_STANDARD} 6.3.3, Annex B"
 _MAX_YIELD_MPA = 460.0
 
 #: Steel's modulus of elasticity, EN 1993-1-1 §3.2.6: E = 210 000 N/mm².
@@ -410,8 +420,13 @@ class EurocodeColumn(GuardedInputs):
     effective buckling lengths L_cr about the major (y-y) and minor (z-z) axes — ``k·L`` for
     the end restraints, which EN 1993-1-1 does not give, so they are declared. ``gamma_m0``
     and ``gamma_m1`` are left out to use the recommended values; ``annex_source`` is required
-    with either and refused without one. Only flexural buckling is screened: a torsional or
-    flexural-torsional mode, and any bending, are the caller's to rule out.
+    with either and refused without one.
+
+    Declare ``design_major_moment`` and the member becomes a **beam-column**: it is screened
+    to §6.3.3's interaction (Eqs 6.61 and 6.62) instead of pure flexural buckling, and takes
+    ``critical_moment`` (for χ_LT) and the ``c_my`` and ``c_mlt`` moment factors with it.
+    Minor-axis bending, and a torsional or flexural-torsional mode, are the caller's to rule
+    out.
     """
 
     model_config = ConfigDict(extra="forbid", frozen=True, arbitrary_types_allowed=True)
@@ -420,6 +435,8 @@ class EurocodeColumn(GuardedInputs):
         "design_axial",
         "buckling_length_major",
         "buckling_length_minor",
+        "design_major_moment",
+        "critical_moment",
     )
 
     name: Named
@@ -433,6 +450,16 @@ class EurocodeColumn(GuardedInputs):
     design_axial: Quantity
     buckling_length_major: Quantity
     buckling_length_minor: Quantity
+    #: The design major-axis moment M_y,Ed. Given, the member is screened as a beam-column
+    #: (§6.3.3, Eqs 6.61 and 6.62); left out, as a pure strut. Minor-axis bending is not
+    #: carried, so ``critical_moment``, ``c_my`` and ``c_mlt`` are given with it.
+    design_major_moment: Quantity | None = None
+    #: The elastic critical moment M_cr, for the member's χ_LT (as the beam screen's).
+    critical_moment: Quantity | None = None
+    #: The equivalent uniform moment factors C_my and C_mLT (Annex B, Table B.3), from the
+    #: moment diagram's shape — :func:`~anvilate.analysis.en1993_buckling` gives no formula.
+    c_my: float | None = None
+    c_mlt: float | None = None
     gamma_m0: float | None = None
     gamma_m1: float | None = None
     annex_source: Provenance | None = None
@@ -444,6 +471,8 @@ class EurocodeColumn(GuardedInputs):
             ("design_axial", "[force]"),
             ("buckling_length_major", "[length]"),
             ("buckling_length_minor", "[length]"),
+            ("design_major_moment", "[force] * [length]"),
+            ("critical_moment", "[force] * [length]"),
         ):
             value = getattr(self, field)
             if value is not None and not value.has_dimension(dimension):
@@ -467,6 +496,35 @@ class EurocodeColumn(GuardedInputs):
                 subject="yield_strength",
                 source=_STEEL_SOURCE,
             )
+        bending_inputs = ("critical_moment", "c_my", "c_mlt")
+        if self.design_major_moment is not None:
+            missing = [f for f in bending_inputs if getattr(self, f) is None]
+            if missing:
+                raise _refuse(
+                    f"design_major_moment makes this a beam-column, so {', '.join(missing)} "
+                    "must be given too: critical_moment for χ_LT, and c_my and c_mlt from the "
+                    "moment diagram (Annex B, Table B.3)",
+                    subject=", ".join(missing),
+                    source="the member's moment diagram and restraints",
+                )
+            for field in ("c_my", "c_mlt"):
+                value = getattr(self, field)
+                if not isfinite(value) or not 0.0 < value <= 1.0:
+                    raise _refuse(
+                        f"{field} is an equivalent uniform moment factor and lies in (0, 1]; "
+                        f"got {value}",
+                        subject=field,
+                        source="the member's moment diagram (Annex B, Table B.3)",
+                    )
+        else:
+            present = [f for f in bending_inputs if getattr(self, f) is not None]
+            if present:
+                raise _refuse(
+                    f"{', '.join(present)} is for a beam-column, but no design_major_moment is "
+                    "declared, so the member is a pure strut and they would have no effect",
+                    subject=", ".join(present),
+                    source="the member's moment diagram and restraints",
+                )
         overridden = [f for f in ("gamma_m0", "gamma_m1") if getattr(self, f) is not None]
         if overridden and self.annex_source is None:
             raise _refuse(
@@ -945,13 +1003,42 @@ def screen_eurocode_hollow_section(section: EurocodeHollowSection) -> Scorecard:
     return Scorecard(entries=tuple(entries))
 
 
+def _utilisation_entry(
+    name: str, *, utilisation: float, detail: str, reference: str
+) -> ScorecardEntry:
+    """A §6.3.3 interaction inequality, whose left-hand side is a utilisation ≤ 1."""
+    factor = 1.0 / utilisation if utilisation > 0.0 else float("inf")
+    return ScorecardEntry(
+        name=name,
+        status=CheckStatus.PASS if utilisation <= 1.0 else CheckStatus.FAIL,
+        detail=detail,
+        reference=reference,
+        safety_factor=factor,
+        required_safety_factor=1.0,
+        derivation=Derivation(
+            symbolic="SF = 1 / U",
+            inputs=(
+                SymbolValue(
+                    symbol="U",
+                    description="interaction utilisation, the inequality's left-hand side",
+                    value=utilisation,
+                ),
+            ),
+            result=SymbolValue(symbol="SF", description="one over the utilisation", value=factor),
+            citation=reference,
+        ),
+    )
+
+
 def screen_eurocode_column(column: EurocodeColumn) -> Scorecard:
     """Screen a :class:`EurocodeColumn` to EN 1993-1-1:2005 and return its scorecard.
 
-    Four entries: section class (in compression), cross-section compression resistance, and
-    flexural buckling about each of the major (y-y) and minor (z-z) axes. The governing
-    buckling check is the weaker of the two. A class 4 section is reported not evaluated,
-    because this pack carries no effective cross-section.
+    A pure strut gets four entries: section class (in compression), cross-section compression
+    resistance, and flexural buckling about each of the major (y-y) and minor (z-z) axes. A
+    beam-column (a ``design_major_moment`` is declared) gets the section class and §6.3.3's
+    two interaction inequalities (Eqs 6.61 and 6.62) in place of the buckling entries, each a
+    utilisation that must be at most 1. A class 4 section is reported not evaluated, because
+    this pack carries no effective cross-section.
     """
     profile, annex = column._rolled(), column._annex()
     yield_strength = column._yield_strength()
@@ -1006,27 +1093,15 @@ def screen_eurocode_column(column: EurocodeColumn) -> Scorecard:
     if section_class > SectionClass.CLASS_3:
         return Scorecard(entries=tuple(entries))
 
-    gamma_m0_note = _factor_note(annex, NationalParameter.GAMMA_M0)
-    entries.append(
-        _resisted(
-            f"{column.name} compression",
-            demand=column.design_axial,
-            resistance=compression_resistance(
-                area=area, yield_strength=yield_strength, partial_factor_m0=annex.gamma_m0
-            ),
-            unit="kN",
-            symbols=("N_Ed", "N_c"),
-            detail=f"cross-section resistance N_c,Rd = A·f_y/γ_M0; {gamma_m0_note}",
-            reference=_COMPRESSION_CLAUSE,
-        )
-    )
-
     lambda_1 = reference_slenderness(elastic_modulus=_STEEL_E, yield_strength=yield_strength)
     gamma_m1_note = _factor_note(annex, NationalParameter.GAMMA_M1)
     radius_minor = section.radius_of_gyration_transverse or section.radius_of_gyration
-    for axis_name, buckling_length, radius, minor_axis in (
-        ("major-axis (y-y)", column.buckling_length_major, section.radius_of_gyration, False),
-        ("minor-axis (z-z)", column.buckling_length_minor, radius_minor, True),
+    # Flexural slenderness, curve and reduction χ about each axis — the strut path checks the
+    # resistance they give, the beam-column path feeds them to §6.3.3.
+    flexural: dict[str, tuple[float, EuropeanBucklingCurve, float]] = {}
+    for key, buckling_length, radius, minor_axis in (
+        ("y", column.buckling_length_major, section.radius_of_gyration, False),
+        ("z", column.buckling_length_minor, radius_minor, True),
     ):
         slenderness = (buckling_length.to("mm").magnitude / radius.to("mm").magnitude) / lambda_1
         curve = rolled_i_flexural_buckling_curve(
@@ -1036,24 +1111,134 @@ def screen_eurocode_column(column: EurocodeColumn) -> Scorecard:
             minor_axis=minor_axis,
             yield_strength=yield_strength,
         )
+        flexural[key] = (
+            slenderness,
+            curve,
+            buckling_reduction_factor(slenderness=slenderness, curve=curve),
+        )
+
+    if column.design_major_moment is None:
+        gamma_m0_note = _factor_note(annex, NationalParameter.GAMMA_M0)
         entries.append(
             _resisted(
-                f"{column.name} {axis_name} buckling",
+                f"{column.name} compression",
                 demand=column.design_axial,
-                resistance=flexural_buckling_resistance(
-                    area=area,
-                    yield_strength=yield_strength,
-                    partial_factor_m1=annex.gamma_m1,
-                    slenderness=slenderness,
-                    curve=curve,
+                resistance=compression_resistance(
+                    area=area, yield_strength=yield_strength, partial_factor_m0=annex.gamma_m0
                 ),
                 unit="kN",
-                symbols=("N_Ed", "N_b"),
+                symbols=("N_Ed", "N_c"),
+                detail=f"cross-section resistance N_c,Rd = A·f_y/γ_M0; {gamma_m0_note}",
+                reference=_COMPRESSION_CLAUSE,
+            )
+        )
+        for axis_name, key in (("major-axis (y-y)", "y"), ("minor-axis (z-z)", "z")):
+            slenderness, curve, _chi = flexural[key]
+            entries.append(
+                _resisted(
+                    f"{column.name} {axis_name} buckling",
+                    demand=column.design_axial,
+                    resistance=flexural_buckling_resistance(
+                        area=area,
+                        yield_strength=yield_strength,
+                        partial_factor_m1=annex.gamma_m1,
+                        slenderness=slenderness,
+                        curve=curve,
+                    ),
+                    unit="kN",
+                    symbols=("N_Ed", "N_b"),
+                    detail=(
+                        f"flexural buckling, curve {curve.value}, slenderness "
+                        f"{slenderness:.3f}; {gamma_m1_note}"
+                    ),
+                    reference=_BUCKLING_CLAUSE,
+                )
+            )
+        return Scorecard(entries=tuple(entries))
+
+    # Beam-column: EN 1993-1-1 §6.3.3, Method 2 (Annex B), susceptible to lateral-torsional
+    # buckling. The section's bending class drives its moment resistance and the interaction
+    # formula; the member's class is the worse of that and its compression class.
+    bending_class, _, _ = rolled_i_section_class(
+        height=height,
+        width=width,
+        web_thickness=profile.web_thickness.quantity,
+        flange_thickness=flange,
+        root_radius=profile.root_radius.quantity,
+        yield_strength=yield_strength,
+        stress=PartStress.BENDING,
+    )
+    member_class = max(section_class, bending_class)
+    modulus = (
+        _plastic_modulus(profile)
+        if member_class <= SectionClass.CLASS_2
+        else section.section_modulus
+    )
+    fy = yield_strength.to("MPa").magnitude
+    n_rk = Quantity(magnitude=area.to("mm^2").magnitude * fy, unit="N")
+    m_y_rk = Quantity(magnitude=modulus.to("mm^3").magnitude * fy, unit="N*mm")
+    slenderness_y, curve_y, chi_y = flexural["y"]
+    slenderness_z, _curve_z, chi_z = flexural["z"]
+    slenderness_lt = lateral_torsional_slenderness(
+        section_modulus=modulus,
+        yield_strength=yield_strength,
+        critical_moment=column.critical_moment,
+    )
+    chi_lt = buckling_reduction_factor(
+        slenderness=slenderness_lt,
+        curve=lateral_torsional_curve(height=height, width=width, rolled=True),
+    )
+    n_y = axial_utilisation(
+        axial_force=column.design_axial,
+        reduction=chi_y,
+        characteristic_axial_resistance=n_rk,
+        partial_factor_m1=annex.gamma_m1,
+    )
+    n_z = axial_utilisation(
+        axial_force=column.design_axial,
+        reduction=chi_z,
+        characteristic_axial_resistance=n_rk,
+        partial_factor_m1=annex.gamma_m1,
+    )
+    k_yy = interaction_factor_kyy(
+        moment_factor=column.c_my,
+        slenderness=slenderness_y,
+        axial_term=n_y,
+        section_class=member_class,
+        method=InteractionMethod.METHOD_2,
+    )
+    k_zy = interaction_factor_kzy(
+        moment_factor_lt=column.c_mlt,
+        slenderness=slenderness_z,
+        axial_term=n_z,
+        section_class=member_class,
+        susceptibility=TorsionalSusceptibility.SUSCEPTIBLE,
+        method=InteractionMethod.METHOD_2,
+    )
+    about_y, about_z = beam_column_utilisations(
+        axial_term_y=n_y,
+        axial_term_z=n_z,
+        major_moment=column.design_major_moment,
+        characteristic_major_moment=m_y_rk,
+        lateral_torsional_reduction=chi_lt,
+        partial_factor_m1=annex.gamma_m1,
+        factor_kyy=k_yy,
+        factor_kzy=k_zy,
+    )
+    modulus_name = "W_pl" if member_class <= SectionClass.CLASS_2 else "W_el"
+    for equation, axis, about, k_note in (
+        ("6.61", "major (y-y)", about_y, f"k_yy = {k_yy:.3f}"),
+        ("6.62", "minor (z-z)", about_z, f"k_zy = {k_zy:.3f}"),
+    ):
+        entries.append(
+            _utilisation_entry(
+                f"{column.name} beam-column Eq {equation} ({axis})",
+                utilisation=about,
                 detail=(
-                    f"flexural buckling, curve {curve.value}, slenderness {slenderness:.3f}; "
-                    f"{gamma_m1_note}"
+                    f"axial-plus-bending interaction about the {axis} axis, Method 2; "
+                    f"M_y,Rk on {modulus_name}, χ_LT {chi_lt:.3f}, {k_note}; {gamma_m1_note}"
                 ),
-                reference=_BUCKLING_CLAUSE,
+                reference=_INTERACTION_CLAUSE,
             )
         )
     return Scorecard(entries=tuple(entries))
