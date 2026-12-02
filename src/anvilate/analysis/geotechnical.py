@@ -506,6 +506,18 @@ def bearing_capacity_factors(*, friction_angle: float) -> dict[str, float]:
     require_finite(friction_angle, name="friction_angle")
     _check_friction_angle(friction_angle)
     phi = radians(friction_angle)
+    # Reissner's N_q = e^(π·tanφ) outruns a float64 as φ approaches 90°: the exponent passes
+    # ~709 (math.exp's ceiling) at φ ≈ 89.75°, well above any real soil's friction angle. The
+    # shared [0, 90) guard admits it, so refuse here rather than let exp() raise OverflowError.
+    if pi * tan(phi) > 709.0:
+        raise _geotechnical_refusal(
+            f"friction_angle is too close to 90 degrees for the bearing-capacity factors: the "
+            f"Reissner surcharge factor N_q = e^(π·tanφ) exceeds the representable range at "
+            f"φ = {friction_angle} degrees (it overflows above φ ≈ 89.75); a drained friction "
+            f"angle this high is not a real soil",
+            subject="friction_angle",
+            source=_SOIL_SOURCE,
+        )
     n_q = exp(pi * tan(phi)) * tan(radians(45.0 + friction_angle / 2.0)) ** 2
     if friction_angle == 0.0:
         n_c = pi + 2.0  # Prandtl limit; (N_q - 1)/tan(phi) is 0/0 at phi = 0

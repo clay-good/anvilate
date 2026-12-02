@@ -27914,6 +27914,22 @@ def test_bearing_capacity_factors_match_vesic_and_phi_zero_limit():
     assert f0["N_gamma"] == pytest.approx(0.0, abs=1e-12)
 
 
+def test_bearing_capacity_factors_refuse_an_overflowing_friction_angle():
+    """N_q = e^(π·tanφ) overflows a float64 as φ nears 90, and the shared [0, 90) guard lets
+    it through. A friction angle in that sliver must refuse cleanly, not raise OverflowError.
+
+    A high but real soil (φ = 50, dense gravel territory) still computes a finite factor; the
+    refusal is reserved for the physically impossible angles the exponential cannot represent.
+    """
+    import math
+
+    from anvilate.analysis import bearing_capacity_factors
+
+    assert math.isfinite(bearing_capacity_factors(friction_angle=50.0)["N_q"])
+    with pytest.raises(ValueError, match="N_q"):
+        bearing_capacity_factors(friction_angle=89.999)
+
+
 def test_bearing_shape_factors_vesic():
     import math
 
