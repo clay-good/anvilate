@@ -64,6 +64,7 @@ from ..analysis.en1993_classification import (
     tubular_section_class,
 )
 from ..analysis.en1993_interaction import (
+    _KZY_SLENDERNESS_FLOOR,
     InteractionMethod,
     TorsionalSusceptibility,
     axial_utilisation,
@@ -1277,6 +1278,29 @@ def screen_eurocode_column(column: EurocodeColumn) -> Scorecard:
     m_y_rk = Quantity(magnitude=modulus.to("mm^3").magnitude * fy, unit="N*mm")
     slenderness_y, curve_y, chi_y = flexural["y"]
     slenderness_z, _curve_z, chi_z = flexural["z"]
+    # k_zy (Eq 6.62) has no printed expression below λ̄_z = 0,4, where Table B.2 branches. A
+    # member too stocky about the minor axis cannot be screened by §6.3.3, so both inequalities
+    # are reported not evaluated rather than raising from the interaction module.
+    if slenderness_z < _KZY_SLENDERNESS_FLOOR:
+        detail = (
+            f"not evaluated — minor-axis slenderness λ̄_z = {slenderness_z:.3f} is below "
+            f"{_KZY_SLENDERNESS_FLOOR:.1f}, where EN 1993-1-1 Table B.2 takes a separate k_zy "
+            "branch that the source this pack reads does not print"
+        )
+        for equation, axis in (("6.61", "major (y-y)"), ("6.62", "minor (z-z)")):
+            entries.append(
+                ScorecardEntry(
+                    name=f"{column.name} beam-column Eq {equation} ({axis})",
+                    status=CheckStatus.NOT_EVALUATED,
+                    detail=detail,
+                    reference=_INTERACTION_CLAUSE,
+                    underived=Underived(
+                        kind=DerivationAbsence.LOOKUP,
+                        reason="Table B.2's k_zy branch below λ̄_z = 0,4 is not printed",
+                    ),
+                )
+            )
+        return Scorecard(entries=tuple(entries))
     slenderness_lt = lateral_torsional_slenderness(
         section_modulus=modulus,
         yield_strength=yield_strength,

@@ -807,6 +807,22 @@ def test_a_class_3_beam_column_screens_on_the_elastic_modulus():
     assert "W_el" in entries["beam-column Eq 6.61 (major (y-y))"].detail
 
 
+def test_a_stocky_beam_column_is_not_evaluated_rather_than_crashing():
+    """k_zy has no printed expression below λ̄_z = 0.4 (Table B.2 branches there). A short
+    beam-column reaches that slenderness, so the screen reports its interaction not evaluated
+    instead of raising the interaction module's refusal out of the screen."""
+    card, entries = _beam_column(
+        profile="HEB 340", design_axial=Q("1000 kN"), design_major_moment=Q("100 kN*m"),
+        buckling_length_major=Q("1.5 m"), buckling_length_minor=Q("1.5 m"),
+        critical_moment=Q("2000 kN*m"), c_my=0.9, c_mlt=0.9,
+    )  # fmt: skip
+    assert entries["section class"].status is CheckStatus.PASS
+    eq_62 = entries["beam-column Eq 6.62 (minor (z-z))"]
+    assert eq_62.status is CheckStatus.NOT_EVALUATED
+    assert "0.4" in eq_62.detail
+    assert entries["beam-column Eq 6.61 (major (y-y))"].status is CheckStatus.NOT_EVALUATED
+
+
 def test_a_class_3_beam_column_with_a_minor_moment_is_not_evaluated():
     """k_zz and k_yz are carried for class 1 and 2 only, so a class 3 member with a minor-axis
     moment is reported not evaluated rather than raising from the interaction module."""
