@@ -1089,6 +1089,27 @@ def _utilisation_entry(
     )
 
 
+def _interaction_not_evaluated(
+    column_name: str, entries: list[ScorecardEntry], detail: str, reason: str
+) -> Scorecard:
+    """Report both §6.3.3 inequalities not evaluated, keeping the scorecard shape.
+
+    Used where the member is outside Method 2's valid range — too stocky about the minor axis
+    for Table B.2's printed k_zy branch, or so overloaded that k_zy comes out negative.
+    """
+    for equation, axis in (("6.61", "major (y-y)"), ("6.62", "minor (z-z)")):
+        entries.append(
+            ScorecardEntry(
+                name=f"{column_name} beam-column Eq {equation} ({axis})",
+                status=CheckStatus.NOT_EVALUATED,
+                detail=detail,
+                reference=_INTERACTION_CLAUSE,
+                underived=Underived(kind=DerivationAbsence.LOOKUP, reason=reason),
+            )
+        )
+    return Scorecard(entries=tuple(entries))
+
+
 def screen_eurocode_column(column: EurocodeColumn) -> Scorecard:
     """Screen a :class:`EurocodeColumn` to EN 1993-1-1:2005 and return its scorecard.
 
@@ -1282,25 +1303,16 @@ def screen_eurocode_column(column: EurocodeColumn) -> Scorecard:
     # member too stocky about the minor axis cannot be screened by §6.3.3, so both inequalities
     # are reported not evaluated rather than raising from the interaction module.
     if slenderness_z < _KZY_SLENDERNESS_FLOOR:
-        detail = (
-            f"not evaluated — minor-axis slenderness λ̄_z = {slenderness_z:.3f} is below "
-            f"{_KZY_SLENDERNESS_FLOOR:.1f}, where EN 1993-1-1 Table B.2 takes a separate k_zy "
-            "branch that the source this pack reads does not print"
+        return _interaction_not_evaluated(
+            column.name,
+            entries,
+            detail=(
+                f"not evaluated — minor-axis slenderness λ̄_z = {slenderness_z:.3f} is below "
+                f"{_KZY_SLENDERNESS_FLOOR:.1f}, where EN 1993-1-1 Table B.2 takes a separate "
+                "k_zy branch that the source this pack reads does not print"
+            ),
+            reason="Table B.2's k_zy branch below λ̄_z = 0,4 is not printed",
         )
-        for equation, axis in (("6.61", "major (y-y)"), ("6.62", "minor (z-z)")):
-            entries.append(
-                ScorecardEntry(
-                    name=f"{column.name} beam-column Eq {equation} ({axis})",
-                    status=CheckStatus.NOT_EVALUATED,
-                    detail=detail,
-                    reference=_INTERACTION_CLAUSE,
-                    underived=Underived(
-                        kind=DerivationAbsence.LOOKUP,
-                        reason="Table B.2's k_zy branch below λ̄_z = 0,4 is not printed",
-                    ),
-                )
-            )
-        return Scorecard(entries=tuple(entries))
     slenderness_lt = lateral_torsional_slenderness(
         section_modulus=modulus,
         yield_strength=yield_strength,
@@ -1337,6 +1349,20 @@ def screen_eurocode_column(column: EurocodeColumn) -> Scorecard:
         susceptibility=TorsionalSusceptibility.SUSCEPTIBLE,
         method=InteractionMethod.METHOD_2,
     )
+    # k_zy comes out negative once n_z is large enough — the axial load is past the member's
+    # §6.3.1 minor-axis flexural-buckling resistance, which §6.3.3 presupposes — and
+    # beam_column_utilisations refuses a negative factor. Report it rather than raise.
+    if k_zy < 0.0:
+        return _interaction_not_evaluated(
+            column.name,
+            entries,
+            detail=(
+                f"not evaluated — minor-axis axial utilisation n_z = {n_z:.2f} drives Table B.2's "
+                "k_zy negative; the member is past its §6.3.1 minor-axis flexural-buckling "
+                "resistance, which §6.3.3 presupposes (screen it as a strut)"
+            ),
+            reason="k_zy is negative where n_z passes the §6.3.1 flexural-buckling resistance",
+        )
     # A minor-axis moment makes the member biaxial: its term k_yz·M_z,Ed / k_zz·M_z,Ed enters
     # both inequalities (no χ_LT — lateral-torsional buckling does not reduce minor bending).
     minor_kwargs: dict[str, object] = {}

@@ -823,6 +823,23 @@ def test_a_stocky_beam_column_is_not_evaluated_rather_than_crashing():
     assert entries["beam-column Eq 6.61 (major (y-y))"].status is CheckStatus.NOT_EVALUATED
 
 
+def test_an_overloaded_beam_column_is_not_evaluated_rather_than_crashing():
+    """When the axial load is far past the member's minor-axis buckling resistance, Table B.2's
+    k_zy comes out negative, which beam_column_utilisations refuses. The screen reports both
+    inequalities not evaluated (the member fails §6.3.1, which §6.3.3 presupposes) rather than
+    raising that refusal out of the screen."""
+    card, entries = _beam_column(
+        profile="IPE 200", design_axial=Q("1000 kN"), design_major_moment=Q("20 kN*m"),
+        buckling_length_major=Q("12 m"), buckling_length_minor=Q("12 m"),
+        critical_moment=Q("300 kN*m"), c_my=0.9, c_mlt=0.9,
+    )  # fmt: skip
+    assert entries["section class"].status is CheckStatus.PASS
+    eq_62 = entries["beam-column Eq 6.62 (minor (z-z))"]
+    assert eq_62.status is CheckStatus.NOT_EVALUATED
+    assert "k_zy" in eq_62.detail
+    assert entries["beam-column Eq 6.61 (major (y-y))"].status is CheckStatus.NOT_EVALUATED
+
+
 def test_a_class_3_beam_column_with_a_minor_moment_is_not_evaluated():
     """k_zz and k_yz are carried for class 1 and 2 only, so a class 3 member with a minor-axis
     moment is reported not evaluated rather than raising from the interaction module."""
