@@ -9962,6 +9962,39 @@ def test_pipe_run_head_budget_example_resolves_the_darcy_weisbach_loss():
     _assert_narrates_computed("pipe_run_head_budget.py", namespace)
 
 
+def test_infinite_slope_drained_cut_example_screens_the_model_not_the_primitive():
+    """The drained c-φ cut: σ' and τ_d resolve onto the plane for a factor of safety of 1.72."""
+    namespace = runpy.run_path(str(_EXAMPLES / "infinite_slope_drained_cut.py"))
+    d = namespace["infinite_slope_figures"]()
+    assert round(d["slope_safety_factor"], 2) == 1.72
+    assert round(d["effective_normal_stress_kpa"], 1) == 31.9
+    assert round(d["driving_shear_stress_kpa"], 1) == 22.3
+    assert namespace["infinite_slope"]().status is CheckStatus.PASS
+    _assert_narrates_computed("infinite_slope_drained_cut.py", namespace)
+
+
+def test_driven_pile_clay_capacity_example_sums_shaft_and_base_by_the_alpha_method():
+    """The α-method pile: shaft friction dominates end bearing for a safety factor of 1.23."""
+    namespace = runpy.run_path(str(_EXAMPLES / "driven_pile_clay_capacity.py"))
+    d = namespace["driven_pile_figures"]()
+    assert round(d["pile_safety_factor"], 2) == 1.23
+    assert round(d["shaft_friction_kn"], 1) == 989.6
+    assert round(d["end_bearing_kn"], 1) == 84.8
+    assert d["shaft_friction_kn"] > d["end_bearing_kn"]
+    assert namespace["driven_pile"]().status is CheckStatus.PASS
+    _assert_narrates_computed("driven_pile_clay_capacity.py", namespace)
+
+
+def test_timber_bolt_dowel_yield_example_ranks_the_modes_by_design_value():
+    """The NDS yield-limit screen: mode Im governs the design value Z' = 420 lbf, SF 1.40."""
+    namespace = runpy.run_path(str(_EXAMPLES / "timber_bolt_dowel_yield.py"))
+    d = namespace["timber_connection_figures"]()
+    assert round(d["connection_safety_factor"], 2) == 1.40
+    assert round(d["design_value_lbf"]) == 420
+    assert namespace["timber_connection"]().status is CheckStatus.PASS
+    _assert_narrates_computed("timber_bolt_dowel_yield.py", namespace)
+
+
 def test_eurocode_beam_column_example_carries_the_class_through_to_a_resistance():
     """Classification is a branch, not an answer: this is the branch taken.
 

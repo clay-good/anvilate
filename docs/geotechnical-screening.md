@@ -78,3 +78,11 @@ not assume and the screen does not supply.
 - **`darcy_seepage_flow`** / **`seepage_velocity`** / **`critical_hydraulic_gradient`** /
   **`piping_factor_of_safety`** — dewatering flow and the piping (boiling) check
   ([`examples/cofferdam_seepage_piping.py`](../examples/cofferdam_seepage_piping.py)).
+
+The model-level screens **`screen_infinite_slope`** and **`screen_driven_pile`** wrap these
+primitives: they take the soil and geometry as one object, apply the required factor of
+safety, and return a scorecard. See
+[`examples/infinite_slope_drained_cut.py`](../examples/infinite_slope_drained_cut.py) for a
+drained c-φ cut and
+[`examples/driven_pile_clay_capacity.py`](../examples/driven_pile_clay_capacity.py) for an
+α-method pile in clay.

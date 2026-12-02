@@ -451,6 +451,11 @@ reason.
   — six bolts in a 15-inch row are worth 5.70 bolts, seven are worth 5.48, and eight are
   refused. C_g and C_Δ both read the spacing, and the spacing is what another bolt takes.
 
+- [`examples/timber_bolt_dowel_yield.py`](../examples/timber_bolt_dowel_yield.py) — the
+  model-level `screen_timber_connection` call on a 1/2 in bolt in single shear, where the
+  mode with the smallest unreduced capacity (IIIm) is not the mode with the smallest design
+  value (Im), because their reduction terms differ. Z' = 420 lbf per fastener.
+
 ## Worked-example anchors
 
 Four textbook problems are pinned end to end in `tests/test_analysis.py` against numbers
