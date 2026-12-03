@@ -123,7 +123,21 @@ def arrhenius_rate_ratio(
             subject="temperature_low and temperature_high",
             source=_TEMPERATURE_SOURCE,
         )
-    return exp((ea / _GAS_CONSTANT) * (1.0 / t1 - 1.0 / t2))
+    # exp((Ea/R)(1/T1 − 1/T2)) overflows a float64 once the exponent passes ln(max_float)
+    # ≈ 709, which T1 → 0 K drives it to (the positive-temperature guard admits the sliver
+    # just above absolute zero). Refuse there naming the temperature, as the geotechnical
+    # depth factors do near a vertical friction angle, rather than raise OverflowError.
+    exponent = (ea / _GAS_CONSTANT) * (1.0 / t1 - 1.0 / t2)
+    if exponent > 709.0:
+        raise _arrhenius_refusal(
+            f"temperature_low = {t1} K drives the Arrhenius acceleration factor "
+            f"exp((Ea/R)(1/T1 − 1/T2)) past the representable range (the exponent {exponent:g} "
+            f"exceeds ~709); a temperature this far below temperature_high is outside the range "
+            f"a single Arrhenius ratio describes",
+            subject="temperature_low",
+            source=_TEMPERATURE_SOURCE,
+        )
+    return exp(exponent)
 
 
 def arrhenius_activation_energy(

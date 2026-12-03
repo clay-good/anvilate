@@ -34125,6 +34125,100 @@ def test_arrhenius_rate_constant_ratio_and_activation_energy_inverse():
         )
 
 
+def test_transcendental_rate_functions_refuse_the_overflow_sliver_near_absolute_zero():
+    """A family of exp-of-reciprocal-temperature functions overflows a float64 as a
+    temperature approaches 0 K — the physical floor the positive-temperature guard admits a
+    sliver above, the twin of the geotechnical depth factors near a vertical friction angle.
+
+    Each refuses there naming the temperature rather than raising OverflowError out of the
+    screen, and each still computes at an ordinary temperature. arrhenius crashes at a real
+    cryogenic temperature (10 K with a normal activation energy); the rest overflow only in
+    the extreme sliver just above absolute zero.
+    """
+    import math
+
+    from anvilate.analysis import (
+        arrhenius_rate_ratio,
+        clausius_clapeyron_vapor_pressure,
+        diode_current,
+        thermistor_resistance,
+        vant_hoff_constant_ratio,
+    )
+
+    # arrhenius: Ea = 80 kJ/mol between 10 K and 300 K overflows exp((Ea/R)(1/T1 − 1/T2)).
+    assert math.isfinite(
+        arrhenius_rate_ratio(
+            activation_energy=_q("80 kJ/mol"),
+            temperature_low=_q("300 K"),
+            temperature_high=_q("350 K"),
+        )
+    )
+    with pytest.raises(ValueError, match="temperature_low.*past the representable range"):
+        arrhenius_rate_ratio(
+            activation_energy=_q("80 kJ/mol"),
+            temperature_low=_q("10 K"),
+            temperature_high=_q("300 K"),
+        )
+
+    assert math.isfinite(
+        vant_hoff_constant_ratio(
+            enthalpy_change=_q("50 kJ/mol"),
+            temperature_low=_q("298 K"),
+            temperature_high=_q("350 K"),
+        )
+    )
+    with pytest.raises(ValueError, match="temperature_low.*past the representable range"):
+        vant_hoff_constant_ratio(
+            enthalpy_change=_q("50 kJ/mol"),
+            temperature_low=_q("0.001 K"),
+            temperature_high=_q("300 K"),
+        )
+
+    assert math.isfinite(
+        clausius_clapeyron_vapor_pressure(
+            reference_pressure=_q("101 kPa"),
+            reference_temperature=_q("373 K"),
+            temperature=_q("350 K"),
+            enthalpy_of_vaporization=_q("40 kJ/mol"),
+        )
+        .to("Pa")
+        .magnitude
+    )
+    with pytest.raises(ValueError, match="reference_temperature.*past the representable range"):
+        clausius_clapeyron_vapor_pressure(
+            reference_pressure=_q("101 kPa"),
+            reference_temperature=_q("0.001 K"),
+            temperature=_q("373 K"),
+            enthalpy_of_vaporization=_q("40 kJ/mol"),
+        )
+
+    assert math.isfinite(
+        thermistor_resistance(
+            reference_resistance=_q("10 kohm"),
+            beta_constant=_q("3950 K"),
+            temperature=_q("273 K"),
+            reference_temperature=_q("298 K"),
+        )
+        .to("ohm")
+        .magnitude
+    )
+    with pytest.raises(ValueError, match="temperature.*past the representable range"):
+        thermistor_resistance(
+            reference_resistance=_q("10 kohm"),
+            beta_constant=_q("3950 K"),
+            temperature=_q("1 K"),
+            reference_temperature=_q("298 K"),
+        )
+
+    assert math.isfinite(
+        diode_current(saturation_current=_q("1 pA"), voltage=_q("0.7 V"), temperature=_q("300 K"))
+        .to("A")
+        .magnitude
+    )
+    with pytest.raises(ValueError, match="diode exponent.*exceeds the representable range"):
+        diode_current(saturation_current=_q("1 pA"), voltage=_q("0.7 V"), temperature=_q("1 K"))
+
+
 def test_hydraulic_press_force_pressure_and_stroke():
     from anvilate.analysis import (
         hydraulic_press_input_stroke,
@@ -38061,7 +38155,7 @@ def test_chemistry_refusals_carry_structured_remedies(function_name, kwargs, sub
     ("module_name", "helper_name", "site_count"),
     (
         ("acid_base", "_acid_base_refusal", 4),
-        ("chemical_equilibrium", "_chemical_equilibrium_refusal", 6),
+        ("chemical_equilibrium", "_chemical_equilibrium_refusal", 7),
     ),
 )
 def test_every_chemistry_refusal_site_is_structured(module_name, helper_name, site_count):

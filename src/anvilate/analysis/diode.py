@@ -123,7 +123,20 @@ def diode_current(
             "ideality_factor must be positive", subject="ideality_factor", source=_DEVICE_SOURCE
         )
     v_t = _BOLTZMANN * t / _ELEMENTARY_CHARGE
-    return Quantity(magnitude=i_s * expm1(v / (ideality_factor * v_t)), unit="A")
+    # expm1(V/(n·V_T)) overflows a float64 once the exponent passes ln(max_float) ≈ 709. The
+    # thermal voltage V_T = kT/q collapses as temperature T → 0 K (the positive-temperature
+    # guard admits the sliver just above absolute zero), driving the exponent past the range.
+    # Refuse there naming the temperature rather than raise OverflowError.
+    exponent = v / (ideality_factor * v_t)
+    if exponent > 709.0:
+        raise _diode_refusal(
+            f"the diode exponent V/(n·V_T) = {exponent:g} exceeds the representable range "
+            f"(~709): the thermal voltage V_T = kT/q collapses as temperature {t} K approaches "
+            f"absolute zero, so exp overflows",
+            subject="temperature",
+            source=_STATE_SOURCE,
+        )
+    return Quantity(magnitude=i_s * expm1(exponent), unit="A")
 
 
 def diode_voltage(

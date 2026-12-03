@@ -110,7 +110,21 @@ def clausius_clapeyron_vapor_pressure(
             subject="enthalpy_of_vaporization",
             source=_LATENT_HEAT_SOURCE,
         )
-    p = p1 * exp((dh / _GAS_CONSTANT) * (1.0 / t1 - 1.0 / t))
+    # p1·exp((ΔH/R)(1/T1 − 1/T)) overflows a float64 once ln(p1) + the exponent passes
+    # ln(max_float) ≈ 709, which reference_temperature T1 → 0 K drives it to (the
+    # positive-temperature guard admits the sliver just above absolute zero). Refuse there
+    # naming the temperature rather than raise OverflowError.
+    exponent = (dh / _GAS_CONSTANT) * (1.0 / t1 - 1.0 / t)
+    if log(p1) + exponent > 709.0:
+        raise _clausius_clapeyron_refusal(
+            f"reference_temperature = {t1} K drives the Clausius–Clapeyron pressure "
+            f"p1·exp((ΔH/R)(1/T1 − 1/T)) past the representable range (the exponent {exponent:g} "
+            f"exceeds ~709); a reference temperature this close to absolute zero is outside the "
+            f"range the two-point equation describes",
+            subject="reference_temperature",
+            source=_clausius_clapeyron_input_source("reference_temperature"),
+        )
+    p = p1 * exp(exponent)
     return Quantity(magnitude=p, unit="Pa")
 
 

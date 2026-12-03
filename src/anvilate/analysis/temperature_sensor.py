@@ -205,7 +205,20 @@ def thermistor_resistance(
                 subject=subject,
                 source=_temperature_sensor_input_source(subject),
             )
-    return Quantity(magnitude=r0 * exp(beta * (1.0 / t - 1.0 / t0)), unit="ohm")
+    # R0·exp(β(1/T − 1/T0)) overflows a float64 once ln(R0) + the exponent passes
+    # ln(max_float) ≈ 709, which temperature T → 0 K drives it to (the positive-temperature
+    # guard admits the sliver just above absolute zero). Refuse there naming the temperature
+    # rather than raise OverflowError.
+    exponent = beta * (1.0 / t - 1.0 / t0)
+    if log(r0) + exponent > 709.0:
+        raise _temperature_sensor_refusal(
+            f"temperature = {t} K drives the thermistor resistance R0·exp(β(1/T − 1/T0)) past "
+            f"the representable range (the exponent {exponent:g} exceeds ~709); a temperature "
+            f"this far below the reference is outside the range the β model describes",
+            subject="temperature",
+            source=_temperature_sensor_input_source("temperature"),
+        )
+    return Quantity(magnitude=r0 * exp(exponent), unit="ohm")
 
 
 def thermistor_temperature(

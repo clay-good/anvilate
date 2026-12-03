@@ -132,7 +132,21 @@ def vant_hoff_constant_ratio(
             subject="temperature_low and temperature_high",
             source=_REACTOR_CONDITION_SOURCE,
         )
-    return exp(-(dh / _GAS_CONSTANT) * (1.0 / t2 - 1.0 / t1))
+    # exp(−(ΔH/R)(1/T2 − 1/T1)) overflows a float64 once the exponent passes ln(max_float)
+    # ≈ 709, which T1 → 0 K drives it to (the positive-temperature guard admits the sliver
+    # just above absolute zero). Refuse there naming the temperature rather than raise
+    # OverflowError.
+    exponent = -(dh / _GAS_CONSTANT) * (1.0 / t2 - 1.0 / t1)
+    if exponent > 709.0:
+        raise _chemical_equilibrium_refusal(
+            f"temperature_low = {t1} K drives the van 't Hoff ratio "
+            f"exp(−(ΔH/R)(1/T2 − 1/T1)) past the representable range (the exponent {exponent:g} "
+            f"exceeds ~709); a temperature this far below temperature_high is outside the range "
+            f"a single van 't Hoff ratio describes",
+            subject="temperature_low",
+            source=_REACTOR_CONDITION_SOURCE,
+        )
+    return exp(exponent)
 
 
 def _check(value: Quantity, expected: str, name: str) -> None:
