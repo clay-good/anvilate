@@ -258,9 +258,29 @@ refused by `derive_flow` before the block is written:
 | a gear two meshes give two pressure angles (20° and 25°) | the angle is the tooth form the gear was cut with; a train may carry a 20° stage and a 14.5° one, but not one gear in both |
 | a gear no mesh names | a gear that meshes with nothing is not in the train, and has no mating gear to state |
 
-There is no helix angle and no hand. The loads this module derives are a spur train's: a
-declared helix angle would make an axial load `solve_shaft_statics` does not carry, and a
-helical gear screened as a spur one is a wrong answer rather than a missing one.
+## Helical gears and their axial thrust
+
+A gear may declare a `helix_angle` (and the `hand`, left or right, its validator then
+requires). Its slanted teeth throw an axial thrust `W_a = W_t·tan(ψ)` down the shaft that a
+spur gear does not — `MeshState.axial_load` — while its radial load does not change, because
+the mesh's declared pressure angle is the *transverse* one and `W_t·tan(φ_t)` is already the
+helical separating load. One bearing on the shaft is marked `locating`; it reacts the whole
+thrust (`SupportReaction.axial`) while the other floats. `solve_shaft_statics` records the
+thrust and the moment `W_a·r` it induces at the pitch radius in `axial_thrusts`:
+
+```python
+statics = solve_shaft_statics(train, flow, "output")
+statics.reaction("E").axial                 # 3,936 N into the locating bearing
+statics.axial_thrusts[0].induced_moment     # gear 5: 599.8 N·m (magnitude)
+```
+
+The induced moment is reported as a **magnitude** and is not folded into the two-plane
+bending diagram. Which way it steps the bending is set by the helix hand and the shaft's
+rotation sense, and a drive train declares no rotation direction — only a relative sense,
+with the input taken counter-clockwise — so the signed coupling cannot be derived without
+guessing. For the same reason a shaft carrying more than one helical gear, whose thrusts add
+or cancel by that undeclared sense, is refused rather than given a net nobody can stand
+behind. The spur train's loads are unchanged in every respect.
 
 ## What the machine sweeps while it runs
 
@@ -288,9 +308,11 @@ declares no axis sweeps nothing and the entry says which declaration is missing.
 
 ## Not yet
 
-Helical gears and the axial loads they make, a stepped shaft's curve, a bundled table of
+The *signed* coupling of a helical gear's axial thrust into the two-plane bending (it is
+carried as a magnitude today, see above), a stepped shaft's curve, a bundled table of
 bearing and gear bending limits, mesh geometry and rating against the gear standards, and the
-heat balance: the last two wait on a standard read rather than remembered.
+heat balance: the last two wait on a standard read rather than remembered, and the first on a
+declared input rotation direction.
 
 The worked reducer declares no shaft axis: its gear placeholders are boxes placed beside
 their shafts rather than turned about them, and sweeping a box that is not on the axis would

@@ -29,9 +29,14 @@ Depends on `add-product-structure`. Uses `add-interface-contracts` and
 
 ## 3. Shafts and bearings
 
-- [ ] 3.1 Mesh forces (tangential, radial, axial) applied at gear stations
+- [x] 3.1 Mesh forces (tangential, radial, axial) applied at gear stations
       (tangential and radial applied at declared stations by `solve_shaft_statics`, resolved
-      with each mesh's declared `line_of_centers`; axial waits on helical gears)
+      with each mesh's declared `line_of_centers`; a helical gear's axial thrust
+      W_a = W_t·tan(ψ) and its locating-bearing reaction are carried, and the moment it
+      induces at the pitch radius is reported as a magnitude. The *signed* coupling of that
+      moment into the two-plane bending waits on a declared input rotation direction — the
+      thrust sign is set by hand × rotation × driver/driven, which the schema does not yet
+      pin — so a shaft carrying more than one helical gear is refused rather than guessed)
 - [x] 3.2 Two-bearing statics; indeterminate shafts named; declared splits with basis
 - [x] 3.3 Existing shaft, key and bearing screens fed derived loads as dependent entries
       (`bearing_demands` sources each bearing's equivalent load, speed and required life to

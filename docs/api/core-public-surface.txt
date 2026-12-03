@@ -952,6 +952,7 @@ drivetrain.ShaftSupport
 drivetrain.ShaftStation
 drivetrain.SupportReaction
 drivetrain.StationMoment
+drivetrain.AxialThrust
 drivetrain.ShaftStatics
 drivetrain.CurvePoint
 drivetrain.ShaftCurve

@@ -68,6 +68,7 @@ __all__ = [
     "ShaftStation",
     "SupportReaction",
     "StationMoment",
+    "AxialThrust",
     "ShaftStatics",
     "derive_flow",
     "screen_output_speed",
@@ -118,17 +119,17 @@ def _of_angle(value: Quantity, *, name: str) -> float:
 
 
 class Gear(StatableModel):
-    """One gear: the item it is, its teeth, its pitch diameter, and what it is cut to.
+    """One gear: the item it is, its teeth, its pitch diameter, its helix, and what it is cut to.
 
-    Everything after ``pitch_diameter`` is the data block: what a drawing view cannot
+    Everything from ``profile_shift`` on is the data block: what a drawing view cannot
     dimension and a gear cannot be made or bought without. Each is optional and none is
     supplied from this library — :func:`gear_data` names the fields a gear does not declare
     rather than filling them in, because a basic rack or an accuracy class nobody declared
     is a number a gear shop would cut to.
 
-    No helix angle and no hand: the loads this module derives are a spur train's. A declared
-    helix angle would make an axial load that :func:`solve_shaft_statics` does not carry, and
-    a helical gear screened as a spur one is a wrong answer rather than a missing one.
+    A gear with no ``helix_angle`` is a spur gear, and its loads are a spur train's exactly.
+    A declared helix angle makes the gear helical: its slanted teeth throw an axial thrust
+    down the shaft that :func:`solve_shaft_statics` carries into a thrust-reacting bearing.
     """
 
     model_config = ConfigDict(frozen=True, extra="forbid")
@@ -138,6 +139,12 @@ class Gear(StatableModel):
     item: Named
     teeth: int = Field(ge=1, le=10_000, strict=True)
     pitch_diameter: Quantity | None = None
+    # A helical gear's slanted teeth throw an axial thrust W_a = W_t·tan(helix_angle) down the
+    # shaft that a spur gear does not. The ``hand`` of the helix sets which way that thrust
+    # drives, so a gear that declares a helix_angle declares a hand or is refused; a spur gear
+    # leaves both out. Outside [0, 45) degrees is not the helix these screens describe.
+    helix_angle: Quantity | None = None
+    hand: Literal["left", "right"] | None = None
     # The profile-shift coefficient x: a design choice, not a number read from a table, so
     # it declares no source. Outside +/-1 the tooth is not the form these screens describe.
     profile_shift: float | None = Field(default=None, ge=-1, le=1, allow_inf_nan=False)
@@ -158,6 +165,23 @@ class Gear(StatableModel):
                             (self.over_pins_measurement, "over_pins_measurement")):  # fmt: skip
             if value is not None:
                 _of(value, "[length]", name=f"{self.item} {name}")
+        return self
+
+    @model_validator(mode="after")
+    def _helical(self) -> Gear:
+        if self.helix_angle is not None:
+            degrees = _of_angle(self.helix_angle, name=f"{self.item} helix_angle")
+            if not 0 <= degrees < 45:
+                raise _refuse(f"{self.item} helix_angle {self.helix_angle} is outside 0 to 45 "
+                              "degrees", subject="helix_angle")  # fmt: skip
+            if self.hand is None:
+                raise _refuse(f"{self.item} declares a helix_angle and no hand; the hand of the "
+                              "helix sets which way its thrust drives, so a helical gear states "
+                              "it", subject="hand")  # fmt: skip
+        elif self.hand is not None:
+            raise _refuse(f"{self.item} declares a hand and no helix_angle; hand is the "
+                          "direction of a helix this gear does not have",
+                          subject="helix_angle")  # fmt: skip
         return self
 
 
@@ -222,6 +246,11 @@ class ShaftSupport(StatableModel):
     follow from equilibrium alone. Such a shaft is named as indeterminate and refused, unless
     every support declares the ``share`` of the load it takes and the ``source`` that share
     rests on. Two supports need neither.
+
+    ``locating`` marks the bearing that takes the shaft's axial thrust. A helical gear drives
+    a thrust down the shaft, and one bearing — the located, or fixed, one — reacts it while
+    the other floats; a shaft carrying a helical gear names its locating bearing or is refused.
+    A spur shaft takes no thrust, so the flag is nothing it has to set.
     """
 
     model_config = ConfigDict(frozen=True, extra="forbid")
@@ -230,6 +259,7 @@ class ShaftSupport(StatableModel):
 
     name: Named
     at: Quantity
+    locating: bool = False
     share: float | None = Field(default=None, gt=0, le=1, allow_inf_nan=False)
     source: Provenance | None = None
     # What this bearing will take of the shaft's bending, where the document says so. Both
@@ -456,7 +486,13 @@ class ShaftState(StatableModel):
 
 class MeshState(StatableModel):
     """One mesh's driver torque, and its pitch-line velocity and tangential load when the
-    driver's pitch diameter is declared."""
+    driver's pitch diameter is declared.
+
+    ``axial_load`` is the thrust W_a = W_t·tan(ψ) a helical mesh makes, present only when the
+    gears declare a ``helix_angle``; a spur mesh leaves it ``None``. ``radial_load`` is the
+    separating load the declared (transverse) pressure angle gives, W_t·tan(φ_t), which is
+    already the helical radial load and does not change when a helix is declared.
+    """
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
@@ -466,6 +502,7 @@ class MeshState(StatableModel):
     tangential_load: Quantity | None = None
     radial_load: Quantity | None = None
     total_load: Quantity | None = None
+    axial_load: Quantity | None = None
 
 
 class DriveFlow(StatableModel):
@@ -602,6 +639,14 @@ def _mesh_state(mesh: Mesh, gears: dict[str, Gear], torque: float, omega: float)
         phi = mesh.pressure_angle.to("radian").magnitude
         split = {"radial_load": Quantity(magnitude=tangential * tan(phi), unit="N"),
                  "total_load": Quantity(magnitude=tangential / cos(phi), unit="N")}  # fmt: skip
+    helix = gears[mesh.driver].helix_angle
+    if helix is not None:
+        from .analysis.gear import helical_gear_axial_thrust
+
+        split["axial_load"] = helical_gear_axial_thrust(
+            tangential_load=Quantity(magnitude=tangential, unit="N"),
+            helix_angle=helix.to("degree").magnitude,
+        )
     return MeshState(
         mesh=mesh.name, driver_torque=Quantity(magnitude=torque, unit="N*m"),
         pitch_line_velocity=Quantity(magnitude=omega * radius, unit="m/s"),
@@ -633,8 +678,35 @@ def _one_tooth_form(train: DriveTrain) -> None:
                 )  # fmt: skip
 
 
+def _one_helix(train: DriveTrain, gears: dict[str, Gear]) -> None:
+    """Two gears in mesh are cut to one helix, so a mesh is spur on both sides or helical on
+    both at one angle.
+
+    The helix angle is the tooth's own geometry, and two gears that run together are cut to
+    the same one — a helical pinion cannot mesh with a spur wheel. The axial thrust the mesh
+    makes is read from one side, so a mesh whose two gears disagree on the helix would state a
+    thrust that depends on which gear you asked, which is no answer at all.
+    """
+    for mesh in train.meshes:
+        angles = []
+        for gear in (mesh.driver, mesh.driven):
+            helix = gears[gear].helix_angle
+            angles.append(None if helix is None else helix.to("degree").magnitude)
+        first, second = angles
+        same = (first is None and second is None) or (
+            first is not None and second is not None and isclose(first, second, rel_tol=1e-9)
+        )
+        if not same:
+            raise _refuse(
+                f"mesh {mesh.name} joins {mesh.driver} and {mesh.driven} at different helix "
+                "angles; two gears in mesh are cut to one helix, spur on both sides or helical "
+                "on both at one angle", subject="helix_angle",
+            )  # fmt: skip
+
+
 def _closes(train: DriveTrain, gears: dict[str, Gear]) -> None:
     _one_tooth_form(train)
+    _one_helix(train, gears)
     sums: list[tuple[str, float]] = []
     for mesh in train.meshes:
         a, b = gears[mesh.driver].pitch_diameter, gears[mesh.driven].pitch_diameter
@@ -737,7 +809,14 @@ def check_typed_torque(flow: DriveFlow, mesh: str, torque: Quantity) -> None:
 
 
 class SupportReaction(StatableModel):
-    """What one bearing carries: the two cross-section components and their resultant."""
+    """What one bearing carries: the two cross-section components and their resultant.
+
+    ``axial`` is the thrust the bearing takes along the shaft. On a shaft that carries a
+    helical gear the locating bearing takes the whole thrust and the other takes none; on a
+    spur shaft, which has no thrust, it is ``None``. ``magnitude`` is the radial resultant of
+    ``y`` and ``z`` alone — the axial load is reported beside it, not folded in, because a
+    bearing's radial and axial ratings are separate.
+    """
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
@@ -747,11 +826,13 @@ class SupportReaction(StatableModel):
     z: Quantity
     magnitude: Quantity
     share: float | None = None
+    axial: Quantity | None = None
 
     def __str__(self) -> str:
+        axial = "" if self.axial is None else f" + {self.axial.to('N').magnitude:.4g} N axial"
+        yz = f"({self.y.to('N').magnitude:+.4g}, {self.z.to('N').magnitude:+.4g})"
         return (f"{self.support} at {self.at.to('mm').magnitude:.4g} mm: "
-                f"{self.magnitude.to('N').magnitude:.4g} N "
-                f"({self.y.to('N').magnitude:+.4g}, {self.z.to('N').magnitude:+.4g})")  # fmt: skip
+                f"{self.magnitude.to('N').magnitude:.4g} N {yz}{axial}")  # fmt: skip
 
 
 class StationMoment(StatableModel):
@@ -770,6 +851,31 @@ class StationMoment(StatableModel):
                 f"{self.magnitude.to('N*m').magnitude:.4g} N·m bending")  # fmt: skip
 
 
+class AxialThrust(StatableModel):
+    """One helical gear's axial thrust and the bending moment it induces at its station.
+
+    ``thrust`` is the W_a = W_t·tan(ψ) the gear drives along the shaft, which the locating
+    bearing reacts. ``induced_moment`` is W_a·r, the moment that thrust makes because it acts
+    at the pitch radius r rather than on the shaft axis.
+
+    ``induced_moment`` is a magnitude, and it is reported here rather than folded into the
+    two-plane bending diagram: the direction the induced bending steps is set by the helix
+    hand and the shaft's rotation sense, and the drive train declares no rotation direction,
+    so the signed coupling cannot be derived. See :func:`solve_shaft_statics`.
+    """
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    at_item: Named
+    thrust: Quantity
+    induced_moment: Quantity
+
+    def __str__(self) -> str:
+        induced = self.induced_moment.to("N*m").magnitude
+        return (f"{self.at_item}: {self.thrust.to('N').magnitude:.4g} N axial thrust, "
+                f"{induced:.4g} N·m induced (magnitude)")  # fmt: skip
+
+
 class ShaftStatics(StatableModel):
     """One shaft's bearing reactions and bending moments, or the reason it has none.
 
@@ -778,6 +884,12 @@ class ShaftStatics(StatableModel):
     document declares: then ``basis`` carries what those shares rest on, and ``moments`` is
     empty, because a split that equilibrium did not give cannot be integrated into a bending
     moment diagram without the shaft's stiffness.
+
+    ``axial_thrusts`` is one entry per helical gear on the shaft, with the thrust the locating
+    bearing takes and the bending moment it induces. It is empty on a spur shaft. The induced
+    moment is a magnitude and is **not** in ``moments``: the two-plane bending diagram here is
+    the transverse mesh loads' alone, because the direction the axial thrust steps the bending
+    needs a rotation sense the drive train does not declare. See :class:`AxialThrust`.
     """
 
     model_config = ConfigDict(frozen=True, extra="forbid")
@@ -787,6 +899,7 @@ class ShaftStatics(StatableModel):
     reactions: tuple[SupportReaction, ...] = Field(min_length=2, max_length=16)
     moments: tuple[StationMoment, ...] = Field(default=(), max_length=80)
     basis: tuple[Provenance, ...] = ()
+    axial_thrusts: tuple[AxialThrust, ...] = Field(default=(), max_length=16)
 
     @property
     def peak(self) -> StationMoment | None:
@@ -807,6 +920,7 @@ class ShaftStatics(StatableModel):
         lines = [f"{self.shaft}: {how}", *(f"  {r}" for r in self.reactions)]
         if self.peak is not None:
             lines.append(f"  peak {self.peak}")
+        lines += [f"  {t}" for t in self.axial_thrusts]
         return "\n".join(lines)
 
 
@@ -900,6 +1014,72 @@ def _mesh_loads(train: DriveTrain, flow: DriveFlow, shaft: str) -> list[tuple[fl
     return loads
 
 
+def _axial(
+    train: DriveTrain, flow: DriveFlow, here: DriveShaft
+) -> tuple[tuple[AxialThrust, ...], dict[str, Quantity] | None]:
+    """The shaft's axial thrust: one :class:`AxialThrust` per helical gear, and the axial
+    reaction at each support, or ``None`` when the shaft is all spur.
+
+    The locating bearing takes the whole thrust and the other takes none — axial equilibrium
+    on a shaft with one located bearing. Refused, naming what to correct: a helical gear on a
+    shaft with no locating bearing or with more than one; and more than one helical gear on
+    one shaft, whose thrusts add or cancel by their hands and the shaft's rotation sense, a
+    net the drive train has no rotation direction to resolve.
+    """
+    on = _carriers(train)
+    gears = {g.item: g for g in train.gears}
+    states = {m.mesh: m for m in flow.meshes}
+    helical: list[tuple[str, MeshState]] = []
+    for mesh in train.meshes:
+        if here.name not in (on[mesh.driver], on[mesh.driven]):
+            continue
+        gear = mesh.driver if on[mesh.driver] == here.name else mesh.driven
+        if gears[gear].helix_angle is not None:
+            helical.append((gear, states[mesh.name]))
+    if not helical:
+        return (), None
+    if len(helical) > 1:
+        raise _refuse(
+            f"shaft {here.name} carries {len(helical)} helical gears, whose thrusts add or "
+            "cancel by their hands and the shaft's rotation sense; the drive train declares no "
+            "rotation direction to resolve the net, so a shaft that carries one helical gear "
+            "is screened for thrust and one carrying more is not",
+            subject="helix_angle",
+        )  # fmt: skip
+    gear, state = helical[0]
+    diameter = gears[gear].pitch_diameter
+    if diameter is None or state.axial_load is None:  # pragma: no cover - _mesh_loads refused this
+        raise _refuse(f"shaft {here.name} carries the helical gear {gear} with no pitch_diameter, "
+                      "so its thrust is not derived; declare the gear's pitch_diameter",
+                      subject="pitch_diameter")  # fmt: skip
+    locating = [s for s in here.supports if s.locating]
+    if not locating:
+        raise _refuse(
+            f"shaft {here.name} carries the helical gear {gear}, whose thrust a bearing must "
+            "react, and names no locating bearing; mark the bearing that takes the axial "
+            "thrust locating, and the other floats", subject="locating",
+        )  # fmt: skip
+    if len(locating) > 1:
+        raise _refuse(
+            f"shaft {here.name} names {len(locating)} locating bearings, so its axial thrust "
+            "splits by nothing equilibrium gives; one bearing locates the shaft and takes the "
+            "thrust, and the rest float", subject="locating",
+        )  # fmt: skip
+    radius = diameter.to("m").magnitude / 2
+    thrust = state.axial_load.to("N").magnitude
+    thrusts = (
+        AxialThrust(
+            at_item=gear,
+            thrust=state.axial_load,
+            induced_moment=Quantity(magnitude=thrust * radius, unit="N*m"),
+        ),
+    )
+    fixed = locating[0].name
+    reaction = {s.name: Quantity(magnitude=thrust if s.name == fixed else 0.0, unit="N")
+                for s in here.supports}  # fmt: skip
+    return thrusts, reaction
+
+
 def solve_shaft_statics(train: DriveTrain, flow: DriveFlow, shaft: str) -> ShaftStatics:
     """One shaft's bearing reactions and bending moments from the mesh loads it carries.
 
@@ -914,6 +1094,14 @@ def solve_shaft_statics(train: DriveTrain, flow: DriveFlow, shaft: str) -> Shaft
     shaft is named as such and refused, unless every support declares the share it takes and
     the source that share rests on, and then the reactions are those shares and no bending
     moment is derived from them.
+
+    A helical gear also drives an axial thrust down the shaft: the locating bearing reacts it
+    (``reactions[].axial``), and ``axial_thrusts`` records the thrust and the bending moment
+    it induces at the pitch radius. That induced moment is a magnitude and is not folded into
+    ``moments``: which way it steps the two-plane bending is set by the helix hand and the
+    shaft's rotation sense, and the drive train declares no rotation direction. So the
+    transverse bending diagram here is the mesh forces' alone, and a shaft carrying more than
+    one helical gear — whose thrusts add or cancel by that undeclared sense — is refused.
     """
     if not isinstance(flow, DriveFlow):
         raise _refuse("flow must be the DriveFlow derive_flow returned", subject="flow")
@@ -940,15 +1128,17 @@ def solve_shaft_statics(train: DriveTrain, flow: DriveFlow, shaft: str) -> Shaft
         )  # fmt: skip
 
     loads = _mesh_loads(train, flow, shaft)
+    thrusts, axial = _axial(train, flow, here)
     total = (sum(f[1] for f in loads), sum(f[2] for f in loads))
     if split:
         reactions = tuple(
             _reaction(support, -(support.share or 0.0) * total[0],
-                      -(support.share or 0.0) * total[1])
+                      -(support.share or 0.0) * total[1], axial)
             for support in here.supports
         )  # fmt: skip
         basis = tuple(s.source for s in here.supports if s.source is not None)
-        return ShaftStatics(shaft=shaft, determinate=False, reactions=reactions, basis=basis)
+        return ShaftStatics(shaft=shaft, determinate=False, reactions=reactions, basis=basis,
+                            axial_thrusts=thrusts)  # fmt: skip
 
     first, second = here.supports
     x_a = _at(first.at, name=f"support {first.name} at")
@@ -961,19 +1151,23 @@ def solve_shaft_statics(train: DriveTrain, flow: DriveFlow, shaft: str) -> Shaft
     r_b = (-sum(f[1] * (f[0] - x_a) for f in loads) / span,
            -sum(f[2] * (f[0] - x_a) for f in loads) / span)  # fmt: skip
     r_a = (-total[0] - r_b[0], -total[1] - r_b[1])
-    reactions = (_reaction(first, *r_a), _reaction(second, *r_b))
+    reactions = (_reaction(first, *r_a, axial), _reaction(second, *r_b, axial))
     points = [*loads, (x_a, *r_a), (x_b, *r_b)]
     named = [*((s.item, _at(s.at, name=f"station {s.item} at")) for s in here.stations),
              (first.name, x_a), (second.name, x_b)]  # fmt: skip
     moments = tuple(_moment(name, x, points) for name, x in sorted(named, key=lambda pair: pair[1]))
-    return ShaftStatics(shaft=shaft, determinate=True, reactions=reactions, moments=moments)
+    return ShaftStatics(shaft=shaft, determinate=True, reactions=reactions, moments=moments,
+                        axial_thrusts=thrusts)  # fmt: skip
 
 
-def _reaction(support: ShaftSupport, y: float, z: float) -> SupportReaction:
+def _reaction(
+    support: ShaftSupport, y: float, z: float, axial: dict[str, Quantity] | None = None
+) -> SupportReaction:
     return SupportReaction(
         support=support.name, at=support.at, y=Quantity(magnitude=y, unit="N"),
         z=Quantity(magnitude=z, unit="N"),
         magnitude=Quantity(magnitude=hypot(y, z), unit="N"), share=support.share,
+        axial=None if axial is None else axial[support.name],
     )  # fmt: skip
 
 

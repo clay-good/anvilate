@@ -678,7 +678,7 @@
     },
     "Gear": {
       "additionalProperties": false,
-      "description": "One gear: the item it is, its teeth, its pitch diameter, and what it is cut to.\n\nEverything after ``pitch_diameter`` is the data block: what a drawing view cannot\ndimension and a gear cannot be made or bought without. Each is optional and none is\nsupplied from this library — :func:`gear_data` names the fields a gear does not declare\nrather than filling them in, because a basic rack or an accuracy class nobody declared\nis a number a gear shop would cut to.\n\nNo helix angle and no hand: the loads this module derives are a spur train's. A declared\nhelix angle would make an axial load that :func:`solve_shaft_statics` does not carry, and\na helical gear screened as a spur one is a wrong answer rather than a missing one.",
+      "description": "One gear: the item it is, its teeth, its pitch diameter, its helix, and what it is cut to.\n\nEverything from ``profile_shift`` on is the data block: what a drawing view cannot\ndimension and a gear cannot be made or bought without. Each is optional and none is\nsupplied from this library — :func:`gear_data` names the fields a gear does not declare\nrather than filling them in, because a basic rack or an accuracy class nobody declared\nis a number a gear shop would cut to.\n\nA gear with no ``helix_angle`` is a spur gear, and its loads are a spur train's exactly.\nA declared helix angle makes the gear helical: its slanted teeth throw an axial thrust\ndown the shaft that :func:`solve_shaft_statics` carries into a thrust-reacting bearing.",
       "properties": {
         "accuracy_class": {
           "anyOf": [
@@ -703,6 +703,33 @@
           ],
           "default": null,
           "title": "Basic Rack"
+        },
+        "hand": {
+          "anyOf": [
+            {
+              "enum": [
+                "left",
+                "right"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Hand"
+        },
+        "helix_angle": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Quantity"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         },
         "item": {
           "title": "Item",
@@ -2319,7 +2346,7 @@
     },
     "ShaftSupport": {
       "additionalProperties": false,
-      "description": "One bearing on a shaft, at an axial position.\n\nA shaft with more than two supports is statically indeterminate: its reactions do not\nfollow from equilibrium alone. Such a shaft is named as indeterminate and refused, unless\nevery support declares the ``share`` of the load it takes and the ``source`` that share\nrests on. Two supports need neither.",
+      "description": "One bearing on a shaft, at an axial position.\n\nA shaft with more than two supports is statically indeterminate: its reactions do not\nfollow from equilibrium alone. Such a shaft is named as indeterminate and refused, unless\nevery support declares the ``share`` of the load it takes and the ``source`` that share\nrests on. Two supports need neither.\n\n``locating`` marks the bearing that takes the shaft's axial thrust. A helical gear drives\na thrust down the shaft, and one bearing — the located, or fixed, one — reacts it while\nthe other floats; a shaft carrying a helical gear names its locating bearing or is refused.\nA spur shaft takes no thrust, so the flag is nothing it has to set.",
       "properties": {
         "at": {
           "$ref": "#/$defs/Quantity"
@@ -2346,6 +2373,11 @@
           ],
           "default": null,
           "title": "Limit Source"
+        },
+        "locating": {
+          "default": false,
+          "title": "Locating",
+          "type": "boolean"
         },
         "name": {
           "title": "Name",
@@ -2578,7 +2610,7 @@
       "type": "object"
     }
   },
-  "$id": "urn:anvilate:schema:product-document:1.21.0",
+  "$id": "urn:anvilate:schema:product-document:1.22.0",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
   "description": "Anvilate product document: items defined once (a catalog part's Design Spec, a sub-product or a placeholder) with their identity, placed as instances singly or in patterns, located by mates onto the ground and the layout's datums, with the layout's driving parameters and named variants. Generated from anvilate.product.Product.",
@@ -2739,5 +2771,5 @@
   ],
   "title": "Product",
   "type": "object",
-  "x-anvilate-version": "1.21.0"
+  "x-anvilate-version": "1.22.0"
 }

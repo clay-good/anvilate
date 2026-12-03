@@ -9,7 +9,7 @@ T2 = 60.0, T3 = 270 and T5 = 1,215 lbf-ft; Wt23 = 540.0 lbf and Wt45 = 2,431 lbf
 
 from __future__ import annotations
 
-from math import pi
+from math import cos, pi, radians, tan
 
 import pytest
 
@@ -17,6 +17,7 @@ from anvilate.drivetrain import (
     GEAR_DATA_COLUMNS,
     NOT_DECLARED,
     SHEET_WIDTH,
+    AxialThrust,
     DriveInput,
     DriveShaft,
     DriveTrain,
@@ -288,6 +289,204 @@ def test_the_reactions_and_the_loads_close_on_every_shaft():
         # Past the last bearing nothing is left to bend the shaft, in either plane.
         assert last.in_xy.to("N*m").magnitude == pytest.approx(0.0, abs=1e-6)
         assert last.in_xz.to("N*m").magnitude == pytest.approx(0.0, abs=1e-6)
+
+
+# --- Helical gears: axial thrust and its induced moment (drive trains 3.1, axial half) -----
+
+
+def _helical(**overrides) -> DriveTrain:
+    """The laid-out reducer with its 4-5 mesh made helical at 20 degrees.
+
+    Gear 4 (on the countershaft) and gear 5 (on the output shaft) are cut to a 20-degree
+    helix, opposite hands as an external mesh is. The first bearing of each shaft that now
+    carries a helical gear is marked locating, so one bearing takes the thrust. The 2-3 mesh
+    stays spur.
+    """
+    base = _laid_out()
+    gears = tuple(
+        g.model_copy(update={"helix_angle": _q("20 degree"),
+                             "hand": "right" if g.item == "gear 4" else "left"})
+        if g.item in ("gear 4", "gear 5") else g
+        for g in base.gears
+    )  # fmt: skip
+    shafts = tuple(
+        s.model_copy(update={"supports": (s.supports[0].model_copy(update={"locating": True}),
+                                          s.supports[1])})
+        if s.name in ("countershaft", "output") else s
+        for s in base.shafts
+    )  # fmt: skip
+    fields = {"gears": gears, "shafts": shafts}
+    fields.update(overrides)
+    return _laid_out(**fields)
+
+
+def test_a_helix_adds_an_axial_thrust_and_leaves_the_radial_load_unchanged():
+    """Drive trains 3.1 axial half. The mesh declares the TRANSVERSE pressure angle, so the
+    radial load W_t·tan(φ_t) is already the helical radial load and does not move when a helix
+    is declared. The helix only adds the axial thrust W_a = W_t·tan(ψ)."""
+    spur = derive_flow(_laid_out()).meshes[1]  # the 4-5 mesh, spur
+    helical = derive_flow(_helical()).meshes[1]  # the same mesh, now 20-degree helical
+    assert helical.radial_load.to("N").magnitude == pytest.approx(
+        spur.radial_load.to("N").magnitude
+    )  # radial is unchanged
+    assert spur.axial_load is None
+    w_t = helical.tangential_load.to("N").magnitude
+    assert helical.axial_load.to("N").magnitude == pytest.approx(w_t * tan(radians(20)))
+
+
+def test_the_axial_thrust_its_bearing_reaction_and_induced_moment_from_first_principles():
+    """Hand-derived, output shaft, single helical gear 5 at midspan.
+
+    Gear 5 is the driven gear of the 4-5 mesh: the flow gives a tangential load
+    W_t = 2,431 lbf = 10,813 N. Its 20-degree helix throws an axial thrust
+
+        W_a = W_t·tan(20°) = 10,813 × 0.36397 = 3,936 N
+
+    down the shaft. Axial equilibrium, ΣF_x = 0, is one unknown — the locating bearing E
+    reacts the whole thrust and the floating bearing F takes none:
+
+        R_E,axial = W_a = 3,936 N,   R_F,axial = 0.
+
+    The thrust acts at the pitch radius r = d/2 = (12 in)/2 = 6 in = 0.1524 m, not on the
+    shaft axis, so it induces a bending moment
+
+        M = W_a·r = 3,936 × 0.1524 = 599.8 N·m
+
+    at the gear. WHICH WAY that moment steps the two-plane bending — into the xy plane or the
+    xz, adding to the transverse bending or subtracting — is set by the helix hand and the
+    shaft's rotation sense, and the drive train declares no rotation direction (only a
+    relative sense, with the input taken counter-clockwise). So M is reported as a magnitude
+    in ``axial_thrusts`` and is NOT folded into ``moments``; the transverse bending diagram
+    is the mesh forces' alone, and therefore identical to the spur case. See the PR for the
+    sign write-up.
+    """
+    train = _helical()
+    flow = derive_flow(train)
+    statics = solve_shaft_statics(train, flow, "output")
+
+    w_t = flow.meshes[1].tangential_load.to("N").magnitude  # the 4-5 mesh, 10,813 N
+    w_a = w_t * tan(radians(20))
+    radius = _q("12 in").to("m").magnitude / 2  # gear 5: 72 teeth at 6/in -> 12 in pitch dia
+
+    # The axial thrust and its induced moment.
+    assert [t.at_item for t in statics.axial_thrusts] == ["gear 5"]
+    thrust = statics.axial_thrusts[0]
+    assert thrust.thrust.to("N").magnitude == pytest.approx(w_a, rel=1e-6)
+    assert thrust.induced_moment.to("N*m").magnitude == pytest.approx(w_a * radius, rel=1e-6)
+
+    # The axial reaction: all of it on the locating bearing E, none on the floating F.
+    assert statics.reaction("E").axial.to("N").magnitude == pytest.approx(w_a, rel=1e-6)
+    assert statics.reaction("F").axial.to("N").magnitude == pytest.approx(0.0, abs=1e-9)
+
+    # The transverse statics are the spur case exactly: the sign-dependent couple is not
+    # folded in, so the radial reactions and the peak bending do not move.
+    spur = solve_shaft_statics(_laid_out(), derive_flow(_laid_out()), "output")
+    assert statics.peak.magnitude.to("N*m").magnitude == pytest.approx(
+        spur.peak.magnitude.to("N*m").magnitude, rel=1e-9
+    )
+    for name in ("E", "F"):
+        assert statics.reaction(name).magnitude.to("N").magnitude == pytest.approx(
+            spur.reaction(name).magnitude.to("N").magnitude, rel=1e-9
+        )
+    # The induced moment is larger than nothing and reported apart from the bending diagram.
+    assert thrust.induced_moment.to("N*m").magnitude == pytest.approx(599.8, abs=0.2)
+    assert cos(radians(20)) > 0  # a helix of 20 degrees is well inside the (0, 45) the gear takes
+
+
+def test_the_locating_bearing_takes_the_thrust_whichever_bearing_it_is():
+    """Axial equilibrium does not care which bearing locates: mark F instead of E and the
+    thrust moves to F. The magnitude is the same, because it is the whole thrust either way."""
+    train = _helical()
+    moved = tuple(
+        s.model_copy(update={"supports": (s.supports[0].model_copy(update={"locating": False}),
+                                          s.supports[1].model_copy(update={"locating": True}))})
+        if s.name == "output" else s
+        for s in train.shafts
+    )  # fmt: skip
+    statics = solve_shaft_statics(_helical(shafts=moved), derive_flow(_helical(shafts=moved)),
+                                  "output")  # fmt: skip
+    assert statics.reaction("F").axial.to("N").magnitude > 0
+    assert statics.reaction("E").axial.to("N").magnitude == pytest.approx(0.0, abs=1e-9)
+
+
+def test_a_spur_shaft_reports_no_axial_thrust_and_no_axial_reaction():
+    statics = solve_shaft_statics(_laid_out(), derive_flow(_laid_out()), "output")
+    assert statics.axial_thrusts == ()
+    assert all(r.axial is None for r in statics.reactions)
+
+
+def test_a_helical_gear_with_no_locating_bearing_is_refused_naming_the_flag():
+    train = _helical()
+    floating = tuple(
+        s.model_copy(update={"supports": tuple(b.model_copy(update={"locating": False})
+                                               for b in s.supports)})
+        if s.name == "output" else s
+        for s in train.shafts
+    )  # fmt: skip
+    with pytest.raises(RefusalError, match="names no locating bearing"):
+        solve_shaft_statics(_helical(shafts=floating), derive_flow(_helical(shafts=floating)),
+                            "output")  # fmt: skip
+
+
+def test_two_locating_bearings_under_a_helical_gear_are_refused():
+    train = _helical()
+    both = tuple(
+        s.model_copy(update={"supports": tuple(b.model_copy(update={"locating": True})
+                                               for b in s.supports)})
+        if s.name == "output" else s
+        for s in train.shafts
+    )  # fmt: skip
+    with pytest.raises(RefusalError, match="names 2 locating bearings"):
+        solve_shaft_statics(_helical(shafts=both), derive_flow(_helical(shafts=both)), "output")
+
+
+def test_more_than_one_helical_gear_on_a_shaft_is_refused_pending_a_rotation_direction():
+    """A countershaft carrying two helical gears: their thrusts add or cancel by their hands
+    and the shaft's rotation sense, a net the drive train has no rotation direction to give.
+    It is refused rather than guessed."""
+    base = _helical()
+    # Make gear 3 helical too, so the countershaft carries two helical gears (gear 3 and 4).
+    gears = tuple(
+        g.model_copy(update={"helix_angle": _q("20 degree"), "hand": "left"})
+        if g.item == "gear 3" else g
+        for g in base.gears
+    )  # fmt: skip
+    # gear 2 must match gear 3's helix for the 2-3 mesh to close.
+    gears = tuple(
+        g.model_copy(update={"helix_angle": _q("20 degree"), "hand": "right"})
+        if g.item == "gear 2" else g
+        for g in gears
+    )  # fmt: skip
+    train = _helical(gears=gears)
+    with pytest.raises(RefusalError, match="carries 2 helical gears"):
+        solve_shaft_statics(train, derive_flow(train), "countershaft")
+
+
+def test_a_mesh_whose_two_gears_disagree_on_the_helix_is_refused():
+    base = _helical()
+    # gear 5 spur, gear 4 helical: the 4-5 mesh now joins a helical gear to a spur one.
+    gears = tuple(g.model_copy(update={"helix_angle": None, "hand": None})
+                  if g.item == "gear 5" else g for g in base.gears)  # fmt: skip
+    with pytest.raises(RefusalError, match="different helix angles"):
+        derive_flow(_helical(gears=gears))
+
+
+def test_a_gear_declares_a_hand_with_its_helix_or_neither():
+    with pytest.raises(ValueError, match="declares a helix_angle and no hand"):
+        Gear(item="g", teeth=20, helix_angle=_q("20 degree"))
+    with pytest.raises(ValueError, match="declares a hand and no helix_angle"):
+        Gear(item="g", teeth=20, hand="left")
+    with pytest.raises(ValueError, match="helix_angle .* outside 0 to 45 degrees"):
+        Gear(item="g", teeth=20, helix_angle=_q("45 degree"), hand="left")
+    Gear(item="g", teeth=20, helix_angle=_q("0 degree"), hand="left")  # the boundary is allowed
+
+
+def test_the_statics_renders_its_axial_thrust():
+    statics = solve_shaft_statics(_helical(), derive_flow(_helical()), "output")
+    text = str(statics)
+    assert "N axial thrust" in text and "induced (magnitude)" in text
+    assert "N axial" in str(statics.reaction("E"))
+    assert isinstance(statics.axial_thrusts[0], AxialThrust)
 
 
 def test_a_shaft_on_more_than_two_bearings_is_named_indeterminate_not_guessed():
