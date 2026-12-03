@@ -143,6 +143,18 @@ def sound_level_sum(*, levels: Sequence[float]) -> float:
             subject="levels",
             source=_MEASUREMENT_SOURCE,
         )
+    for level in levels:
+        # Each source contributes 10^(Lᵢ/10) to the energy sum, which overflows a float64 once
+        # Lᵢ/10 passes log₁₀(max_float) ≈ 308 — about 3080 dB, far beyond any real acoustic
+        # source. Refuse here naming the level rather than let `**` raise OverflowError.
+        if level / 10.0 > 308.0:
+            raise _acoustics_refusal(
+                f"a sound level of {level} dB overflows the energy sum Σ 10^(Lᵢ/10): 10^(L/10) "
+                f"passes the representable range above about 3080 dB, which no acoustic source "
+                f"reaches",
+                subject="levels",
+                source=_MEASUREMENT_SOURCE,
+            )
     total = sum(10.0 ** (level / 10.0) for level in levels)
     return 10.0 * log10(total)
 

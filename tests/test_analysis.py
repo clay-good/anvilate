@@ -4934,6 +4934,57 @@ def test_bearing_life_hours_converts_revolutions_at_speed():
     assert faster.to("hour").magnitude == pytest.approx(hours.to("hour").magnitude / 2, rel=1e-9)
 
 
+def test_bearing_rating_life_refuses_an_overflowing_life_exponent():
+    """(C/P)^p overflows a float64 for an implausibly large exponent (p is 3 or 10/3 for a
+    real bearing), which the positive-exponent guard still admits.
+
+    A sibling of the geotechnical overflow fixes: the load-life power must refuse cleanly in
+    that non-physical sliver, not raise OverflowError out of the screen. A real p = 3 bearing
+    still computes a finite life, and the hours conversion (which multiplies by 10^6, so it
+    overflows just below where the power alone does) refuses there too.
+    """
+    import math
+
+    ok = bearing_basic_rating_life(dynamic_load_rating=_q("14 kN"), equivalent_load=_q("2 kN"))
+    assert math.isfinite(ok)
+    with pytest.raises(ValueError, match="basic rating life.*overflows"):
+        bearing_basic_rating_life(
+            dynamic_load_rating=_q("14 kN"), equivalent_load=_q("2 kN"), life_exponent=1.0e6
+        )
+
+    ok_hours = bearing_life_hours(
+        dynamic_load_rating=_q("14 kN"), equivalent_load=_q("2 kN"), speed=_q("1800 rpm")
+    )
+    assert math.isfinite(ok_hours.to("hour").magnitude)
+    # The hours conversion multiplies the rating life by 10^6, so it overflows in a sliver
+    # just below where the power (C/P)^p alone does: at p = 362 the power is still
+    # representable (~8e305 Mrev) but 10^6 Mrev at 60 rpm tips the hours over float range.
+    with pytest.raises(ValueError, match="rating life in hours.*overflows"):
+        bearing_life_hours(
+            dynamic_load_rating=_q("14 kN"),
+            equivalent_load=_q("2 kN"),
+            speed=_q("60 rpm"),
+            life_exponent=362.0,
+        )
+
+
+def test_bearing_rating_for_life_refuses_an_overflowing_tiny_exponent():
+    """The selection inverse C = P·L10^(1/p) overflows for a tiny life_exponent, where the
+    reciprocal 1/p is enormous — the twin of the forward-life overflow, reached from the
+    other end. A real p = 3 bearing still computes a finite rating.
+    """
+    import math
+
+    from anvilate.analysis import bearing_rating_for_life
+
+    ok = bearing_rating_for_life(equivalent_load=_q("2 kN"), required_life_millions=100)
+    assert math.isfinite(ok.to("N").magnitude)
+    with pytest.raises(ValueError, match="required dynamic rating.*overflows"):
+        bearing_rating_for_life(
+            equivalent_load=_q("2 kN"), required_life_millions=100, life_exponent=1.0e-6
+        )
+
+
 def test_bearing_cubic_mean_load_beats_the_linear_average_that_overstates_life():
     from anvilate.analysis import (
         ROLLER_BEARING_LIFE_EXPONENT,
@@ -19157,6 +19208,12 @@ def test_acoustics_level_sum_and_distance_attenuation():
     assert at_2m == pytest.approx(84.0, abs=0.1)  # -6 dB
     with pytest.raises(ValueError, match="at least one"):
         sound_level_sum(levels=[])
+    # Each source contributes 10^(Lᵢ/10) to the energy sum, which overflows a float64 above
+    # about 3080 dB — far past any real source. A high but representable level still sums; a
+    # level past the ceiling refuses cleanly rather than raising OverflowError out of the screen.
+    assert math.isfinite(sound_level_sum(levels=[90.0, 3000.0]))
+    with pytest.raises(ValueError, match="overflows the energy sum"):
+        sound_level_sum(levels=[90.0, 3083.0])
 
 
 def test_composite_transmission_loss_is_governed_by_the_weakest_element():

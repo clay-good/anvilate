@@ -22,7 +22,7 @@ dimensions). As with the other checks, force and speed inputs are dimension-chec
 from __future__ import annotations
 
 from collections.abc import Sequence
-from math import log
+from math import log, log10
 
 from ..refusal import RefusalError, Remedy
 from ..units import Quantity, require_finite
@@ -281,7 +281,20 @@ def bearing_basic_rating_life(
             subject="life_exponent",
             source=_CATALOG_SOURCE,
         )
-    return (c / p) ** life_exponent
+    # (C/P)^p overflows a float64 once C/P > 1 and p·ln(C/P) passes ln(max_float) ≈ 709 —
+    # reached by an implausible life_exponent (p is 3 for ball or 10/3 for roller bearings),
+    # which the positive-exponent guard above still admits. Refuse here naming the rating
+    # life rather than let `**` raise OverflowError out of the screen.
+    ratio = c / p
+    if ratio > 1.0 and life_exponent * log(ratio) > 709.0:
+        raise _bearing_refusal(
+            f"the basic rating life (C/P)^p = ({ratio:g})^{life_exponent:g} overflows the "
+            f"representable range; p is 3 for a ball bearing or 10/3 for a roller bearing, and "
+            f"a life_exponent this large is not a real bearing",
+            subject="life_exponent",
+            source=_CATALOG_SOURCE,
+        )
+    return ratio**life_exponent
 
 
 def bearing_rating_for_life(
@@ -324,6 +337,19 @@ def bearing_rating_for_life(
             subject="life_exponent",
             source=_CATALOG_SOURCE,
         )
+    # P·L10^(1/p) overflows a float64 once L10 > 1 and ln(P) + ln(L10)/p passes ln(max_float)
+    # ≈ 709 — reached by a tiny life_exponent (p is 3 or 10/3 for real bearings), which the
+    # positive-exponent guard above still admits. Refuse here naming the required rating rather
+    # than let `**` raise OverflowError out of the screen.
+    log_rating = log(p_load) + log(required_life_millions) / life_exponent
+    if required_life_millions > 1.0 and log_rating > 709.0:
+        raise _bearing_refusal(
+            f"the required dynamic rating C = P·L10^(1/p) overflows the representable range at "
+            f"1/p = {1.0 / life_exponent:g}; p is 3 for a ball bearing or 10/3 for a roller "
+            f"bearing, and a life_exponent this small is not a real bearing",
+            subject="life_exponent",
+            source=_CATALOG_SOURCE,
+        )
     return Quantity(magnitude=p_load * required_life_millions ** (1.0 / life_exponent), unit="N")
 
 
@@ -353,6 +379,18 @@ def bearing_life_hours(
     if rpm <= 0:
         raise _bearing_refusal(
             f"speed must be positive; got {speed}", subject="speed", source=_DUTY_SOURCE
+        )
+    # Converting the rating life to hours multiplies by 10⁶, which overflows a float64 once
+    # log₁₀(L10·10⁶/(60·n)) passes log₁₀(max_float) ≈ 308 — even when (C/P)^p itself is
+    # representable. Guard the product before it, matching the rating-life guard, rather than
+    # let the multiply raise OverflowError out of the screen.
+    if life_mrev > 0.0 and log10(life_mrev) + 6.0 - log10(60.0 * rpm) > 308.0:
+        raise _bearing_refusal(
+            f"the rating life in hours overflows the representable range (L10 = {life_mrev:g} "
+            f"million revolutions at {rpm:g} rpm); a life_exponent this large is not a real "
+            f"bearing",
+            subject="life_exponent",
+            source=_CATALOG_SOURCE,
         )
     hours = life_mrev * 1.0e6 / (60.0 * rpm)
     return Quantity(magnitude=hours, unit="hour")
