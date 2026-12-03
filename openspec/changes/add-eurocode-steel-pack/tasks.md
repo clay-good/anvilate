@@ -143,8 +143,11 @@ Depends on `add-standards-effectivity` (design basis and edition) and
       (the **beam's screen** is built: `packs.eurocode.screen_eurocode_beam`, the
       `eurocode_beam` element, with class, shear, bending and the general lateral-torsional
       method. γ_M0 and γ_M1 are the recommended values or cited overrides, and the card says
-      which. It is anchored on the JRC report's IPE 400. No sample spec is written yet, the
-      screen does not read a design basis, and there is no base plate or gusset screen)
+      which. It is anchored on the JRC report's IPE 400. **The beam sample spec is now
+      shipped**: `examples/eurocode_beam.spec.yaml`, an IPE 400 in S355 (f_y read from the
+      grade at the flange, so it exercises 1.3's grade table), on the examples "Start here"
+      index and run by `anvilate check`. Still open: the screen does not read a design basis,
+      and there is no base plate or gusset screen, so those two specs cannot be written yet)
 - [ ] 4.4 A docs page for the Eurocode 3 pack: declaring the design basis and the annex
       (`docs/eurocode-steel.md` covers the three modules that exist — which numbers are the
       engineer's, where it refuses, and three things worth knowing before using it. The

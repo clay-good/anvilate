@@ -1,0 +1,19 @@
+# An IPE 400 beam screened to Eurocode 3 (EN 1993-1-1).
+#   anvilate check examples/eurocode_beam.spec.yaml
+anvilate_spec: 1.3.0
+name: B1
+description: An IPE 400 beam checked to Eurocode 3 (EN 1993-1-1).
+units: {value: SI, origin: user_stated}
+material: {ref: ASTM-A36}
+manufacturing: {process: cnc_milling}
+element_type: eurocode_beam
+element_params:
+  name: B1
+  profile: IPE 400
+  grade: S355
+  design_moment: {magnitude: 120.0, unit: kN * m}
+  design_shear: {magnitude: 150.0, unit: kN}
+  shear_area: {magnitude: 42.69, unit: cm ** 2}
+  critical_moment: {magnitude: 164.7, unit: kN * m}
+acceptance:
+  tiers: [T1_analytical]
