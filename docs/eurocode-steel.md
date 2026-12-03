@@ -151,6 +151,9 @@ card = screen_eurocode_beam(EurocodeBeam(
 ))
 ```
 
+The same beam ships as a runnable spec — `anvilate check examples/eurocode_beam.spec.yaml` —
+which reads its f_y from grade S355 at the flange rather than stating it outright.
+
 | Entry | Clause of EN 1993-1-1:2005 | Worth knowing |
 | --- | --- | --- |
 | section class | 5.5.2(6), Table 5.2 | it chooses W_pl or W_el: HEA 260, 280 and 300 are class 3 in S355 |
