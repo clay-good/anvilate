@@ -29,9 +29,23 @@ Depends on `add-product-structure`. Uses `add-interface-contracts` and
 
 ## 3. Shafts and bearings
 
-- [ ] 3.1 Mesh forces (tangential, radial, axial) applied at gear stations
+- [x] 3.1 Mesh forces (tangential, radial, axial) applied at gear stations
       (tangential and radial applied at declared stations by `solve_shaft_statics`, resolved
-      with each mesh's declared `line_of_centers`; axial waits on helical gears)
+      with each mesh's declared `line_of_centers`. Axial too, at document schema 1.22.0: a
+      `Gear` declares `helix_angle` and `hand` together, a `ShaftSupport` declares whether it
+      is `locating`, and the thrust W_a = W_t·tan(psi) is reacted entirely by that one
+      bearing and reported on its `axial`, apart from the radial resultant. The couple
+      W_a·r the thrust makes at the pitch radius is carried into the statics and the elastic
+      curve, which is the part a spur solver has no term for: it steps the moment diagram at
+      the station and shifts both reactions by W_a·r/span. The thrust's *direction* is
+      derived from the tooth trace rather than recalled from a mnemonic — a flank contains
+      the helix, so the frictionless contact force is perpendicular to it — and the two gears
+      of a mesh come out equal and opposite, which is the check on the convention. Refused:
+      a mesh whose gears disagree on helix angle or share a hand, a shaft with a thrust and
+      no locating bearing, two locating bearings, a declared support split under a thrust
+      couple, and a helical gear with no pitch diameter. `bearing_demands` withholds
+      `equivalent_load` from a bearing that carries thrust, since P = X·F_r + Y·F_a needs
+      that bearing's own X and Y)
 - [x] 3.2 Two-bearing statics; indeterminate shafts named; declared splits with basis
 - [x] 3.3 Existing shaft, key and bearing screens fed derived loads as dependent entries
       (`bearing_demands` sources each bearing's equivalent load, speed and required life to
@@ -59,10 +73,10 @@ Depends on `add-product-structure`. Uses `add-interface-contracts` and
       the product's own assembly sheet. A field the gear does not declare reads
       `not declared`, never a blank. Three refusals the block rests on: a mesh whose gears
       are cut to different modules, which the centre-distance check cannot see; a gear two
-      meshes give two pressure angles; and a gear no mesh names. No helix angle or hand —
-      the axial load one makes waits on 3.1, and a helical gear screened as a spur one is a
-      wrong answer rather than a missing one. The gears are bought items with no part
-      drawing of their own, so the block is on the assembly sheet)
+      meshes give two pressure angles; and a gear no mesh names. The helix angle and hand
+      joined the block with 3.1, at document schema 1.22.0; a spur gear's row says
+      `not declared` for both. The gears are bought items with no part drawing of their
+      own, so the block is on the assembly sheet)
 - [x] 4.4 Shigley power transmission case study as a golden test, re-derived from the
       chapter's published values
       (10th ed. Ch. 18, the edition read off McGraw-Hill's information centre for the ISBN

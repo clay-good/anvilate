@@ -83,8 +83,11 @@ ratio) and SHALL name the range, never extrapolate.
 ### Requirement: Mesh forces load the shafts and the bearings
 
 Each mesh SHALL apply its tangential, radial and axial forces to both shafts at the gears'
-declared positions. A shaft on two bearings SHALL be solved by statics for its bearing
-reactions and its bending moment along its length. A shaft on more than two radial
+declared positions. A helical gear's axial thrust SHALL be reacted by the one bearing the
+shaft declares as locating, and the bending couple that thrust makes about the shaft axis at
+the pitch radius SHALL be carried into the shaft's statics and its elastic curve. A shaft on
+two bearings SHALL be solved by statics for its bearing reactions and its bending moment
+along its length. A shaft on more than two radial
 supports SHALL be reported as statically indeterminate naming the supports, and the
 screens that need its reactions SHALL be not evaluated unless a split is declared with its
 basis. Shaft, key and bearing screens SHALL run on these derived loads, and bearing life
@@ -96,6 +99,19 @@ SHALL be held against the product's required life.
   the product requires
 - **THEN** the bearing entry fails naming the derived load, the computed life and the
   required life, and the failure is reported at the bearing's path and at the product
+
+#### Scenario: A helical shaft that nothing locates axially
+
+- **WHEN** a shaft carrying a declared helical gear names no locating bearing
+- **THEN** the statics are refused, naming the thrust the shaft carries and the `locating`
+  declaration to add, rather than reporting reactions that balance no axial load
+
+#### Scenario: A helical gear's thrust bends the shaft it sits on
+
+- **WHEN** a shaft carrying a helical gear is solved by two-bearing statics
+- **THEN** the bending moment at each station includes the couple the thrust makes at the
+  pitch radius, the two bearing reactions carry that couple's equal and opposite share, and
+  the locating bearing's reaction reports the axial load apart from its radial resultant
 
 ### Requirement: Shaft deflection and slope are held at gears and bearings
 

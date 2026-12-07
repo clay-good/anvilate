@@ -1111,7 +1111,10 @@ class Product(StatableModel):
     # a load that arrives at a named interface rather than on an item, which puts it where
     # that interface is instead of in the middle of the item, and 1.21.0 how an item is
     # mounted — the axis it turns about or runs along — where its own rating depends on it,
-    # which is how a bearing's load is known to be radial rather than axial; an older
+    # which is how a bearing's load is known to be radial rather than axial, and 1.22.0 a
+    # gear's helix angle and the hand of that helix, with the bearing on each shaft that
+    # locates it axially — which is what lets a helical gear's thrust, and the bending
+    # couple the thrust makes at the pitch radius, be carried instead of dropped; an older
     # document reads unchanged.
     anvilate_product: Literal[
         "1.0.0",
@@ -1136,6 +1139,7 @@ class Product(StatableModel):
         "1.19.0",
         "1.20.0",
         "1.21.0",
+        "1.22.0",
     ] = PRODUCT_VERSION
     name: Named
     description: Provenance | None = None

@@ -300,6 +300,48 @@ def test_the_target_band_example_shows_all_three_verdicts_and_both_routes():
     _assert_narrates_rendered("over_margin_target_band.py", namespace)
 
 
+def test_the_helical_thrust_couple_example_lets_the_hand_decide_the_verdict():
+    """The hand of a helix is not cosmetic, and a helix is not a surcharge on the shaft.
+
+    One gearbox, one shaft, one required factor; the only difference between the two builds
+    is which way the teeth lean. The right-hand build passes and the left-hand one fails,
+    and the right-hand build is *milder* than the same gearbox cut straight — so neither
+    "the helix makes it worse" nor "the hand is the gear shop's business" survives.
+    """
+    namespace = runpy.run_path(str(_EXAMPLES / "helical_shaft_thrust_couple.py"))
+
+    cards = {hand: namespace["screen_pinion_shaft"](hand) for hand in ("right", None, "left")}
+    assert cards["right"].status is CheckStatus.PASS
+    assert cards["left"].status is CheckStatus.FAIL
+    assert cards[None].status is CheckStatus.FAIL
+    assert cards["right"].governing().name == "rotating-shaft fatigue"
+
+    # The couple moves the bending either side of the spur case, by the hand.
+    peaks = {
+        hand: namespace["peak_bending"](hand).to("N*m").magnitude
+        for hand in ("right", None, "left")
+    }
+    assert peaks["right"] < peaks[None] < peaks["left"]
+
+    # The thrust itself is the same size either way and reverses with the hand; the
+    # locating bearing is the one that reports it.
+    thrusts = {hand: namespace["thrust_reaction"](hand).to("N").magnitude
+               for hand in ("right", "left")}  # fmt: skip
+    assert thrusts["right"] == pytest.approx(-thrusts["left"], rel=1e-12)
+    assert abs(thrusts["right"]) == pytest.approx(
+        namespace["mesh_loads"]()["axial"].to("N").magnitude, rel=1e-12
+    )
+
+    _assert_narrates(
+        "helical_shaft_thrust_couple.py",
+        *(value.to("N").magnitude for value in namespace["mesh_loads"]().values()),
+        *(
+            next(e for e in cards[hand].entries if e.name == "rotating-shaft fatigue").safety_factor
+            for hand in ("right", "left")
+        ),
+    )
+
+
 def test_every_example_is_executed_by_this_file():
     """An example nobody runs is an example nobody notices breaking.
 

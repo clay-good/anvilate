@@ -418,9 +418,9 @@ def test_the_package_carries_the_gear_data_block_and_prints_it_on_the_products_s
     # The ratio keeps its colon: "18 36" is two numbers a reader has to guess the relation
     # of, so the renderer's character set has the one punctuation mark that says it.
     assert "RATIO 18:36" in drawing
-    # The gears are stock gears not yet chosen, so the sheet names what they do not declare
-    # once, together, rather than printing "not declared" five times for each of them.
-    assert "NOT DECLARED: PROFILE SHIFT  BASIC RACK  ACCURACY CLASS  SPAN MEASUREMENT" in drawing
+    # The gears are stock spur gears not yet chosen, so the sheet names what they do not
+    # declare once, together, rather than printing "not declared" seven times for each.
+    assert "NOT DECLARED: HELIX ANGLE  HAND  PROFILE SHIFT  BASIC RACK" in drawing
     # The exploded sheet is the same views pulled apart; the block belongs on one of them.
     (exploded,) = [f.path for f in manifest.files if f.role == "exploded assembly drawing"]
     assert "GEAR DATA" not in (tmp_path / exploded).read_text(encoding="utf-8")

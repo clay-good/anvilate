@@ -797,11 +797,12 @@ def test_the_sheet_block_and_the_csv_say_the_same_thing():
     for column in GEAR_DATA_COLUMNS:
         if column not in (*stated_in_the_heading, "center distance basis"):
             assert column in sheet, f"the sheet block never names the {column!r} field"
-    # Gear 2 declares every field of its own; the reducer's meshes declare no pressure
-    # angle, so that is the one thing missing from its row. Gear 3 declares none of them.
-    assert "not declared: pressure angle\n" in sheet
-    assert ("not declared: pressure angle, profile shift, basic rack, accuracy class\n"
-            "      span measurement, over-pins measurement") in sheet  # fmt: skip
+    # Gear 2 declares every field of its own but the helix pair, and it is a spur gear, so
+    # those read as undeclared; the reducer's meshes declare no pressure angle either.
+    # Gear 3 declares none of them.
+    assert "not declared: pressure angle, helix angle, hand\n" in sheet
+    assert ("not declared: pressure angle, helix angle, hand, profile shift, basic rack\n"
+            "      accuracy class, span measurement, over-pins measurement") in sheet  # fmt: skip
 
 
 def test_no_line_of_the_sheet_block_is_drawn_off_the_page():
@@ -1201,3 +1202,392 @@ def test_the_block_refuses_a_train_whose_mesh_names_a_gear_it_does_not_declare()
                   for i, m in enumerate(_reducer().meshes))  # fmt: skip
     with pytest.raises(RefusalError, match="declares no gear in any mesh"):
         gear_data(_reducer(meshes=apart))
+
+
+# --------------------------------------------------------------------------------------
+# Helical gears: the axial thrust, the couple it makes, and the bearing that takes it.
+# --------------------------------------------------------------------------------------
+
+_PSI = "20 degree"
+_PHI = "20 degree"
+
+
+def _helical(*, hand_driver: str = "right", psi: str = _PSI, locating: str | None = "A1",
+             psi_driven: str | None = None, hand_driven: str | None = None,
+             at: str = "100 mm") -> DriveTrain:  # fmt: skip
+    """A 54/162 mm pair, one gear per shaft, each shaft on two bearings 250 mm apart.
+
+    Deliberately not mid-span: the gear sits at 100 mm of a 250 mm span, so the couple's
+    ±M/span term and the force's a/L split are different numbers and cannot cover for each
+    other.
+    """
+    other = {"right": "left", "left": "right"}[hand_driver]
+    pinion = Gear(item="pinion", teeth=18, pitch_diameter=_q("54 mm"),
+                  helix_angle=_q(psi), hand=hand_driver)  # fmt: skip
+    wheel = Gear(item="wheel", teeth=54, pitch_diameter=_q("162 mm"),
+                 helix_angle=_q(psi_driven or psi), hand=hand_driven or other)  # fmt: skip
+    supports = {
+        shaft: (ShaftSupport(name=f"{shaft}1", at=_q("0 mm"), locating=locating == f"{shaft}1"),
+                ShaftSupport(name=f"{shaft}2", at=_q("250 mm"),
+                             locating=locating == f"{shaft}2"))
+        for shaft in ("A", "B")
+    }  # fmt: skip
+    return DriveTrain(
+        shafts=(DriveShaft(name="A", carries=("pinion",), supports=supports["A"],
+                           stations=(ShaftStation(item="pinion", at=_q(at)),)),
+                DriveShaft(name="B", carries=("wheel",), supports=supports["B"],
+                           stations=(ShaftStation(item="wheel", at=_q("100 mm")),))),
+        gears=(pinion, wheel),
+        meshes=(Mesh(name="m1", driver="pinion", driven="wheel", efficiency=1.0,
+                     source="lossless, declared", pressure_angle=_q(_PHI)),),
+        input=DriveInput(shaft="A", speed=_q("1000 rpm"), torque=_q("100 N*m")),
+    )  # fmt: skip
+
+
+def test_a_helical_mesh_carries_the_thrust_its_helix_angle_makes():
+    """W_a = W_t·tan(psi), hand-computed, and the same on both gears of the mesh."""
+    from math import radians, tan
+
+    flow = derive_flow(_helical())
+    state = flow.meshes[0]
+    tangential = 100.0 / 0.027  # 100 N*m at a 27 mm pitch radius
+    assert state.tangential_load.to("N").magnitude == pytest.approx(tangential, rel=1e-12)
+    assert state.radial_load.to("N").magnitude == pytest.approx(
+        tangential * tan(radians(20)), rel=1e-12
+    )
+    assert state.axial_load.to("N").magnitude == pytest.approx(
+        tangential * tan(radians(20)), rel=1e-12
+    )
+    # A spur train has none, rather than a zero that reads as a derived thrust.
+    assert derive_flow(_reducer()).meshes[0].axial_load is None
+
+
+def test_a_helical_shafts_statics_match_a_hand_solution_including_the_thrust_couple():
+    """Hand-built from first principles, not recited: the reactions of a 250 mm span with
+    one gear at 100 mm, under the transverse mesh loads *and* the couple the thrust makes
+    at the pitch radius.
+
+    With one mesh the reference plane is its line of centres, so toward = +y and across =
+    +z. The driver is resisted, so the force on it is (F_y, F_z) = (−W_r, −W_t). The right-
+    hand driver's thrust comes out along +x and its couple's step is (+r·W_a, 0). Then
+    R_B = (−F_y·a + M)/L, R_A = −F_y − R_B in each plane.
+    """
+    from math import hypot, radians, tan
+
+    train = _helical()
+    flow = derive_flow(train)
+    statics = solve_shaft_statics(train, flow, "A")
+    tangential = 100.0 / 0.027
+    radial = axial = tangential * tan(radians(20))
+    f_y, f_z = -radial, -tangential
+    step = 0.027 * axial
+    r_by = (-f_y * 0.100 + step) / 0.250
+    r_bz = (-f_z * 0.100) / 0.250
+    r_ay, r_az = -f_y - r_by, -f_z - r_bz
+    for name, want in (("A1", (r_ay, r_az)), ("A2", (r_by, r_bz))):
+        got = statics.reaction(name)
+        assert got.y.to("N").magnitude == pytest.approx(want[0], rel=1e-12)
+        assert got.z.to("N").magnitude == pytest.approx(want[1], rel=1e-12)
+        assert got.magnitude.to("N").magnitude == pytest.approx(hypot(*want), rel=1e-12)
+
+    # The couple is what makes the two y reactions unequal here. Without it they would be
+    # the simple a/L split of the radial load, so assert the shift and its size: M/L, the
+    # same on both and opposite in sign. This is the term a spur solver drops.
+    plain = radial * 0.100 / 0.250
+    assert r_by == pytest.approx(plain + step / 0.250, rel=1e-12)
+    assert r_ay == pytest.approx(radial - plain - step / 0.250, rel=1e-12)
+    assert step / 0.250 == pytest.approx(145.59, rel=1e-3)
+
+    # The locating bearing takes the whole thrust, the other takes none, and the radial
+    # resultant never absorbs it.
+    assert statics.reaction("A1").axial.to("N").magnitude == pytest.approx(-axial, rel=1e-12)
+    assert statics.reaction("A2").axial.to("N").magnitude == 0.0
+    assert statics.reaction("A1").magnitude.to("N").magnitude == pytest.approx(
+        hypot(r_ay, r_az), rel=1e-12
+    )
+
+    # The bending diagram closes: zero at the far bearing, and the moment at the gear is
+    # the near reaction over its arm.
+    assert next(m for m in statics.moments if m.at_item == "A2").magnitude.to(
+        "N*m"
+    ).magnitude == pytest.approx(0.0, abs=1e-9)
+    gear = next(m for m in statics.moments if m.at_item == "pinion")
+    assert gear.in_xy.to("N*m").magnitude == pytest.approx(r_ay * 0.100, rel=1e-12)
+    assert gear.in_xz.to("N*m").magnitude == pytest.approx(r_az * 0.100, rel=1e-12)
+
+
+def test_the_two_gears_of_a_helical_mesh_thrust_their_shafts_opposite_ways():
+    """Newton's third law along the axes, which is the check that the hand convention is
+    the physical one and not a sign chosen to look tidy. It holds whichever hand the
+    driver is given, and flipping the hands flips both thrusts.
+    """
+    for hand in ("right", "left"):
+        train = _helical(hand_driver=hand, locating="A1")
+        train = train.model_copy(
+            update={
+                "shafts": (
+                    train.shafts[0],
+                    train.shafts[1].model_copy(
+                        update={
+                            "supports": (
+                                train.shafts[1].supports[0].model_copy(update={"locating": True}),
+                                train.shafts[1].supports[1],
+                            )
+                        }
+                    ),
+                )
+            }
+        )
+        flow = derive_flow(train)
+        thrust = {
+            shaft: sum(r.axial.to("N").magnitude
+                       for r in solve_shaft_statics(train, flow, shaft).reactions)
+            for shaft in ("A", "B")
+        }  # fmt: skip
+        on_a, on_b = thrust["A"], thrust["B"]
+        assert on_a == pytest.approx(-on_b, rel=1e-12)
+        assert abs(on_a) > 1.0
+        if hand == "right":
+            right_hand_thrust = on_a
+    assert on_a == pytest.approx(-right_hand_thrust, rel=1e-12)
+
+
+def test_the_hand_of_the_helix_moves_the_bending_either_side_of_the_spur_case():
+    """The reason the couple cannot be dropped, and the reason the hand is not cosmetic.
+
+    Checked before it was claimed, because the obvious claim is wrong: a thrust couple does
+    **not** always raise the peak bending. It shifts both reactions by M/span, one up and
+    one down, so which way the peak moves depends on the hand — a right-hand pinion here
+    comes out *below* the same spur shaft and a left-hand one above it. What is always true
+    is that the helix moves the answer and the hand decides which way, so that is what this
+    pins: the two hands straddle the spur case, and the gap is the couple's M/span over the
+    arm it acts on.
+    """
+    spur = _helical()
+    spur = spur.model_copy(update={"gears": tuple(
+        g.model_copy(update={"helix_angle": None, "hand": None}) for g in spur.gears
+    ), "shafts": tuple(
+        s.model_copy(update={"supports": tuple(
+            b.model_copy(update={"locating": False}) for b in s.supports
+        )}) for s in spur.shafts
+    )})  # fmt: skip
+    spur_flow = derive_flow(spur)
+    assert spur_flow.meshes[0].axial_load is None
+    plain = solve_shaft_statics(spur, spur_flow, "A").peak.magnitude.to("N*m").magnitude
+
+    peaks = {}
+    for hand in ("right", "left"):
+        train = _helical(hand_driver=hand)
+        peaks[hand] = (
+            solve_shaft_statics(train, derive_flow(train), "A").peak.magnitude.to("N*m").magnitude
+        )
+    assert peaks["right"] < plain < peaks["left"]
+    assert plain == pytest.approx(236.48, rel=1e-3)
+    assert peaks["right"] == pytest.approx(231.91, rel=1e-3)
+    assert peaks["left"] == pytest.approx(241.85, rel=1e-3)
+
+
+def test_the_elastic_curve_of_a_helical_shaft_integrates_its_own_moment_diagram():
+    """An independent reader of the shape: integrate E·I·v'' = m(x) over the span with the
+    moment diagram the statics derived, and the curve has to land on it.
+
+    This is the one gate that can catch the couple going into the elastic curve with the
+    wrong sign or at the wrong station while the statics stay right — the two are separate
+    arithmetic over the same loads, and only a numeric integration reads them both.
+    """
+    from math import degrees, hypot
+
+    from anvilate.drivetrain import _mesh_loads, _moment
+
+    stiffness = ShaftStiffness(diameter=_q("30 mm"), elastic_modulus=_q("207 GPa"),
+                               source="steel, declared")  # fmt: skip
+    base = _helical(psi="25 degree", at="110 mm")
+    train = base.model_copy(update={"shafts": (
+        base.shafts[0].model_copy(update={
+            "stiffness": stiffness,
+            "supports": (base.shafts[0].supports[0],
+                         ShaftSupport(name="A2", at=_q("300 mm"))),
+        }),
+        base.shafts[1],
+    )})  # fmt: skip
+    flow = derive_flow(train)
+    statics = solve_shaft_statics(train, flow, "A")
+    curve = solve_shaft_curve(train, flow, "A")
+
+    loads, couples, _thrust = _mesh_loads(train, flow, "A")
+    points = [*loads]
+    for reaction in statics.reactions:
+        points.append((reaction.at.to("m").magnitude, reaction.y.to("N").magnitude,
+                       reaction.z.to("N").magnitude))  # fmt: skip
+    stiff = _q("207 GPa").to("N/m**2").magnitude * (curve.second_moment.to("m**4").magnitude)
+    steps, span = 60_000, 0.300
+    step = span / steps
+    diagram = [_moment("p", i * step, points, couples) for i in range(steps + 1)]
+
+    def integrate(plane: str) -> tuple[list[float], list[float]]:
+        """v and v' along the span, from E·I·v'' = m(x) with v(0) = v(L) = 0.
+
+        The slope is carried through the integration rather than differenced back out of
+        the shape: a one-sided difference at a support halves the slope there, and a
+        support is exactly where a bearing's misalignment is read.
+        """
+        second = [getattr(m, plane).to("N*m").magnitude / stiff for m in diagram]
+        shape, tilts = [0.0] * (steps + 1), [0.0] * (steps + 1)
+        for i in range(1, steps + 1):
+            tilts[i] = tilts[i - 1] + 0.5 * (second[i - 1] + second[i]) * step
+            shape[i] = shape[i - 1] + 0.5 * (tilts[i - 1] + tilts[i]) * step
+        tilt = -shape[-1] / span  # the far support does not move either
+        return ([v + tilt * i * step for i, v in enumerate(shape)],
+                [t + tilt for t in tilts])  # fmt: skip
+
+    shape_y, tilt_y = integrate("in_xy")
+    shape_z, tilt_z = integrate("in_xz")
+    for name, at in (("A1", 0.0), ("pinion", 0.110), ("A2", 0.300)):
+        i = round(at / step)
+        point = curve.point(name)
+        assert point.deflection.to("mm").magnitude == pytest.approx(
+            hypot(shape_y[i], shape_z[i]) * 1000, rel=2e-4, abs=1e-9
+        )
+        assert point.slope.to("degree").magnitude == pytest.approx(
+            hypot(degrees(tilt_y[i]), degrees(tilt_z[i])), rel=2e-4, abs=1e-9
+        )
+    # And the deflection it reports is a real number, not a zero the gate above would also
+    # have accepted.
+    assert curve.point("pinion").deflection.to("mm").magnitude > 0.1
+
+
+def test_a_gear_declares_a_helix_angle_and_its_hand_together_or_neither():
+    with pytest.raises(ValueError, match="declares one of helix_angle and hand"):
+        Gear(item="g", teeth=18, pitch_diameter=_q("54 mm"), helix_angle=_q("20 degree"))
+    with pytest.raises(ValueError, match="declares one of helix_angle and hand"):
+        Gear(item="g", teeth=18, pitch_diameter=_q("54 mm"), hand="right")
+    for angle in ("0 degree", "45 degree", "60 degree", "-5 degree"):
+        with pytest.raises(ValueError, match="is outside 0 to 45 degrees"):
+            Gear(item="g", teeth=18, pitch_diameter=_q("54 mm"),
+                 helix_angle=_q(angle), hand="right")  # fmt: skip
+    # The two ends that must be accepted, so the refusal is a bound and not a blanket.
+    for angle in ("0.001 degree", "44.999 degree"):
+        assert Gear(item="g", teeth=18, pitch_diameter=_q("54 mm"),
+                    helix_angle=_q(angle), hand="left").hand == "left"  # fmt: skip
+
+
+def test_two_gears_in_mesh_share_one_helix_angle_and_oppose_hands():
+    with pytest.raises(RefusalError, match="gives both pinion and wheel a right-hand helix"):
+        derive_flow(_helical(hand_driver="right", hand_driven="right"))
+    with pytest.raises(RefusalError, match="at a helix angle of 20 degrees against wheel at 25"):
+        derive_flow(_helical(psi_driven="25 degree"))
+    spur_wheel = _helical()
+    spur_wheel = spur_wheel.model_copy(
+        update={
+            "gears": (
+                spur_wheel.gears[0],
+                spur_wheel.gears[1].model_copy(update={"helix_angle": None, "hand": None}),
+            )
+        }
+    )
+    with pytest.raises(RefusalError, match="runs helical gear pinion against spur gear wheel"):
+        derive_flow(spur_wheel)
+
+
+def test_a_shaft_that_carries_a_thrust_names_the_bearing_that_takes_it():
+    loose = _helical(locating=None)
+    flow = derive_flow(loose)
+    with pytest.raises(RefusalError, match="no support declares itself locating"):
+        solve_shaft_statics(loose, flow, "A")
+    # Two is refused at the declaration, because equilibrium along the axis gives one.
+    with pytest.raises(ValueError, match="as locating bearings"):
+        DriveShaft(name="A", carries=("pinion",),
+                   supports=(ShaftSupport(name="A1", at=_q("0 mm"), locating=True),
+                             ShaftSupport(name="A2", at=_q("250 mm"), locating=True)))  # fmt: skip
+    # A spur shaft needs none: the refusal is on the thrust, not on the helix.
+    spur = _reducer(shafts=(
+        DriveShaft(name="input", carries=("gear 2",),
+                   supports=(ShaftSupport(name="i1", at=_q("0 mm")),
+                             ShaftSupport(name="i2", at=_q("200 mm"))),
+                   stations=(ShaftStation(item="gear 2", at=_q("100 mm")),)),
+        DriveShaft(name="countershaft", carries=("gear 3", "gear 4")),
+        DriveShaft(name="output", carries=("gear 5",)),
+    ), meshes=(
+        Mesh(name="2-3", driver="gear 2", driven="gear 3", efficiency=1.0, source=_SHIGLEY,
+             pressure_angle=_q("20 degree")),
+        Mesh(name="4-5", driver="gear 4", driven="gear 5", efficiency=1.0, source=_SHIGLEY,
+             pressure_angle=_q("20 degree")),
+    ))  # fmt: skip
+    assert (
+        solve_shaft_statics(spur, derive_flow(spur), "input").reaction("i1").axial.to("N").magnitude
+        == 0.0
+    )
+
+
+def test_a_declared_support_split_cannot_carry_a_thrust_couple():
+    """A share of a force says nothing about a couple, whose reactions are equal and
+    opposite whatever the share. Refused rather than reported from the share."""
+    base = _helical()
+    shared = base.model_copy(update={"shafts": (
+        base.shafts[0].model_copy(update={"supports": (
+            ShaftSupport(name="A1", at=_q("0 mm"), locating=True, share=0.4,
+                         source="a declared split"),
+            ShaftSupport(name="A2", at=_q("125 mm"), share=0.3, source="a declared split"),
+            ShaftSupport(name="A3", at=_q("250 mm"), share=0.3, source="a declared split"),
+        )}),
+        base.shafts[1],
+    )})  # fmt: skip
+    with pytest.raises(RefusalError, match="a share of a force says nothing about a couple"):
+        solve_shaft_statics(shared, derive_flow(shared), "A")
+
+
+def test_a_bearing_that_carries_thrust_is_not_handed_a_radial_equivalent_load():
+    """The understatement this withholds: P = X·F_r + Y·F_a needs the bearing's own X and
+    Y, and a rating life is cubic in P. The floating bearing still gets its load."""
+    train = _helical()
+    demands = bearing_demands(train, derive_flow(train), "A")
+    locating = {d.name for d in demands["A1"]}
+    floating = {d.name for d in demands["A2"]}
+    assert "equivalent_load" not in locating
+    assert locating == {"speed"}
+    assert "equivalent_load" in floating
+    assert any("radial reaction at A2" in d.source for d in demands["A2"])
+
+
+def test_the_gear_data_block_carries_the_helix_angle_and_the_hand():
+    data = gear_data(_helical())
+    assert "helix angle" in GEAR_DATA_COLUMNS and "hand" in GEAR_DATA_COLUMNS
+    row = next(r for r in data.rows if r.item == "pinion")
+    cells = dict(zip(GEAR_DATA_COLUMNS, row.cells(), strict=True))
+    assert cells["helix angle"] == "20 deg"
+    assert cells["hand"] == "right"
+    assert (
+        dict(
+            zip(
+                GEAR_DATA_COLUMNS,
+                next(r for r in data.rows if r.item == "wheel").cells(),
+                strict=True,
+            )
+        )["hand"]
+        == "left"
+    )
+    # A spur gear says so rather than reading blank.
+    spur = gear_data(_reducer())
+    assert "helix angle" in spur.rows[0].unstated() and "hand" in spur.rows[0].unstated()
+    assert f"{NOT_DECLARED}," in "\n".join(spur.lines()) or NOT_DECLARED in str(spur.rows[0])
+
+
+def test_a_helical_gear_with_no_pitch_diameter_cannot_place_its_thrust():
+    """The radius the thrust acts at is what turns it into a bending couple, so a helical
+    gear without one is refused rather than screened as if the thrust were on the
+    centreline."""
+    from anvilate.drivetrain import _mesh_loads
+
+    base = _helical()
+    # The driven gear's diameter: the driver's is needed for the tangential load already.
+    without = base.model_copy(
+        update={
+            "gears": (
+                base.gears[0],
+                base.gears[1].model_copy(update={"pitch_diameter": None}),
+            )
+        }
+    )
+    flow = derive_flow(without)
+    with pytest.raises(RefusalError, match="gear wheel is helical and declares no pitch"):
+        _mesh_loads(without, flow, "B")

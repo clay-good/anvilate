@@ -139,6 +139,8 @@ __all__ = [
     "propped_cantilever_plastic_collapse_load",
     "simply_supported_offset_load_deflection_at",
     "simply_supported_offset_load_slope_at",
+    "simply_supported_offset_moment_deflection_at",
+    "simply_supported_offset_moment_slope_at",
     "simply_supported_center_load_support_slope",
     "simply_supported_uniform_load_support_slope",
     "cantilever_end_load_tip_slope",
@@ -2910,6 +2912,121 @@ def simply_supported_offset_load_slope_at(
     else:
         radians = f * a * (3.0 * x**2 - 6.0 * ell * x + a**2 + 2.0 * ell**2) / (6.0 * ell * ei)
     return Quantity(magnitude=degrees(radians), unit="degree")
+
+
+def _offset_moment_curve(
+    moment: Quantity,
+    load_position: Quantity,
+    position: Quantity,
+    length: Quantity,
+    second_moment: Quantity,
+    elastic_modulus: Quantity,
+    name: str,
+) -> tuple[float, float, float, float, float]:
+    """(M0, a, x, L, E·I) in N·mm, mm and N·mm² for the two couple elastic-curve formulas."""
+    _require(moment, "[force] * [length]", "moment")
+    _require(load_position, "[length]", "load_position")
+    _require(position, "[length]", "position")
+    _require(length, "[length]", "length")
+    _require(second_moment, "[length]**4", "second_moment")
+    _require(elastic_modulus, "[pressure]", "elastic_modulus")
+    ell = length.to("mm").magnitude
+    if ell <= 0:
+        raise _beam_refusal(
+            f"length must be positive; got {length}", subject="length", source=_LAYOUT_SOURCE
+        )
+    a = load_position.to("mm").magnitude
+    if not 0 < a < ell:
+        raise _beam_refusal(
+            f"load_position must lie strictly inside the span (0, {length}); got {load_position}",
+            subject="load_position and length",
+            source=_LOAD_SOURCE,
+        )
+    x = position.to("mm").magnitude
+    if not 0 <= x <= ell:
+        raise _beam_refusal(
+            f"position must lie on the span [0, {length}]; got {position}. A {name} off the "
+            "beam is not a point on its elastic curve",
+            subject="position and length",
+            source=_LAYOUT_SOURCE,
+        )
+    stiffness = elastic_modulus.to("N/mm**2").magnitude * second_moment.to("mm**4").magnitude
+    return moment.to("N*mm").magnitude, a, x, ell, stiffness
+
+
+def simply_supported_offset_moment_deflection_at(
+    *,
+    moment: Quantity,
+    load_position: Quantity,
+    position: Quantity,
+    length: Quantity,
+    second_moment: Quantity,
+    elastic_modulus: Quantity,
+) -> Quantity:
+    """The deflection at any point of a simply-supported beam under one applied couple.
+
+    The Roark elastic curve :func:`simply_supported_offset_moment` integrates, read at
+    ``position`` x rather than maximised — a prismatic beam simply supported over
+    ``length`` L with a couple M₀ at ``load_position`` a (b = L − a):
+
+        E·I·v = −M₀·x³/(6·L) + M₀·⟨x − a⟩²/2 + C₁·x,  C₁ = M₀·(L² − 3·b²)/(6·L)
+
+    ``v`` is positive in the same direction as
+    :func:`simply_supported_offset_load_deflection_at`'s ``force``, so a couple and a
+    transverse force on the same beam superpose by adding. **A positive ``moment`` is the
+    step the internal bending moment takes across the couple**, which is the sense
+    :func:`simply_supported_offset_moment` states — and it is the opposite of the sense a
+    reader guesses from the force pair, so it is worth pinning: the couple of the pair
+    (+F at ``load_position``, −F an arm e beyond it, both along ``force``) is M₀ = +F·e,
+    and the curve under it is the one this returns. Writing the pair the other way round
+    flips the answer, which is why the gate for this function is the pair itself taken to
+    the limit rather than a recited formula.
+
+    This is what an eccentric axial load hands a shaft: a helical gear's thrust acts at the
+    pitch radius, and the couple it makes about the shaft axis bends the shaft in the plane
+    of the radial load. :func:`anvilate.drivetrain.solve_shaft_curve` reads it there.
+    """
+    m0, a, x, ell, ei = _offset_moment_curve(moment, load_position, position, length,
+                                             second_moment, elastic_modulus,
+                                             "deflection")  # fmt: skip
+    b = ell - a
+    c1 = m0 * (ell**2 - 3.0 * b**2) / (6.0 * ell)
+    v = -m0 * x**3 / (6.0 * ell) + c1 * x
+    if x > a:
+        v += m0 * (x - a) ** 2 / 2.0
+    return Quantity(magnitude=v / ei, unit="mm")
+
+
+def simply_supported_offset_moment_slope_at(
+    *,
+    moment: Quantity,
+    load_position: Quantity,
+    position: Quantity,
+    length: Quantity,
+    second_moment: Quantity,
+    elastic_modulus: Quantity,
+) -> Quantity:
+    """The slope at any point of a simply-supported beam under one applied couple.
+
+    The derivative of the Roark elastic curve
+    :func:`simply_supported_offset_moment_deflection_at` integrates, and signed in the same
+    sense, so several loads along one beam superpose by
+    adding:
+
+        E·I·θ = −M₀·x²/(2·L) + M₀·⟨x − a⟩ + C₁,  C₁ = M₀·(L² − 3·b²)/(6·L)
+
+    A rolling bearing and a gear mesh are rated against the slope they are asked to take, so
+    a couple's share of it is not an afterthought either. Returned in **degrees**, as every
+    other slope in this module is.
+    """
+    m0, a, x, ell, ei = _offset_moment_curve(moment, load_position, position, length,
+                                             second_moment, elastic_modulus, "slope")  # fmt: skip
+    b = ell - a
+    c1 = m0 * (ell**2 - 3.0 * b**2) / (6.0 * ell)
+    radians = -m0 * x**2 / (2.0 * ell) + c1
+    if x > a:
+        radians += m0 * (x - a)
+    return Quantity(magnitude=degrees(radians / ei), unit="degree")
 
 
 def simply_supported_symmetric_point_loads(

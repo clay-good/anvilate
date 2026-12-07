@@ -150,6 +150,53 @@ The case study's own bearing reactions are not reproduced here: its shaft layout
 Example 7-2, outside the free chapter. The spans above are the library's test's own, and the
 reactions are hand-derived from them.
 
+### A helical gear pushes along its shaft, and bends it doing so
+
+A gear declares `helix_angle` and `hand` together, or neither and is a spur gear. The helix
+adds a third mesh load, the thrust `W_a = W_t·tan(ψ)`, and the thrust adds two things to the
+shaft that a spur solver has no term for:
+
+- **an axial reaction**, taken entirely by the one bearing the shaft declares `locating`. It
+  is reported on that reaction's `axial` and is never folded into `magnitude`, which stays
+  the radial resultant.
+- **a bending couple** of `W_a·r` at the gear's station, because the thrust acts out at the
+  pitch radius and not on the centreline. It steps the bending-moment diagram by that amount
+  across the station and shifts both bearing reactions by `W_a·r / span`, one up and one
+  down. It is carried through the elastic curve too.
+
+```python
+from anvilate.drivetrain import Gear, ShaftSupport
+
+Gear(item="pinion", teeth=18, pitch_diameter=q("54 mm"),
+     helix_angle=q("20 degree"), hand="right")
+ShaftSupport(name="A", at=q("0 mm"), locating=True)      # this one takes the thrust
+```
+
+The **hand decides the direction**, which is why it is required with the angle rather than
+defaulted. The direction is derived, not recalled: a tooth flank contains the tooth trace, so
+the frictionless contact force is perpendicular to it, and writing the trace of a right-hand
+helix as `d = cos(ψ)·e_x + sin(ψ)·e_θ` gives `F·d = 0`, hence `W_a = −W_t·tan(ψ)` against the
+force's own tangential component. The two gears of a mesh have opposite hands and sit on
+opposite sides of the contact point, so their thrusts come out equal and opposite — the check
+that the convention is the physical one.
+
+A right-hand pinion and a left-hand one on the same layout bend the shaft by *different*
+amounts, one below the equivalent spur shaft and one above it. The couple does not always
+make things worse, and the hand is not cosmetic:
+[`examples/helical_shaft_thrust_couple.py`](../examples/helical_shaft_thrust_couple.py) is
+one 16 kW reducer screened twice, differing only in the hand of its pinion, where the
+right-hand build passes fatigue and the left-hand one fails.
+
+| | |
+| --- | --- |
+| a mesh whose gears give two helix angles, or the same hand, or one helix and one spur gear | refused, naming the pair |
+| a gear with a helix angle and no hand, or a hand and no angle | refused, naming the missing one |
+| a helix angle outside 0 to 45 degrees | refused; a gear with no helix is a spur gear and declares none |
+| a shaft carrying a thrust with no `locating` support | refused: a shaft nothing locates axially walks |
+| two `locating` supports on one shaft | refused: equilibrium along the axis gives one reaction |
+| a declared support split on a shaft carrying a thrust couple | refused: a share of a force says nothing about a couple, whose reactions are equal and opposite whatever the share |
+| a helical gear with no `pitch_diameter` | refused: the radius is what turns the thrust into a couple |
+
 ## The derived loads reach the existing screens
 
 The rolling-bearing screen already reads an `equivalent_load`, a `speed` and a
@@ -170,9 +217,13 @@ entry.life.value          # the ISO 281 L10 rating life, in hours
 `required_life` is the train's declared output life (`RequiredOutput.life`). Where the train
 declares none, the demand is left out and the bearing entry reports as not evaluated naming
 it — the honest answer, because nothing in the train knows how long the product must run.
-The equivalent load is the radial reaction alone: a helical train also loads its bearings
-axially, and an equivalent load combining the two with X and Y factors before those axial
-loads are derived would understate the demand, so it is not offered.
+The equivalent load is the radial reaction alone, and it is **left out for a bearing that
+also carries thrust**. The locating bearing of a helical shaft takes an axial load the
+statics derives, and the equivalent load that combines the two is `P = X·F_r + Y·F_a` with X
+and Y read from the bearing's own table — numbers the drive train does not hold. Offering the
+radial reaction alone there would understate the demand, and a rating life is cubic in it, so
+the demand is withheld and that bearing's life entry reports as not evaluated. Its speed and
+required life still come through, and the floating bearing gets all three.
 
 The shaft and key screens need no wrapper. The torque is `flow.shaft(name).torque` and the
 bending moment is `statics.peak.magnitude`, and both are quantities the existing analysis
@@ -219,7 +270,7 @@ block beside the views. `gear_data` writes it from the train:
 from anvilate.drivetrain import gear_data
 
 block = gear_data(train)
-block.to_csv()      # the eighteen columns, as the release package's gear-data.csv
+block.to_csv()      # the twenty columns, as the release package's gear-data.csv
 block.lines()       # field and value down the page, as the assembly sheet prints it
 ```
 
@@ -230,6 +281,7 @@ block.lines()       # field and value down the page, as the assembly sheet print
 | module | derived: the pitch diameter over the tooth count |
 | pitch diameter | declared on the gear |
 | pressure angle | the mesh the gear runs in |
+| helix angle, hand | declared on the gear, together or not at all; a spur gear's row says `not declared` for both |
 | profile shift | declared on the gear; a design choice, so it cites no source |
 | basic rack, accuracy class | declared on the gear as a value **and** the standard it is to: `ISO 53:1998 profile A`, not a bare `A` |
 | span measurement, over-pins measurement | declared on the gear; which one a shop measures depends on the gear and its tooling, so neither is derived from the other |
@@ -288,9 +340,10 @@ declares no axis sweeps nothing and the entry says which declaration is missing.
 
 ## Not yet
 
-Helical gears and the axial loads they make, a stepped shaft's curve, a bundled table of
-bearing and gear bending limits, mesh geometry and rating against the gear standards, and the
-heat balance: the last two wait on a standard read rather than remembered.
+A stepped shaft's curve, a bundled table of bearing and gear bending limits, an equivalent
+load that combines a bearing's radial and axial demand (which needs that bearing's own X and
+Y factors), mesh geometry and rating against the gear standards, and the heat balance: the
+last two wait on a standard read rather than remembered.
 
 The worked reducer declares no shaft axis: its gear placeholders are boxes placed beside
 their shafts rather than turned about them, and sweeping a box that is not on the axis would

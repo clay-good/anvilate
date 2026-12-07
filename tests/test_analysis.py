@@ -49086,3 +49086,127 @@ def test_the_elastic_curve_refuses_a_point_off_the_beam_and_a_beam_with_no_stiff
         simply_supported_offset_load_deflection_at(
             position=_q("250 mm"), **{**kw, "elastic_modulus": _q("0 GPa")}
         )
+
+
+def test_the_couple_elastic_curve_is_the_force_pair_taken_to_the_limit():
+    """`simply_supported_offset_moment_deflection_at` and `..._slope_at` against a pair.
+
+    A couple is two equal and opposite transverse forces a short arm apart, so the curve
+    under one is the superposition of the two force curves this module already publishes,
+    and that limit is the anchor — not a recited formula, and not the function's own
+    algebra rearranged. It is also the only thing that pins the **sign**, which is the
+    whole reason these two exist: `anvilate.drivetrain` reads a helical gear's thrust
+    couple here, and a flipped sign would bend the shaft the wrong way and report a
+    deflection the machine does not have.
+
+    The pair is +F at ``load_position`` and −F an arm e beyond it, and the couple it makes
+    is M₀ = +F·e. Writing the pair the other way round gives the negative of every number
+    below.
+    """
+    from anvilate.analysis.beam import (
+        simply_supported_offset_load_deflection_at,
+        simply_supported_offset_load_slope_at,
+        simply_supported_offset_moment_deflection_at,
+        simply_supported_offset_moment_slope_at,
+    )
+
+    inertia = circular_second_moment(_q("40 mm"))
+    span = {"length": _q("300 mm"), "second_moment": inertia, "elastic_modulus": _q("207 GPa")}
+    arm, force = 0.01, 1000.0  # mm and N: M0 = 10 N*mm
+    at = 110.0
+    couple = {"moment": _q("10 N*mm"), "load_position": _q(f"{at} mm"), **span}
+    near = {"force": _q(f"{force} N"), "load_position": _q(f"{at} mm"), **span}
+    far = {"force": _q(f"{-force} N"), "load_position": _q(f"{at + arm} mm"), **span}
+
+    for x in (20.0, 110.0, 200.0, 290.0):
+        where = {"position": _q(f"{x} mm")}
+        pair = (
+            simply_supported_offset_load_deflection_at(**near, **where).to("mm").magnitude
+            + simply_supported_offset_load_deflection_at(**far, **where).to("mm").magnitude
+        )
+        assert simply_supported_offset_moment_deflection_at(**couple, **where).to(
+            "mm"
+        ).magnitude == pytest.approx(pair, rel=1e-3)
+        pair_slope = (
+            simply_supported_offset_load_slope_at(**near, **where).to("degree").magnitude
+            + simply_supported_offset_load_slope_at(**far, **where).to("degree").magnitude
+        )
+        assert simply_supported_offset_moment_slope_at(**couple, **where).to(
+            "degree"
+        ).magnitude == pytest.approx(pair_slope, rel=1e-3)
+
+    # The sign is the finding, so assert it as one: the deflection under the couple is
+    # negative here, and the reversed pair — which is what a reader who guesses the
+    # convention writes — comes out positive.
+    assert (
+        simply_supported_offset_moment_deflection_at(**couple, position=_q("200 mm"))
+        .to("mm")
+        .magnitude
+        < 0
+    )
+    reversed_pair = (
+        simply_supported_offset_load_deflection_at(
+            force=_q(f"{force} N"), load_position=_q(f"{at + arm} mm"),
+            position=_q("200 mm"), **span,
+        ).to("mm").magnitude
+        + simply_supported_offset_load_deflection_at(
+            force=_q(f"{-force} N"), load_position=_q(f"{at} mm"),
+            position=_q("200 mm"), **span,
+        ).to("mm").magnitude
+    )  # fmt: skip
+    assert reversed_pair > 0
+
+    # A beam does not move at a simple support, either side of the couple.
+    for end in ("0 mm", "300 mm"):
+        assert simply_supported_offset_moment_deflection_at(
+            **couple, position=_q(end)
+        ).magnitude == pytest.approx(0.0, abs=1e-12)
+
+
+def test_the_couple_elastic_curve_peaks_where_its_own_maximum_says_it_does():
+    """Sweeping the curve finds the maximum `simply_supported_offset_moment` publishes.
+
+    That function solves the two lobes' stationary points in closed form and takes the
+    larger. Sampling the curve is the independent reader of the same shape: if the closed
+    form picked the wrong lobe, or this curve has the couple's step in the wrong place, the
+    two numbers part company.
+    """
+    from anvilate.analysis.beam import (
+        simply_supported_offset_moment,
+        simply_supported_offset_moment_deflection_at,
+    )
+
+    inertia = circular_second_moment(_q("40 mm"))
+    span = {"length": _q("300 mm"), "second_moment": inertia, "elastic_modulus": _q("207 GPa")}
+    for at in ("60 mm", "150 mm", "240 mm"):
+        couple = {"moment": _q("10 N*mm"), "load_position": _q(at), **span}
+        sampled = max(
+            abs(
+                simply_supported_offset_moment_deflection_at(
+                    **couple, position=_q(f"{x / 10} mm")
+                ).to("mm").magnitude
+            )
+            for x in range(0, 3001)
+        )  # fmt: skip
+        published = simply_supported_offset_moment(
+            moment=_q("10 N*mm"), load_position=_q(at), extreme_fibre=_q("20 mm"), **span
+        ).max_deflection.to("mm").magnitude  # fmt: skip
+        assert sampled == pytest.approx(published, rel=1e-5)
+
+
+def test_the_couple_elastic_curve_refuses_a_point_off_the_beam():
+    from anvilate.analysis.beam import simply_supported_offset_moment_slope_at
+
+    inertia = circular_second_moment(_q("40 mm"))
+    kw = {"moment": _q("10 N*mm"), "load_position": _q("110 mm"), "length": _q("300 mm"),
+          "second_moment": inertia, "elastic_modulus": _q("207 GPa")}  # fmt: skip
+    with pytest.raises(ValueError, match="position must lie on the span"):
+        simply_supported_offset_moment_slope_at(position=_q("301 mm"), **kw)
+    with pytest.raises(ValueError, match="load_position must lie strictly inside the span"):
+        simply_supported_offset_moment_slope_at(
+            position=_q("150 mm"), **{**kw, "load_position": _q("300 mm")}
+        )
+    with pytest.raises(ValueError, match=r"moment must be a \[force\] \* \[length\]"):
+        simply_supported_offset_moment_slope_at(
+            position=_q("150 mm"), **{**kw, "moment": _q("10 N")}
+        )
