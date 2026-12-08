@@ -16,6 +16,13 @@ Depends on `add-product-structure`, `add-interface-contracts`, and the STEP read
       profile rail size classes, couplings, fan frames — dimension data only, never a
       redistributed catalog
 - [ ] 2.2 Family generators producing records; refusals with nearest designations
+      (`catalog_component` builds a record of a catalogue size from a bundled dimension
+      table: the envelope and the bore hole from the table, cited with the date it was
+      read, and the mass and the ratings left to the caller because a boundary-dimension
+      table holds neither and two makers of one ISO 15 size differ in both. Not `drafted`:
+      a published standard is not a measurement somebody has to confirm. An unknown size is
+      refused naming the nearest ones, and a family no table covers is refused naming the
+      one that is. Only `ball_bearing` is served, since 2.1's other tables are not bundled)
 
 ## 3. Ratings
 

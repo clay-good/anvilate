@@ -47,6 +47,7 @@ __all__ = [
     "Price",
     "ComponentRecord",
     "draft_component",
+    "catalog_component",
 ]
 
 _RECORD_SOURCE = "the component record: its datasheet, page by page"
@@ -404,7 +405,7 @@ def draft_component(
         "manufacturer": manufacturer, "part_number": part_number, "description": description,
         "family": family, "suppliers": [s.model_dump(mode="json") for s in suppliers],
         "envelope": [_mm(v) for v in solid.size_mm], "envelope_source": where,
-        "mass": mass.model_dump(mode="json"), "mass_source": mass_source,
+        "mass": _a_mass(mass).model_dump(mode="json"), "mass_source": mass_source,
         "ratings": [r.model_dump(mode="json") for r in ratings], "holes": holes,
         "model": {"file": Path(path).name, "sha256": facts.sha256}, "drafted": True,
     })  # fmt: skip
@@ -412,6 +413,102 @@ def draft_component(
 
 def _mm(value: float) -> dict[str, float | str]:
     return {"magnitude": round(value, 6) + 0.0, "unit": "mm"}
+
+
+def _a_mass(mass: object) -> Quantity:
+    """``mass`` as a mass, refused with its own message rather than at ``model_dump``.
+
+    Both generators dumped it straight into the record, so ``mass=None`` — the ordinary
+    mistake of calling a keyword-only function with a value not yet read off the datasheet
+    — came back as `AttributeError: 'NoneType' object has no attribute 'model_dump'` from
+    inside the library. A front door's answer to a plain mistake is a refusal naming the
+    parameter.
+    """
+    if not isinstance(mass, Quantity) or not mass.has_dimension("[mass]"):
+        raise _refuse(f"mass must be a [mass] quantity; got {mass!r}", subject="mass")
+    return mass
+
+
+#: The families a bundled dimension table can give an envelope for, and the table that
+#: does it. A frame table is not here on purpose: IEC 60072 and NEMA MG 1 fix a motor's
+#: mounting dimensions and say nothing about its overall length, so a motor's envelope is
+#: not in any table this library carries and `catalog_component` must not invent one.
+_TABLED_FAMILIES = {"ball_bearing": "the bundled ISO 15 deep-groove ball bearing table"}
+
+
+def catalog_component(
+    designation: str,
+    *,
+    family: str,
+    manufacturer: str,
+    part_number: str,
+    description: str,
+    mass: Quantity,
+    mass_source: str,
+    ratings: tuple[Rating, ...] = (),
+    suppliers: tuple[SupplierNumber, ...] = (),
+) -> ComponentRecord:
+    """A record of the catalogue size ``designation``, its envelope read from the bundled table.
+
+    The companion to :func:`draft_component`, which measures a vendor's STEP. Here the
+    geometry comes from a published dimension table instead: a 6205's 52 mm outside
+    diameter and 15 mm width are ISO 15's, the same for every manufacturer, so a record
+    that types them is a record that can mistype them. The bore becomes a ``bore`` hole
+    through the envelope's axis, which is the interface a shaft mates to.
+
+    **What it does not fill is as deliberate.** A boundary-dimension table holds no mass
+    and no load rating: a bearing's mass depends on its internal design and its rating is
+    the manufacturer's test, and both differ between makers of the same ISO 15 size. They
+    stay the caller's, read off the datasheet, exactly as they are in
+    :func:`draft_component`. Nor is the record ``drafted`` — a published standard is not a
+    measurement somebody has to check — so it is usable the moment it is sourced.
+
+    Refused: a designation the table does not hold, naming the nearest ones it does, and a
+    family no bundled table covers, naming those that are.
+    """
+    if family not in _TABLED_FAMILIES:
+        raise _refuse(
+            f"no bundled dimension table covers the {family!r} family, so there is nothing "
+            f"to read an envelope from; {', '.join(sorted(_TABLED_FAMILIES))} is tabled, and "
+            "every other family's record is drafted from its vendor model or written out",
+            subject="family",
+        )
+    # A single Rating where a tuple is expected is a sequence of its fields, which would
+    # reach the record as nonsense; the same guard draft_component has.
+    ratings = tuple(each_one(ratings, Rating, named="ratings"))
+    suppliers = tuple(each_one(suppliers, SupplierNumber, named="suppliers"))
+    from .standards.bearings import UnknownBearingError, default_bearing_table
+
+    try:
+        bearing = default_bearing_table().get(designation)
+    except UnknownBearingError as unknown:
+        nearest = ", ".join(unknown.suggestions) or "none close enough to suggest"
+        raise _refuse(
+            f"{_TABLED_FAMILIES[family]} holds no {designation!r}; nearest: {nearest}",
+            subject="designation",
+        ) from None
+    bore = bearing.bore.quantity
+    outer = bearing.outer_diameter.quantity
+    width = bearing.width.quantity
+    cited = bearing.citations()["bore"]
+    where = (
+        f"{cited.source}, retrieved {cited.retrieved}: {bearing.designation} is "
+        f"{bore.to('mm').magnitude:g} mm bore x {outer.to('mm').magnitude:g} mm outside "
+        f"x {width.to('mm').magnitude:g} mm wide"
+    )
+    return ComponentRecord.model_validate({
+        "manufacturer": manufacturer, "part_number": part_number, "description": description,
+        "family": family, "suppliers": [s.model_dump(mode="json") for s in suppliers],
+        # The envelope is the box the bearing occupies: its outside diameter across both
+        # transverse axes, and its width along the one it turns about.
+        "envelope": [_mm(outer.to("mm").magnitude), _mm(outer.to("mm").magnitude),
+                     _mm(width.to("mm").magnitude)],
+        "envelope_source": where,
+        "mass": _a_mass(mass).model_dump(mode="json"), "mass_source": mass_source,
+        "ratings": [r.model_dump(mode="json") for r in ratings],
+        "holes": [{"tag": "bore", "x": _mm(0.0), "y": _mm(0.0), "z": _mm(0.0),
+                   "diameter": _mm(bore.to("mm").magnitude), "face": "top"}],
+    })  # fmt: skip
 
 
 def _rating_entries(

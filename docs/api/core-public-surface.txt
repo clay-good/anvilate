@@ -202,6 +202,7 @@ components.VendorModel
 components.Price
 components.ComponentRecord
 components.draft_component
+components.catalog_component
 context.AssemblyComponent
 context.AssemblyOccurrence
 context.CadFacts

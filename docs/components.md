@@ -95,4 +95,27 @@ and hash. Ratings and mass come from the datasheet and are yours to state. The r
 `drafted`, and a product holding it carries a not-evaluated `drafted record` entry until
 `confirmed_by` names who checked it against the datasheet.
 
-Not yet built: bundled dimension tables for common families.
+## A record of a catalogue size
+
+`catalog_component("6205", family="ball_bearing", manufacturer=..., part_number=...,
+description=..., mass=..., mass_source=..., ratings=...)` reads the envelope from the
+bundled table instead of measuring a model. A 6205's 52 mm outside diameter and 15 mm width
+are ISO 15's, the same for every manufacturer, so a record that types them is a record that
+can mistype them; the bore becomes a `bore` hole through the envelope's axis, which is the
+interface a shaft mates to. `envelope_source` names the table and the date it was read.
+
+What it does not fill is as deliberate. A boundary-dimension table holds no mass and no load
+rating — a bearing's mass depends on its internal design and its C is the manufacturer's
+test, and two makers of one ISO 15 size differ in both — so those stay yours, off the
+datasheet, exactly as in `draft_component`. The record is **not** `drafted`: a published
+standard is not a measurement somebody has to check, so it is usable as soon as it is
+sourced.
+
+| What you pass | What happens |
+| --- | --- |
+| a size the table does not hold | refused, naming the nearest ones it does (`62O5` with a letter O → `6205`; `6206-2RS` → `6206`) |
+| a family no bundled table covers | refused, naming the ones that are. A motor frame fixes the mounting dimensions and says nothing about overall length, so no table here can give a motor an envelope |
+| a mass that is not a mass | refused naming the parameter, at both generators |
+
+Not yet built: bundled dimension tables for the other families — profile rail size classes,
+couplings and fan frames — so `ball_bearing` is the one family a size can be read for.

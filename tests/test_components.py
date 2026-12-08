@@ -279,3 +279,118 @@ def test_a_vendor_model_that_does_not_fit_its_record_fails(tmp_path):
                                                    Quantity(magnitude=82, unit="mm"))})  # fmt: skip
     entry = next(e for e in _rating_entries(wrong, root=tmp_path) if e.name == "vendor model")
     assert entry.status is CheckStatus.FAIL and "off by 6 mm" in entry.detail
+
+
+def _tabled(designation: str = "6205", **overrides):
+    """A record of a catalogue size, with the datasheet numbers a table cannot hold."""
+    from anvilate.components import SupplierNumber, catalog_component
+
+    arguments = {
+        "family": "ball_bearing",
+        "manufacturer": "Acme Bearings",
+        "part_number": "6205-2RS",
+        "description": "deep-groove ball bearing, 2RS",
+        "mass": Quantity(magnitude=0.128, unit="kg"),
+        "mass_source": "the vendor's datasheet, mass column",
+        "ratings": (
+            Rating(
+                name="dynamic_load_rating",
+                value=Quantity(magnitude=14.0, unit="kN"),
+                source="the vendor's datasheet, C column",
+            ),
+        ),
+        "suppliers": (SupplierNumber(supplier="Acme Bearings", number="6205-2RS"),),
+    }
+    arguments.update(overrides)
+    return catalog_component(designation, **arguments)
+
+
+def test_a_catalogue_size_reads_its_envelope_from_the_bundled_table():
+    """The 6205's 52 x 15 is ISO 15's, the same for every maker, so nobody types it.
+
+    Checked against the table rather than against 52 and 15 written here: a test that
+    restates the numbers is a second place for them to be wrong.
+    """
+    from anvilate.standards.bearings import default_bearing_table
+
+    bearing = default_bearing_table().get("6205")
+    record = _tabled()
+    outer = bearing.outer_diameter.quantity.to("mm").magnitude
+    width = bearing.width.quantity.to("mm").magnitude
+    assert [q.to("mm").magnitude for q in record.envelope] == [outer, outer, width]
+    # The bore is the interface a shaft mates to, so it is a hole and not a note.
+    (hole,) = record.holes
+    assert hole.tag == "bore"
+    assert hole.diameter.to("mm").magnitude == bearing.bore.quantity.to("mm").magnitude
+    # And the envelope says which table it was read from, with the date.
+    assert "ISO 15" in record.envelope_source
+    assert bearing.citations()["bore"].retrieved in record.envelope_source
+
+
+def test_a_tabled_record_is_not_drafted_and_screens_like_any_other():
+    """A published standard is not a measurement somebody has to confirm.
+
+    `draft_component` marks its record `drafted` because a measured STEP may be the wrong
+    file; a boundary-dimension table is the same for every manufacturer. So this record is
+    usable as soon as it is sourced, and its family check runs on the caller's rating.
+    """
+    record = _tabled()
+    assert record.drafted is False
+    assert record.confirmed_by is None
+    entries = {e.name: e for e in _rating_entries(record, (
+        Demand(name="equivalent_load", value=Quantity(magnitude=2.0, unit="kN"),
+               source="the shaft's derived reaction"),
+        Demand(name="speed", value=Quantity(magnitude=1500.0, unit="rpm"),
+               source="the drive train flow"),
+        Demand(name="required_life", value=Quantity(magnitude=2000.0, unit="hour"),
+               source="the product's required life"),
+    ))}  # fmt: skip
+    assert entries["bearing rating life"].status is CheckStatus.PASS
+    assert "sourcing" not in entries  # a supplier number was given
+
+
+def test_the_mass_and_the_rating_stay_the_callers():
+    """What the table does not hold, it does not supply: both are refused when missing.
+
+    A bearing's mass depends on its internal design and its C is the manufacturer's test;
+    two makers of one ISO 15 size differ in both. Reading them off the boundary dimensions
+    would be the library inventing a datasheet.
+    """
+    with pytest.raises(ValueError, match="states no dynamic_load_rating"):
+        _tabled(ratings=())
+    with pytest.raises(ComponentError, match="mass must be a .mass. quantity"):
+        _tabled(mass=None)  # type: ignore[arg-type]
+
+
+def test_an_unknown_catalogue_size_names_the_nearest_ones():
+    """The typo this is for: '62O5' with a letter O, and a vendor suffix on the size."""
+    with pytest.raises(ComponentError, match=r"holds no '62O5'; nearest: .*6205"):
+        _tabled("62O5")
+    with pytest.raises(ComponentError, match=r"nearest: 6206"):
+        _tabled("6206-2RS")
+
+
+def test_a_family_with_no_bundled_table_is_refused_naming_the_one_that_has():
+    """A motor frame fixes the mounting and says nothing about overall length, so no
+    table here can give a motor an envelope. Refused rather than given a wrong box."""
+    with pytest.raises(ComponentError, match="no bundled dimension table covers the 'motor'"):
+        _tabled(family="motor")
+    with pytest.raises(ComponentError, match="ball_bearing is tabled"):
+        _tabled(family="linear_guide")
+
+
+def test_both_generators_refuse_a_mass_that_is_not_one(tmp_path):
+    """The same mistake at both front doors, and a fix at one of two identical sites is
+    the thing this repository's audits keep finding. `mass=None` used to come back as
+    `AttributeError: 'NoneType' object has no attribute 'model_dump'` from inside."""
+    from anvilate.components import draft_component
+
+    with pytest.raises(ComponentError, match=r"mass must be a \[mass\] quantity"):
+        _tabled(mass=None)  # type: ignore[arg-type]
+    with pytest.raises(ComponentError, match=r"mass must be a \[mass\] quantity"):
+        draft_component(
+            _vendor_step(tmp_path), manufacturer="Acme", part_number="23HS",
+            description="stepper", family="other",
+            mass=Quantity(magnitude=1.0, unit="mm"),  # a length, not a mass
+            mass_source="datasheet p.1",
+        )  # fmt: skip
