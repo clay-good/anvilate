@@ -1460,3 +1460,53 @@ can only disagree if someone takes the magnitude of exactly one, which is not a 
 anybody makes. It passed every mutation that broke the gate beside it. A gate that cannot
 fail is worse than no gate, because the next reader counts it; it is written up here instead
 of shipped.
+
+## A repair you cannot act on
+
+A failing check carries a repair hint, and where an inverse exists the hint names the
+*value* that lands the required margin: "increase `plate_thickness` to 14.1 mm". Two gates
+already held those values — that the lever is recorded in
+[`docs/api/repair-levers.txt`](api/repair-levers.txt), and that some test would notice if
+the number were 5% wrong. Neither can tell whether the number **works**: a hint can be a
+correct solve of the wrong relation, and every test that asserts the number still passes.
+
+[`docs/api/design-inverses.txt`](api/design-inverses.txt) states the contract for an
+inverse — "an inverse's answer, fed back into its forward check, lands EXACTLY at the
+required margin". A repair hint is that claim one layer up, so it gets the same treatment:
+drive each corpus element into FAIL at three required factors, set the field the hint names
+to the value it gives, and screen again. 107 hints across 22 element types. Two did not
+land, and a third looked as though it had not:
+
+- **A lever that stops being one.** `screen_bolted_connection` solves the edge distance
+  from R_n = 1.2·l_c·t·F_u, which is linear in the clear distance. But §J3.10 takes the
+  *lesser* of that and the 2.4·d·t·F_u bearing-deformation cap, which the edge distance does
+  not move at all. Applying the hint took the clevis from 1.76 to 2.56 against a required 6
+  — a detailer who cut the plate to it would find the check still failing. Both terms are
+  linear in the plate thickness, so that is the knob once the cap governs. The screen's own
+  code says "§J3.10 takes the lesser" two hundred lines above the hint that ignored it.
+- **A repair that breaks something else.** At a required factor of 20 the bolt-shear hint
+  asked for a 72.8 mm bolt in a plate with 30 mm of edge distance — a hole through the plate
+  edge, which the model also refuses. And a bigger bolt *shortens* the clear distance the
+  tear-out is linear in, which the module's own comment says in so many words: "a bigger
+  bolt makes tear-out worse". Directional, with the edge named.
+
+The third case is the one worth writing down, because the obvious fix was wrong.
+`screen_shear_plate` solves a net shear area of 6,250 mm² on a plate whose gross area is
+smaller, and `ShearPlate` refuses a net section larger than its gross one — so the edit
+could not be entered **on its own**. I capped the solve at the current gross area and made
+the hint directional there. Four tests in `tests/test_structural.py` then failed, and one
+of them, `test_each_tension_limit_state_solves_its_own_area`, states the contract I had
+just broken: the card carries a hint for the gross section *beside* the net one, and the
+pair is meant to be entered together. A ceiling on today's gross area is a wrong answer
+dressed as a safe one. The cap came out, and instead the gate falls back — where a single
+edit is refused, it applies every solved hint on that card at once and asks the same
+question of the result. Four hints land only that way, and a floor asserts that at least
+one still does, so the branch cannot quietly become dead code.
+
+Only the bolt case needed the third required factor to appear. One factor would have missed it,
+which is why [`tests/test_repair_round_trip.py`](../tests/test_repair_round_trip.py) sweeps
+3, 6 and 20: a hint's branch can depend on how far short the check falls, and that is
+exactly where the cap was hiding. Five mutations prove the gate: each of the two fixes put
+back, two solves made 5% short — the one case the existing value sweep already covered, so
+that the new gate is known to subsume it rather than assumed to — and the all-together
+fallback switched off.

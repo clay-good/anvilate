@@ -2190,13 +2190,38 @@ def _bolted_hints(
             continue
         shortfall = required / entry.safety_factor
         if entry.name.endswith(("bolt shear", "bolt tension")):
-            hint = RepairHint.solved(
-                "bolt_diameter",
-                direction=Direction.INCREASE,
-                value=diameter * shortfall**0.5,
-                unit="mm",
-                provenance="bolt stress, which goes as 1/d²",
+            wanted = diameter * shortfall**0.5
+            # A declared edge distance is a ceiling on the bolt: the model refuses a hole
+            # whose radius reaches the plate edge, and this solve walked past it. At a
+            # required factor of 20 the clevis asked for a 72.8 mm bolt in a plate with
+            # 30 mm of edge -- a repair the caller cannot enter at all. And a bigger bolt
+            # makes the tear-out on that same edge WORSE, since l_c = e − d/2, so there is
+            # no single value here: the edge distance has to grow with the bolt.
+            edge_mm = (
+                connection.edge_distance.to("mm").magnitude
+                if connection.edge_distance is not None
+                else None
             )
+            if edge_mm is not None and wanted >= 2.0 * edge_mm:
+                hint = RepairHint.directional(
+                    "bolt_diameter",
+                    direction=Direction.INCREASE,
+                    provenance=(
+                        f"bolt stress goes as 1/d², but the {wanted:.6g} mm that reaches the "
+                        f"margin needs more than the declared edge_distance "
+                        f"({connection.edge_distance}) allows -- and a bigger bolt shortens "
+                        "the clear distance the tear-out is linear in, so the edge has to "
+                        "grow with it"
+                    ),
+                )
+            else:
+                hint = RepairHint.solved(
+                    "bolt_diameter",
+                    direction=Direction.INCREASE,
+                    value=wanted,
+                    unit="mm",
+                    provenance="bolt stress, which goes as 1/d²",
+                )
         elif entry.name.endswith("plate bearing"):
             hint = RepairHint.solved(
                 "plate_thickness",
@@ -2209,13 +2234,34 @@ def _bolted_hints(
             # R_n = 1.2·l_c·t·F_u is linear in l_c, and l_c is e − d/2, so the edge
             # distance moves by the shortfall in the CLEAR distance, not in itself.
             clear = connection.edge_distance.to("mm").magnitude - diameter / 2.0
-            hint = RepairHint.solved(
-                "edge_distance",
-                direction=Direction.INCREASE,
-                value=clear * shortfall + diameter / 2.0,
-                unit="mm",
-                provenance="clear distance to the hole, which the tear-out is linear in",
-            )
+            # But §J3.10 is the LESSER of that and the 2.4·d·t·F_u bearing-deformation cap,
+            # which the edge distance does not move at all. Past the point where 1.2·l_c
+            # overtakes 2.4·d the solve above names an edge distance that reaches a margin
+            # the connection cannot: applying it took the clevis from 1.76 to 2.56 against a
+            # required 6, and the detailer who cut the plate to it would find the check
+            # still failing. Both terms ARE linear in the plate thickness, so that is the
+            # knob that reaches the margin once the cap governs.
+            reachable = _TEAROUT_BEARING_CAP_FRACTION * diameter / (_TEAROUT_CLEAR_FRACTION * clear)
+            if shortfall > reachable:
+                hint = RepairHint.solved(
+                    "plate_thickness",
+                    direction=Direction.INCREASE,
+                    value=thickness * shortfall,
+                    unit="mm",
+                    provenance=(
+                        "plate thickness, which both §J3.10 terms are linear in, past the "
+                        "point where the 2.4·d·t·F_u bearing-deformation cap governs and "
+                        "the edge distance stops reaching the margin"
+                    ),
+                )
+            else:
+                hint = RepairHint.solved(
+                    "edge_distance",
+                    direction=Direction.INCREASE,
+                    value=clear * shortfall + diameter / 2.0,
+                    unit="mm",
+                    provenance="clear distance to the hole, which the tear-out is linear in",
+                )
         else:
             hinted.append(entry)
             continue
@@ -2688,7 +2734,10 @@ def _bearing_area_hint(
 
 
 def _with_area_hints(
-    card: Scorecard, *, required: float, areas: dict[str, tuple[str, Quantity]]
+    card: Scorecard,
+    *,
+    required: float,
+    areas: dict[str, tuple[str, Quantity]],
 ) -> Scorecard:
     """The card, with each failing entry carrying the area that reaches the margin.
 
@@ -2700,6 +2749,12 @@ def _with_area_hints(
 
     ``areas`` maps an entry name to that entry's ``(parameter, area)``; an entry not in it
     keeps whatever hint it already had.
+
+    BOTH AREAS ARE MEANT TO BE APPLIED. A net area solved past the CURRENT gross one is
+    not an unreachable answer: the card carries a hint for the gross section too, and the
+    pair is entered together, as `test_each_tension_limit_state_solves_its_own_area` does.
+    Capping the net solve at today's gross area would be a wrong answer dressed as a safe
+    one, so the solve stays linear and unbounded here.
     """
     hinted = []
     for entry in card.entries:
@@ -2708,19 +2763,14 @@ def _with_area_hints(
             hinted.append(entry)
             continue
         parameter, area = target
-        hinted.append(
-            entry.model_copy(
-                update={
-                    "repair_hint": RepairHint.solved(
-                        parameter,
-                        direction=Direction.INCREASE,
-                        value=area.to("mm**2").magnitude * required / entry.safety_factor,
-                        unit="mm**2",
-                        provenance=f"{parameter} inverse (capacity is linear in the area)",
-                    )
-                }
-            )
+        hint = RepairHint.solved(
+            parameter,
+            direction=Direction.INCREASE,
+            value=area.to("mm**2").magnitude * required / entry.safety_factor,
+            unit="mm**2",
+            provenance=f"{parameter} inverse (capacity is linear in the area)",
         )
+        hinted.append(entry.model_copy(update={"repair_hint": hint}))
     return card.model_copy(update={"entries": tuple(hinted)})
 
 
@@ -3195,6 +3245,8 @@ def screen_tension_member(
                 # detailer moves is the net one — and the linearity is the same either way.
                 f"{member.name} net rupture": ("net_area", member.net_area),
             },
+            # `TensionMember` refuses a net area past the gross one, so a solve that lands
+            # there is a repair the caller cannot enter.
         ),
         yield_allowable,
         ultimate_allowable,
@@ -3871,6 +3923,7 @@ def screen_shear_plate(
                 f"{plate.name} shear yielding": ("gross_shear_area", plate.gross_shear_area),
                 f"{plate.name} shear rupture": ("net_shear_area", plate.net_shear_area),
             },
+            # As on `TensionMember`: `ShearPlate` refuses a net area past the gross one.
         ),
         shear_yield,
         shear_ultimate,

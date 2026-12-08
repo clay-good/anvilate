@@ -93,6 +93,7 @@ masonry.screen_masonry_wall -> axial_stress (solved)
 noise_exposure.screen_noise_exposure -> exposure_duration (solved)
 pressure_vessel.asme_b313_pressure_scorecard -> nominal_wall (solved)
 structural.screen_base_plate -> plate_thickness (solved)
+structural.screen_bolted_connection -> bolt_diameter (directional)
 structural.screen_bolted_connection -> bolt_diameter (solved)
 structural.screen_bolted_connection -> edge_distance (solved)
 structural.screen_bolted_connection -> plate_thickness (solved)
@@ -215,3 +216,25 @@ parts.screen_standoff
 parts.screen_stepped_shaft
 parts.screen_t_slot_extrusion
 parts.screen_tube
+
+# TWO KINDS FOR ONE PARAMETER. `bolt_diameter` appears twice, once `solved` and once
+# `directional`. That is not a hedge: a solved value is only a repair if the caller can
+# enter it, and this one could not. The lever is solved from a stress that goes as 1/d²,
+# and a declared `edge_distance` is a ceiling on the hole the model refuses to let the
+# bolt break through — at a required factor of 20 the clevis asked for a 72.8 mm bolt in a
+# plate with 30 mm of edge. A bigger bolt also shortens the clear distance the tear-out is
+# linear in, so the edge has to grow with it and there is no single value to give.
+#
+# THE AREA LEVERS ARE A SET, NOT A CEILING. `net_shear_area` and `net_area` are solved
+# linearly from the capacity, and the solve can land past the CURRENT gross area, which
+# both models refuse — the clevis's rupture check asks for 6,250 mm² on a plate whose
+# gross area is smaller. That is not an unreachable repair: the card carries a hint for
+# the gross section beside it, and the pair is meant to be entered together, as
+# `test_each_tension_limit_state_solves_its_own_area` does. Capping the net solve at
+# today's gross area would be a wrong answer dressed as a safe one, so these stay
+# `solved`.
+#
+# tests/test_repair_round_trip.py is what separated the two: every solved hint is applied
+# to the element it came from and the screen is run again — and where a single edit is
+# refused, every solved hint on that card is applied at once and the same question asked.
+# That is the contract docs/api/design-inverses.txt states for an inverse, one layer up.

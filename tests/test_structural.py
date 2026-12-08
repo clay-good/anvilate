@@ -2079,10 +2079,13 @@ def test_screen_structure_carries_every_lever_its_members_offer():
             load=_q("6000 kN"),
         ),
         BoltedConnection(
+            # 40 kN, not 90: past a tear-out shortfall of 2·d/l_c the §J3.10 bearing
+            # cap governs and the lever is the thickness, so a heavier splice would
+            # take `edge_distance` off the card for a reason that is not the dispatch.
             name="splice",
             bolt_diameter=_q("12 mm"),
             plate_thickness=_q("8 mm"),
-            load=_q("90 kN"),
+            load=_q("40 kN"),
             bolt_material="ASTM-A36",
             plate_material="ASTM-A36",
             shear_planes=1,
@@ -2195,15 +2198,25 @@ def test_each_bolted_check_names_the_knob_that_is_its_own_and_not_the_bolt():
     and the plate is the detailer's. Tear-out is the reason it matters: R_n is linear in the
     clear distance l_c = e − d/2, so **a bigger bolt makes tear-out worse** — and this test
     shows it doing exactly that.
+
+    The load is the one that leaves the edge distance ABLE to reach the margin. §J3.10 takes
+    the lesser of 1.2·l_c·t·F_u and the 2.4·d·t·F_u bearing-deformation cap, and the edge
+    distance does not move the cap at all, so past a shortfall of 2·d/l_c the edge is no
+    longer the knob. The second half of this test takes the connection there.
     """
     from anvilate.scorecard import Direction
 
-    def splice(diameter: str = "12 mm", thickness: str = "8 mm", edge: str = "20 mm"):
+    def splice(
+        diameter: str = "12 mm",
+        thickness: str = "8 mm",
+        edge: str = "20 mm",
+        load: str = "40 kN",
+    ):
         return BoltedConnection(
             name="splice",
             bolt_diameter=_q(diameter),
             plate_thickness=_q(thickness),
-            load=_q("90 kN"),
+            load=_q(load),
             bolt_material="ASTM-A36",
             plate_material="ASTM-A36",
             shear_planes=1,
@@ -2254,6 +2267,24 @@ def test_each_bolted_check_names_the_knob_that_is_its_own_and_not_the_bolt():
     assert hints["splice edge tear-out"].corrective_value != pytest.approx(
         20.0 * 2.0 / tear.safety_factor, rel=1e-3
     )
+
+    # PAST THE CAP THE EDGE IS NOT THE KNOB. At 90 kN the tear-out shortfall is 3.35 and
+    # 2·d/l_c is 1.71, so no edge distance reaches the margin: the lever is the thickness,
+    # which both §J3.10 terms are linear in. Solving the edge anyway landed 2.56 of a
+    # required 6 and a detailer who cut the plate to it would find the check still failing.
+    capped = screen_bolted_connection(splice(load="90 kN"), required_safety_factor=6.0)
+    deep = {e.name: e for e in capped.entries}["splice edge tear-out"]
+    assert deep.status is CheckStatus.FAIL
+    assert 6.0 / deep.safety_factor > 2.0 * 12.0 / clear
+    assert deep.repair_hint.parameter == "plate_thickness"
+    assert "bearing-deformation cap" in deep.repair_hint.provenance
+    after = screen_bolted_connection(
+        splice(load="90 kN", thickness=f"{deep.repair_hint.corrective_value} mm"),
+        required_safety_factor=6.0,
+    )
+    assert {e.name: e for e in after.entries}[
+        "splice edge tear-out"
+    ].safety_factor == pytest.approx(6.0, rel=1e-9)
 
 
 def test_the_bearing_lever_solves_in_whichever_confinement_branch_it_lands_in():

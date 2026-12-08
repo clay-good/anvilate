@@ -87,7 +87,7 @@ being given away by the rendering.
 ### Every screen records whether it has a lever
 
 `docs/api/repair-levers.txt` holds the decision for all 119 public screens.
-There are 62 levers across 37 of them, and 82 recorded as having none yet — each
+There are 63 levers across 37 of them, and 82 recorded as having none yet — each
 figure gated against the file it describes. A screen without a lever is a gap someone
 wrote down, not one nobody noticed: the same contract `design-inverses.txt` holds
 over the inverses.
