@@ -23,6 +23,28 @@ table under a cited factor set.
   the fifth as infinite. Strengths also need the basis they were declared on, and every
   verdict names it. A lamina with no strengths gives stresses and "not evaluated", never a
   pass.
+
+### A strength ratio is only a margin if its strengths are allowables
+
+A lamina states its `strength_basis`, and the verdict classifies it: **A** or **B** (the
+statistical lower tolerance bounds CMH-17-1G §8.3.5 defines, computed as x̄ − K·S), **mean**,
+or **declared** — anything else, such as the name of a test report. Spellings are folded on
+case, hyphens and inner spaces, so `A`, `a basis` and `A-Basis` are one declaration; a basis
+the vocabulary does not know is `declared` rather than guessed at, because reading
+`B-basis per NCAMP RP-123` as plain `B` would credit the strengths to a bound nobody checked.
+
+| Basis | Is a ratio on it a margin on a design allowable? |
+| --- | --- |
+| A | yes — no more than 1% of the population is expected to fall below it |
+| B | yes — no more than 10% |
+| mean | **no** — it is the sample average, so half the population is below it |
+| declared | **no** — the bound is whatever the named report says, and that is not read here |
+
+A mean-basis verdict says so in words rather than printing "mean" and leaving the reader to
+infer it: a ratio of 1.2 on mean strengths is not 20% of margin on a value the population is
+expected to exceed. A stack is on design allowables only where **every** ply is — the ratio
+is the minimum over the plies, and the weak one can be the one that governs — and the verdict
+names the ply indices responsible.
 - **A natural frequency outside the declared spectrum.** The spectrum states no level
   there, and extrapolating a slope past its last breakpoint is a guess. Q is required:
   the load grows with √Q, so a default would be an assumption about someone else's mount.

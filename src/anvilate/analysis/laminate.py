@@ -30,15 +30,23 @@ already has). Maximum stress and maximum strain compare each component with its 
 allowable; Tsai-Wu (Tsai & Wu, 1971) is the interactive quadratic, with the normalised
 interaction coefficient F₁₂* = −0.5 by default (Tsai & Hahn), stated on every result.
 Strengths are the caller's: a lamina with no strengths gives stresses and no failure
-verdict, and every verdict carries the basis its strengths were declared on.
+verdict, and every verdict carries the basis its strengths were declared on — and says so
+when that basis is not a design allowable. A- and B-basis are the statistical lower
+tolerance bounds CMH-17-1G §8.3.5 defines, computed as x̄ − K·S; the NCAMP qualification
+report NCP-RP-2008-004 Rev B (2023-10-20) writes K_A on the normal deviate 2.3263 and K_B
+on 1.2816, the one-sided 99th and 90th population percentiles, so an A-basis strength is
+one no more than 1% of the population is expected to fall below and a B-basis one 10%. A
+MEAN strength is the sample average: half the population is below it, and a strength ratio
+computed on it is not a margin on a design allowable. The verdict names that difference
+rather than leaving a reader to infer it from the word "mean".
 
 Out of scope here: hygrothermal (residual) strains, interlaminar stresses at free edges,
 and progressive failure after the first ply.
 
-Sources: NASA RP-1351, Nettles, *Basic Mechanics of Laminated Composite Plates* (1994)
-for the stiffness relations and the worked examples the tests reproduce; NASA TM X-73305
-§F1; Daniel & Ishai, *Engineering Mechanics of Composite Materials*, for the failure
-criteria.
+Sources: CMH-17 (CMH-17-1G §8.3.5, through NCAMP NCP-RP-2008-004 Rev B, for what the A, B and
+mean strength bases are); NASA RP-1351, Nettles, *Basic Mechanics of Laminated Composite Plates*
+(1994) for the stiffness relations and the worked examples the tests reproduce; NASA TM X-73305
+§F1; Daniel & Ishai, *Engineering Mechanics of Composite Materials*, for the failure criteria.
 """
 
 from __future__ import annotations
@@ -97,6 +105,35 @@ def _magnitude(value: Quantity, unit: str, name: str, *, source: str) -> float:
         raise _refusal(f"{name} is {value}, which is not convertible to {unit}",
                        subject=name, source=source) from error  # fmt: skip
     return require_finite(magnitude, name=name)
+
+
+#: The strength bases this module recognises by name, by the spellings a declaration may
+#: use for each. A basis outside this vocabulary is not refused — a test report is a
+#: perfectly good basis and nothing here knows its name — but it is classified `declared`,
+#: and a `declared` basis is never reported as a design allowable. Matching is on the
+#: stripped, lower-cased, hyphen-and-space-folded spelling, so "A", "a basis" and
+#: "A-Basis" are one declaration and "B-basis per NCAMP" is not (it names a report, and
+#: reading it as plain B would credit the strengths to a bound nobody here checked).
+_BASIS_SPELLINGS: dict[str, str] = {
+    "a": "A", "abasis": "A", "a basis": "A",
+    "b": "B", "bbasis": "B", "b basis": "B",
+    "mean": "mean", "meanbasis": "mean", "mean basis": "mean", "average": "mean",
+    "typical": "mean", "nominal": "mean",
+}  # fmt: skip
+
+#: The bases that ARE design allowables: a strength ratio computed on one of these is a
+#: margin on a value the population is expected to exceed. `mean` and `declared` are not.
+_DESIGN_ALLOWABLE_BASES = frozenset({"A", "B"})
+
+
+def _basis_kind(basis: str | None) -> str | None:
+    """Which recognised basis ``basis`` names, ``"declared"`` if none, ``None`` if absent."""
+    if basis is None:
+        return None
+    folded = " ".join(basis.strip().lower().replace("-", " ").split())
+    return (
+        _BASIS_SPELLINGS.get(folded) or _BASIS_SPELLINGS.get(folded.replace(" ", "")) or "declared"
+    )
 
 
 class Lamina(RevalidatedModel):
@@ -182,6 +219,19 @@ class Lamina(RevalidatedModel):
                                subject=name, source=_LAMINA_SOURCE)  # fmt: skip
             values.append(magnitude)
         return (values[0], values[1], values[2], values[3], values[4])
+
+    @property
+    def basis_kind(self) -> str | None:
+        """``"A"``, ``"B"``, ``"mean"`` or ``"declared"``; ``None`` with no strengths."""
+        return _basis_kind(self.strength_basis)
+
+    @property
+    def strengths_are_design_allowables(self) -> bool:
+        """Whether a ratio on these strengths is a margin on a design allowable.
+
+        False with no strengths at all, since there is no ratio to qualify.
+        """
+        return self.basis_kind in _DESIGN_ALLOWABLE_BASES
 
     @property
     def e1(self) -> float:
@@ -504,6 +554,13 @@ class FirstPlyFailure(BaseModel):
     ``strength_ratio`` is the lowest ratio over every ply surface and criterion; below 1 the
     laminate has already failed its first ply. ``evaluated`` is False with ``reason`` when
     any ply's lamina states no strengths — no criterion is run on part of a stack.
+
+    ``strength_basis`` names each basis the stack declared and ``design_allowables`` says
+    whether a ratio on them is a margin on a design allowable: true only where EVERY ply is
+    on A or B basis. One mean-basis ply in an otherwise A-basis stack makes the whole ratio
+    a mean-basis number, because the ratio is the minimum over the plies and that ply can
+    be the one that governs. ``not_allowable_plies`` names the ply indices responsible, so
+    a reader can see whether the weak declaration is anywhere near the governing ply.
     """
 
     model_config = ConfigDict(frozen=True)
@@ -516,6 +573,8 @@ class FirstPlyFailure(BaseModel):
     governing_criterion: str | None = None
     governing_mode: str | None = None
     strength_basis: tuple[str, ...] = ()
+    design_allowables: bool = False
+    not_allowable_plies: tuple[int, ...] = ()
     tsai_wu_interaction: float = _DEFAULT_TSAI_WU_INTERACTION
     plies: tuple[PlyFailure, ...] = ()
 
@@ -525,9 +584,17 @@ class FirstPlyFailure(BaseModel):
         return (
             f"first-ply failure at {self.strength_ratio:.3g} x the applied loads: ply "
             f"{self.governing_ply} ({self.governing_surface}) by {self.governing_criterion} "
-            f"({self.governing_mode}); strengths on {', '.join(self.strength_basis)} basis, "
+            f"({self.governing_mode}); strengths on {', '.join(self.strength_basis)} basis"
+            f"{'' if self.design_allowables else self._not_allowable}, "
             f"Tsai-Wu F12* = {self.tsai_wu_interaction:g}"
         )
+
+    @property
+    def _not_allowable(self) -> str:
+        """Why this ratio is not a margin on a design allowable, naming the plies."""
+        plies = ", ".join(str(index) for index in self.not_allowable_plies)
+        return (f" — NOT design allowables (ply {plies}), so this ratio is not a margin on "
+                "a value the population is expected to exceed")  # fmt: skip
 
 
 def _component_ratio(value: float, tension: float, compression: float) -> float:
@@ -613,8 +680,15 @@ def first_ply_failure(
         ]
     ratio, worst, criterion, mode = min(candidates, key=lambda c: c[0])
     bases = tuple(dict.fromkeys(p.lamina.strength_basis or "" for p in response.stack))
+    weak = tuple(
+        index
+        for index, ply in enumerate(response.stack)
+        if not ply.lamina.strengths_are_design_allowables
+    )
     return FirstPlyFailure(
         evaluated=True,
+        design_allowables=not weak,
+        not_allowable_plies=weak,
         strength_ratio=ratio,
         governing_ply=worst.index,
         governing_surface=worst.surface,

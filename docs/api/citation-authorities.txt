@@ -289,3 +289,10 @@ Johnson
 Smith
 # Sparks and Cottis, J. Appl. Phys. 44(2) (1973), pressure-induced window distortion.
 Sparks
+# CMH-17, the Composite Materials Handbook, for what the A, B and mean strength bases are
+# (CMH-17-1G §8.3.5, read through NCAMP's free qualification report NCP-RP-2008-004 Rev B,
+# whose Equations 7-8 carry the 2.3263 and 1.2816 normal deviates). Checked before adding:
+# the token appears nowhere else in src/, so it credits laminate.py and nothing it did not
+# earn. The hyphen and the digits are what make it safe -- a bare `CMH` would have matched
+# nothing either, but `Composite` would have matched eleven modules.
+CMH-17

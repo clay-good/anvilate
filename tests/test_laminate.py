@@ -51,6 +51,7 @@ def _mag(matrix, unit: str) -> list[list[float]]:
 
 
 _PER_INCH = [Quantity(magnitude=0.0, unit="lbf/inch")] * 2
+_PER_MM = [Quantity(magnitude=0.0, unit="N/mm")] * 2
 
 
 # --- stiffness: RP-1351 Examples 1 and 2 ----------------------------------------------------
@@ -311,6 +312,95 @@ def test_no_strengths_means_not_evaluated_not_a_pass():
     result = first_ply_failure(response)
     assert not result.evaluated and result.strength_ratio is None
     assert "no strengths" in result.reason and "not evaluated" in str(result)
+
+
+# --- strength basis ----------------------------------------------------------------------
+
+
+def _based(basis: str) -> Lamina:
+    """`_strong` with its strengths declared on `basis` instead of B."""
+    return _strong().model_copy(update={"strength_basis": basis})
+
+
+def test_the_recognised_bases_are_read_through_their_spellings():
+    """One declaration, however it is written: a gate that is a set of names.
+
+    The spellings are folded on case, hyphens and inner spaces, because a document written
+    by a person says "A-basis" where a schema says "A", and crediting one and not the other
+    would make the same laminate a design allowable or not by typography.
+    """
+    for spelling in ("A", "a", "A-basis", "a basis", "  A-Basis  ", "abasis"):
+        assert _based(spelling).basis_kind == "A", spelling
+    for spelling in ("B", "b-basis", "B Basis"):
+        assert _based(spelling).basis_kind == "B", spelling
+    for spelling in ("mean", "Mean-Basis", "average", "typical", "nominal"):
+        assert _based(spelling).basis_kind == "mean", spelling
+
+
+def test_a_basis_outside_the_vocabulary_is_declared_not_guessed_at():
+    """A test report is a real basis and nothing here knows its name.
+
+    So it is classified `declared` rather than refused — and `declared` is never reported as
+    a design allowable, because reading "B-basis per NCAMP RP-123" as plain B would credit
+    the strengths to a statistical bound nobody here has checked.
+    """
+    for named in ("B-basis per NCAMP RP-123", "our own coupon tests, 2026-03", "S-basis"):
+        assert _based(named).basis_kind == "declared", named
+        assert not _based(named).strengths_are_design_allowables
+
+
+def test_only_a_and_b_basis_strengths_are_design_allowables():
+    assert _based("A").strengths_are_design_allowables
+    assert _based("B").strengths_are_design_allowables
+    assert not _based("mean").strengths_are_design_allowables
+    # No strengths at all is not an allowable either: there is no ratio to qualify.
+    assert _as4().basis_kind is None
+    assert not _as4().strengths_are_design_allowables
+
+
+def test_a_mean_basis_verdict_says_it_is_not_a_margin_on_an_allowable():
+    """The word "mean" alone does not tell a reader the ratio is not a margin.
+
+    A mean strength is the sample average: half the population is below it, so a ratio of
+    1.2 on mean strengths is not 20% of margin on a value the population is expected to
+    exceed. The verdict says so rather than leaving it to be inferred.
+    """
+    response = laminate_response(
+        _stack(_based("mean"), 0, 90),
+        running_load=[Quantity(magnitude=100.0, unit="N/mm"), *_PER_MM],
+    )
+    result = first_ply_failure(response)
+    assert result.evaluated and result.strength_ratio is not None
+    assert not result.design_allowables and result.not_allowable_plies == (0, 1)
+    assert "NOT design allowables" in str(result)
+    assert "not a margin on a value the population is expected to exceed" in str(result)
+
+
+def test_an_a_basis_verdict_says_nothing_of_the_kind():
+    response = laminate_response(
+        _stack(_based("A"), 0, 90),
+        running_load=[Quantity(magnitude=100.0, unit="N/mm"), *_PER_MM],
+    )
+    result = first_ply_failure(response)
+    assert result.design_allowables and result.not_allowable_plies == ()
+    assert "NOT design allowables" not in str(result)
+    assert "strengths on A basis" in str(result)
+
+
+def test_one_mean_ply_makes_the_whole_ratio_a_mean_basis_number():
+    """The ratio is the minimum over the plies, and the weak ply can be the one that governs.
+
+    So a stack is on design allowables only where EVERY ply is, and the verdict names the
+    ply indices responsible so a reader can see where the weak declaration sits.
+    """
+    response = laminate_response(
+        [Ply(lamina=_based("A"), angle=0), Ply(lamina=_based("mean"), angle=90)],
+        running_load=[Quantity(magnitude=100.0, unit="N/mm"), *_PER_MM],
+    )
+    result = first_ply_failure(response)
+    assert set(result.strength_basis) == {"A", "mean"}
+    assert not result.design_allowables and result.not_allowable_plies == (1,)
+    assert "(ply 1)" in str(result)
 
 
 # --- refusals -------------------------------------------------------------------------------

@@ -7,7 +7,27 @@ Depends on `add-product-structure` (BOM lines) and `add-interface-contracts`
 
 - [ ] 1.1 Polymer and elastomer records with property temperatures and creep durations,
       each value sourced
-- [ ] 1.2 Composite lamina records with strength basis
+- [x] 1.2 Composite lamina records with strength basis
+      (`Lamina` already carried all five strengths with a `strength_basis` required beside
+      them, and `FirstPlyFailure` already printed it. What it did not do was say what the
+      basis MEANT: the field was a free string, so `A`, `A-basis`, `mean`, `typical` and
+      `our coupon tests` were all the same kind of thing, and a verdict reading "strengths
+      on mean basis" left a reader to infer that a ratio of 1.2 was not 20% of margin.
+
+      Now a basis is classified `A`, `B`, `mean` or `declared`, folded on case, hyphens and
+      inner spaces so one declaration is one kind however a person writes it. A basis the
+      vocabulary does not know is `declared`, never guessed at — reading `B-basis per NCAMP
+      RP-123` as plain `B` would credit the strengths to a statistical bound nobody here has
+      checked — and `declared` is never a design allowable. Only A and B are:
+      `FirstPlyFailure.design_allowables` is true only where EVERY ply is on one, because the
+      ratio is the minimum over the plies and the weak ply can be the one that governs, and
+      `not_allowable_plies` names which ones are responsible.
+
+      What A and B basis ARE is anchored rather than recalled: CMH-17-1G §8.3.5, read through
+      NCAMP's free qualification report NCP-RP-2008-004 Rev B, whose Equations 7-8 build K_A
+      on the normal deviate 2.3263 and K_B on 1.2816 — the one-sided 99th and 90th population
+      percentiles. `CMH-17` was added to the citation vocabulary after checking it appears
+      nowhere else in `src/`)
 - [x] 1.3 Composition (CAS and fraction) and recycled fraction on material records
 
 ## 2. Substance lists
