@@ -935,3 +935,110 @@ def test_the_interaction_refuses_an_empty_or_wrongly_typed_direction():
                 tension_demand=Quantity(magnitude=5.0, unit="kN"),
                 shear_demand=Quantity(magnitude=4.0, unit="kN"),
             )
+
+
+# ----------------------------------------------- what the catalogue calls these failures
+
+
+def test_every_resistance_this_module_builds_names_a_catalogued_failure_mode():
+    """Both directions, because a one-way check here is half a claim.
+
+    The map from a resistance's `mode` to a catalogue id sits beside four functions that
+    each set `mode` as a literal. A mode string with no entry would raise at the scorecard
+    -- which is the right place for it to raise -- but only on the call that happened to
+    screen that failure, so the map is held against the functions themselves: every mode
+    they produce is in it, and every entry in it is produced.
+    """
+    from anvilate.analysis.concrete_anchorage import _CATALOGUED_MODES
+    from anvilate.failure_modes import DEFAULT_CATALOG
+
+    cone = _cone()
+    built = {
+        cone.mode,
+        pull_out_tension_resistance(
+            declared=DeclaredAnchorResistance(value=20_000.0, anchor="M12", eta="ETA-0")
+        ).mode,
+        pry_out_shear_resistance(cone=cone, effective_embedment=_mm(100.0)).mode,
+        _edge().mode,
+    }
+    assert built == set(_CATALOGUED_MODES), (
+        "the modes this module's resistance functions produce and the modes it maps to the "
+        f"catalogue have drifted apart: built {sorted(built)}, mapped {sorted(_CATALOGUED_MODES)}"
+    )
+    catalogued = {mode.id for mode in DEFAULT_CATALOG.modes}
+    unknown = sorted(set(_CATALOGUED_MODES.values()) - catalogued)
+    assert not unknown, f"these are not catalogue ids: {unknown}"
+    # And an unevaluated resistance keeps its mode, so the map is reached on that path too.
+    assert _cone(loading=AnchorLoading.SEISMIC).mode in _CATALOGUED_MODES
+
+
+def test_a_card_declares_the_modes_of_every_failure_it_screened_not_just_the_governing_one():
+    pry, edge = _shear_pair()
+    entry = concrete_anchor_scorecard(
+        "shear", demand=Quantity(magnitude=1.0, unit="kN"), resistances=(pry, edge)
+    )
+    assert entry.addresses == (
+        "a cone of concrete prised out behind an anchor in shear",
+        "concrete breaking out through the free edge an anchor is pushed at",
+    )
+    # The governing failure is the edge one; the card still speaks for the other, because a
+    # reader asking "who looked at pry-out?" is asking which check ran, not which won.
+    assert "concrete edge governs" in entry.detail
+
+
+def test_a_not_evaluated_card_still_names_what_it_would_have_screened():
+    """The coverage report drops NOT_EVALUATED entries itself, so this is not a false claim.
+
+    `failure_modes.coverage` filters the card to the entries that ran before it matches
+    `addresses`, so a mode is credited to a check only when the check produced a verdict.
+    Carrying the declaration on the unevaluated entry too means the two branches of this
+    screen do not disagree about what the screen is for.
+    """
+    entry = concrete_anchor_scorecard(
+        "seismic",
+        demand=Quantity(magnitude=1.0, unit="kN"),
+        resistances=(_cone(loading=AnchorLoading.SEISMIC), _cone()),
+    )
+    assert entry.status is CheckStatus.NOT_EVALUATED
+    assert entry.addresses == ("a cone of concrete breaking out around an anchor in tension",)
+
+
+def test_the_interaction_declares_both_directions_governing_failures():
+    cone = _cone()
+    pry, edge = _shear_pair()
+    entry = concrete_anchor_interaction_scorecard(
+        "oblique",
+        tension=(cone,),
+        shear=(pry, edge),
+        tension_demand=Quantity(magnitude=5.0, unit="kN"),
+        shear_demand=Quantity(magnitude=4.0, unit="kN"),
+    )
+    assert entry.addresses == (
+        "a cone of concrete breaking out around an anchor in tension",
+        "concrete breaking out through the free edge an anchor is pushed at",
+    )
+
+
+def test_a_declared_base_plate_is_now_told_about_the_four_anchorage_failures():
+    """The applicability earns its keep only if a document can reach it.
+
+    These four modes are keyed on `base_plate`, and a base plate is a column base on a
+    concrete footing -- an anchorage by definition. Before this the library screened such
+    a plate's concrete bearing and said nothing at all about its anchors.
+    """
+    from anvilate.failure_modes import DEFAULT_CATALOG
+
+    applicable = {mode.id for mode in DEFAULT_CATALOG.applicable({"element": "base_plate"})}
+    for mode in (
+        "a cone of concrete breaking out around an anchor in tension",
+        "an anchor pulling out of the hole it is set in",
+        "a cone of concrete prised out behind an anchor in shear",
+        "concrete breaking out through the free edge an anchor is pushed at",
+    ):
+        assert mode in applicable, mode
+    # And not to an element that is not anchored into anything.
+    assert (
+        not applicable
+        & {mode.id for mode in DEFAULT_CATALOG.applicable({"element": "rolling_bearing"})}
+        & {"an anchor pulling out of the hole it is set in"}
+    )

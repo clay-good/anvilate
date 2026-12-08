@@ -367,44 +367,101 @@ def test_a_check_naming_one_mode_twice_is_refused() -> None:
 _SRC = Path(__file__).resolve().parents[1] / "src" / "anvilate"
 
 
-def _declared_modes() -> list[tuple[str, str]]:
-    """Every mode id a shipped check declares, as (where, id), resolved rather than matched.
+def _addresses_values(node: ast.AST) -> list[ast.expr]:
+    """Every expression bound to an `addresses` keyword or `"addresses"` dict key in ``node``."""
+    if isinstance(node, ast.Call):
+        return [keyword.value for keyword in node.keywords if keyword.arg == "addresses"]
+    if isinstance(node, ast.Dict):
+        return [
+            value
+            for key, value in zip(node.keys, node.values, strict=True)
+            if isinstance(key, ast.Constant) and key.value == "addresses"
+        ]
+    return []
 
-    A declaration is an ``addresses=`` keyword or an ``"addresses"`` key in an update dict.
-    Its value must be a tuple of string literals, or a module-level name bound to one; any
-    other expression fails here rather than being skipped, because a declaration this gate
-    cannot read is one it cannot check.
+
+def _module_scope(tree: ast.Module) -> tuple[dict[str, ast.expr], dict[str, ast.FunctionDef]]:
+    """A module's top-level assignments and function definitions, by name."""
+    constants = {
+        target.id: node.value
+        for node in tree.body
+        if isinstance(node, ast.Assign)
+        for target in node.targets
+        if isinstance(target, ast.Name)
+    }
+    helpers = {node.name: node for node in tree.body if isinstance(node, ast.FunctionDef)}
+    return constants, helpers
+
+
+def _mode_ids(
+    value: ast.expr,
+    constants: dict[str, ast.expr],
+    helpers: dict[str, ast.FunctionDef],
+    where: str,
+) -> list[str]:
+    """The mode ids an `addresses` expression can produce, read as literals.
+
+    Three readable forms: a tuple of string literals; a module-level name bound to one; or
+    a call to a module-level helper, read through to the module-level literal containers
+    that helper names. Any other expression fails here rather than being skipped, because
+    a declaration this gate cannot read is one it cannot check.
+
+    The third form exists because a check that screens several failures and is handed only
+    some of them cannot declare a fixed tuple without claiming coverage of a failure nobody
+    looked at — `concrete_anchor_scorecard` takes the resistances it was given and names
+    exactly their modes. Reading the helper's own literals keeps the same claim: every id
+    that can reach `addresses` is still a string literal in that source, and still checked
+    against the catalogue.
+
+    Written once and used by both readers in this file. The second reader was a second
+    draft of the first, and when the first learned a new form the second refused the code
+    it had just accepted.
     """
+    if isinstance(value, ast.Name):
+        assert value.id in constants, f"{where}: '{value.id}' is not a module constant"
+        value = constants[value.id]
+    containers: list[ast.expr]
+    if isinstance(value, ast.Call):
+        name = value.func.id if isinstance(value.func, ast.Name) else None
+        assert name in helpers, (
+            f"{where}: a computed declaration this gate cannot follow; it reads a call to a "
+            "module-level helper of the same module and nothing else"
+        )
+        named = {node.id for node in ast.walk(helpers[name]) if isinstance(node, ast.Name)}
+        containers = [
+            constants[held]
+            for held in sorted(named & set(constants))
+            if isinstance(constants[held], (ast.Tuple, ast.List, ast.Dict))
+        ]
+        assert containers, (
+            f"{where}: '{name}' names no module-level literal container, so the ids it can "
+            "produce are not readable here"
+        )
+    else:
+        assert isinstance(value, ast.Tuple), f"{where}: not a literal tuple of mode ids"
+        containers = [value]
+    found: list[str] = []
+    for container in containers:
+        elements = (
+            container.values if isinstance(container, ast.Dict) else container.elts  # type: ignore[union-attr]
+        )
+        for element in elements:
+            assert isinstance(element, ast.Constant) and isinstance(element.value, str), (
+                f"{where}: a mode id that is not a string literal"
+            )
+            found.append(element.value)
+    return found
+
+
+def _declared_modes() -> list[tuple[str, str]]:
+    """Every mode id a shipped check declares, as (where, id), resolved rather than matched."""
     found: list[tuple[str, str]] = []
     for path, tree in library_sources():
-        constants = {
-            target.id: node.value
-            for node in tree.body
-            if isinstance(node, ast.Assign)
-            for target in node.targets
-            if isinstance(target, ast.Name)
-        }
-        values: list[ast.expr] = []
+        constants, helpers = _module_scope(tree)
         for node in ast.walk(tree):
-            if isinstance(node, ast.Call):
-                values += [kw.value for kw in node.keywords if kw.arg == "addresses"]
-            elif isinstance(node, ast.Dict):
-                values += [
-                    value
-                    for key, value in zip(node.keys, node.values, strict=True)
-                    if isinstance(key, ast.Constant) and key.value == "addresses"
-                ]
-        for value in values:
-            where = f"{path.relative_to(_SRC)}:{value.lineno}"
-            if isinstance(value, ast.Name):
-                assert value.id in constants, f"{where}: '{value.id}' is not a module constant"
-                value = constants[value.id]
-            assert isinstance(value, ast.Tuple), f"{where}: not a literal tuple of mode ids"
-            for element in value.elts:
-                assert isinstance(element, ast.Constant) and isinstance(element.value, str), (
-                    f"{where}: a mode id that is not a string literal"
-                )
-                found.append((where, element.value))
+            for value in _addresses_values(node):
+                where = f"{path.relative_to(_SRC)}:{value.lineno}"
+                found += [(where, mode) for mode in _mode_ids(value, constants, helpers, where)]
     return found
 
 
@@ -509,7 +566,11 @@ def test_every_shipped_element_reaches_a_mode_or_is_recorded_as_debt() -> None:
     # these, the same gap the beam records; one cited local-buckling mode would reach both.
     # 45 with the Eurocode column, which fails by flexural buckling and by squashing — the
     # member-stability modes the catalogue does not carry, the same gap as the beam and hollow.
-    assert len(recorded) <= 45, f"the uncatalogued list grew to {len(recorded)}"
+    # 44 again on 2026-12-08: `base_plate` came off it. A column base plate is an
+    # anchorage into concrete, and the catalogue now carries the four failures ETAG 001
+    # Annex C screens -- the tension cone, pull-out, pry-out and edge breakout -- each
+    # keyed on that element. This is the direction this ledger is supposed to move.
+    assert len(recorded) <= 44, f"the uncatalogued list grew to {len(recorded)}"
     assert len(reached) >= 6
 
 
@@ -579,30 +640,14 @@ def _declared_in_body(module: str, screen: str) -> set[str]:
         if p.exists()
     ]
     tree = ast.parse(path.read_text(encoding="utf-8"))
-    constants = {
-        target.id: node.value
-        for node in tree.body
-        if isinstance(node, ast.Assign)
-        for target in node.targets
-        if isinstance(target, ast.Name)
-    }
-    (function,) = [n for n in ast.walk(tree) if isinstance(n, ast.FunctionDef) and n.name == screen]
+    constants, helpers = _module_scope(tree)
+    (function,) = [
+        node for node in ast.walk(tree) if isinstance(node, ast.FunctionDef) and node.name == screen
+    ]
     found: set[str] = set()
     for node in ast.walk(function):
-        values: list[ast.expr] = []
-        if isinstance(node, ast.Call):
-            values += [kw.value for kw in node.keywords if kw.arg == "addresses"]
-        elif isinstance(node, ast.Dict):
-            values += [
-                v
-                for k, v in zip(node.keys, node.values, strict=True)
-                if isinstance(k, ast.Constant) and k.value == "addresses"
-            ]
-        for value in values:
-            if isinstance(value, ast.Name):
-                value = constants[value.id]
-            assert isinstance(value, ast.Tuple)
-            found |= {e.value for e in value.elts if isinstance(e, ast.Constant)}
+        for value in _addresses_values(node):
+            found |= set(_mode_ids(value, constants, helpers, f"{module}.{screen}"))
     return found
 
 
@@ -679,10 +724,10 @@ def test_every_screen_declares_its_modes_or_is_recorded_as_declaring_none() -> N
     # and an anchor pulling out of its hole are the two failures of an anchorage, and the
     # catalogue carries neither; keying a new mode on `bolted_connection` would claim every
     # bolted joint ever declared, and an anchorage in a slab is not one of those.
-    # 90 with the same module's shear interaction screen, for the same reason and one more:
-    # the oblique screen's own subject is the interaction of two failures each already
-    # named by the entries beside it, so the mode it would declare is neither of theirs.
-    assert len(none) <= 90, f"the declares-none list grew to {len(none)}"
+    # 88 on 2026-12-08: both concrete anchorage screens came off this list. The catalogue
+    # now carries the four failures ETAG 001 Annex C screens, so the screens name them —
+    # which is what the header asks for, and the first time this cap has fallen by two.
+    assert len(none) <= 88, f"the declares-none list grew to {len(none)}"
     # The page quotes both counts, and it said "five" while fourteen screens declared one.
     page = (Path(__file__).resolve().parents[1] / "docs" / "failure-mode-coverage.md").read_text()
     stated = f"{len(declares)} screens declare a mode today, and {len(none)} declare none"

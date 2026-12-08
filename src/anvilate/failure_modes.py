@@ -860,6 +860,61 @@ DEFAULT_CATALOG = ModeCatalog(
             ),
         ),
         FailureMode(
+            id="a cone of concrete breaking out around an anchor in tension",
+            description=(
+                "a wedge of the slab lifting out around the anchor, which carries the load "
+                "no further than the concrete around it will hold: a failure of the base "
+                "material and not of the bolt, and the one a fastener datasheet is silent on"
+            ),
+            applicability=Applicability(elements=("base_plate",)),
+            stage=DiscoveryStage.DESIGN,
+            citation=(
+                "ETAG 001 Annex C \u00a75.2.2.4 (EOTA, 1997 edition with its 2010 amendment), "
+                "the concrete cone of design method A"
+            ),
+        ),
+        FailureMode(
+            id="an anchor pulling out of the hole it is set in",
+            description=(
+                "the anchor itself drawing out of the concrete without a cone forming, "
+                "governed by how the product grips rather than by any dimension on the "
+                "drawing, so its resistance is a number from the anchor's assessment"
+            ),
+            applicability=Applicability(elements=("base_plate",)),
+            stage=DiscoveryStage.QUALIFICATION,
+            citation=(
+                "ETAG 001 Annex C \u00a75.2.2.3 (EOTA, 1997 edition with its 2010 amendment), "
+                "which prints no equation: N_Rk,p is given in the relevant ETA"
+            ),
+        ),
+        FailureMode(
+            id="a cone of concrete prised out behind an anchor in shear",
+            description=(
+                "a short stiff anchor rotating under a sideways load and levering a cone "
+                "out of the far side of the slab, opposite the direction it is pushed"
+            ),
+            applicability=Applicability(elements=("base_plate",)),
+            stage=DiscoveryStage.DESIGN,
+            citation=(
+                "ETAG 001 Annex C \u00a75.2.3.3 (EOTA, 1997 edition with its 2010 amendment), "
+                "concrete pry-out failure"
+            ),
+        ),
+        FailureMode(
+            id="concrete breaking out through the free edge an anchor is pushed at",
+            description=(
+                "a half-pyramid of concrete leaving through the nearest free face when the "
+                "anchor is pushed towards it, on a resistance that goes as the edge "
+                "distance to the power 1.5 \u2014 a dimension no bolt schedule carries"
+            ),
+            applicability=Applicability(elements=("base_plate",)),
+            stage=DiscoveryStage.DESIGN,
+            citation=(
+                "ETAG 001 Annex C \u00a75.2.3.4 (EOTA, 1997 edition with its 2010 amendment), "
+                "concrete edge failure"
+            ),
+        ),
+        FailureMode(
             id="thermal ratcheting of a clearance",
             description=(
                 "a running clearance closing over repeated thermal cycles as the parts grow "

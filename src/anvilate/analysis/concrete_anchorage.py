@@ -1012,6 +1012,24 @@ def concrete_edge_shear_resistance(
     )
 
 
+#: The catalogued failure mode each resistance answers, keyed on the ``mode`` the four
+#: resistance functions set. A total map, held both ways by
+#: `test_every_resistance_this_module_builds_names_a_catalogued_failure_mode`: a mode
+#: string with no entry here would raise at the one place that has to decide, and an entry
+#: no function produces would be a mode this module claims to screen and does not.
+_CATALOGUED_MODES = {
+    "concrete cone": "a cone of concrete breaking out around an anchor in tension",
+    "pull-out": "an anchor pulling out of the hole it is set in",
+    "concrete pry-out": "a cone of concrete prised out behind an anchor in shear",
+    "concrete edge": "concrete breaking out through the free edge an anchor is pushed at",
+}
+
+
+def _addressed(resistances: tuple[ConcreteAnchorResistance, ...]) -> tuple[str, ...]:
+    """The catalogued modes a card over these resistances speaks for, in their order."""
+    return tuple(dict.fromkeys(_CATALOGUED_MODES[item.mode] for item in resistances))
+
+
 _NEEDS_A_RESISTANCE = Need(
     declaration="resistances",
     takes=(
@@ -1112,6 +1130,7 @@ def concrete_anchor_scorecard(
             + "; ".join(f"{item.mode}: {item.not_evaluated}" for item in unevaluated),
             reference=unevaluated[0].citation,
             needs=(_NEEDS_A_RESISTANCE,),
+            addresses=_addressed(checked),
         )
     governing = min(checked, key=lambda item: item.design or 0.0)
     symbol = governing.symbol
@@ -1143,6 +1162,7 @@ def concrete_anchor_scorecard(
                 f"{render(Quantity(magnitude=load, unit='N'), pretty=True)} ({modes})"
             ),
             "reference": governing.citation,
+            "addresses": _addressed(checked),
             "derivation": Derivation(
                 symbolic=f"FS = {symbol}_Rd / {symbol}_Sd",
                 inputs=(
@@ -1224,6 +1244,7 @@ def concrete_anchor_interaction_scorecard(
             + "; ".join(f"{item.mode}: {item.not_evaluated}" for item in missing),
             reference=_CLAUSE_COMBINED,
             needs=(_NEEDS_BOTH_DIRECTIONS,),
+            addresses=_addressed((*tension_checked, *shear_checked)),
         )
     tension_load = _demand(tension_demand, "tension_demand", _LOAD_SOURCE)
     shear_load = _demand(shear_demand, "shear_demand", _SHEAR_SOURCE)
@@ -1255,6 +1276,10 @@ def concrete_anchor_interaction_scorecard(
                 f"{_INTERACTION_SUM_LIMIT:g}"
             ),
             "reference": _CLAUSE_COMBINED,
+            # Both directions' governing failures: the interaction is the one check that
+            # speaks for the pair of them, and a reader of the coverage report should find
+            # it under each.
+            "addresses": _addressed((governing_tension, governing_shear)),
             "derivation": Derivation(
                 symbolic="FS = (β_N^α + β_V^α)^(-1/α)",
                 inputs=(

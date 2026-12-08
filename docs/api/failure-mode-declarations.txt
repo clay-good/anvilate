@@ -13,6 +13,8 @@ assembly.screen_inspectability -> a tolerance nobody can measure on the built ar
 assembly.screen_swing_arc -> a fastener no tool reaches in the state it is driven
 assembly.screen_tool_access -> a fastener no tool reaches in the state it is driven
 dfm.screen_dfm -> a feature the shop cannot make as drawn
+concrete_anchorage.concrete_anchor_scorecard -> a cone of concrete breaking out around an anchor in tension
+concrete_anchorage.concrete_anchor_interaction_scorecard -> a cone of concrete breaking out around an anchor in tension
 drivetrain.screen_shaft_curve -> a shaft bending enough to misalign its gears and bearings
 fatigue.weld_fatigue_scorecard -> weld toe fatigue
 machinery.screen_shaft -> shaft fatigue at a stress raiser
@@ -45,8 +47,6 @@ callouts.callout_scorecard
 cold_formed_steel.dsm_scorecard
 compliance.screen_material_needs
 compliance.screen_substances
-concrete_anchorage.concrete_anchor_scorecard
-concrete_anchorage.concrete_anchor_interaction_scorecard
 dynamics.frequency_scorecard
 dynamics.half_sine_shock_scorecard
 dynamics.isolation_scorecard

@@ -151,6 +151,14 @@ or 1.4 by installation safety class in tension, and simply 1.0 for shear. So the
 installation class does not reach a shear check at all, and the shear functions here take
 no argument for it.
 
+**The four failures are catalogued.** A column base plate is an anchorage into concrete by
+definition, so the tension cone, pull-out, pry-out and edge breakout are now modes in the
+failure-mode catalogue keyed on `base_plate`, and the two screens declare them on their
+entries. What that buys: `anvilate` screening a declared base plate used to answer its
+concrete bearing and say nothing at all about its anchors, and the coverage report now
+names the four things nobody looked at. See [what the card did not
+check](failure-mode-coverage.md).
+
 **Why ETAG 001 and not ACI 318.** Chapter 17 is built on the same model and is what a US
 project cites, but its coefficients are paywalled, and the freely readable pages stating
 them disagree by what looks like a unit-system mix-up: one gives k_c of 24 and 17, another

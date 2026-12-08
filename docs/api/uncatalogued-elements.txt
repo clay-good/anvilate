@@ -6,7 +6,6 @@
 # never grow: tests/test_failure_modes.py holds the list to the element registry both ways
 # and caps its length. The fix for a line here is a cited mode, not a longer list.
 angle_bracket
-base_plate
 beam_column_member
 beam_member
 bushing
