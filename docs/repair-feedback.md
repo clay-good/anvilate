@@ -23,8 +23,14 @@ hint = RepairHint.solved(
 entry = ScorecardEntry.from_safety_factor(
     "wire bending over the sheave", computed=0.74, required=1.5, repair_hint=hint,
 )
-print(entry.repair_hint)   # increase sheave_diameter to 509.3 mm
+print(entry.repair_hint)   # increase sheave_diameter to 509.4 mm
 ```
+
+The line says 509.4 for a solve of 509.3, and that is deliberate. `solved` stores the
+value a part in 10^12 past the boundary so it cannot land on the failing side of a float
+comparison, and a line is written on the side its direction needs: the last significant
+figure steps up rather than back onto the solve. Applying the nearest four figures instead
+left 118 of the 315 repairs the corpus produces still failing.
 
 When no inverse exists but the check is monotonic in a known parameter, use
 `RepairHint.directional(...)`: it names the parameter and direction and omits the

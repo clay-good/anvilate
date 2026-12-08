@@ -2,7 +2,7 @@
 
 A repair hint is written in the unit its inverse solved in, which is the library's own. The
 US calculation report for a lifting lug printed `t = 0.472 in` under the check and then
-`repair: increase thickness to 16 mm` under that — the one line a detailer acts on, in the
+`repair: increase thickness to 16.01 mm` under that — the one line a detailer acts on, in the
 one system the rest of the document does not use, and a number that reads as a plausible
 thickness in inches. Four surfaces print a repair and all four did it: both forms of the
 report, the evidence bundle and `anvilate check`.
@@ -87,17 +87,23 @@ def test_a_repair_hint_is_written_in_the_readers_units() -> None:
     from anvilate.units import UnitSystem
 
     hint = RepairHint.solved("thickness", direction=Direction.INCREASE, value=16.0, unit="mm")
-    assert str(hint) == "increase thickness to 16 mm"
+    # 16.01 rather than 16 for a solve of 16: the stored value sits a part in 10^12 past
+    # the boundary and `written_value` rounds on the side the direction needs, so the last
+    # figure moves up rather than back onto the solve.
+    assert str(hint) == "increase thickness to 16.01 mm"
     assert hint.rendered() == str(hint)
-    assert hint.rendered(system=UnitSystem.SI) == "increase thickness to 16 mm"
-    assert hint.rendered(system=UnitSystem.US) == "increase thickness to 0.6299 in"
+    assert hint.rendered(system=UnitSystem.SI) == "increase thickness to 16.01 mm"
+    # Rounded AFTER converting, in the unit it is printed in: 16.000000000016 mm is
+    # 0.62992... in, whose nearest four figures are short, so the inch figure is its own
+    # step up. Rounding in mm first and converting would have printed 0.6303 in.
+    assert hint.rendered(system=UnitSystem.US) == "increase thickness to 0.63 in"
 
     # Four significant figures, not conventional precision: a hint is a target to round up
-    # from. `render` would have written 0.63 in, which is BELOW the value that lands.
+    # from, and `render` would fall to two.
     area = RepairHint.solved(
         "gross_shear_area", direction=Direction.INCREASE, value=4000.0, unit="mm**2"
     )
-    assert area.rendered(system=UnitSystem.US) == "increase gross_shear_area to 6.2 in²"
+    assert area.rendered(system=UnitSystem.US) == "increase gross_shear_area to 6.201 in²"
 
     # Nothing to convert: a count, and a hint with no value at all.
     count = RepairHint.solved(

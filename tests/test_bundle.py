@@ -784,7 +784,7 @@ def test_every_text_surface_that_prints_a_check_prints_its_repair():
         ),
     ).model_copy(update={"reference": "ASME BTH-1 §3-3"})
     expected = ReportSection(entry=entry).repair_line()
-    assert "increase thickness to 16 mm" in expected
+    assert "increase thickness to 16.01 mm" in expected
     assert "lug thickness inverse" in expected
 
     document = BundleSections(scorecard=Scorecard(entries=(entry,))).render_document()

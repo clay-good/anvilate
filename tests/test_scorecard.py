@@ -198,7 +198,12 @@ def test_repair_hint_only_rides_on_a_failing_check():
 
 def test_repair_hint_renders_direction_parameter_and_value():
     solved = RepairHint.solved("D", direction=Direction.INCREASE, value=612.5, unit="mm")
-    assert str(solved) == "increase D to 612.5 mm"
+    # 612.6, not 612.5, for a solve of 612.5: `solved` stores the value a part in 10^12
+    # past the boundary and the line is written on the side the direction needs, so the
+    # last significant figure moves up rather than back onto the solve. See
+    # `scorecard.written_value` — applying the nearest four figures left 118 of the
+    # corpus's 315 printed repairs still failing.
+    assert str(solved) == "increase D to 612.6 mm"
     # A directional hint names the parameter and way, and omits an invented value.
     directional = RepairHint.directional("t", direction=Direction.INCREASE)
     assert directional.corrective_value is None
@@ -229,24 +234,32 @@ def test_a_hint_spells_its_unit_the_way_a_document_does():
     CALLED, not that it is called with the input that breaks it."""
     assert (
         str(RepairHint.solved("A_gv", direction=Direction.INCREASE, value=4000.0, unit="mm**2"))
-        == "increase A_gv to 4000 mm²"
+        == "increase A_gv to 4001 mm²"
     )
     assert (
         str(RepairHint.solved("J", direction=Direction.INCREASE, value=1.5e5, unit="mm ** 4"))
-        == "increase J to 1.5e+05 mm⁴"
+        == "increase J to 1.501e+05 mm⁴"
     )
     assert (
         str(RepairHint.solved("T", direction=Direction.INCREASE, value=250.0, unit="m * N"))
-        == "increase T to 250 N·m"
+        == "increase T to 250.1 N·m"
     )
+    # Every value above is a round number and every line steps the last figure: `solved`
+    # stores the value a part in 10^12 past the boundary, so the nearest four figures are
+    # below the solve and `written_value` moves up. A figure over-specified by one unit in
+    # its last significant figure is a conservative error; the figure that lands back on
+    # the solve is the one 118 of the corpus's 315 printed repairs failed on.
+    #
     # A simple unit is unchanged, and so is the four-significant-figure value: a hint is a
     # target to round up from, not a measurement at conventional precision.
     assert (
         str(RepairHint.solved("t", direction=Direction.INCREASE, value=17.32050807, unit="mm"))
-        == "increase t to 17.32 mm"
+        == "increase t to 17.33 mm"
     )
     assert str(RepairHint.solved("n", direction=Direction.INCREASE, value=4.0)) == (
-        "increase n to 4"
+        # A unitless value steps too: 4.0 is stored as 4.000000000004. Only a `whole`
+        # hint, whose value is integral by construction, keeps its round figure.
+        "increase n to 4.001"
     )
 
 

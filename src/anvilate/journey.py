@@ -38,7 +38,7 @@ from pydantic import ConfigDict, Field
 
 from ._models import EMPTY_MAP, FrozenMap, ItemCollection, Named, StatableModel, each_one
 from .refusal import RefusalError, Remedy
-from .scorecard import CheckStatus, Direction, Scorecard, ScorecardEntry
+from .scorecard import CheckStatus, Direction, Scorecard, ScorecardEntry, written_value
 
 __all__ = [
     "JOURNEY_STAGES",
@@ -126,30 +126,16 @@ _SPEC_SECTIONS = ("element_params", "constraints", "acceptance")
 
 
 def _rounded(value: float, direction: Direction) -> float:
-    """``value`` at four significant figures, on the side its direction needs.
+    """``value`` as a step writes it: four significant figures, on the safe side.
 
-    Rounding to the nearest figure moves the value half the time to the side that fails.
-    The shaft's solved 28.65188969577009 mm was written `28.65 mm`, which is BELOW the
-    solve: an agent that set the diameter to exactly what the step said got the same FAIL
-    back, from a step whose own reason called itself the repair. ``RepairHint.solved``
-    guards the boundary to a part in 10^12 and the rendering gave it all away.
-
-    So the nearest figure is kept when it is already on the safe side -- which it is for a
-    value that was round to begin with, and testing it that way rather than always rounding
-    away keeps float noise from writing 7.401 for a solved 7.4 -- and otherwise the value
-    moves one step in the last figure, up for an INCREASE and down for a DECREASE whatever
-    its sign: a lever that must be *at least* this much cannot be written as less.
+    One definition, in `scorecard.written_value`. This rounding was written here first,
+    because a step is the line an agent applies literally, and for a while the journey was
+    the only surface that did it -- the report, the evidence bundle and `anvilate check`
+    printed the same hint rounded to the NEAREST four figures, which is below the solve half
+    the time. The hint now rounds its own renderings the same way, and a step that rounded
+    differently from the page beside it would be a second answer to one question.
     """
-    import math
-
-    if value == 0 or not math.isfinite(value) or value == int(value):
-        return value  # an integral value is a count; writing it as 1.235e+04 is worse
-    nearest = float(f"{value:.{_FIGURES}g}")
-    up = direction is Direction.INCREASE
-    if nearest >= value if up else nearest <= value:
-        return nearest
-    step = 10.0 ** (math.floor(math.log10(abs(value))) - (_FIGURES - 1))
-    return nearest + step if up else nearest - step
+    return written_value(value, direction)
 
 
 def _value(value: float, unit: str | None, direction: Direction) -> str:
@@ -277,7 +263,8 @@ def next_steps(
     # parameter with different values -- a 10 mm cover plate failing bending and flatness
     # asked for 28.6 mm and 13.2 mm of the same thickness -- and this emitted a `set` step
     # for each, in card order. An agent that applied them in order kept whichever came
-    # last, which was the SMALLER value in six of the ten cases the corpus holds, and the
+    # last, which was the SMALLER value in eleven of the twenty-four (pair, required
+    # factor) cases the corpus holds -- five of its ten contested pairs -- and the
     # check it had just repaired was failing again. `governing_repairs` collapses them to
     # the value that satisfies both and names a parameter no value can satisfy.
     governing, contested = card.governing_repairs()

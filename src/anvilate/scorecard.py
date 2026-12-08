@@ -145,6 +145,49 @@ class Direction(StrEnum):
 # constant rather than a class attribute because pydantic claims underscored class names.
 _MARGIN_NUDGE = 1e-12
 
+#: Significant figures a corrective value is written to. `solve`'s own 28.65188969577009 mm
+#: is not a number anybody cuts metal to.
+_HINT_FIGURES = 4
+
+
+def written_value(value: float, direction: Direction, *, figures: int = _HINT_FIGURES) -> float:
+    """``value`` at ``figures`` significant figures, on the side its direction needs.
+
+    Rounding to the nearest figure moves the value to the failing side half the time. The
+    shaft's solved 28.65188969577009 mm written `28.65 mm` is BELOW the solve, so an agent
+    or a detailer who set the diameter to exactly what the line said got the same FAIL
+    back, from a line whose own reason called itself the repair. :attr:`corrective_value`
+    guards the boundary to a part in 10^12 and the rendering gave it all away: applying the
+    printed value rather than the stored float left **118 of 315** of the corpus's repairs
+    still failing.
+
+    So the nearest figure is kept when it is already on the safe side -- which it is for a
+    value that was round to begin with -- and otherwise the value moves one step in the last
+    figure, up for an INCREASE and down for a DECREASE whatever its sign: a lever that must
+    be *at least* this much cannot be written as less.
+
+    Rounding happens in the unit the figure is PRINTED in, not the one it was solved in.
+    300.0000000003 mm is 11.81102 in; its nearest four figures, 11.81 in, is 299.974 mm, a
+    part in 10^4 short rather than the part in 10^12 the stored value allows for.
+    """
+    import math
+
+    if value == 0 or not math.isfinite(value) or value == int(value):
+        return value  # an integral value is a count; writing it as 1.235e+04 is worse
+    nearest = float(f"{value:.{figures}g}")
+    up = direction is Direction.INCREASE
+    # No allowance is made for the nudge `solved` adds, even though it is a part in 10^12:
+    # a hint solved at a round 16 mm is stored as 16.000000000016 and is written `16.01 mm`.
+    # Giving the nudge back was tried, to keep the rounder figure, and three of the corpus's
+    # repairs failed with it -- a ventilation airflow solved at exactly 247.5 L/s is 0.2475
+    # m3/s, whose own nearest four figures ARE the exact solve, which is the float boundary
+    # the nudge exists to clear. An over-specified figure is a conservative error; a figure
+    # that lands on the boundary is the bug this function is here to prevent.
+    if nearest >= value if up else nearest <= value:
+        return nearest
+    step = 10.0 ** (math.floor(math.log10(abs(value))) - (figures - 1))
+    return nearest + step if up else nearest - step
+
 
 class RepairHint(StatableModel):
     """How to move a failing check back into bounds.
@@ -257,9 +300,13 @@ class RepairHint(StatableModel):
             return str(self)
         quantity = Quantity(magnitude=self.corrective_value, unit=self.unit)
         unit = system_unit(quantity, system)
+        # Rounded in the unit it is printed in, which is not the unit it was solved in: see
+        # `written_value`. A figure converted first and rounded to the nearest four
+        # afterwards is a different value from the stored one, and half of them are short.
+        figure = written_value(quantity.to(unit).magnitude, self.direction)
         return (
             f"{self.direction.value} {self.parameter} to "
-            f"{quantity.to(unit).magnitude:.4g} {unit_label(unit)}"
+            f"{figure:.{_HINT_FIGURES}g} {unit_label(unit)}"
         )
 
     def __str__(self) -> str:
@@ -272,7 +319,8 @@ class RepairHint(StatableModel):
         # at four significant figures rather than conventional precision, because a hint is
         # a target to round up from and not a measurement.
         unit = f" {unit_label(self.unit)}" if self.unit else ""
-        return f"{self.direction.value} {self.parameter} to {self.corrective_value:.4g}{unit}"
+        figure = written_value(self.corrective_value, self.direction)
+        return f"{self.direction.value} {self.parameter} to {figure:.{_HINT_FIGURES}g}{unit}"
 
 
 def _format_utilization(value: float | None) -> str:

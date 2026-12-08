@@ -310,7 +310,7 @@ def test_report_renders_over_margin_and_repair_hint():
     text = report.to_text()
     assert "OVER MARGIN  bending" in text
     assert "over-engineered" in text  # the band excess is surfaced, not hidden
-    assert "repair: increase bolt_diameter to 16 mm" in text
+    assert "repair: increase bolt_diameter to 16.01 mm" in text
     # A failing check keeps the card blocked; over-margin alone would not.
     assert report.status is CheckStatus.FAIL
     html = report.to_html()
@@ -1507,6 +1507,9 @@ def test_a_repair_hint_carries_where_its_number_came_from():
         ),
     )
     assert ReportSection(entry=solved).repair_line() == (
+        # 16, not 16.01: this hint is built directly, so its value is an exact 16.0 and
+        # `written_value` leaves an integral figure alone. A hint from `solved` carries the
+        # margin nudge and steps.
         "repair: increase thickness to 16 mm — from the lug thickness inverse (σ ∝ 1/t, so SF ∝ t)"
     )
 

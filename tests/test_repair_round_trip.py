@@ -36,6 +36,7 @@ from __future__ import annotations
 
 import copy
 import inspect
+import re
 import sys
 from pathlib import Path
 
@@ -204,3 +205,106 @@ def test_every_solved_repair_hint_lands_the_margin_it_promised() -> None:
     # it grows, rather than silently swallowing the sweep's subject.
     if unresolved:
         print(f"\n{len(set(unresolved))} levers could not be placed: {sorted(set(unresolved))}")
+
+
+#: Floors for the printed-value sweep. Lower than the sweep above, because it is the same
+#: hints read three ways and only those whose printed figure is placeable count.
+_PRINTED = 250
+_PRINTED_SYSTEMS = 3
+
+_LINE = re.compile(r" to (-?[\d.]+(?:[eE][-+]?\d+)?)(?: (.+))?$")
+
+
+def _as_printed(hint: object, system: object) -> tuple[float, str | None, str]:
+    """The value and unit a surface PRINTS for ``hint``, read back off the line itself."""
+    line = str(hint) if system is None else hint.rendered(system=system)  # type: ignore[attr-defined]
+    found = _LINE.search(line)
+    assert found is not None, f"a hint's line does not end in a value: {line!r}"
+    return (float(found.group(1)), found.group(2) or None, line)
+
+
+def test_every_repair_hint_lands_the_margin_as_the_reader_reads_it() -> None:
+    """The same question as above, asked of the figure a surface actually prints.
+
+    The sweep above applies `hint.corrective_value`, the stored float. Nobody applies that.
+    A reader applies the four significant figures the line carries, and an agent applies
+    the string in the step -- and rounding to the NEAREST four figures lands below the solve
+    half the time. Applying the printed figure rather than the stored one left **118 of the
+    315** cases this sweep reaches still FAILING, every one of them from a line whose own
+    reason called itself the repair: `increase diameter to 28.65 mm` for a solve of
+    28.65188969577009.
+
+    The direction-aware rounding existed, in `journey._rounded`, written when exactly this
+    was found in a step. It was never moved to the hint, so the four surfaces that print the
+    hint itself -- both forms of the report, the evidence bundle and `anvilate check` --
+    kept the nearest figure. `scorecard.written_value` is that rounding, in one place.
+
+    Both declared systems are read, because the rounding has to happen in the unit the
+    figure is printed in: 300.0000000003 mm is 11.81102 in, whose nearest four figures are
+    a part in 10^4 short rather than the part in 10^12 the stored value allows for.
+    """
+    from anvilate.scorecard import CheckStatus
+    from anvilate.screening import element_registry
+    from anvilate.units import UnitSystem
+    from test_element_zero_sweep import _corpus
+
+    registry = element_registry()
+    applied = 0
+    systems: set[str] = set()
+    failures: list[str] = []
+    for _label, element_type, document in _corpus():
+        model, screen = registry[element_type]
+        if "required_safety_factor" not in inspect.signature(screen).parameters:
+            continue
+        for required in _REQUIRED:
+            keywords = {"required_safety_factor": required}
+            try:
+                card = screen(model.model_validate(document), **keywords)
+            except (ValueError, LookupError):
+                continue
+            for entry in card.entries:
+                hint = entry.repair_hint
+                if entry.status is not CheckStatus.FAIL or hint is None:
+                    continue
+                if hint.corrective_value is None:
+                    continue
+                for system in (None, *UnitSystem):
+                    value, unit, line = _as_printed(hint, system)
+                    moved = _with(document, hint.parameter, value, unit)
+                    if moved is None:
+                        continue
+                    outcome = _screened(model, screen, moved, keywords, entry.name)
+                    if isinstance(outcome, str):
+                        continue  # the single edit is refused; the sweep above owns that
+                    applied += 1
+                    systems.add("stored" if system is None else system.name)
+                    if outcome.status is CheckStatus.FAIL:
+                        # A blocking check without a safety factor can still FAIL, and
+                        # formatting its None was the first thing the mutation hit.
+                        landed = (
+                            "no safety factor"
+                            if outcome.safety_factor is None
+                            else f"{outcome.safety_factor:.4g}"
+                        )
+                        failures.append(
+                            f"{element_type} / {entry.name} at {required:g} prints "
+                            f"'{line}' for a solved {hint.corrective_value:.12g}, and "
+                            f"applying what it prints leaves {landed} "
+                            f"against {required:g}"
+                        )
+    assert not failures, (
+        f"{len(failures)} repair lines do not land the margin as printed:\n  "
+        + "\n  ".join(sorted(set(failures))[:12])
+        + "\nA figure rounded to the nearest significant figures is below the solve half "
+        "the time. `scorecard.written_value` rounds on the side the direction needs, in "
+        "the unit the figure is printed in; a surface that formats the value itself, or "
+        "converts after rounding rather than before, reopens this"
+    )
+    assert applied >= _PRINTED, (
+        f"only {applied} printed figures were applied, under the {_PRINTED} this held "
+        "before; the sweep has stopped reaching the corpus's repairs"
+    )
+    assert len(systems) >= _PRINTED_SYSTEMS, (
+        f"only {sorted(systems)} were read, so the conversion half of the question — "
+        "rounding in the unit the figure is printed in — is not being asked"
+    )

@@ -1584,7 +1584,7 @@ number whose prose has moved on pins nothing.
 ## The one line a reader acts on, in the wrong units
 
 The US calculation report for a lifting lug printed `t = 0.472 in` under the check, and
-then, two lines down, `repair: increase thickness to 16 mm`. Every figure on the page is in
+then, two lines down, `repair: increase thickness to 16.01 mm`. Every figure on the page is in
 the document's declared system because each surface asks `ReportSection` for it — the
 verdict, the worked calculation, the glossary of inputs — and the repair hint was the one
 that did not. It is also the only line on the page a detailer acts on, and `16` is a
@@ -1657,3 +1657,51 @@ pack that pinned its units still needed to. Rather than keep two lists of the sa
 now asks what the ledger cannot: whether the **page** still agrees with the ledger, by
 reading the count the page quotes. Adding a mapping takes a line out of the ledger, and the
 sentence a reader acts on now fails until it is corrected with it.
+
+## The number nobody applies
+
+`tests/test_repair_round_trip.py` has fed every solved repair hint back through its own
+screen for a while: the hint's answer, put into the element it came from, has to land the
+margin it promised. It applies `hint.corrective_value`, the stored float.
+
+Nobody applies that. A detailer applies the four significant figures on the page, and an
+agent applies the string in the step. **Applying the figure a surface prints, rather than
+the float behind it, left 118 of the 315 cases that sweep reaches still FAILING** — every
+one of them a line whose own reason called itself the repair. `increase diameter to
+28.65 mm` for a solve of 28.65188969577009 is below the solve, and rounding to the nearest
+four significant figures is below it half the time by construction.
+
+The rounding that fixes it already existed. `journey._rounded` was written when exactly
+this was found in an agent's step — "an agent that set the diameter to exactly what the
+step said got the same FAIL back" — and it was never moved to the hint, so the four
+surfaces that print the hint itself (both forms of the report, the evidence bundle and
+`anvilate check`) kept the nearest figure. `scorecard.written_value` is that rounding in
+one place, and the journey now calls it rather than keeping a second copy: a step that
+rounded differently from the page beside it would be a second answer to one question.
+
+Two details decide whether it works:
+
+- **Round in the unit the figure is printed in, not the one it was solved in.**
+  300.0000000003 mm is 11.81102 in, whose nearest four figures are 11.81 in — 299.974 mm, a
+  part in 10^4 short rather than the part in 10^12 the stored value allows for. Rounding in
+  millimetres and converting afterwards passes the SI half of the sweep and fails the US
+  half, which is why the gate reads both declared systems.
+- **No allowance for the margin nudge.** `RepairHint.solved` stores the value a part in
+  10^12 past the boundary, so a hint solved at a round 16 mm is stored as 16.000000000016
+  and is now written `16.01 mm`. Giving that part back — to keep the rounder figure — was
+  tried, and three repairs failed with it: a ventilation airflow solved at exactly
+  247.5 L/s is 0.2475 m³/s, whose own nearest four figures ARE the exact solve, which is
+  the float boundary the nudge exists to clear. A figure over-specified by one unit in its
+  last significant figure is a conservative error. A figure that lands back on the boundary
+  is the bug.
+
+The gate is the old sweep's question asked of what the line says, in both systems, and the
+mutation that proves it is the one-line `:.4g` it replaced: putting the nearest figure back
+reports all 118 by name.
+
+One thing was considered and not done. The step an agent applies is still written in the
+hint's own unit on a document that declares the other system — `set element_params.thickness
+to 36.01 mm` under a US spec. Unlike a report, a step is applied to a document whose
+quantities each carry their own unit, so there is no reader to mislead and nothing to
+convert for: the edit is exact as it stands. Converting it would add a conversion to every
+agent edit to make the step look like the page.

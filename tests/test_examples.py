@@ -7436,7 +7436,7 @@ def test_lifting_lug_calc_report_example_shows_its_work():
     # report says how: the lug thickness that lands the required margin.
     assert report.governing().name == "padeye pin bearing"
     assert report.status is CheckStatus.FAIL
-    assert "repair: increase thickness to 16 mm" in text
+    assert "repair: increase thickness to 16.01 mm" in text
 
 
 def test_rc_floor_beam_example_capacity_and_steel_inverse():
