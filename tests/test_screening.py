@@ -2934,3 +2934,110 @@ def test_a_grade_written_without_a_qualifier_is_still_offered(written, offered):
     from anvilate.standards import default_materials_db
 
     assert _near_materials(written, default_materials_db().known_materials())[0] == offered
+
+
+def _document_path(document: dict, lever: str) -> str | None:
+    """Where ``lever`` lives in ``document``, if it lives there.
+
+    A repair hint names the lever as the *screen's* parameter -- `diameter`, not
+    `element_params.diameter` -- because the same name is the argument of the analysis
+    function the screen calls. A caller holding a document has to find it, and this is the
+    whole of that search: the lever as written, then under the three sections a spec puts
+    parameters in.
+    """
+
+    def held(path: str) -> bool:
+        node: object = document
+        for part in path.split("."):
+            if not isinstance(node, dict) or part not in node:
+                return False
+            node = node[part]
+        return True
+
+    for candidate in (lever, *(f"{section}.{lever}" for section in
+                               ("element_params", "constraints", "acceptance"))):  # fmt: skip
+        if held(candidate):
+            return candidate
+    return None
+
+
+def test_every_repair_a_failing_card_offers_is_one_that_makes_the_check_pass():
+    """The repair loop closes on the document, not only inside the inverse.
+
+    `test_design_inverses.py` round-trips each inverse through its own forward check, which
+    is the arithmetic. This is the other half, and nothing held it: take a document that
+    fails, read the corrective value off the card, set it, screen again, and require the
+    check that failed to stop failing. That is the loop the whole repair surface promises
+    an agent -- `next_steps` turns these hints into `run_validation(set=..., to=...)` -- and
+    between the solve and the verdict sit the screen's own unit conversions, its margin, its
+    rounding and whichever other checks read the same parameter.
+
+    The failures are provoked rather than found: every example passes as shipped, so each
+    numeric element parameter is scaled in turn until the card fails. A scaling that makes
+    the document unscreenable is skipped, not counted -- `not_evaluated` is not a repair.
+    """
+    import copy
+    from pathlib import Path
+
+    from anvilate.spec import parse_spec
+
+    examples = sorted((Path(__file__).resolve().parents[1] / "examples").glob("*.spec.yaml"))
+    assert len(examples) >= 5, f"only {len(examples)} example specs found"
+    applied, unrepaired = 0, []
+    for example in examples:
+        base = load_spec_yaml(example.read_text()).model_dump(mode="json")
+        documents = [base]
+        for name, value in list((base.get("element_params") or {}).items()):
+            for factor in (0.2, 0.4, 3.0):
+                if isinstance(value, dict) and "magnitude" in value:
+                    moved = {**value, "magnitude": value["magnitude"] * factor}
+                elif isinstance(value, (int, float)) and not isinstance(value, bool):
+                    moved = value * factor
+                else:
+                    continue
+                shifted = copy.deepcopy(base)
+                shifted["element_params"][name] = moved
+                documents.append(shifted)
+        for document in documents:
+            try:
+                card = screen_spec(parse_spec(document))
+            except Exception:  # noqa: BLE001 - a scaling the document refuses is not a case
+                continue
+            for entry in card.entries:
+                hint = entry.repair_hint
+                if entry.status is not CheckStatus.FAIL or hint is None:
+                    continue
+                if hint.corrective_value is None:
+                    continue
+                where = _document_path(document, hint.parameter)
+                if where is None:
+                    unrepaired.append(
+                        f"{example.name} {entry.name}: the hint names {hint.parameter!r}, "
+                        "which this document holds nowhere a caller could set it"
+                    )
+                    continue
+                repaired = copy.deepcopy(document)
+                node = repaired
+                *parents, leaf = where.split(".")
+                for part in parents:
+                    node = node[part]
+                if isinstance(node[leaf], dict) and "magnitude" in node[leaf]:
+                    node[leaf] = {**node[leaf], "magnitude": hint.corrective_value}
+                else:
+                    node[leaf] = hint.corrective_value
+                applied += 1
+                again = [e for e in screen_spec(parse_spec(repaired)).entries
+                         if e.name == entry.name]  # fmt: skip
+                if not again:
+                    unrepaired.append(
+                        f"{example.name} {entry.name}: setting {where} = "
+                        f"{hint.corrective_value} left the check with no entry at all"
+                    )
+                elif again[0].status is CheckStatus.FAIL:
+                    unrepaired.append(
+                        f"{example.name} {entry.name}: still fails after setting {where} = "
+                        f"{hint.corrective_value} {hint.unit or ''}".rstrip()
+                    )
+    # A floor, not a count: a sweep that provokes no failure agrees with everything.
+    assert applied >= 25, f"only {applied} repairs were applied; the sweep stopped provoking"
+    assert not unrepaired, "repairs that did not repair:\n  " + "\n  ".join(sorted(unrepaired))

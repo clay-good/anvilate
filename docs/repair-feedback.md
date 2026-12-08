@@ -63,6 +63,22 @@ converting the value raised on a number that was otherwise correct. A dimensionl
 value — a count, a ratio — carries no unit at all, which is what the luminaire count and the
 isolator frequency ratio already did.
 
+### The loop closes on the document, not only inside the inverse
+
+Four properties of a hint are swept at session end, and a fifth is the one a caller cares
+about: *acting on it works.* Each example spec has every numeric element parameter scaled
+in turn until its card fails; the corrective value is read off the card, set in the
+document, and the document screened again, and the check that failed has to stop failing.
+Between the solve and the second verdict sit the screen's unit conversions, its margin, its
+rounding and every other check that reads the same parameter, and none of that was held.
+Removing the boundary nudge above fails it on three checks of the transmission shaft, which
+is exactly the defect that nudge was added for.
+
+The hint names the lever as the *screen's* parameter — `diameter`, not
+`element_params.diameter` — because the same name is the argument of the analysis function
+the screen calls. A caller holding a document resolves it: the lever as written, then under
+`element_params`, `constraints` and `acceptance`.
+
 ### Every screen records whether it has a lever
 
 `docs/api/repair-levers.txt` holds the decision for all 119 public screens.
