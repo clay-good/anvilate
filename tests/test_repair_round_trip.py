@@ -40,6 +40,8 @@ import re
 import sys
 from pathlib import Path
 
+import pytest
+
 _REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(_REPO / "tests"))
 
@@ -320,4 +322,96 @@ def test_every_repair_hint_lands_the_margin_as_the_reader_reads_it() -> None:
     assert len(systems) >= _PRINTED_SYSTEMS, (
         f"only {sorted(systems)} were read, so the conversion half of the question — "
         "rounding in the unit the figure is printed in — is not being asked"
+    )
+
+
+#: The example specs this drives, with a required factor high enough to fail them. Two of
+#: the seven move with `min_safety_factor`; the rest are unity-check documents, whose checks
+#: take their factor from the code they cite (see `tests/test_screening.py`).
+_DRIVEN = (
+    ("padeye", 6.0, "element_params.thickness"),
+    ("transmission_shaft", 4.0, "element_params.diameter"),
+)
+
+
+@pytest.mark.parametrize(("example", "required", "lever"), _DRIVEN)
+def test_an_agent_that_applies_the_step_reaches_a_clean_card(
+    example: str, required: float, lever: str, tmp_path, monkeypatch
+) -> None:
+    """The loop the library exists for, through the surface an agent actually calls.
+
+    Every piece of this is tested on its own — the inverse solves, the hint rounds, the
+    governing set collapses two hints to one, the step names the path the caller edits, the
+    spec validator reads a quantity. The CHAIN was not. So: `run_validation` on a document
+    that fails, read `next.steps`, parse the one `set` step the way an agent must (a
+    magnitude and a unit out of one string), write it at the dotted path, and call
+    `run_validation` again. The second card has to be clean.
+
+    It is driven through `handle_request`, not through `screen_spec`, because the step's
+    shape, the path it names and the figure it carries are all part of the reply and none of
+    them is checked by calling Python.
+    """
+    import json
+
+    import yaml
+
+    from anvilate.mcp import handle_request
+
+    monkeypatch.setenv("ANVILATE_OUT", str(tmp_path / "out"))
+
+    def call(document: dict) -> dict:
+        reply = handle_request(
+            {
+                "jsonrpc": "2.0",
+                "id": 1,
+                "method": "tools/call",
+                "params": {"name": "run_validation", "arguments": {"spec": document}},
+            }
+        )
+        assert "result" in reply and not reply["result"].get("isError"), reply
+        return json.loads(reply["result"]["content"][0]["text"])
+
+    path = _REPO / "examples" / f"{example}.spec.yaml"
+    document = yaml.safe_load(path.read_text(encoding="utf-8"))
+    document.setdefault("constraints", {})["min_safety_factor"] = {
+        "value": required,
+        "origin": "user_stated",
+    }
+
+    first = call(document)
+    failing = [e["name"] for e in first["scorecard"]["entries"] if e["status"] == "fail"]
+    assert failing, (
+        f"{example} passes at a required {required:g}, so this drives nothing — raise the "
+        "factor or pick another example"
+    )
+    steps = [s for s in first["next"]["steps"] if "set" in (s.get("arguments") or {})]
+    assert steps, f"{example} fails {failing} and offers no step that sets a value"
+
+    for step in steps:
+        where = step["arguments"]["set"]
+        assert where == lever or where.endswith(f".{lever.rsplit('.', 1)[-1]}"), (
+            f"the step names {where!r}, which is not the path this document holds the lever "
+            "at — an agent applying it literally would write a field nothing reads"
+        )
+        magnitude, _, unit = str(step["arguments"]["to"]).partition(" ")
+        node: object = document
+        parts = where.split(".")
+        for part in parts[:-1]:
+            assert isinstance(node, dict) and part in node, f"{where} is not in the document"
+            node = node[part]
+        assert isinstance(node, dict)
+        node[parts[-1]] = (
+            {"magnitude": float(magnitude), "unit": unit} if unit else float(magnitude)
+        )
+
+    second = call(document)
+    still = [
+        (e["name"], e.get("detail"))
+        for e in second["scorecard"]["entries"]
+        if e["status"] == "fail"
+    ]
+    assert not still, (
+        f"{example} was failing {failing}; applying every step the reply offered leaves "
+        f"{[name for name, _ in still]} failing. The steps are what an agent drives this "
+        "library with, and a step list that does not close the loop is a loop nothing closes"
     )

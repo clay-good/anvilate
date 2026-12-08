@@ -3041,3 +3041,90 @@ def test_every_repair_a_failing_card_offers_is_one_that_makes_the_check_pass():
     # A floor, not a count: a sweep that provokes no failure agrees with everything.
     assert applied >= 25, f"only {applied} repairs were applied; the sweep stopped provoking"
     assert not unrepaired, "repairs that did not repair:\n  " + "\n  ".join(sorted(unrepaired))
+
+
+_DECLARED_MINIMUM_NOT_USED = (
+    ("eurocode_beam", "EN 1993-1-1"),
+    ("timber_joist", "NDS 2018"),
+)
+
+
+@pytest.mark.parametrize(("example", "code"), _DECLARED_MINIMUM_NOT_USED)
+def test_a_declared_minimum_a_unity_check_cannot_use_says_so(example: str, code: str) -> None:
+    """A document declares `min_safety_factor` and a limit-state check does not use it.
+
+    The bound reaches a check by being passed to a screen that takes one, and thirteen of
+    the twenty-four screens do. A unity check does not: a Eurocode member and an NDS joist
+    are judged at 1.0 because the code's partial and adjustment factors already carry the
+    margin, and raising that to a declared 2.0 would count the margin twice. The number is
+    CORRECTLY not applied.
+
+    What was missing is saying so. A reader who writes `min_safety_factor: 2.0` on a
+    Eurocode spec got a PASS judged at 1.0 with nothing on the card to show their own bound
+    was not the one used — and the comment above `target_safety_factor` in `screening.py`
+    calls that the silent-drop shape the module spends its length refusing. This is its
+    sibling, and the note goes in the entry's own detail, which is the sentence every
+    surface prints.
+    """
+    import pathlib
+
+    import yaml
+
+    from anvilate.spec.validate import parse_spec
+
+    path = pathlib.Path(__file__).resolve().parent.parent / "examples" / f"{example}.spec.yaml"
+    document = yaml.safe_load(path.read_text(encoding="utf-8"))
+    document.setdefault("constraints", {})["min_safety_factor"] = {
+        "value": 2.0,
+        "origin": "user_stated",
+    }
+    card = screen_spec(parse_spec(document))
+
+    judged = [e for e in card.entries if e.required_safety_factor is not None]
+    assert judged, f"{example} judges nothing against a required factor"
+    for entry in judged:
+        assert entry.required_safety_factor < 2.0, (
+            f"{example} / {entry.name} now uses the declared 2.0, so this example no longer "
+            "has the shape this gate is about — find another unity-check example"
+        )
+        assert entry.detail is not None and "constraints.min_safety_factor" in entry.detail, (
+            f"{example} / {entry.name} was judged against "
+            f"{entry.required_safety_factor:g} while the document declares 2.0, and its "
+            "detail does not say so. That is a PASS a reader will read as meeting their "
+            "own bound"
+        )
+        assert "judged against 1, not the 2" in entry.detail
+        assert code in entry.detail, (
+            f"{example} / {entry.name} says the declared minimum was not used and not where "
+            "its own factor came from, which is the half a reader can act on"
+        )
+
+    # The note is only for a factor BELOW the declared one. A check whose own factor is
+    # higher has met the document's bound and then some.
+    document["constraints"]["min_safety_factor"] = {"value": 0.5, "origin": "user_stated"}
+    relaxed = screen_spec(parse_spec(document))
+    assert not [
+        e for e in relaxed.entries if "constraints.min_safety_factor" in (e.detail or "")
+    ], "a check stricter than the declared minimum is not a silent drop and needs no note"
+
+
+def test_a_screen_that_uses_the_declared_minimum_says_nothing_about_it() -> None:
+    """The other side: no note where the document's number IS the one judged against.
+
+    `lifting_lug`'s screen takes a required safety factor, so the declared 2.0 is what the
+    verdict used. A note there would tell a reader their bound was dropped when it was not —
+    and this is the assertion that keeps the rule from being "say it everywhere".
+    """
+    import pathlib
+
+    import yaml
+
+    from anvilate.spec.validate import parse_spec
+
+    path = pathlib.Path(__file__).resolve().parent.parent / "examples" / "padeye.spec.yaml"
+    document = yaml.safe_load(path.read_text(encoding="utf-8"))
+    document["constraints"]["min_safety_factor"] = {"value": 2.0, "origin": "user_stated"}
+    card = screen_spec(parse_spec(document))
+    judged = [e for e in card.entries if e.required_safety_factor is not None]
+    assert judged and all(e.required_safety_factor == 2.0 for e in judged)
+    assert not [e for e in card.entries if "constraints.min_safety_factor" in (e.detail or "")]

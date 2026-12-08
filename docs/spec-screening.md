@@ -196,6 +196,23 @@ are judged against one and have no default, so it is read from
 rather than screening against a figure this library made up — a safety factor nobody stated
 is the assumption least worth inventing.
 
+**And a check that cannot use it says so on its own line.** A unity check does not take a
+required factor: a Eurocode member and an NDS joist are judged against 1.0 because the
+code's partial and adjustment factors already carry the margin, and applying a declared 2.0
+on top would count that margin twice. So the document's number is correctly not used — and
+the entry now says which number it was judged against, that the document declares another,
+and where its own came from:
+
+```
+B1 shear … — judged against 1, not the 2 that constraints.min_safety_factor declares:
+this check takes its factor from EN 1993-1-1:2005 6.2.6, not from the document
+```
+
+It is said in the entry's detail, the sentence every surface prints, because a reader who
+declared 2.0 and reads a PASS has no other way to tell that their own bound was not the one
+used. A check whose own factor is *higher* than the declared minimum gets no note: it has
+met the document's bound and then some.
+
 ## What it still cannot do
 
 T0 reports the same way: the synchronous screen does not invoke the separate audited

@@ -1780,3 +1780,40 @@ a reason written under a new section heading would have attached to the entry ab
 `tests/test_ledger_parsers.py` holds the property rather than the three cases: a line the
 parser cannot read is refused, appending an entry changes nothing already parsed, and a
 section heading ends the entry above it. The next ledger written in this shape starts gated.
+
+## The constraint the document declares and no check uses
+
+Driving the repair loop end to end through the MCP surface — `run_validation`, read the
+step, apply it, `run_validation` again — turned up something the loop itself was fine with.
+To make an example fail I raised `constraints.min_safety_factor`, and for two of the seven
+example specs nothing moved. At a declared **50** the Eurocode beam and the NDS joist still
+reported every check judged against **1.0**.
+
+That is correct, and it is the kind of correct that needs saying. A unity check does not
+take a required safety factor: the code's partial factors (`gamma_M0`) and adjustment
+factors already carry the margin, so judging the utilization at 2.0 would count the margin
+twice. The number is deliberately not applied. What was missing was any sign of it. A
+reader who writes `min_safety_factor: 2.0` on a Eurocode spec got a PASS judged at 1.0 and
+nothing on the card to say their own bound was not the one used.
+
+The module already names this shape, one function away. Above `target_safety_factor`:
+
+> A spec that states the band and an element whose screen cannot use it is the
+> silent-drop shape this module spends its length refusing, so it is an entry rather than
+> a quietly ignored field.
+
+`max_safety_factor` was generalised for exactly this reason — it is applied to every entry
+rather than only the screens that happen to take the argument. Its sibling was left alone,
+because the answer there is not to apply the number but to report it. So `_attributed`,
+which already annotates an entry whose bound came from an industry profile, now adds one
+more note when the document's declared minimum is above what the entry was judged against:
+the figure used, the figure declared, and where the figure used came from.
+
+The restriction matters as much as the note. It fires only when the entry's own factor is
+**below** the declared minimum. A check stricter than the document asked for has met the
+bound and then some, and a note there would read as a warning about a check that is doing
+more than it was told. Three mutations prove the pair, including the comparison reversed.
+
+The loop that found it closes, by the way: the padeye at a required 6 returns
+`{"set": "element_params.thickness", "to": "36.01 mm"}`, and writing that back gives a
+clean card on the second call.

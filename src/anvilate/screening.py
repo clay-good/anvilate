@@ -870,12 +870,23 @@ def _attributed(
     stated: Provenanced[float] | None,
     band: Provenanced[float] | None,
 ) -> ScorecardEntry:
-    """``entry`` saying so when a bound it was judged against came from a profile.
+    """``entry`` saying so when a bound it was judged against came from a profile, or when
+    the document's declared minimum did not reach it.
 
     The required factor decides the verdict, and a profile supplied it rather than the
     engineer. That is said in the entry's own detail — the sentence every surface prints, the
     calculation report included — and not only in the document's metadata, where a reader of
     the verdict would never look.
+
+    The second note is the same principle on the document's own `min_safety_factor`. That
+    bound reaches a check by being passed to a screen that takes one, and thirteen of the
+    twenty-four screens do. A unity check does not: a Eurocode member and an NDS joist are
+    judged at 1.0 because the code's partial and adjustment factors already carry the
+    margin, and raising that to a declared 2.0 would count the margin twice. So the
+    document's number is CORRECTLY not applied — and saying nothing leaves a reader who
+    declared `min_safety_factor: 2.0` reading a PASS judged at 1.0 with no sign that their
+    own bound was not the one used. The comment above `target_safety_factor` calls that the
+    silent-drop shape this module spends its length refusing; this is its sibling.
     """
     notes = [
         f"the {what} was supplied by {bound.rationale}"
@@ -885,6 +896,21 @@ def _attributed(
         )
         if bound is not None and bound.origin is Origin.PROFILE_SUPPLIED and used is not None
     ]
+    required = entry.required_safety_factor
+    if stated is not None and required is not None and required < stated.value:
+        # Only BELOW the declared minimum. A check whose own factor is higher has met the
+        # document's bound and then some, and a note there would read as a warning about a
+        # check that is stricter than asked.
+        because = (
+            f"this check takes its factor from {str(entry.reference).strip()}, not from the "
+            "document"
+            if str(entry.reference or "").strip()
+            else "this check's screen does not take a required factor"
+        )
+        notes.append(
+            f"judged against {required:g}, not the {stated.value:g} that "
+            f"constraints.min_safety_factor declares: {because}"
+        )
     if not notes:
         return entry
     return entry.model_copy(update={"detail": f"{entry.detail} — {'; '.join(notes)}"})
