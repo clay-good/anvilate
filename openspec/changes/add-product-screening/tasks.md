@@ -16,7 +16,7 @@ reuses performance budgets, constraint topology, keepouts and the check dependen
       equilibrium
 - [x] 1.3 Indeterminacy named with redundant connections; downstream not evaluated;
       declared splits accepted with basis
-- [ ] 1.4 Part screens fed interface loads as dependent entries
+- [x] 1.4 Part screens fed interface loads as dependent entries
       (a caster's and a linear guide's rating read their load-path entry, and a rolling
       bearing's now does too, at document schema 1.21.0: `screening.mountings` says which
       axis an item is mounted on, so the path's vertical force is known to be a RADIAL load
@@ -39,8 +39,28 @@ reuses performance budgets, constraint topology, keepouts and the check dependen
       family is renamed, stops reading a force, or becomes fed fails too, and a third test
       adds a force-reading family to prove the census refuses it.
 
-      **Open**: a declaration of the direction a gas spring acts along, which would let it be
-      fed the way a bearing is)
+      That gas spring is now fed too, at document schema 1.25.0. `screening.lines_of_action`
+      declares the line a two-force item acts along, as any non-zero vector — only the
+      direction is read, so `[0, 0, 1]` and `[0, 0, 250]` are the same declaration and so is
+      a direction and its negative. A gas spring is pin-ended at both ends by construction,
+      so it is a two-force member and the force in it acts along that line, which is what its
+      rating rates. Equilibrium then **divides**: the axial force is the vertical share over
+      the vertical component of the unit line, because only the vertical part of the axial
+      force does the carrying. Upright the two are the same number; at 60° from vertical the
+      spring carries twice what it is handed. Projecting the share onto the line instead
+      would have reported half and passed a demand smaller than the real one, which is the
+      mistake this field exists to prevent — and it is the mistake a `Literal["x","y","z"]`
+      would have left unreachable, since the case a gas spring is bought for is assisting a
+      lid and a lid spring is inclined. A line lying in the horizontal plane carries no part
+      of a vertical load, so that is reported not evaluated rather than divided by zero: the
+      declaration and the path disagree, and which of them is wrong is not the screen's call.
+      A zero vector is refused; an infinite or undefined component already was, by the
+      document's own guard, so the field's validator does not claim it a second time.
+
+      The exemption ledger is now **empty**, and the census is a ratchet with the cap written
+      down: every force-reading family in the registry is fed. Emptying it took the gate's
+      second half with it, so the four ways an exemption rots are now a function run against
+      entries built to rot rather than a loop over nothing)
 
 - [x] 1.5 These checks reach a user and an agent
       (`product_screening` was called from tests and nothing else: no shipped surface ran

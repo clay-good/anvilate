@@ -1115,6 +1115,78 @@ _AXIS_RATED = {"ball_bearing": ("equivalent_load", "bearing rating life"),
                "roller_bearing": ("equivalent_load", "bearing rating life")}  # fmt: skip
 
 
+#: The families whose rating rates the force along the item's OWN line, which the product's
+#: vertical path crosses at whatever angle the design chose. A gas spring is pin-ended at
+#: both ends, so it is a two-force member: equilibrium gives its axial force as the vertical
+#: share divided by the vertical component of its unit line of action, not projected onto
+#: it. `screening.lines_of_action` is where a product says which way it points.
+_LINE_RATED = {"gas_spring": ("force", "gas spring force")}
+
+
+def _line_rated(record: Any, step: LoadStep, lines: Mapping[str, Any]) -> list[ScorecardEntry]:
+    """A two-force item on the load path, screened on the axial force its own line gives.
+
+    The path delivers a vertical share ``F``. A member whose force acts along its own line
+    can only carry that share with an axial force ``F / |n_z|``, where ``n_z`` is the
+    vertical component of its unit line of action: a division, because only the vertical
+    part of the axial force does the carrying. Upright, the two are the same number;
+    inclined 60° from vertical, the spring carries twice what it is asked to.
+
+    A line in the horizontal plane carries no part of a vertical load at all, so that is
+    reported as not evaluated rather than divided by zero — the declaration and the path
+    disagree, and which of them is wrong is not for this to decide. An item with no
+    declared line is not screened on a force whose direction nobody stated.
+    """
+    from .components import Demand, _rating_entries
+
+    demand_name, check = _LINE_RATED[record.family]
+    item = step.body.rpartition("/")[2]
+    family = record.family.replace("_", " ")
+    line = lines.get(item) or lines.get(step.body)
+    where = f"load path {step.body}"
+    if line is None:
+        return [ScorecardEntry(
+            name=f"{step.body} {check}", status=CheckStatus.NOT_EVALUATED,
+            detail=(f"not evaluated: '{where}' carries {step.carries_n:.4g} N, and nothing "
+                    f"says which way {item} points; a {family}'s rating rates the force "
+                    "along its own line, which a vertical load crosses at whatever angle "
+                    "the design chose"),
+            needs=(_need("screening.lines_of_action", f"the line this {family} acts along, "
+                         "with the source that states it", "[]", ()),),
+        )]  # fmt: skip
+    vertical = abs(line.unit[2])
+    if vertical == 0.0:
+        return [ScorecardEntry(
+            name=f"{step.body} {check}", status=CheckStatus.NOT_EVALUATED,
+            detail=(f"not evaluated: {item} is declared acting along "
+                    f"{list(line.direction)}, which lies in the horizontal plane and "
+                    f"carries no part of the {step.carries_n:.4g} N of '{where}'; the line "
+                    f"and the path disagree ({line.source})"),
+            needs=(_need("screening.lines_of_action", f"the line this {family} acts along, "
+                         "if the path through it is vertical", "[]", ()),),
+        )]  # fmt: skip
+    if step.status is CheckStatus.NOT_EVALUATED:
+        return [ScorecardEntry(
+            name=f"{step.body} {check}", status=CheckStatus.NOT_EVALUATED,
+            detail=f"reads '{where}', which is not evaluated: {step.note}",
+            needs=(_need("screening.splits", f"the share of the load this {family} carries",
+                         "[]", ()),),
+        )]  # fmt: skip
+    axial = step.carries_n / vertical
+    demand = Demand(name=demand_name, value=Quantity(magnitude=axial, unit="N"),
+                    source=(f"'{where}': {step.carries_n:.4g} N carried along "
+                            f"{list(line.direction)}, so {axial:.4g} N along its own line "
+                            f"({line.source})"))  # fmt: skip
+    found = []
+    for entry in _rating_entries(record, (demand,)):
+        if entry.name == check:
+            found.append(entry.model_copy(update={
+                "name": f"{step.body} {check}",
+                "detail": (f"{entry.detail}; reads '{where}' resolved onto its own line"),
+            }))  # fmt: skip
+    return found
+
+
 def _axis_rated(
     product: Product, record: Any, step: LoadStep, declared: Mapping[str, Any]
 ) -> list[ScorecardEntry]:
@@ -1187,8 +1259,10 @@ def _rated_from_path(
     used = _occurrences(product, shelf)
     definitions = _definitions(product, shelf)
     by_path = {path: definitions[key] for key, paths in used.items() for path in paths}
-    declared = {m.item: m for m in (product.screening.mountings
-                                    if product.screening is not None else ())}  # fmt: skip
+    screening = product.screening
+    declared = {m.item: m for m in (screening.mountings if screening is not None else ())}
+    lines = {line.item: line for line in
+             (screening.lines_of_action if screening is not None else ())}  # fmt: skip
     entries = []
     for step in steps:
         definition = by_path.get(step.body)
@@ -1197,6 +1271,9 @@ def _rated_from_path(
             continue
         if record.family in _AXIS_RATED:
             entries.extend(_axis_rated(product, record, step, declared))
+            continue
+        if record.family in _LINE_RATED:
+            entries.extend(_line_rated(record, step, lines))
             continue
         if record.family not in _PATH_RATED:
             continue

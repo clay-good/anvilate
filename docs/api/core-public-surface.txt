@@ -705,6 +705,7 @@ product.Limit
 product.ProductLoad
 product.Split
 product.Fastening
+product.LineOfAction
 product.Expansion
 product.Mounting
 product.Thermal

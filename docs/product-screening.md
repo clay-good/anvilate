@@ -246,13 +246,40 @@ entry asks for those — which is the difference from before, when it said only 
 product stated no load. A bearing on a declared drive train gets all three already, from
 the flow and the required output's life.
 
-Not yet built: side connections in the load path, catalog parts' own screens fed their
-loads, and fastener and tool counts.
+### A gas spring's load is divided by the angle it stands at
+
+A gas spring is pin-ended at both ends by construction, so it is a two-force member: the
+force in it acts along its own line, and that axial force is what its rating rates. The
+path still delivers a vertical share, so the two only meet once the product says which way
+the spring points. Nothing infers it — a gas spring's envelope is a cylinder, and which way
+the design pointed that cylinder is written nowhere in its own dimensions.
+
+```yaml
+lines_of_action:
+- {item: spring, direction: [1.732, 0, 1], source: the assembly drawing, sheet 3}
+```
+
+Only the direction is read, so `[0, 0, 1]` and `[0, 0, 250]` are the same declaration, and
+so are a direction and its negative: a line, not an arrow.
+
+| What the product says | What the spring's rating gets |
+| --- | --- |
+| nothing | not evaluated, naming `screening.lines_of_action` — a vertical load crosses the spring's line at whatever angle the design chose |
+| a line with a vertical component | the share **divided** by that component: upright, the same number; at 60° from vertical, twice it |
+| a line in the horizontal plane | not evaluated: such a line carries no part of a vertical load, so the declaration and the path disagree, and which of them is wrong is not for the screen to decide |
+
+The division is the point. Only the vertical part of the axial force does the carrying, so
+a spring leaning over carries **more** than the share it is handed, not less. Projecting the
+share onto the line instead would report half at 60° and pass a demand smaller than the
+real one.
+
+Not yet built: side connections in the load path, and catalog parts' own screens fed their
+loads.
 
 ## Which bought parts get the load they carry
 
 A purchased component's rating is only screened against the product's load path when the
-force the path delivers is the force that rating rates. Four families get it today, a ball
+force the path delivers is the force that rating rates. Five families get it today, a ball
 and a roller bearing sharing one rule:
 
 | Family | What it is fed | How the direction is known |
@@ -260,14 +287,10 @@ and a roller bearing sharing one rule:
 | Caster | the load its body carries | a caster is rated through its bottom contact |
 | Linear guide | the load its carriage carries | a carriage on a rail lying on its support |
 | Ball and roller bearing | the same load, as an equivalent load | `screening.mountings` says which axis it turns about; on a vertical one the force is a thrust and the entry says so rather than screening it |
+| Gas spring | the share resolved onto its own line | `screening.lines_of_action` says which way it points; a line in the horizontal plane carries no vertical load and the entry says so rather than screening it |
 
-**A gas spring is not fed, deliberately.** Its rating is its force along its own axis, and a
-product says nowhere which way the spring points — standing upright the path's vertical force
-is its axial force, and assisting a lid it is not. Screening the rating against that number
-would be screening it against something it does not rate. Declaring the direction a gas
-spring acts along would unblock it, and it would then be fed the way a bearing is.
-
-That list is held by a gate rather than by this page: a census over the component registry
-requires every family whose rating reads a force to be fed from the path or to appear among
-the stated exemptions, so a family added with a force rating fails until someone decides
-which it is. The gate reads the exemptions too, so one whose reason has expired fails.
+Every force-reading family in the registry is now fed. That list is held by a gate rather
+than by this page: a census over the component registry requires every family whose rating
+reads a force to be fed from the path or to appear among the stated exemptions, each with a
+written reason and a way out. The ledger of exemptions is empty and shrink-only, so a family
+added with a force rating fails until someone decides which it is.

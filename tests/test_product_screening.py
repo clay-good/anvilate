@@ -1643,21 +1643,123 @@ def test_a_mounting_states_one_axis_and_where_it_came_from():
         parse_product(document)
 
 
+def _sprung(direction: list[float] | None = None, *, force: float = 900.0) -> dict:
+    """The cart with a gas spring under the plate, acting along ``direction`` when stated.
+
+    A gas spring's rating rates the force along its own line, so the vertical share the
+    path hands it is that force only once something says which way it points.
+    """
+    from anvilate.units import Quantity
+    from test_components import _record
+
+    record = _record("gas_spring", {"force": _q(force, "N")})
+    record = record.model_copy(update={
+        "envelope": tuple(Quantity(magnitude=v, unit="mm") for v in (20, 20, 250)),
+        "mass": Quantity(magnitude=0.3, unit="kg"),
+    })  # fmt: skip
+    document = _carted(_THREE, ("right", "back"))
+    document["anvilate_product"] = "1.25.0"
+    document["definitions"].append({
+        "id": "spring", "identity": {"description": "gas spring", "source": "buy",
+                                     "part_number": "G-1"},
+        "component": record.model_dump(mode="json"),
+    })  # fmt: skip
+    document["instances"].append({"name": "spring", "item": "spring"})
+    document["mates"] += [
+        {"id": "spring-sit", "kind": "face_to_face",
+         "place": {"part": "spring", "face": "bottom"},
+         "on": {"part": "plate", "face": "top"}},
+        *({"id": f"spring-{f}", "kind": "edge_flush",
+           "place": {"part": "spring", "face": f},
+           "on": {"part": "plate", "face": f}} for f in ("right", "back")),
+    ]  # fmt: skip
+    if direction is not None:
+        document["screening"]["lines_of_action"] = [
+            {"item": "spring", "direction": direction, "source": "the assembly drawing, sheet 3"}
+        ]
+    return document
+
+
+def _spring_entry(document: dict):
+    report = product_screening(parse_product(document))
+    return next(e for e in report.entries if e.name.endswith("gas spring force"))
+
+
+def test_a_gas_spring_with_no_declared_line_is_not_screened_on_a_force_nobody_aimed():
+    """Its envelope is a cylinder, and which way the design pointed it is written nowhere.
+
+    The rating rates the force along the spring's own line; the path delivers a vertical
+    one. Feeding the vertical number in regardless would screen the rating against a
+    number that is not the one it rates.
+    """
+    entry = _spring_entry(_sprung())
+    assert entry.status is CheckStatus.NOT_EVALUATED
+    assert "nothing says which way spring points" in entry.detail
+    assert [n.declaration for n in entry.needs] == ["screening.lines_of_action"]
+
+
+def test_an_upright_gas_spring_carries_the_vertical_share_as_its_own_axial_force():
+    upright = _spring_entry(_sprung([0.0, 0.0, 1.0]))
+    assert upright.status is CheckStatus.PASS
+    assert "2.942 N carried along" in upright.detail
+    assert "so 2.942 N along its own line" in upright.detail
+    assert "resolved onto its own line" in upright.detail
+    # Only the direction is read, so a longer vector is the same declaration, and so is
+    # pointing the other way along the same line: a line, not an arrow.
+    for same in ([0.0, 0.0, 250.0], [0.0, 0.0, -1.0]):
+        assert "so 2.942 N along its own line" in _spring_entry(_sprung(same)).detail
+
+
+def test_an_inclined_gas_spring_carries_more_than_the_share_it_is_handed():
+    """A two-force member at 60° from vertical carries twice the vertical load as axial.
+
+    The division is the whole point of the declaration: only the vertical component of the
+    axial force does the carrying, so the axial force is the share divided by it, never the
+    share projected onto the line — projecting would have reported 1.471 N, half of what
+    arrived, and passed a smaller demand than the real one.
+    """
+    # cos 60 deg = 0.5, so the axial force is twice the 2.942 N the path hands it.
+    inclined = _spring_entry(_sprung([math.sqrt(3.0), 0.0, 1.0]))
+    assert inclined.status is CheckStatus.PASS
+    assert "2.942 N carried along" in inclined.detail  # the same share arrives
+    assert "so 5.884 N along its own line" in inclined.detail
+
+
+def test_a_gas_spring_in_the_horizontal_plane_cannot_carry_a_vertical_load():
+    """Not a division by zero, and not a verdict either: the two declarations disagree."""
+    entry = _spring_entry(_sprung([1.0, 0.0, 0.0]))
+    assert entry.status is CheckStatus.NOT_EVALUATED
+    assert "lies in the horizontal plane" in entry.detail
+    assert "the line and the path disagree" in entry.detail
+
+
+def test_a_line_of_action_is_a_non_zero_vector_declared_once():
+    with pytest.raises(ValueError, match="line of action"):
+        parse_product(_sprung([0.0, 0.0, 0.0]))
+    # An infinite or undefined component is refused by the document's own guard, before
+    # this field's validator runs — which is why that validator checks only for zero.
+    for unstateable in ([0.0, float("inf"), 1.0], [float("nan"), 0.0, 1.0]):
+        with pytest.raises(ValueError, match="not a number a document can state"):
+            parse_product(_sprung(unstateable))
+    document = _sprung([0.0, 0.0, 1.0])
+    document["screening"]["lines_of_action"] *= 2
+    with pytest.raises(ValueError, match="declare a line of action twice"):
+        parse_product(document)
+    document = _sprung([0.0, 0.0, 1.0])
+    del document["screening"]["lines_of_action"][0]["source"]
+    with pytest.raises(ValueError, match="source"):
+        parse_product(document)
+
+
 #: Families whose rating reads a force, which the product's vertical load path could in
 #: principle deliver, and which are deliberately **not** fed from it — each with the reason
 #: and what would change it. A family here is a stated decision, not an oversight.
-_NOT_FED_FROM_THE_PATH = {
-    "gas_spring": (
-        "a gas spring's rating is its force along its own axis, and a product says nowhere "
-        "which way the spring points. The vertical force the path delivers is its axial "
-        "force only if it stands upright, and a spring assisting a lid rarely does. Feeding "
-        "the path force in regardless would screen the rating against a number that is not "
-        "the one it rates. Reusing `screening.mountings.axis` was considered and rejected: "
-        "for a bearing that field means the axis it turns about, and giving one field a "
-        "second meaning for a second family is how a declaration stops being readable. "
-        "Unblocked by a declaration of the direction a gas spring acts along, which would "
-        "then be fed the same way `_axis_rated` feeds a bearing."
-    ),
+_NOT_FED_FROM_THE_PATH: dict[str, str] = {
+    # Empty, and it is a ratchet: an entry added here is a decision with a written reason,
+    # and `gas_spring` left it on 2026-12-08 when `screening.lines_of_action` gave the
+    # declaration its exemption named as the way out. Removing the last entry does not make
+    # the census pointless -- it is what makes it a gate rather than a list, since a new
+    # force-reading family now has nowhere to hide.
 }
 
 
@@ -1670,11 +1772,11 @@ def test_every_force_reading_family_is_either_fed_from_the_path_or_excused():
     relationship between the two tables and the registry.
 
     So this reads the registry and requires every force-reading family to be in one of the
-    two feeding tables or in `_NOT_FED_FROM_THE_PATH` with its reason written down. A new
+    three feeding tables or in `_NOT_FED_FROM_THE_PATH` with its reason written down. A new
     family fails here until someone decides which it is, which is the point.
     """
     from anvilate.components import FAMILY_RATINGS
-    from anvilate.product_screening import _AXIS_RATED, _PATH_RATED
+    from anvilate.product_screening import _AXIS_RATED, _LINE_RATED, _PATH_RATED
 
     force_reading = {
         family
@@ -1684,12 +1786,38 @@ def test_every_force_reading_family_is_either_fed_from_the_path_or_excused():
     assert len(force_reading) >= 5, (
         f"the census found only {sorted(force_reading)}; it has stopped looking"
     )
-    accounted = set(_PATH_RATED) | set(_AXIS_RATED) | set(_NOT_FED_FROM_THE_PATH)
+    accounted = set(_PATH_RATED) | set(_AXIS_RATED) | set(_LINE_RATED) | set(_NOT_FED_FROM_THE_PATH)
     unaccounted = sorted(force_reading - accounted)
     assert not unaccounted, (
         "these families' ratings read a force and nothing feeds them the load their body "
         f"carries, nor says why: {unaccounted}"
     )
+
+
+def _stale(family: str, reason: str, ratings, fed: set[str]) -> str | None:
+    """Why `family`'s exemption is no longer true, or ``None`` if it still is."""
+    if family not in ratings:
+        return f"{family} is excused and is not a family"
+    reads = ratings[family][1]
+    if not any(dimension == "[force]" for dimension in reads.values()):
+        return f"{family} is excused from being fed a force and no longer reads one"
+    if family in fed:
+        return f"{family} is both fed and excused from being fed"
+    # A reason is the whole value of the exemption, so it has to say something: what the
+    # rating actually rates, and what would unblock it.
+    if len(reason) <= 200:
+        return f"{family}'s reason is too short to be one"
+    if "Unblocked by" not in reason:
+        return f"{family}'s reason names no way out"
+    return None
+
+
+#: The most exemptions `_NOT_FED_FROM_THE_PATH` may hold. Shrink-only, with the reason for
+#: each drop written beside it.
+#:   1 -> 0, 2026-12-08: `gas_spring` was fed. Its exemption named its own way out -- a
+#:   declaration of the direction the spring acts along -- and `screening.lines_of_action`
+#:   is it, so the spring's axial force is now resolved from the vertical share it carries.
+_MOST_EXCUSES = 0
 
 
 def test_the_excuses_are_still_about_families_that_exist_and_still_read_a_force():
@@ -1698,24 +1826,49 @@ def test_the_excuses_are_still_about_families_that_exist_and_still_read_a_force(
     An exemption outlives its reason: the family is renamed, or gains a declaration that
     would let it be fed, or stops reading a force at all — and the entry sits there excusing
     something that is no longer true. Each one must still name a real family that still
-    reads a force and is still not in either feeding table.
+    reads a force and is still in none of the feeding tables.
+
+    The ledger is empty today, so the loop over it proves nothing on its own — that is why
+    `_stale` is a function and the four ways an exemption rots are exercised below against
+    entries built to rot. A census whose detector is never run is a census that passes
+    because it looked at nothing.
     """
     from anvilate.components import FAMILY_RATINGS
-    from anvilate.product_screening import _AXIS_RATED, _PATH_RATED
+    from anvilate.product_screening import _AXIS_RATED, _LINE_RATED, _PATH_RATED
 
+    assert len(_NOT_FED_FROM_THE_PATH) <= _MOST_EXCUSES, (
+        f"{len(_NOT_FED_FROM_THE_PATH)} families are excused from being fed the load they "
+        f"carry and the ledger allows {_MOST_EXCUSES}; feed it or raise the cap with the "
+        "reason written beside it"
+    )
+    fed = set(_PATH_RATED) | set(_AXIS_RATED) | set(_LINE_RATED)
     for family, reason in _NOT_FED_FROM_THE_PATH.items():
-        assert family in FAMILY_RATINGS, f"{family} is excused and is not a family"
-        reads = FAMILY_RATINGS[family][1]
-        assert any(dimension == "[force]" for dimension in reads.values()), (
-            f"{family} is excused from being fed a force and no longer reads one"
-        )
-        assert family not in _PATH_RATED and family not in _AXIS_RATED, (
-            f"{family} is both fed and excused from being fed"
-        )
-        # A reason is the whole value of the exemption, so it has to say something: what the
-        # rating actually rates, and what would unblock it.
-        assert len(reason) > 200, f"{family}'s reason is too short to be one"
-        assert "Unblocked by" in reason, f"{family}'s reason names no way out"
+        complaint = _stale(family, reason, FAMILY_RATINGS, fed)
+        assert complaint is None, complaint
+
+
+def test_the_four_ways_an_exemption_rots_are_each_caught():
+    """`_stale` run against each shape it exists to refuse, and against one that is fine."""
+    from anvilate.components import FAMILY_RATINGS
+    from anvilate.product_screening import _PATH_RATED
+
+    sound = (
+        "a gas spring's rating is its force along its own axis, and a product says nowhere "
+        "which way the spring points, so feeding the vertical path force in would screen "
+        "the rating against a number that is not the one it rates. This sentence is here "
+        "to be long enough to count as a reason, which is itself one of the four checks. "
+        "Unblocked by a declaration of the direction the spring acts along."
+    )
+    assert _stale("gas_spring", sound, FAMILY_RATINGS, set()) is None
+    assert "is not a family" in _stale("ion_drive", sound, FAMILY_RATINGS, set())
+    assert "no longer reads one" in _stale("other", sound, FAMILY_RATINGS, set())
+    assert "both fed and excused" in _stale(
+        "gas_spring", sound, FAMILY_RATINGS, set(_PATH_RATED) | {"gas_spring"}
+    )
+    assert "too short" in _stale("gas_spring", "it points sideways", FAMILY_RATINGS, set())
+    assert "names no way out" in _stale(
+        "gas_spring", sound.replace("Unblocked by", "Blocked by"), FAMILY_RATINGS, set()
+    )
 
 
 def test_a_family_added_with_a_force_rating_would_fail_the_gate():

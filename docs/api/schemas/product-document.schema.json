@@ -1220,6 +1220,44 @@
       "title": "Limit",
       "type": "object"
     },
+    "LineOfAction": {
+      "additionalProperties": false,
+      "description": "The line a two-force item pushes or pulls along, in the product's coordinates.\n\n``direction`` is any non-zero vector along that line; only its direction is read, so\n``[0, 0, 1]`` and ``[0, 0, 250]`` are the same declaration, and so are a direction and\nits negative — a line, not an arrow.\n\nA gas spring is the case this exists for. It is pin-ended at both ends by construction,\nso it is a two-force member: the force in it acts along its own line, and that axial\nforce is what its rating rates. The product's load path delivers a vertical share, and\nthe two only meet once the line is stated — a spring inclined at 60° from vertical\ncarries twice the vertical load it is asked to as axial force.\n\n**This is not** ``Mounting.axis``. That field is the axis a bearing turns about. And an\naxis-only declaration would be the wrong shape here anyway: the case a gas spring is\nbought for is assisting a lid, which is inclined, so ``x``, ``y`` or ``z`` would feed\nonly the rare upright one.\n\nNothing infers it. A gas spring's envelope is a cylinder, and which way the design\npointed that cylinder is not written anywhere in its own dimensions.",
+      "properties": {
+        "direction": {
+          "maxItems": 3,
+          "minItems": 3,
+          "prefixItems": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "title": "Direction",
+          "type": "array"
+        },
+        "item": {
+          "title": "Item",
+          "type": "string"
+        },
+        "source": {
+          "title": "Source",
+          "type": "string"
+        }
+      },
+      "required": [
+        "item",
+        "direction",
+        "source"
+      ],
+      "title": "LineOfAction",
+      "type": "object"
+    },
     "LinearPattern": {
       "additionalProperties": false,
       "description": "``count`` instances ``spacing`` apart along one of the parent's axes.",
@@ -2172,6 +2210,15 @@
           ],
           "default": null
         },
+        "lines_of_action": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/LineOfAction"
+          },
+          "maxItems": 256,
+          "title": "Lines Of Action",
+          "type": "array"
+        },
         "loads": {
           "default": [],
           "items": {
@@ -2689,7 +2736,7 @@
       "type": "object"
     }
   },
-  "$id": "urn:anvilate:schema:product-document:1.24.0",
+  "$id": "urn:anvilate:schema:product-document:1.25.0",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
   "description": "Anvilate product document: items defined once (a catalog part's Design Spec, a sub-product or a placeholder) with their identity, placed as instances singly or in patterns, located by mates onto the ground and the layout's datums, with the layout's driving parameters and named variants. Generated from anvilate.product.Product.",
@@ -2721,7 +2768,8 @@
         "1.21.0",
         "1.22.0",
         "1.23.0",
-        "1.24.0"
+        "1.24.0",
+        "1.25.0"
       ],
       "title": "Anvilate Product",
       "type": "string"
@@ -2853,5 +2901,5 @@
   ],
   "title": "Product",
   "type": "object",
-  "x-anvilate-version": "1.24.0"
+  "x-anvilate-version": "1.25.0"
 }

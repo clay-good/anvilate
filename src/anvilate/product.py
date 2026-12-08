@@ -68,6 +68,7 @@ from .scorecard import CheckStatus, Need, Scorecard, ScorecardEntry, ValueSource
 from .units import Quantity
 
 __all__ = [
+    "LineOfAction",
     "Fastening",
     "PRODUCT_VERSION",
     "ItemSource",
@@ -739,6 +740,55 @@ class Mounting(StatableModel):
     source: Provenance
 
 
+class LineOfAction(StatableModel):
+    """The line a two-force item pushes or pulls along, in the product's coordinates.
+
+    ``direction`` is any non-zero vector along that line; only its direction is read, so
+    ``[0, 0, 1]`` and ``[0, 0, 250]`` are the same declaration, and so are a direction and
+    its negative — a line, not an arrow.
+
+    A gas spring is the case this exists for. It is pin-ended at both ends by construction,
+    so it is a two-force member: the force in it acts along its own line, and that axial
+    force is what its rating rates. The product's load path delivers a vertical share, and
+    the two only meet once the line is stated — a spring inclined at 60° from vertical
+    carries twice the vertical load it is asked to as axial force.
+
+    **This is not** ``Mounting.axis``. That field is the axis a bearing turns about. And an
+    axis-only declaration would be the wrong shape here anyway: the case a gas spring is
+    bought for is assisting a lid, which is inclined, so ``x``, ``y`` or ``z`` would feed
+    only the rare upright one.
+
+    Nothing infers it. A gas spring's envelope is a cylinder, and which way the design
+    pointed that cylinder is not written anywhere in its own dimensions.
+    """
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+    states_requirements = True
+
+    item: Named
+    direction: tuple[float, float, float]
+    source: Provenance
+
+    @model_validator(mode="after")
+    def _a_direction(self) -> LineOfAction:
+        # Finiteness is not checked here: the document's own guard refuses an infinite or
+        # undefined number in any field before this runs, and a second message for the
+        # same mistake would only differ in wording. Zero is this field's own mistake --
+        # three zeros are a legal triple of numbers and not a direction.
+        if not any(self.direction):
+            raise _refuse(f"{self.item}'s line of action is {list(self.direction)}; it is a "
+                          "non-zero vector along the item's own line, such as [0, 0, 1]",
+                          subject="screening.lines_of_action")  # fmt: skip
+        return self
+
+    @property
+    def unit(self) -> tuple[float, float, float]:
+        """``direction`` scaled to unit length; the validator guarantees it has one."""
+        length = math.sqrt(sum(c * c for c in self.direction))
+        return (self.direction[0] / length, self.direction[1] / length,
+                self.direction[2] / length)  # fmt: skip
+
+
 class Fastening(StatableModel):
     """One fastener the product uses, how many of it, and the tool that drives it.
 
@@ -1082,6 +1132,9 @@ class Screening(StatableModel):
     # an instance and holds no interface, so nothing in the assembly says how many there
     # are or how many tools they take. Advisory, and read only by assembly economy.
     fasteners: tuple[Fastening, ...] = Field(default=(), max_length=256)
+    # The line each two-force item acts along, read where a rating rates an axial force
+    # and the path delivers a vertical one. A gas spring is why it exists.
+    lines_of_action: tuple[LineOfAction, ...] = Field(default=(), max_length=256)
 
     @model_validator(mode="after")
     def _dimensions(self) -> Screening:
@@ -1118,6 +1171,14 @@ class Screening(StatableModel):
             raise _refuse(f"fasteners {twice} are declared twice; each is one line with the "
                           "count of how many the product uses",
                           subject="screening.fasteners")  # fmt: skip
+        # One line per item: two lines would be two directions for one force, and nothing
+        # here chooses between them.
+        acting = [line.item for line in self.lines_of_action]
+        both = sorted({i for i in acting if acting.count(i) > 1})
+        if both:
+            raise _refuse(f"items {both} declare a line of action twice; each item acts "
+                          "along one line",
+                          subject="screening.lines_of_action")  # fmt: skip
         return self
 
 
@@ -1189,6 +1250,8 @@ class Product(StatableModel):
         "1.22.0",
         "1.23.0",
         "1.24.0",
+        # 1.25.0 adds screening.lines_of_action: the line a two-force item acts along.
+        "1.25.0",
     ] = PRODUCT_VERSION
     name: Named
     description: Provenance | None = None
