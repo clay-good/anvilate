@@ -673,9 +673,13 @@ class BeamMember(GuardedInputs):
     # A zero floor passes every frequency, so it is not a requirement; and a zero mass or
     # overhang leaves the case it selects with nothing to compute.
     positive_fields = ("length", "mass_per_length", "min_frequency", "overhang_length")
+    # `load_position` was declared here, on the ground that a position is measured either
+    # way from a datum. Nothing downstream accepts one: every offset-load case refuses a
+    # position outside (0, length), so the declaration only moved the refusal from this
+    # model -- which knows the span and can name the field with its own remedy -- into the
+    # beam module, raised from inside a screen that had already accepted the element.
     signed_fields = (
         "load",
-        "load_position",
         "pair_offset",
     )
 
@@ -935,6 +939,13 @@ def screen_beam_member(
         "extreme_fibre": member.section.extreme_fibre,
         "elastic_modulus": record.elastic_modulus.quantity,
     }
+    # Every limit state this screen reaches is a size: the bending stress, the peak
+    # shear and the deflection are all screened by magnitude, and `beam_member.load` is
+    # declared direction-free on that ground. Reading the size here rather than leaving
+    # the sign to be dropped later is what keeps the worked lines under the card
+    # agreeing with it -- the deflection line read -2.96296 mm under a card reporting
+    # 2.963 mm against its limit.
+    carried = _screened_magnitude(member.load)
     if member.support is Support.OVERHANG:
         overhang_common = {
             "back_span": member.length,
@@ -944,35 +955,35 @@ def screen_beam_member(
             "elastic_modulus": record.elastic_modulus.quantity,
         }
         if member.load_type is LoadType.POINT:
-            result = overhang_tip_load(force=member.load, **overhang_common)
+            result = overhang_tip_load(force=carried, **overhang_common)
         else:
-            result = overhang_uniform_load(distributed_load=member.load, **overhang_common)
+            result = overhang_uniform_load(distributed_load=carried, **overhang_common)
     elif member.pair_offset is not None:
         result = simply_supported_symmetric_point_loads(
-            force=member.load, load_offset=member.pair_offset, **common
+            force=carried, load_offset=member.pair_offset, **common
         )
     elif member.load_position is not None and member.load_type is LoadType.MOMENT:
         result = _OFFSET_MOMENT_CHECKS[member.support](
-            moment=member.load, load_position=member.load_position, **common
+            moment=carried, load_position=member.load_position, **common
         )
     elif member.load_position is not None:
         result = _OFFSET_POINT_CHECKS[member.support](
-            force=member.load, load_position=member.load_position, **common
+            force=carried, load_position=member.load_position, **common
         )
     elif member.load_type is LoadType.POINT:
-        result = _POINT_CHECKS[member.support](force=member.load, **common)
+        result = _POINT_CHECKS[member.support](force=carried, **common)
     elif member.load_type is LoadType.MOMENT:
-        result = _MOMENT_CHECKS[member.support](moment=member.load, **common)
+        result = _MOMENT_CHECKS[member.support](moment=carried, **common)
     elif member.load_type is LoadType.TRIANGULAR:
         checks = _MIRRORED_TRIANGULAR_CHECKS if member.triangle_mirrored else _TRIANGULAR_CHECKS
-        result = checks[member.support](peak_distributed_load=member.load, **common)
+        result = checks[member.support](peak_distributed_load=carried, **common)
     elif member.loaded_length is not None:
         checks = _CENTER_PATCH_CHECKS if member.patch_centered else _PARTIAL_UDL_CHECKS
         result = checks[member.support](
-            distributed_load=member.load, loaded_length=member.loaded_length, **common
+            distributed_load=carried, loaded_length=member.loaded_length, **common
         )
     else:
-        result = _DISTRIBUTED_CHECKS[member.support](distributed_load=member.load, **common)
+        result = _DISTRIBUTED_CHECKS[member.support](distributed_load=carried, **common)
 
     yield_allowable = design_allowable(
         record, "yield_strength", material_id=member.material, basis=required_basis
@@ -1480,6 +1491,11 @@ def _shear_entry(
             magnitude=factor * member.load.to("N/mm").magnitude * shear_length.to("mm").magnitude,
             unit="N",
         )
+    # The PEAK shear, which is a size: the entry screens it against 0.577*Fy and the sign
+    # tells a reader nothing about whether the web yields. `beam.max_transverse_shear_stress`
+    # keeps the sign for a direct caller, so the magnitude is taken here, beside the card
+    # that reads it -- the shear line printed -1 MPa under a safety factor of 144.25.
+    peak_shear = _screened_magnitude(peak_shear)
     shear = max_transverse_shear_stress(
         shear_force=peak_shear,
         area=member.section.area,
@@ -1941,8 +1957,17 @@ def screen_bolted_connection(
             ),
         )
 
+    # The two entries this load drives -- the bolt shear and the plate bearing -- screen a
+    # stress as a size, and their derivations printed the signed figure anyway: a plate
+    # bearing entry reporting a safety factor of 0.67 carried -375 MPa under it. The
+    # Section J3.10 tear-out DOES read the sign: a compressive load bears on the far side of
+    # the hole and tears nothing out, and it refuses one. So the magnitude is used here and
+    # `connection.load` is passed through to the tear-out, which is why this field is not
+    # declared direction-free and the element sign sweep still sees its sign.
+    carried = _screened_magnitude(connection.load)
+
     shear = bolt_shear_stress(
-        force=connection.load,
+        force=carried,
         diameter=connection.bolt_diameter,
         shear_planes=connection.shear_planes,
     )
@@ -1950,12 +1975,14 @@ def screen_bolted_connection(
     shear_yield = Quantity(magnitude=_SHEAR_YIELD_FRACTION * bolt_sy, unit="MPa")
 
     bearing = bearing_stress(
-        force=connection.load,
+        force=carried,
         diameter=connection.bolt_diameter,
         thickness=connection.plate_thickness,
     )
     load_symbol = SymbolValue(
-        symbol="P", description="load transferred by the connection", value=connection.load
+        symbol="P",
+        description="magnitude of the load transferred by the connection",
+        value=carried,
     )
     diameter_symbol = SymbolValue(
         symbol="d", description="bolt shank diameter", value=connection.bolt_diameter
@@ -2239,6 +2266,25 @@ class WeldedConnection(GuardedInputs):
         return self
 
 
+def _screened_magnitude(value: Quantity) -> Quantity:
+    """The magnitude of a figure the scorecard screens as a size.
+
+    `strength_scorecard` and `deflection_scorecard` read the magnitude of what they are
+    handed, which is right and is what five element fields are declared direction-free on
+    the strength of in tests/test_element_sign_sweep.py: a reversed transverse load bends
+    the beam just as hard, and a fillet weld's throat carries its load either way. The
+    DERIVATION under the card went on carrying the signed figure, so a card reporting
+    "deflection 2.963 mm vs limit 16.000 mm" sat directly above a worked line whose result
+    read -2.96296 mm, and a bending card with a safety factor of 9.38 above a peak stress
+    of -26.7 MPa. The screen reads the size, so the size is what it computes from.
+
+    Only for a check whose limit state does not see the direction. Where the sign IS read —
+    a bolt-hole tear-out that refuses a compressive load, a column in tension — the screen
+    passes the declared value through, and the element sign sweep holds that distinction.
+    """
+    return Quantity(magnitude=abs(value.magnitude), unit=str(value.unit))
+
+
 def screen_welded_connection(
     connection: WeldedConnection,
     *,
@@ -2250,16 +2296,19 @@ def screen_welded_connection(
     the allowable weld shear 0.6·F_EXX at ``required_safety_factor`` (AISC §J2.4).
     No material lookup is needed — the electrode strength is carried on the member.
     """
-    shear = fillet_weld_throat_stress(
-        force=connection.load,
-        leg_size=connection.leg_size,
-        length=connection.weld_length,
-    )
     # The throat carries the load either way it is applied, which is what
     # tests/test_element_sign_sweep.py declares about `welded_connection.load` and what
     # `fillet_weld_throat_stress` now reads. The derivation has to show the figure the
-    # formula used, or its substituted line does not evaluate to the stress printed under it.
-    carried = Quantity(magnitude=abs(connection.load.magnitude), unit=str(connection.load.unit))
+    # formula used, or its substituted line does not evaluate to the stress printed under
+    # it -- and the repair hint below has to use it too: `fillet_weld_leg_for_load` refuses
+    # a non-positive force, so a FAILING weld under a reversed load raised out of this
+    # screen rather than reporting the verdict its own card had already reached.
+    carried = _screened_magnitude(connection.load)
+    shear = fillet_weld_throat_stress(
+        force=carried,
+        leg_size=connection.leg_size,
+        length=connection.weld_length,
+    )
     allowable = Quantity(
         magnitude=_WELD_SHEAR_FRACTION * connection.electrode_strength.to("MPa").magnitude,
         unit="MPa",
@@ -2300,7 +2349,7 @@ def screen_welded_connection(
                     "leg_size",
                     direction=Direction.INCREASE,
                     value=fillet_weld_leg_for_load(
-                        force=connection.load,
+                        force=carried,
                         length=connection.weld_length,
                         allowable_shear=allowable,
                         required_safety_factor=required_safety_factor,
@@ -2733,12 +2782,17 @@ def screen_lifting_lug(
     width = lug.width.to("mm").magnitude
     hole = lug.hole_diameter.to("mm").magnitude
     thickness = lug.thickness.to("mm").magnitude
-    force = lug.load.to("N").magnitude
+    # A lifted load hangs one way, and both entries here are stresses screened as sizes:
+    # `lifting_lug.load` is declared direction-free. The derivations printed the signed
+    # figure, so a padeye card with a safety factor of 3.30 carried a net tension of
+    # -75.8 MPa under it.
+    carried = _screened_magnitude(lug.load)
+    force = carried.to("N").magnitude
 
     net_tension = Quantity(magnitude=force / ((width - hole) * thickness), unit="MPa")
-    bearing = bearing_stress(force=lug.load, diameter=lug.hole_diameter, thickness=lug.thickness)
+    bearing = bearing_stress(force=carried, diameter=lug.hole_diameter, thickness=lug.thickness)
 
-    load_symbol = SymbolValue(symbol="P", description="lifted load", value=lug.load)
+    load_symbol = SymbolValue(symbol="P", description="magnitude of the lifted load", value=carried)
     width_symbol = SymbolValue(symbol="W", description="lug width across the hole", value=lug.width)
     hole_symbol = SymbolValue(symbol="d", description="pin hole diameter", value=lug.hole_diameter)
     thickness_symbol = SymbolValue(

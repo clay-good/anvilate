@@ -402,7 +402,7 @@ governing formula, the values put into it, the result, and a line per symbol:
                    σ_t = 60.0 kN / ((120.00 mm − 40.00 mm) · 20.00 mm)
                    σ_t = 37.5 MPa
                  where:
-                   P = 60.0 kN  (lifted load)
+                   P = 60.0 kN  (magnitude of the lifted load)
                    W = 120.00 mm  (lug width across the hole)
                    d = 40.00 mm  (pin hole diameter)
                    t = 20.00 mm  (lug plate thickness)

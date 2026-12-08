@@ -1396,3 +1396,67 @@ So those 16 are a ledger with a written reason each —
    instead of the two real ones, in `dc_circuit` and `hall_effect`.
 
 The cap only comes down. A new split is a question to answer, not an entry to add.
+
+## The worked line that contradicts the card above it
+
+A scorecard screens a magnitude. `strength_scorecard` reads the size of the stress it is
+handed and `deflection_scorecard` the size of the deflection, which is right — a reversed
+transverse load bends the beam just as hard, and five element fields are declared
+direction-free on exactly that ground in
+[`tests/test_element_sign_sweep.py`](../tests/test_element_sign_sweep.py).
+
+The **derivation** printed under the verdict went on carrying the signed figure. Negate a
+signed field across the element corpus and twenty-two cards contradicted themselves:
+
+| the card said | the worked line under it ended at |
+| --- | --- |
+| `deflection 2.963 mm vs limit 16.000 mm` | δ = −2.96296 mm |
+| `safety factor 9.38 vs required minimum 2.00` | σ_b = −26.7 MPa |
+| `safety factor 0.67 vs required minimum 2.00` | σ_p = −375 MPa |
+| `safety factor 144.25 vs required minimum 2.00` | τ = −1 MPa |
+
+Nothing noticed, because each half was self-consistent. The card screened a magnitude; the
+line substituted its own inputs correctly and evaluated to its own printed result. The
+disagreement exists only *between* them, which is the same place the last chunk's findings
+lived.
+
+The fix is `_screened_magnitude` in `anvilate.packs.structural`, used by the four screens
+whose limit states are sizes — the beam member (bending, shear and deflection), the bolted
+connection (bolt shear and plate bearing), the lifting lug and the welded connection. The
+analysis functions underneath keep their signs, because a direct caller asking
+`cantilever_end_load` for a deflection wants to know which way the beam went. It is the
+screen, which has already decided to read a size, that computes one.
+
+### A screen that accepts its element and then refuses
+
+The same sweep, pushed harder, found a second thing. A repair hint runs only on a FAILING
+entry, so no card the corpus screens as declared reaches one. `screen_welded_connection`
+asks `fillet_weld_leg_for_load` for the leg that would meet the margin — and that inverse
+refuses a non-positive force. So a weld that **failed** under a reversed load raised out of
+the screen, losing the FAIL its own card had already reached along with the repair beside it.
+
+Three more came from the other direction: `feeder.reactance`, `retaining_wall.vertical_load`
+and `beam_member.load_position` were declared in `signed_fields`, which exempts a field from
+the model's own refuse-a-negative guard on the ground that its sign means something. Nothing
+downstream accepted the sign — every offset-load case refuses a position outside (0, length),
+and the voltage-drop and overturning relations refuse a negative reactance and a negative
+surcharge. The declaration bought nothing but a worse error: the same refusal, two layers
+down, out of a screen that had already accepted the element, instead of from the model that
+knows the span and can name the field with its own remedy.
+
+[`tests/test_card_derivation_agreement.py`](../tests/test_card_derivation_agreement.py)
+holds both: no card prints a negative figure as the result of a line it screened the
+magnitude of (one exemption, `pump_duty / NPSH margin`, because a negative margin is
+cavitation and the card reports the same signed figure), and a screen that accepts its
+element returns a card. Four mutations prove the first end and two the second.
+
+### The third end, written and thrown away
+
+A `ScorecardEntry` carrying a `comparison` states the figure it measured, so comparing that
+figure's sign against the worked result's looked sharper than reading the result alone. It
+**cannot fail.** Both numbers come from the same quantity — `deflection_scorecard` is handed
+`result.max_deflection` and the derivation is built from `result.max_deflection` — so they
+can only disagree if someone takes the magnitude of exactly one, which is not a mistake
+anybody makes. It passed every mutation that broke the gate beside it. A gate that cannot
+fail is worse than no gate, because the next reader counts it; it is written up here instead
+of shipped.

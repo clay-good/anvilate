@@ -3846,7 +3846,7 @@ def test_show_work_prints_the_worked_calculation_the_json_already_carried():
     assert "σ_t = P / ((W − d) · t)" in worked
     assert "σ_t = 60.0 kN / ((120.00 mm − 40.00 mm) · 20.00 mm)" in worked
     assert "where:" in worked
-    assert "P = 60.0 kN  (lifted load)" in worked
+    assert "P = 60.0 kN  (magnitude of the lifted load)" in worked
 
     # And a check with no derivation says so, rather than being left out — a check missing
     # from the listing reads as one whose formula was not worth showing. It used to read

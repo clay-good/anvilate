@@ -275,7 +275,10 @@ class RetainingWall(GuardedInputs):
     """
 
     model_config = ConfigDict(extra="forbid", frozen=True, arbitrary_types_allowed=True)
-    signed_fields = ("vertical_load",)
+    # A surcharge on a retaining wall bears down; the overturning and sliding checks refuse
+    # a non-positive vertical_load, so declaring it signed moved that refusal out of this
+    # model and into a screen that had already accepted the wall.
+    signed_fields = ()
     positive_fields = ("retained_height", "backfill_unit_weight")
 
     retained_height: Quantity

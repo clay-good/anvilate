@@ -22,7 +22,7 @@ PASS  padeye net tension
     σ_t = 11.24 kip / ((3.150 in − 0.984 in) · 0.472 in)
     σ_t = 11.0 ksi
   where:
-    P = 11.24 kip  (lifted load)
+    P = 11.24 kip  (magnitude of the lifted load)
     W = 3.150 in  (lug width across the hole)
     d = 0.984 in  (pin hole diameter)
     t = 0.472 in  (lug plate thickness)
@@ -36,7 +36,7 @@ FAIL  padeye pin bearing
     σ_p = 11.24 kip / (0.984 in · 0.472 in)
     σ_p = 24.2 ksi
   where:
-    P = 11.24 kip  (lifted load)
+    P = 11.24 kip  (magnitude of the lifted load)
     d = 0.984 in  (pin hole diameter)
     t = 0.472 in  (lug plate thickness)
     σ_p = 24.2 ksi  (pin bearing stress)

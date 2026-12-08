@@ -45,7 +45,12 @@ class Feeder(GuardedInputs):
     """
 
     model_config = ConfigDict(extra="forbid", frozen=True, arbitrary_types_allowed=True)
-    signed_fields = ("reactance",)
+    # A reactance is signed in the general case -- capacitive one way, inductive the other
+    # -- but not in this one: the voltage-drop relation here is written for an inductive
+    # feeder and `electrical` refuses a negative reactance outright. Declaring the field
+    # signed only exempted it from this model's guard so the refusal could come from two
+    # layers down, out of a screen that had already accepted the feeder.
+    signed_fields = ()
     positive_fields = ("load_power", "conductor_area", "one_way_length")
 
     load_power: Quantity

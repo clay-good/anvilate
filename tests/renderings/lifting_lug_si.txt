@@ -22,7 +22,7 @@ PASS  padeye net tension
     σ_t = 50.0 kN / ((80.00 mm − 25.00 mm) · 12.00 mm)
     σ_t = 75.8 MPa
   where:
-    P = 50.0 kN  (lifted load)
+    P = 50.0 kN  (magnitude of the lifted load)
     W = 80.00 mm  (lug width across the hole)
     d = 25.00 mm  (pin hole diameter)
     t = 12.00 mm  (lug plate thickness)
@@ -36,7 +36,7 @@ FAIL  padeye pin bearing
     σ_p = 50.0 kN / (25.00 mm · 12.00 mm)
     σ_p = 166.7 MPa
   where:
-    P = 50.0 kN  (lifted load)
+    P = 50.0 kN  (magnitude of the lifted load)
     d = 25.00 mm  (pin hole diameter)
     t = 12.00 mm  (lug plate thickness)
     σ_p = 166.7 MPa  (pin bearing stress)
