@@ -2255,6 +2255,11 @@ def screen_welded_connection(
         leg_size=connection.leg_size,
         length=connection.weld_length,
     )
+    # The throat carries the load either way it is applied, which is what
+    # tests/test_element_sign_sweep.py declares about `welded_connection.load` and what
+    # `fillet_weld_throat_stress` now reads. The derivation has to show the figure the
+    # formula used, or its substituted line does not evaluate to the stress printed under it.
+    carried = Quantity(magnitude=abs(connection.load.magnitude), unit=str(connection.load.unit))
     allowable = Quantity(
         magnitude=_WELD_SHEAR_FRACTION * connection.electrode_strength.to("MPa").magnitude,
         unit="MPa",
@@ -2264,7 +2269,11 @@ def screen_welded_connection(
         # through the weld, at 45° to the legs.
         symbolic="τ = P / (0.707 · w · L)",
         inputs=(
-            SymbolValue(symbol="P", description="load carried by the weld", value=connection.load),
+            SymbolValue(
+                symbol="P",
+                description="magnitude of the load carried by the weld",
+                value=carried,
+            ),
             SymbolValue(symbol="w", description="fillet leg size", value=connection.leg_size),
             SymbolValue(symbol="L", description="total weld length", value=connection.weld_length),
         ),

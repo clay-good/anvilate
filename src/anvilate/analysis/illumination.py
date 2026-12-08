@@ -229,6 +229,17 @@ def lumen_method_illuminance(
     if a <= 0:
         raise _illumination_refusal("area must be positive", subject="area", source=_ROOM_SOURCE)
     phi = lumens_per_luminaire.to("lumen").magnitude
+    # A luminaire cannot emit a negative luminous flux, and a negative illuminance is not a
+    # darker room: it is a number this module's own `diffuse_surface_luminance` and
+    # `illuminance_for_target_luminance` both refuse to be handed back. The lumen method's
+    # inverse, `lumen_method_luminaire_count`, has always refused a non-positive Φ; the
+    # forward direction took one and returned a lux figure with a minus sign on it.
+    if phi < 0:
+        raise _illumination_refusal(
+            f"lumens_per_luminaire must be non-negative; got {lumens_per_luminaire}",
+            subject="lumens_per_luminaire",
+            source=_LUMINAIRE_SOURCE,
+        )
     e = luminaire_count * phi * coefficient_of_utilization * light_loss_factor / a
     return Quantity(magnitude=e, unit="lux")
 

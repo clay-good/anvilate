@@ -181,6 +181,20 @@ def stress_intensity_factor(
         )
     sigma = remote_stress.to("MPa").magnitude
     a = crack_length.to("m").magnitude
+    # A mode-I stress intensity has no negative branch: under a compressive remote stress the
+    # crack faces close and carry the load, so there is no crack-tip singularity to amplify.
+    # The formula does not know that — it returned a negative K, which `strain_energy_release_rate`
+    # then squared back to a positive energy release rate for a crack that is not growing, and
+    # which read as "further from the toughness" in any comparison against K_IC. The module's
+    # own `critical_crack_length` and `crack_tip_plastic_zone_size` had both already decided this.
+    if sigma < 0:
+        raise _fracture_refusal(
+            f"remote_stress must be non-negative; a compressive remote stress closes the crack "
+            f"and drives no mode-I growth, so it has no stress-intensity factor; got "
+            f"{remote_stress}",
+            subject="remote_stress",
+            source=_STRESS_SOURCE,
+        )
     if a <= 0:
         raise _fracture_refusal(
             f"crack_length must be positive; got {crack_length}",
@@ -332,6 +346,16 @@ def strain_energy_release_rate(
     require_finite(poisson_ratio, name="poisson_ratio")
     k = stress_intensity.to("Pa*m**0.5").magnitude
     e = youngs_modulus.to("Pa").magnitude
+    # G = K²/E′ is even in K, so a negative stress intensity came back as the SAME energy
+    # release rate as the positive one — and `crack_tip_opening_displacement`, which divides
+    # this result by the yield strength, inherited it. `crack_tip_plastic_zone_size` refuses
+    # a negative K in this module already, in these words.
+    if k < 0:
+        raise _fracture_refusal(
+            f"stress_intensity must be non-negative; got {stress_intensity}",
+            subject="stress_intensity",
+            source=_STRESS_SOURCE,
+        )
     if e <= 0:
         raise _fracture_refusal(
             f"youngs_modulus must be positive; got {youngs_modulus}",

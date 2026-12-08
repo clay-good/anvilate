@@ -15495,7 +15495,7 @@ def test_every_power_transmission_refusal_site_is_structured():
             if isinstance(node.exc.func, ast.Name) and node.exc.func.id == "ValueError":
                 unstructured.append((relative, node.exc))
 
-    assert len(structured) == 131
+    assert len(structured) == 132
     assert unstructured == []
     for path, call in structured:
         assert {"subject", "source"} <= {keyword.arg for keyword in call.keywords}, (
@@ -15885,7 +15885,7 @@ def test_material_strengthening_refusals_carry_structured_remedies(
 @pytest.mark.parametrize(
     ("module_name", "helper_name", "site_count"),
     (
-        ("hall_petch", "_hall_petch_refusal", 7),
+        ("hall_petch", "_hall_petch_refusal", 8),
         ("creep", "_creep_refusal", 13),
     ),
 )

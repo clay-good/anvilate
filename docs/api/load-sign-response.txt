@@ -12,7 +12,7 @@
 #   other       the answer changes some other way (a non-linear term, a branch)
 #   shape       the answer's shape changed, which no caller can be expecting
 #
-# 3111 arguments reached: magnitude 60, other 104, refused 2834, signed 113.
+# 3111 arguments reached: magnitude 59, other 102, refused 2846, signed 104.
 
 accumulator.accumulator_size_for_volume | maximum_pressure | refused
 accumulator.accumulator_size_for_volume | minimum_pressure | refused
@@ -1127,11 +1127,11 @@ fastener.bolt_shear_stress | diameter | refused
 fastener.bolt_shear_stress | force | signed
 fastener.bolt_tensile_stress_area | nominal_diameter | refused
 fastener.bolt_tensile_stress_area | pitch | refused
-fastener.joint_separation_load | preload | signed
+fastener.joint_separation_load | preload | refused
 fastener.joint_stiffness_factor | bolt_stiffness | refused
 fastener.joint_stiffness_factor | member_stiffness | refused
 fastener.member_clamp_load_in_joint | external_load | other
-fastener.member_clamp_load_in_joint | preload | other
+fastener.member_clamp_load_in_joint | preload | refused
 fastener.member_stiffness_frustum | elastic_modulus | refused
 fastener.member_stiffness_frustum | grip_length | refused
 fastener.member_stiffness_frustum | nominal_diameter | refused
@@ -1142,7 +1142,7 @@ fastener.shear_lag_factor | connection_eccentricity | refused
 fastener.shear_lag_factor | connection_length | refused
 fastener.slip_critical_resistance | bolt_pretension | refused
 fastener.torque_for_preload | nominal_diameter | refused
-fastener.torque_for_preload | preload | signed
+fastener.torque_for_preload | preload | refused
 fatigue.estimated_endurance_limit | ultimate_strength | refused
 fatigue.gerber_safety_factor | alternating_stress | refused
 fatigue.gerber_safety_factor | endurance_limit | refused
@@ -1257,7 +1257,7 @@ fourbar.fourbar_transmission_angle | input_link | refused
 fourbar.fourbar_transmission_angle | output_link | refused
 fracture.charpy_toughness_estimate | charpy_energy | refused
 fracture.charpy_toughness_estimate | yield_strength | refused
-fracture.crack_tip_opening_displacement | stress_intensity | magnitude
+fracture.crack_tip_opening_displacement | stress_intensity | refused
 fracture.crack_tip_opening_displacement | yield_strength | refused
 fracture.crack_tip_opening_displacement | youngs_modulus | refused
 fracture.crack_tip_plastic_zone_size | stress_intensity | refused
@@ -1280,10 +1280,10 @@ fracture.paris_law_cycles_to_failure | initial_crack_length | refused
 fracture.paris_law_cycles_to_failure | stress_range | refused
 fracture.plane_strain_thickness_requirement | fracture_toughness | refused
 fracture.plane_strain_thickness_requirement | yield_strength | refused
-fracture.strain_energy_release_rate | stress_intensity | magnitude
+fracture.strain_energy_release_rate | stress_intensity | refused
 fracture.strain_energy_release_rate | youngs_modulus | refused
 fracture.stress_intensity_factor | crack_length | refused
-fracture.stress_intensity_factor | remote_stress | signed
+fracture.stress_intensity_factor | remote_stress | refused
 friction.force_to_slide_up_incline | weight | refused
 friction.friction_force | normal_force | refused
 fuel_cell.voltage_efficiency | cell_voltage | refused
@@ -1334,7 +1334,7 @@ gaussian_beam.rayleigh_range | beam_waist | refused
 gaussian_beam.rayleigh_range | wavelength | refused
 gear.agma_bending_stress | face_width | refused
 gear.agma_bending_stress | module | refused
-gear.agma_bending_stress | tangential_load | signed
+gear.agma_bending_stress | tangential_load | refused
 gear.agma_contact_stress | face_width | refused
 gear.agma_contact_stress | modulus_gear | refused
 gear.agma_contact_stress | modulus_pinion | refused
@@ -1342,7 +1342,7 @@ gear.agma_contact_stress | pinion_pitch_diameter | refused
 gear.agma_contact_stress | tangential_load | refused
 gear.agma_module_for_bending_stress | allowable_stress | refused
 gear.agma_module_for_bending_stress | face_width | refused
-gear.agma_module_for_bending_stress | tangential_load | signed
+gear.agma_module_for_bending_stress | tangential_load | refused
 gear.barth_velocity_factor | pitch_line_velocity | refused
 gear.bevel_gear_axial_load | tangential_load | signed
 gear.bevel_gear_radial_load | tangential_load | signed
@@ -1363,10 +1363,10 @@ gear.helical_gear_axial_thrust | tangential_load | signed
 gear.helical_gear_radial_load | tangential_load | signed
 gear.lewis_bending_stress | face_width | refused
 gear.lewis_bending_stress | module | refused
-gear.lewis_bending_stress | tangential_load | signed
+gear.lewis_bending_stress | tangential_load | refused
 gear.lewis_module_for_bending_stress | allowable_stress | refused
 gear.lewis_module_for_bending_stress | face_width | refused
-gear.lewis_module_for_bending_stress | tangential_load | signed
+gear.lewis_module_for_bending_stress | tangential_load | refused
 gear.spur_gear_contact_ratio | module | refused
 geotechnical.allowable_bearing_from_ultimate | ultimate_bearing_capacity | refused
 geotechnical.bearing_depth_factors | embedment_depth | refused
@@ -1455,7 +1455,7 @@ hall_effect.hall_voltage | carrier_density | refused
 hall_effect.hall_voltage | current | signed
 hall_effect.hall_voltage | flux_density | signed
 hall_effect.hall_voltage | thickness | refused
-hall_petch.hall_petch_grain_diameter_for_yield | friction_stress | other
+hall_petch.hall_petch_grain_diameter_for_yield | friction_stress | refused
 hall_petch.hall_petch_grain_diameter_for_yield | strengthening_coefficient | refused
 hall_petch.hall_petch_grain_diameter_for_yield | yield_strength | refused
 hall_petch.hall_petch_yield_strength | friction_stress | refused
@@ -1515,7 +1515,7 @@ illumination.illuminance_for_target_luminance | target_luminance | refused
 illumination.lighting_power_density | area | refused
 illumination.lighting_power_density | input_watts_per_luminaire | signed
 illumination.lumen_method_illuminance | area | refused
-illumination.lumen_method_illuminance | lumens_per_luminaire | signed
+illumination.lumen_method_illuminance | lumens_per_luminaire | refused
 illumination.lumen_method_luminaire_count | area | refused
 illumination.lumen_method_luminaire_count | lumens_per_luminaire | refused
 illumination.lumen_method_luminaire_count | target_illuminance | refused
@@ -3065,7 +3065,7 @@ weld.fillet_weld_directional_strength | length | refused
 weld.fillet_weld_leg_for_load | allowable_shear | refused
 weld.fillet_weld_leg_for_load | force | refused
 weld.fillet_weld_leg_for_load | length | refused
-weld.fillet_weld_throat_stress | force | signed
+weld.fillet_weld_throat_stress | force | magnitude
 weld.fillet_weld_throat_stress | leg_size | refused
 weld.fillet_weld_throat_stress | length | refused
 weld.weld_base_metal_shear_strength | base_thickness | refused

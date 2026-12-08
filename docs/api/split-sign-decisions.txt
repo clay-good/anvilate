@@ -1,0 +1,130 @@
+# An argument this library refuses in one of a module's functions and accepts in another.
+#
+# Read with docs/api/load-sign-response.txt, which records what every public analysis
+# function does with one negated argument. This file is the join of that census with
+# itself: where two functions of the SAME module take the SAME parameter and disagree
+# about whether its sign may be negative, the disagreement is written down here with the
+# reason it is right.
+#
+# A split is not a defect by itself. `torsion.shaft_diameter_for_torque` refuses a
+# reversed torque because it is sizing a shaft, and `shaft_twist_angle` keeps the sign
+# because which way the shaft turns is the answer. Both are correct, and the module is
+# inconsistent on purpose.
+#
+# A split IS a question, and the first fourteen rows it asked had wrong answers. Before
+# this file, one module's own inverse refused a non-positive luminous flux while the
+# forward lumen method took one and returned a negative illuminance; three of four
+# readers of a bolt `preload` accepted a clamp force that pulled the joint apart; a
+# negative remote stress returned a stress-intensity factor for a crack that is closed;
+# and `weld.fillet_weld_leg_for_load` told its caller, in the text of its own refusal,
+# that `fillet_weld_throat_stress` "refuses outright" a sign-reversed load -- which it
+# did not, it returned a negative stress that clears every allowable. Each is fixed; each
+# fix is a row of the census that moved.
+#
+# The gate in tests/test_split_sign_decisions.py reads the census, recomputes the splits,
+# and fails on a split that is not listed here as well as on a listed entry that is no
+# longer a split. A new split cannot ship without its reason being written, and a reason
+# cannot outlive the thing it explains.
+#
+# Format: a `<module> | <argument>` line, then its reason indented beneath. The reason
+# must name at least one of the functions on each side of the split, so that it is about
+# this disagreement and not about signs in general.
+
+cooling_tower | cold_water_temperature
+    `cooling_tower_range` takes the cold water as one end of a difference, hot minus
+    cold, and a negative range is a tower warming its water -- a reading worth returning.
+    `cooling_tower_approach` refuses, but not over the sign: it refuses because the cold
+    water came out at or below the wet bulb, which is colder than the air can make it.
+
+dc_circuit | current
+    `resistive_power` squares the current (I^2*R), so its sign leaves the formula on its
+    own and reversed current dissipates the same watts. `ohms_law_voltage` reads a current
+    as a magnitude and refuses a negative one rather than return a negative voltage.
+
+dc_dc_converter | input_voltage
+    `buck_output_voltage` and its boost and buck-boost siblings multiply the input by a
+    duty cycle and carry its sign, so a negative rail returns a negative output. The three
+    duty-cycle inverses, `buck_duty_cycle_for_output` among them, divide by the input and
+    refuse a non-positive one. These topologies are written for a positive input; refusing
+    it in the forward direction too would be a design decision rather than a correction,
+    so the asymmetry is recorded instead of resolved.
+
+gear | tangential_load
+    `lewis_bending_stress`, `agma_contact_stress` and the two sizing inverses refuse a
+    negative load: a tooth is rated on the magnitude of what it carries, and reversing the
+    drive loads the other flank of the same tooth. `helical_gear_axial_thrust`,
+    `gear_radial_load` and the four other resolution forms keep the sign, because the
+    direction of the thrust the bearings take is the answer they are asked for.
+
+hall_effect | current
+    `hall_voltage` is signed because its polarity IS the measurement -- it is what tells a
+    user whether the carriers are electrons or holes -- and `hall_carrier_density` follows
+    it. `hall_flux_density_from_voltage` divides by the excitation current and refuses a
+    non-positive one.
+
+optics | focal_length
+    `lens_power` is signed on purpose: P = 1/f is negative for a diverging lens, which is
+    how such a lens is specified. `thin_lens_image_distance`, `hyperfocal_distance` and
+    `lens_f_number` refuse a non-positive focal length, so a diverging lens cannot be
+    imaged or stopped down here. That is a gap rather than a wrong answer, and the gap is
+    a missing function, not a missing sign.
+
+piezoelectric | charge_coefficient
+    `piezoelectric_charge` is signed because d33 carries the sign of the poling direction
+    and the charge follows it. `piezoelectric_force_from_charge` divides by the
+    coefficient and refuses a non-positive one.
+
+pipe_flow | pressure_drop
+    `hagen_poiseuille_flow_rate` is signed: a negative pressure drop is laminar flow the
+    other way along the tube, which is the answer. `hagen_poiseuille_radius_for_flow` is
+    sizing a tube and refuses a non-positive drop.
+
+pipe_flow | velocity
+    `wall_shear_stress` squares the velocity, so reversed flow scrubs the wall just as
+    hard. `reynolds_number`, `darcy_weisbach_head_loss`, `minor_loss_head` and
+    `cavitation_number` refuse a non-positive velocity rather than return a negative
+    Reynolds number or a head loss that adds energy to the flow.
+
+pressure_vessel | pressure
+    `thin_wall_sphere_stress` and `thin_wall_sphere_diametral_growth` carry the sign, and
+    the compressive membrane stress an external pressure produces is correct as far as it
+    goes -- but it is not the governing check: an externally pressurised shell buckles
+    long before its membrane stress matters, and this module has no external-pressure
+    rule. `asme_cylinder_thickness` and the six other wall-sizing forms refuse a
+    non-positive pressure outright.
+
+psychrometrics | temperature
+    `moist_air_enthalpy` measures from a 0 degC datum, so a sub-zero dry-bulb is ordinary
+    air and the enthalpy goes negative with it. `saturation_vapor_pressure` and
+    `moist_air_specific_volume` need an absolute temperature and refuse one at or below
+    absolute zero.
+
+temperature_sensor | reference_temperature
+    `thermocouple_voltage` and `thermocouple_temperature_from_voltage` work in differences
+    from a reference junction, which may sit below zero on any scale a user writes it in.
+    `rtd_resistance` and the three other calibrated forms read the reference as an
+    absolute temperature and refuse one at or below absolute zero.
+
+thermal | temperature_difference
+    `grashof_number`, `richardson_number` and `marangoni_number` carry the sign, because a
+    negative difference is a surface being cooled by the fluid rather than heating it.
+    `brinkman_number` refuses a non-positive one: it is the ratio of viscous heating to
+    conducted heat, and a zero or reversed difference has no conduction to be a ratio of.
+
+thermal | thermal_expansion_coefficient
+    `grashof_number` and `richardson_number` carry the sign, and a negative expansion
+    coefficient is real -- water below 4 degC contracts as it warms. The three natural
+    convection coefficients, `vertical_plate_natural_convection_coefficient` among them,
+    refuse it: their correlations were fitted to buoyancy that rises, and the module has
+    no fit for the inverted case.
+
+torsion | torque
+    `shaft_twist_angle` and the three other twist angles keep the sign, because which way
+    the shaft turns is the answer. `shaft_torsional_stress` and the other peak-stress
+    forms read the magnitude -- a reversed torque is the same peak shear -- and
+    `shaft_diameter_for_torque` is sizing a shaft and refuses a negative torque outright.
+
+weld | force
+    `fillet_weld_throat_stress` reads the magnitude: the throat carries the load either
+    way it is applied. `fillet_weld_leg_for_load` is sizing a weld and refuses a
+    non-positive load, because a zero load sized a weld of no size at all.

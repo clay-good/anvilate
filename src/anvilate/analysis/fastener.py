@@ -223,6 +223,7 @@ def torque_for_preload(
     """
     require_finite(nut_factor, name="nut_factor")
     _require(preload, "[force]", "preload")
+    _require_clamping(preload)
     _require(nominal_diameter, "[length]", "nominal_diameter")
     if nominal_diameter.magnitude <= 0:
         raise _fastener_refusal(
@@ -1195,6 +1196,7 @@ def bolt_load_in_joint(
     """
     require_finite(stiffness_factor, name="stiffness_factor")
     _require(preload, "[force]", "preload")
+    _require_clamping(preload)
     _require(external_load, "[force]", "external_load")
     _check_factor(stiffness_factor)
     _check_joint_not_separated(
@@ -1223,6 +1225,7 @@ def member_clamp_load_in_joint(
     """
     require_finite(stiffness_factor, name="stiffness_factor")
     _require(preload, "[force]", "preload")
+    _require_clamping(preload)
     _require(external_load, "[force]", "external_load")
     _check_factor(stiffness_factor)
     fm = preload.to("N").magnitude - (1.0 - stiffness_factor) * external_load.to("N").magnitude
@@ -1240,6 +1243,7 @@ def joint_separation_load(*, preload: Quantity, stiffness_factor: float) -> Quan
     """
     require_finite(stiffness_factor, name="stiffness_factor")
     _require(preload, "[force]", "preload")
+    _require_clamping(preload)
     _check_factor(stiffness_factor)
     p0 = preload.to("N").magnitude / (1.0 - stiffness_factor)
     return Quantity(magnitude=p0, unit="N")
@@ -1251,6 +1255,25 @@ def _check_factor(stiffness_factor: float) -> None:
             f"stiffness_factor (joint constant C) must lie in (0, 1); got {stiffness_factor}",
             subject="stiffness_factor",
             source=_GEOMETRY_SOURCE,
+        )
+
+
+def _require_clamping(preload: Quantity) -> None:
+    """A preload is the clamp a tightened bolt puts into the joint, and tightening cannot pull.
+
+    `bolt_load_in_joint` already refuses a negative preload, by way of its separation check —
+    a joint whose clamp starts below zero is already open. The module's other three readers of
+    the same parameter did not say so: `joint_separation_load` returned a NEGATIVE separation
+    load, which reads as a joint that opens under a compressive pull rather than one that is
+    open before any load arrives, and `torque_for_preload` returned a negative tightening
+    torque, which is not an instruction a shop can follow.
+    """
+    if preload.to("N").magnitude < 0:
+        raise _fastener_refusal(
+            f"preload is the clamp force a tightened bolt leaves in the joint and cannot be "
+            f"negative; got {preload}",
+            subject="preload",
+            source=_LOAD_SOURCE,
         )
 
 

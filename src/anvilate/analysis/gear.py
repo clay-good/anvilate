@@ -426,6 +426,24 @@ def barth_velocity_factor(*, pitch_line_velocity: Quantity, quality: str = "cut"
     return (a + (sqrt(v) if use_sqrt else v)) / a
 
 
+def _require_rated_load(tangential_load: Quantity) -> None:
+    """A tooth is rated on the magnitude of the load it carries, not on which way it turns.
+
+    `agma_contact_stress` already refuses a negative tangential load in this module, because
+    sigma_c grows with the square root of it. The bending forms have no square root and so said
+    nothing: a reversed drive returned a NEGATIVE root stress, which clears any allowable it is
+    screened against, and the two sizing inverses returned a negative module — a tooth size no
+    cutter can make. Reversing the drive loads the other flank of the same tooth, so the rating
+    is the same; it is the sign that is not an input here.
+    """
+    if tangential_load.to("N").magnitude < 0:
+        raise _drive_refusal(
+            f"tangential_load must be non-negative (state its magnitude); got {tangential_load}",
+            subject="tangential_load",
+            source=_GEAR_RATING_SOURCE,
+        )
+
+
 def lewis_bending_stress(
     *,
     tangential_load: Quantity,
@@ -445,6 +463,7 @@ def lewis_bending_stress(
     """
     require_finite(form_factor, name="form_factor")
     _require(tangential_load, "[force]", "tangential_load")
+    _require_rated_load(tangential_load)
     _require(module, "[length]", "module")
     _require(face_width, "[length]", "face_width")
     if module.to("mm").magnitude <= 0:
@@ -486,6 +505,7 @@ def lewis_module_for_bending_stress(
     """
     require_finite(form_factor, name="form_factor")
     _require(tangential_load, "[force]", "tangential_load")
+    _require_rated_load(tangential_load)
     _require(face_width, "[length]", "face_width")
     _require(allowable_stress, "[pressure]", "allowable_stress")
     if face_width.to("mm").magnitude <= 0:
@@ -544,6 +564,7 @@ def agma_bending_stress(
     require_finite(load_distribution_factor, name="load_distribution_factor")
     require_finite(rim_thickness_factor, name="rim_thickness_factor")
     _require(tangential_load, "[force]", "tangential_load")
+    _require_rated_load(tangential_load)
     _require(module, "[length]", "module")
     _require(face_width, "[length]", "face_width")
     if module.to("mm").magnitude <= 0:
@@ -621,6 +642,7 @@ def agma_module_for_bending_stress(
     require_finite(load_distribution_factor, name="load_distribution_factor")
     require_finite(rim_thickness_factor, name="rim_thickness_factor")
     _require(tangential_load, "[force]", "tangential_load")
+    _require_rated_load(tangential_load)
     _require(face_width, "[length]", "face_width")
     _require(allowable_stress, "[pressure]", "allowable_stress")
     if face_width.to("mm").magnitude <= 0:

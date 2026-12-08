@@ -1325,3 +1325,74 @@ ends, because a census has three ways to lie:
 3. **The floor and the resolvability** — at least 3,000 arguments reached, every row naming a
    public function and one of its own parameters. The binder reaches what it can reach, so a
    harness that broke would write a short file and agree with it.
+
+## One module, two answers about the same sign
+
+A census answers the question it was asked. The useful thing about having one committed is
+that it can be asked a *second* question, by joining it with itself.
+
+Take [`docs/api/load-sign-response.txt`](api/load-sign-response.txt), group its rows by
+module and argument, and look for an argument that one function of a module **refuses** a
+negative value for while another function of the same module accepts one. Twenty-one
+arguments were split that way. Fourteen rows of the census moved as a result:
+
+- `illumination.lumen_method_illuminance` returned a **negative illuminance** for a negative
+  luminous flux, while the module's own inverse, `lumen_method_luminaire_count`, had always
+  refused a non-positive Φ, and `diffuse_surface_luminance` refuses to be *handed* a negative
+  illuminance. The module had decided; one function of five never said so.
+- Three of the four readers of a bolt `preload` accepted a negative clamp force.
+  `bolt_load_in_joint` refuses it, by way of its separation check — a joint whose clamp starts
+  below zero is already open. `joint_separation_load` returned a negative separation load, and
+  `torque_for_preload` a negative tightening torque, which is not an instruction a shop can
+  follow.
+- `fracture.stress_intensity_factor` returned a **negative K** for a compressive remote
+  stress. Under compression the crack faces close and carry the load; there is no crack-tip
+  singularity to amplify. `strain_energy_release_rate` then squared that K back to a positive
+  energy release rate for a crack that is not growing, and `crack_tip_opening_displacement`
+  divided *that* by a yield strength. The module's `critical_crack_length` and
+  `crack_tip_plastic_zone_size` had both already decided the question.
+- Four `gear` forms rated a tooth on a **signed** tangential load, beside a fifth,
+  `agma_contact_stress`, that refuses one — and says why in a comment: σ_c grows with the
+  square root of the load. The bending forms have no square root and so said nothing. A
+  reversed drive returned a negative root stress, which clears any allowable it is screened
+  against, and the two sizing inverses returned a negative module: a tooth size no cutter can
+  make. Reversing the drive loads the other flank of the same tooth, so the rating is the same.
+- `weld.fillet_weld_leg_for_load` told its caller, in the text of its own refusal, that
+  `fillet_weld_throat_stress` "refuses outright" a sign-reversed load. It did not. It returned
+  a negative throat stress, which clears every allowable. The throat carries the load either
+  way it is applied — which the element sign sweep had already **declared**, in
+  `_DIRECTION_FREE`: "a fillet weld's throat shear does not depend on its direction". The
+  screen implemented that by reading the magnitude of the stress it was handed, so the card
+  was right and the declaration passed; the stress function underneath kept the sign. It is
+  the magnitude now, the refusal message says what is true, and `screen_welded_connection`
+  shows the figure the formula used, so its substituted line evaluates to the stress printed
+  under it.
+
+### A split is a question, not a defect
+
+The remaining 16 splits are right, and the same module being inconsistent is the *reason*
+they are right. `torsion.shaft_diameter_for_torque` refuses a reversed torque because it is
+sizing a shaft; `shaft_torsional_stress` reads the magnitude because a reversed torque is the
+same peak shear; `shaft_twist_angle` keeps the sign because which way the shaft turns is the
+answer. Three answers, one parameter, one module, all correct.
+
+So those 16 are a ledger with a written reason each —
+[`docs/api/split-sign-decisions.txt`](api/split-sign-decisions.txt) — and
+[`tests/test_split_sign_decisions.py`](../tests/test_split_sign_decisions.py) is its gate:
+
+1. **Both ways.** An unlisted split fails, and so does a listed entry that is no longer one.
+   A reason cannot outlive the thing it explains.
+2. **Each reason names a function from each side.** This is the one check that makes a reason
+   specific rather than an essay about signs: naming what refuses *and* what does not forces
+   the writer to have looked at both, and leaves the next reader somewhere to go.
+3. **The entries that carry a judgement are pinned**, and so is the closure of the fourteen.
+   The ledger is hand-written while the census is generated, so the way to defeat end (1) is
+   to revert a fix, regenerate the census, and write a fresh entry for the split that reopens.
+   That was done, for the lumen method, and end (3) caught it.
+4. **The detector is tested on four censuses it has to read correctly**, including the one
+   that matters: the same argument name in two different modules is two arguments, not a
+   split. `current` reaches eleven modules that share nothing but the word, and ten of them
+   refuse a negative one; keyed on the argument alone that would read as one large split
+   instead of the two real ones, in `dc_circuit` and `hall_effect`.
+
+The cap only comes down. A new split is a question to answer, not an entry to add.

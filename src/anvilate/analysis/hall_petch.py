@@ -115,6 +115,16 @@ def hall_petch_grain_diameter_for_yield(
     sigma_0 = friction_stress.to("Pa").magnitude
     k = strengthening_coefficient.to("Pa*m**0.5").magnitude
     sigma_y = yield_strength.to("Pa").magnitude
+    # `hall_petch_yield_strength`, the forward relation this inverts, refuses a negative
+    # friction stress. The inverse did not, and a negative sigma_0 widens the gap it divides
+    # the strengthening coefficient by: the grain diameter came back SMALLER than the truth,
+    # which is a finer grain than the process must actually reach.
+    if sigma_0 < 0:
+        raise _hall_petch_refusal(
+            "friction_stress must be non-negative",
+            subject="friction_stress",
+            source=_HALL_PETCH_MATERIAL_SOURCE,
+        )
     if k <= 0:
         raise _hall_petch_refusal(
             "strengthening_coefficient must be positive",

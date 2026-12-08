@@ -108,7 +108,13 @@ def fillet_weld_throat_stress(
             source=_WELD_GEOMETRY_SOURCE,
         )
     throat_area = FILLET_THROAT_FACTOR * w * length_mm  # mm²
-    return Quantity(magnitude=force.to("N").magnitude / throat_area, unit="MPa")
+    # The throat carries the load either way it is applied, so the shear stress on it is a
+    # magnitude: a reversed load returned a NEGATIVE throat stress, which clears every
+    # allowable it is screened against. `fillet_weld_leg_for_load`, the sizing inverse, said
+    # in its own refusal message that this function "refuses outright" a sign-reversed load.
+    # It did not; it is the reading that has no sign, following the fix torsion.py took for
+    # its peak shear stresses while leaving its twist angles signed.
+    return Quantity(magnitude=abs(force.to("N").magnitude) / throat_area, unit="MPa")
 
 
 def fillet_weld_leg_for_load(
@@ -156,9 +162,10 @@ def fillet_weld_leg_for_load(
     if force.to("N").magnitude <= 0:
         raise _weld_refusal(
             f"force must be positive to size a weld; got {force}. A sign-reversed load "
-            f"returned a NEGATIVE leg, which fillet_weld_throat_stress — the forward "
-            f"check this function inverts — refuses outright, and a zero load sized a "
-            f"weld of no size at all.",
+            f"returned a NEGATIVE leg, and a zero load sized a weld of no size at all. "
+            f"fillet_weld_throat_stress — the forward check this function inverts — rates "
+            f"the throat on the load's magnitude, and a reversed load needs the same weld, "
+            f"so state the magnitude here.",
             subject="force",
             source=_WELD_LOAD_SOURCE,
         )

@@ -50,7 +50,7 @@ PASS  padeye_weld weld shear
     τ = 11.24 kip / (0.707 · 0.315 in · 6.299 in)
     τ = 8.01 ksi
   where:
-    P = 11.24 kip  (load carried by the weld)
+    P = 11.24 kip  (magnitude of the load carried by the weld)
     w = 0.315 in  (fillet leg size)
     L = 6.299 in  (total weld length)
     τ = 8.01 ksi  (shear stress on the effective throat)
