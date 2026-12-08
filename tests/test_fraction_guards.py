@@ -1087,6 +1087,29 @@ _ANGLE = "angle"
 _RECORDS = re.compile(r"(?:tuple\[(\w+), \.\.\.\]|(\w+))")
 
 
+#: A sequence of quantities or of plain numbers, as a required parameter spells one. The
+#: three spellings are one declaration: a function asking for a list of band levels, a
+#: tuple of ply angles and a sequence of segment lengths all want several of one thing.
+_SEQUENCE = re.compile(r"(?:Sequence|list|tuple)\[(Quantity|float|int)(?:, \.\.\.)?\]")
+
+
+def _probe_sequence(spelled: str, dimension: str | None, count: int) -> tuple | None:
+    """``count`` items for a required sequence parameter, or ``None`` if it is not one.
+
+    22 functions took a `Sequence[Quantity]` and 13 a `Sequence[float]`, and every one of
+    them stood outside this population: the binder bound a single Quantity and a single
+    float and nothing that held several. `count` is the binder's own 2-or-3, so a function
+    refusing two of something is tried again with three.
+    """
+    found = _SEQUENCE.fullmatch(spelled)
+    if found is None:
+        return None
+    if found.group(1) == "Quantity":
+        unit = "rad" if dimension == _ANGLE else (_unit_for(dimension or "[length]") or "m")
+        return tuple(Quantity(magnitude=1.0, unit=unit) for _ in range(count))
+    return tuple(1.0 for _ in range(count))
+
+
 @dataclasses.dataclass
 class _Blueprint:
     """How a bound record was built, so its own refusals can rebuild it.
@@ -1529,6 +1552,10 @@ def _uniformly_callable() -> list[tuple[str, object, dict]]:
                         # A scorecard's display label: any text is a valid one, and leaving
                         # it unbound kept every scorecard out of the probe population.
                         value = "probe"
+                    elif (
+                        sequence := _probe_sequence(spelled, wanted.get(parameter.name), count)
+                    ) is not None:
+                        value = sequence
                     elif (record := _probe_record(module, spelled)) is not None:
                         value, blueprints[parameter.name] = record
                     elif isinstance(member := getattr(module, spelled, None), type) and issubclass(
@@ -1705,6 +1732,13 @@ def test_no_analysis_function_answers_junk_with_pythons_own_attribute_error():
     the line above and then called `.has_dimension` on an unchecked `dead_load_effect`, and
     `standard_uncertainty_of_mean` went straight to `.to(...)` in a module that does the
     check everywhere else.
+
+    **The junk has to be junk for the parameter it is handed to.** `[1.0]` was junk for
+    every parameter here while every parameter held one thing. Once the binder reached
+    `Sequence[float]`, five functions "answered junk" by correctly answering a list of one
+    level — a valid input wearing the detector's label. A sequence parameter gets a junk
+    ELEMENT instead, which is the mistake that shape actually invites: a `None` or a piece
+    of text among the numbers, where the function reads the list and not its contents.
     """
     population = _uniformly_callable()
     assert len(population) >= 1400, f"the probe reached only {len(population)} functions"
@@ -1712,8 +1746,16 @@ def test_no_analysis_function_answers_junk_with_pythons_own_attribute_error():
     leaked, probes = [], 0
     for label, function, arguments in population:
         for name in arguments:
-            for spelled, junk in (("None", None), ("str", "12 mm"), ("list", [1.0])):
-                if spelled == "str" and isinstance(arguments[name], str):
+            held = arguments[name]
+            # A parameter already holding several things is not surprised by a list.
+            sequence = isinstance(held, tuple) and not isinstance(held, str)
+            poisons = (
+                (("None", [None]), ("str", ["12 mm"]), ("list", [[1.0]]))
+                if sequence
+                else (("None", None), ("str", "12 mm"), ("list", [1.0]))
+            )
+            for spelled, junk in poisons:
+                if spelled == "str" and isinstance(held, str):
                     continue  # a text parameter — a scorecard's label — takes any string
                 probes += 1
                 try:
@@ -2144,7 +2186,16 @@ def test_the_probe_population_covers_the_share_of_the_surface_it_claims_to():
     # truthiness, so `welded="no"` screened the member on heat-affected properties nobody
     # asked for; and `snap_fit_strain_screen` had the first defect's shape in its own
     # `record`.
-    assert len(unbuildable) <= 119, (
+    # 119 -> 108: the binder learned the sequence shapes. 22 functions took a
+    # `Sequence[Quantity]` and 13 a `Sequence[float]`, and every one stood outside this
+    # population because the binder bound one quantity and one number and nothing that
+    # held several. Eleven came in, bringing the first 18 sequence parameters with them.
+    # No new defects: all 18 already refuse a junk element and an empty sequence. What it
+    # did find was a flaw in the DETECTOR beside it -- the junk sweep handed every
+    # parameter `[1.0]`, which is junk only while no parameter wants a list of numbers,
+    # and five functions were about to be reported for correctly answering a list of one
+    # level. A sequence parameter now gets a junk ELEMENT instead.
+    assert len(unbuildable) <= 108, (
         f"{len(unbuildable)} functions have a parameter the binder cannot construct; if "
         "this is growing, the probes are covering less of each new module"
     )
