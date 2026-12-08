@@ -7,9 +7,9 @@
 # clear every failing check whose lever it carried a value for.
 #
 # `journey.next_steps` emits those governing repairs and not one per check: a step list is
-# applied in order, so two `set` steps on one lever leave whichever came last, and in six of
-# the ten pairs the corpus holds that was the SMALLER value -- undoing the repair the step
-# before it had just made. A contested lever gets one step naming both checks instead.
+# applied in order, so two `set` steps on one lever leave whichever came last, and in five of
+# the ten pairs the corpus holds that was NOT the governing value -- undoing the repair the
+# step before it had just made. tests/test_governing_repairs.py pins those two counts. A contested lever gets one step naming both checks instead.
 #
 # These are the cases that survive it. Each is a real coupling between two checks of one
 # element, not a solve that is wrong on its own: every value below lands its own check at

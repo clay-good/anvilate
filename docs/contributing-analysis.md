@@ -1558,9 +1558,10 @@ contested parameter handed a value anyway.
 The surface that mattered was `journey.next_steps`, which is what an agent follows: a `set`
 step per failing check, in card order. Ten (element, lever) pairs in the corpus got two of
 them for one field — the transmission shaft got three — and a step list is applied in order,
-so the value that survives is the last. In six of the ten it was the smaller one, so the
-agent's final write undid the repair it had made two steps earlier, and both values were
-individually correct and individually tested. The steps are one per lever now, with the
+so the value that survives is the last. In five of the ten pairs -- eleven of the
+twenty-four (pair, required factor) cases -- that last value was not the governing one, so
+the agent's final write undid the repair it had made two steps earlier, and both values
+were individually correct and individually tested. The steps are one per lever now, with the
 other claims on that lever stated beside the value as a fact about the card rather than a
 promise about the result; a contested lever gets a single step naming both checks.
 
@@ -1571,3 +1572,11 @@ on another and is left to work out which to cut to. The margin summary now close
 governing set, one line per lever, and names a contested lever rather than printing one of
 the two values. Both renderings carry it from one definition, because a summary correct in
 the text and missing from the HTML is a bug this repo has had before.
+
+The first draft of that sentence said **six** of the ten. It was read off a probe that
+printed one required factor per pair and never looked at the others, and it went into three
+pages and a commit message before anything recomputed it. The number is five pairs, and
+eleven of the twenty-four (pair, required factor) cases. A count written in prose has no
+gate unless something recomputes it, so `test_the_count_the_pages_quote_is_the_count_the_corpus_holds`
+measures it from the cards and a second test asserts the pages still say it — a pinned
+number whose prose has moved on pins nothing.

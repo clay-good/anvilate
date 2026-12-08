@@ -317,8 +317,8 @@ caller can act on and the conflict they have to resolve are different facts.
 
 `journey.next_steps` emits that set. It used to emit one `set` step per failing check, in
 card order — and a step list is applied in order, so an agent kept whichever value came
-last. In six of the ten pairs that was the *smaller* one, and the check the step before it
-had just repaired was failing again. A contested lever now gets a single step that names
+last. In five of the ten pairs that was not the governing value, and the check the step
+before it had just repaired was failing again. A contested lever now gets a single step that names
 both checks and asks for the change that is not a repair.
 
 32 multi-lever cards across 13 element types clear every check whose lever the governing

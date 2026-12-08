@@ -437,3 +437,77 @@ def test_a_contested_lever_is_named_in_the_report_as_having_no_value() -> None:
     assert "lateral buckling wants it decreased" in line
     assert line in report.to_text() and line in report.to_html()
     assert "to repair:" not in report.to_text()
+
+
+#: What the prose about this defect claims, measured. A count written in a sentence has no
+#: gate unless something recomputes it: the first draft of these pages said "six of the
+#: ten", which was read off a probe that printed one required factor per pair and never
+#: checked the others.
+_LAST_IS_NOT_GOVERNING = (5, 11)
+
+
+def test_the_count_the_pages_quote_is_the_count_the_corpus_holds() -> None:
+    """How often the old per-check emission ended on the wrong value, pinned.
+
+    Measured from the card, not from `next_steps`, so it still measures the defect after
+    the surface that had it was fixed: the entries that name one lever, in card order,
+    and whether the LAST of them carries the governing value. The claim the pages make is
+    about the value a caller keeps, and a step list is applied in order.
+    """
+    from anvilate.scorecard import CheckStatus, Direction
+    from anvilate.screening import element_registry
+    from test_element_zero_sweep import _corpus
+
+    registry = element_registry()
+    pairs: dict[tuple[str, str], list[bool]] = {}
+    for _label, element_type, document in _corpus():
+        model, screen = registry[element_type]
+        if "required_safety_factor" not in inspect.signature(screen).parameters:
+            continue
+        for required in _REQUIRED:
+            try:
+                card = screen(model.model_validate(document), required_safety_factor=required)
+            except (ValueError, LookupError):
+                continue
+            claims: dict[str, list] = {}
+            for entry in card.entries:
+                hint = entry.repair_hint
+                if entry.status is CheckStatus.FAIL and hint and hint.corrective_value is not None:
+                    claims.setdefault(hint.parameter, []).append(hint)
+            for lever, hints in claims.items():
+                values = [hint.corrective_value for hint in hints]
+                if len(values) < 2 or len({round(v, 9) for v in values}) == 1:
+                    continue
+                pick = max if hints[0].direction is Direction.INCREASE else min
+                pairs.setdefault((element_type, lever), []).append(values[-1] == pick(values))
+
+    wrong_pairs = sum(1 for landings in pairs.values() if not all(landings))
+    wrong_cases = sum(1 for landings in pairs.values() for ok in landings if not ok)
+    assert len(pairs) == 10, f"{len(pairs)} levers are claimed twice on one card, not 10"
+    assert (wrong_pairs, wrong_cases) == _LAST_IS_NOT_GOVERNING, (
+        f"the corpus now ends on the wrong value in {wrong_pairs} pairs and {wrong_cases} "
+        f"cases, against the {_LAST_IS_NOT_GOVERNING} docs/repair-feedback.md, "
+        "docs/contributing-analysis.md and docs/api/coupled-repairs.txt quote. Re-measure "
+        "and rewrite the sentences, or the pages are telling a reader a number nothing holds"
+    )
+
+
+def test_the_pages_quote_that_count_in_words() -> None:
+    """The gate above is worth nothing if no page still says the number."""
+    quoting = [
+        _REPO / "docs" / "repair-feedback.md",
+        _REPO / "docs" / "contributing-analysis.md",
+        _LEDGER,
+    ]
+    # Whitespace-insensitive: two of the three pages wrap the phrase across a line, and a
+    # gate that a reflow can break teaches the next author to delete it.
+    said = [
+        p
+        for p in quoting
+        if "five of the ten" in re.sub(r"[\s#]+", " ", p.read_text(encoding="utf-8"))
+    ]
+    assert len(said) == len(quoting), (
+        "these pages no longer say 'five of the ten': "
+        f"{[p.name for p in quoting if p not in said]}. A pinned count whose prose has moved "
+        "on pins nothing"
+    )
