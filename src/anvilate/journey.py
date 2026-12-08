@@ -38,7 +38,7 @@ from pydantic import ConfigDict, Field
 
 from ._models import EMPTY_MAP, FrozenMap, ItemCollection, Named, StatableModel, each_one
 from .refusal import RefusalError, Remedy
-from .scorecard import CheckStatus, Direction, Scorecard
+from .scorecard import CheckStatus, Direction, Scorecard, ScorecardEntry
 
 __all__ = [
     "JOURNEY_STAGES",
@@ -273,22 +273,62 @@ def next_steps(
     remedies = each_one(remedies, str, named="remedies")
     steps = [NextStep(tool=tool, reason=f"the call was refused: {remedy}") for remedy in remedies]
     failed = [e for e in card.entries if e.status is CheckStatus.FAIL]
+    # ONE STEP PER LEVER, not per check. Two checks on one element can name the same
+    # parameter with different values -- a 10 mm cover plate failing bending and flatness
+    # asked for 28.6 mm and 13.2 mm of the same thickness -- and this emitted a `set` step
+    # for each, in card order. An agent that applied them in order kept whichever came
+    # last, which was the SMALLER value in six of the ten cases the corpus holds, and the
+    # check it had just repaired was failing again. `governing_repairs` collapses them to
+    # the value that satisfies both and names a parameter no value can satisfy.
+    governing, contested = card.governing_repairs()
+    claimants: dict[str, list[ScorecardEntry]] = {}
+    for entry in failed:
+        if entry.repair_hint is not None:
+            claimants.setdefault(entry.repair_hint.parameter, []).append(entry)
+    for hint in governing:
+        owners = claimants.get(hint.parameter)
+        if not owners or hint.corrective_value is None:
+            continue
+        named = next((e for e in owners if e.repair_hint == hint), owners[0])
+        value = _value(hint.corrective_value, hint.unit, hint.direction)
+        lever = _lever_path(document, hint.parameter)
+        # What the others asked of the same lever, as a fact about the card rather than a
+        # promise about the result: the governing value is the one that satisfies all of
+        # them, and saying so is a claim the caller cannot check from the step.
+        others = [
+            f"{e.name} asks {_value(h.corrective_value, h.unit, h.direction)}"
+            for e in owners
+            if e is not named and (h := e.repair_hint).corrective_value is not None
+        ]
+        beside = f" ({'; '.join(others)})" if others else ""
+        steps.append(NextStep(
+            tool=tool, arguments={"set": lever, "to": value},
+            reason=f"{named.name} fails; its inverse solves {lever} = {value}{beside}",
+        ))  # fmt: skip
+    solved = {hint.parameter for hint in governing if hint.corrective_value is not None}
     for entry in failed:
         hint = entry.repair_hint
-        if hint is not None and hint.corrective_value is not None:
-            value = _value(hint.corrective_value, hint.unit, hint.direction)
-            lever = _lever_path(document, hint.parameter)
-            steps.append(NextStep(
-                tool=tool, arguments={"set": lever, "to": value},
-                reason=f"{entry.name} fails; its inverse solves {lever} = {value}",
-            ))  # fmt: skip
-    for entry in failed:
-        hint = entry.repair_hint
+        if hint is not None and (hint.parameter in solved or hint.parameter in contested):
+            continue
         if hint is None or hint.corrective_value is None:
             move = (f"{hint.direction.value} {_lever_path(document, hint.parameter)}"
                     if hint is not None else "revise the design")  # fmt: skip
             reason = f"{entry.name} fails; {move}, then re-validate"
             steps.append(NextStep(tool=tool, arguments={"change": move}, reason=reason))
+    # A lever two checks pull APART has no value to set, and emitting one of them would be
+    # telling the caller to undo the other. The step names both checks and asks for the
+    # change that is not a repair.
+    for parameter in contested:
+        owners = claimants.get(parameter, ())
+        lever = _lever_path(document, parameter)
+        pulling = " and ".join(
+            f"{e.name} wants it {e.repair_hint.direction.value}d" for e in owners
+        )
+        steps.append(NextStep(
+            tool=tool, arguments={"change": f"resolve {lever}"},
+            reason=f"{owners[0].name} fails; {pulling}, so no value of {lever} satisfies "
+            "both and the design has to change elsewhere",
+        ))  # fmt: skip
     unrun = [e for e in card.entries if e.status is CheckStatus.NOT_EVALUATED]
     for entry in unrun:
         if entry.name in _TIER_TOOLS and not entry.needs and _TIER_TOOLS[entry.name] != just_ran:

@@ -37,8 +37,10 @@ def _passing(name: str = "plate bending") -> ScorecardEntry:
     return ScorecardEntry.from_safety_factor(name, computed=2.0, required=1.0)
 
 
-def _failing(name: str, *, value: float | None) -> ScorecardEntry:
-    hint = RepairHint(parameter="element_params.thickness", direction=Direction.INCREASE,
+def _failing(
+    name: str, *, value: float | None, parameter: str = "element_params.thickness"
+) -> ScorecardEntry:
+    hint = RepairHint(parameter=parameter, direction=Direction.INCREASE,
                       corrective_value=value, unit="mm" if value else None)  # fmt: skip
     entry = ScorecardEntry.from_safety_factor(name, computed=0.8, required=1.0)
     return entry.model_copy(update={"repair_hint": hint})
@@ -70,7 +72,8 @@ def test_a_passing_card_with_an_unrun_tier_names_the_fea_tool_before_any_export(
 def test_the_precedence_is_fixed_and_identical_cards_give_identical_steps():
     card = Scorecard(entries=(
         _unrun("bolt bearing", "element_params.load"), _unrun("T0 geometry"),
-        _failing("weld throat", value=None), _failing("upright bending", value=7.4),
+        _failing("weld throat", value=None, parameter="element_params.leg_size"),
+        _failing("upright bending", value=7.4),
         _unrun("plate yield", "element_params.load", "material.allowable"),
     ))  # fmt: skip
     steps = next_steps(card, remedies=("add `manufacturing` to the document",))
@@ -78,7 +81,7 @@ def test_the_precedence_is_fixed_and_identical_cards_give_identical_steps():
     assert [s.tool for s in steps] == [validate, validate, validate, "build_part", validate,
                                        validate]  # fmt: skip
     assert steps[0].reason.startswith("the call was refused: add `manufacturing`")
-    assert dict(steps[2].arguments) == {"change": "increase element_params.thickness"}
+    assert dict(steps[2].arguments) == {"change": "increase element_params.leg_size"}
     assert dict(steps[4].arguments) == {"declare": "element_params.load"}
     assert "bolt bearing, plate yield" in steps[4].reason
     assert next_steps(card, remedies=("add `manufacturing` to the document",)) == steps

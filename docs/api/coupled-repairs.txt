@@ -6,6 +6,11 @@
 # smallest where it is to decrease -- and 32 multi-lever cards across 13 element types then
 # clear every failing check whose lever it carried a value for.
 #
+# `journey.next_steps` emits those governing repairs and not one per check: a step list is
+# applied in order, so two `set` steps on one lever leave whichever came last, and in six of
+# the ten pairs the corpus holds that was the SMALLER value -- undoing the repair the step
+# before it had just made. A contested lever gets one step naming both checks instead.
+#
 # These are the cases that survive it. Each is a real coupling between two checks of one
 # element, not a solve that is wrong on its own: every value below lands its own check at
 # the margin when it is the only edit made.

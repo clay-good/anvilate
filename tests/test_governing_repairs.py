@@ -244,3 +244,107 @@ def test_the_ledger_is_committed_and_names_its_gate(page: Path) -> None:
     assert "tests/test_governing_repairs.py" in text
     assert f"{_CARDS} multi-lever cards" in text
     assert f"{_ELEMENTS} element types" in text
+
+
+def test_a_journeys_steps_never_set_one_lever_twice() -> None:
+    """The defect in the form a caller actually meets it.
+
+    `next_steps` is what an agent follows: a `set` step per failing check, in card order.
+    Ten (element, lever) pairs in the corpus got two of them for one field, and in six the
+    LAST one -- the value an agent that applies them in order keeps -- was the smaller,
+    undoing the repair it had just made. The steps are one per lever now.
+    """
+    from anvilate.journey import next_steps
+    from anvilate.screening import element_registry
+    from test_element_zero_sweep import _corpus
+
+    registry = element_registry()
+    cards = 0
+    multi = 0
+    clashes: list[str] = []
+    for _label, element_type, document in _corpus():
+        model, screen = registry[element_type]
+        if "required_safety_factor" not in inspect.signature(screen).parameters:
+            continue
+        for required in _REQUIRED:
+            try:
+                card = screen(model.model_validate(document), required_safety_factor=required)
+            except (ValueError, LookupError):
+                continue
+            cards += 1
+            written: dict[str, list[str]] = {}
+            for step in next_steps(card, document=document):
+                arguments = dict(step.arguments)
+                if "set" in arguments:
+                    written.setdefault(str(arguments["set"]), []).append(str(arguments["to"]))
+            for lever, values in written.items():
+                if len(values) > 1:
+                    clashes.append(f"{element_type} at {required:g}: {lever} <- {values}")
+            if any(len(v) == 1 for v in written.values()) and len(written) > 1:
+                multi += 1
+    assert not clashes, (
+        f"{len(clashes)} journeys tell the caller to set one lever to two values:\n  "
+        + "\n  ".join(sorted(clashes))
+        + "\nA step list is applied in order, so the last value is the one that survives "
+        "-- and it is not the governing one. Emit the governing repair, not one per check"
+    )
+    assert cards >= 120, f"only {cards} cards reached next_steps"
+    assert multi >= 12, f"only {multi} journeys named more than one lever at all"
+
+
+def test_a_contested_lever_is_one_step_that_names_both_checks() -> None:
+    """The spring's journey, which must not tell the caller to set the free length at all."""
+    from anvilate.journey import next_steps
+    from anvilate.packs.machinery import HelicalCompressionSpring, screen_compression_spring
+
+    document = {
+        "wire_diameter": {"magnitude": 3.0, "unit": "mm"},
+        "mean_coil_diameter": {"magnitude": 24.0, "unit": "mm"},
+        "free_length": {"magnitude": 200.0, "unit": "mm"},
+        "active_coils": 20.0,
+        "total_coils": 22.0,
+        "operating_force": {"magnitude": 120.0, "unit": "N"},
+        "allowable_shear_stress": {"magnitude": 700.0, "unit": "MPa"},
+        "shear_modulus": {"magnitude": 79.3, "unit": "GPa"},
+        "elastic_modulus": {"magnitude": 207.0, "unit": "GPa"},
+        "end_condition_constant": 0.5,
+    }
+    card = screen_compression_spring(
+        HelicalCompressionSpring.model_validate(document), required_safety_factor=6.0
+    )
+    steps = next_steps(card, document=document)
+    assert not any("free_length" in str(dict(s.arguments).get("set", "")) for s in steps), (
+        "the journey sets a free length that one of the two checks will refuse"
+    )
+    resolve = [s for s in steps if "resolve" in str(dict(s.arguments).get("change", ""))]
+    assert len(resolve) == 1, f"expected one resolve step, got {[dict(s.arguments) for s in steps]}"
+    assert "solid-height clearance" in resolve[0].reason
+    assert "lateral buckling" in resolve[0].reason
+    assert "no value of" in resolve[0].reason
+
+
+def test_a_contested_lever_whose_other_hint_is_directional_still_gets_one_step() -> None:
+    """The corpus has no card like this, and the guard for it would be untested without one.
+
+    A contested parameter is two checks pulling apart, and one of the two can be directional
+    -- a hint with a direction and no value. That entry falls through to the loop that emits
+    "increase <lever>", which is the very move the other check refuses. Dropping the
+    contested guard there passes every other test in this file.
+    """
+    from anvilate.journey import next_steps
+    from anvilate.scorecard import Direction, RepairHint, Scorecard, ScorecardEntry
+
+    def entry(name: str, hint: RepairHint) -> ScorecardEntry:
+        return ScorecardEntry.from_safety_factor(name, computed=1.0, required=2.0, repair_hint=hint)
+
+    up = RepairHint.directional("free_length", direction=Direction.INCREASE)
+    down = RepairHint.solved("free_length", direction=Direction.DECREASE, value=90.0, unit="mm")
+    card = Scorecard(entries=(entry("clearance", up), entry("buckling", down)))
+    assert card.governing_repairs() == ((), ("free_length",))
+    steps = next_steps(card)
+    moves = [str(dict(s.arguments).get("change", "")) for s in steps]
+    assert "increase free_length" not in moves, (
+        "the journey tells the caller to increase a lever another failing check wants "
+        "decreased: " + repr(moves)
+    )
+    assert [m for m in moves if m.startswith("resolve")] == ["resolve free_length"]

@@ -1554,3 +1554,12 @@ reason has to name the two checks by the names that appear on the card, because 
 between two checks explained in terms of one explains nothing. Six mutations prove it,
 including the governing pick swapped for the first hint, `max` swapped for `min`, and a
 contested parameter handed a value anyway.
+
+The surface that mattered was `journey.next_steps`, which is what an agent follows: a `set`
+step per failing check, in card order. Ten (element, lever) pairs in the corpus got two of
+them for one field — the transmission shaft got three — and a step list is applied in order,
+so the value that survives is the last. In six of the ten it was the smaller one, so the
+agent's final write undid the repair it had made two steps earlier, and both values were
+individually correct and individually tested. The steps are one per lever now, with the
+other claims on that lever stated beside the value as a fact about the card rather than a
+promise about the result; a contested lever gets a single step naming both checks.
