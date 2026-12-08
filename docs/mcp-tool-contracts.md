@@ -276,7 +276,17 @@ states the furthest stage reached (`described`, `screened`, `simulated`, `optimi
 `review_ready`) and names what holds back each later one. `build_combination` returns the
 same pair for a combination, re-checking with `build_combination` itself and ending at
 `export_artifact` with `step`; a stage the document does not
-call for (no FEA demanded, no study declared) is *not applicable*, never reached. Two of
+call for (no FEA demanded, no study declared) is *not applicable*, never reached.
+
+**The results that carry no card say what to do next too.** `build_part` answers with a
+B-Rep summary and no scorecard, and its one step is `run_validation`: a solid that exists
+states no verdict about itself. `run_fea_validation` answers with a card, and its steps
+never name `run_fea_validation` — the tool that runs a tier is also the tool whose result
+reports it, and this release ships no finite-element solver, so "run the FEA" would be the
+call that just returned, for ever. `export_artifact` with `review_package` carries `next`
+only where the card still asks for something, which is to say only for a draft: a package
+written whole is the end of the journey, and a step naming the export again would be a loop
+with nothing at the end of it. Two of
 its decisions differ from
 `compile_spec`'s and the difference is the point:
 

@@ -598,8 +598,9 @@ def _catalog() -> tuple[ToolDefinition, ...]:
                     "geometry": {"$ref": _GEOMETRY_REF},
                     "warnings": {"type": "array", "items": {"type": "string"}},
                     "subject": _SUBJECT_SCHEMA,
+                    "next": {"$ref": _NEXT_STEPS_REF},
                 },
-                required=["geometry", "warnings", "subject"],
+                required=["geometry", "warnings", "subject", "next"],
             ),
             writes=True,
             cost=Cost.BOUNDED,
@@ -772,8 +773,11 @@ def _catalog() -> tuple[ToolDefinition, ...]:
                 required=["spec"],
             ),
             output_schema=_object_schema(
-                {"scorecard": {"$ref": _SCORECARD_REF}},
-                required=["scorecard"],
+                {
+                    "scorecard": {"$ref": _SCORECARD_REF},
+                    "next": {"$ref": _NEXT_STEPS_REF},
+                },
+                required=["scorecard", "next"],
             ),
             writes=True,
             cost=Cost.UNBOUNDED,
@@ -851,6 +855,10 @@ def _catalog() -> tuple[ToolDefinition, ...]:
                     "files": {"type": "array", "items": _FILE_SCHEMA},
                     "draft": {"type": "boolean"},
                     "journey": {"$ref": _JOURNEY_STATE_REF},
+                    # Only where the card still asks for something: a package written whole
+                    # is the end of the journey, and a step naming the export again would
+                    # be a loop. See `_review_package`.
+                    "next": {"$ref": _NEXT_STEPS_REF},
                 },
                 required=["format", "sha256"],
             ),
@@ -2645,10 +2653,13 @@ def _build_part(arguments: Mapping[str, Any]) -> dict[str, Any]:
         _BUILT_GEOMETRY,
         {"spec": spec.model_dump(mode="json"), "geometry": geometry},
     )
+    from .journey import NextSteps, steps_after_build
+
     return {
         "geometry": geometry,
         "warnings": [],
         "subject": handle,
+        "next": NextSteps(steps=steps_after_build()).model_dump(mode="json"),
     }
 
 
@@ -3487,8 +3498,18 @@ def _review_package(
     except RefusalError as refused:
         raise _InvalidArguments([f"format: {refused}"], operation="export_artifact") from refused
     files = list(written["files"])
-    return {"format": "review_package", "sha256": files[-1]["sha256"], "file": files[-1],
-            "files": files, "draft": draft, "journey": written["journey"]}  # fmt: skip
+    result = {"format": "review_package", "sha256": files[-1]["sha256"], "file": files[-1],
+              "files": files, "draft": draft, "journey": written["journey"]}  # fmt: skip
+    # A DRAFT package is written because something has no verdict, and the card names what:
+    # the same steps a screening result carries, less the export itself, which is the call
+    # that just returned. A package written whole has nothing left to call, and says so by
+    # carrying no steps rather than by naming a step that goes nowhere.
+    from .journey import NextSteps, next_steps
+
+    steps = tuple(s for s in next_steps(card) if s.tool != "export_artifact")
+    if steps:
+        result["next"] = NextSteps(steps=steps).model_dump(mode="json")
+    return result
 
 
 def _cancelled_fea_result() -> dict[str, Any]:
@@ -3554,7 +3575,17 @@ def _run_fea_validation_task(arguments: Mapping[str, Any]) -> dict[str, Any]:
         else entry
         for entry in card.entries
     )
-    return {"scorecard": card.model_copy(update={"entries": entries}).model_dump(mode="json")}
+    from .journey import NextSteps, next_steps
+
+    answered = card.model_copy(update={"entries": entries})
+    # `just_ran` keeps rule 4 from naming this very tool. The card reports T3 FEA
+    # unevaluated because no solver ships, and "run the FEA" is the call that just
+    # returned: the step would be a loop with nothing at the end of it.
+    steps = next_steps(answered, just_ran="run_fea_validation")
+    return {
+        "scorecard": answered.model_dump(mode="json"),
+        "next": NextSteps(steps=steps).model_dump(mode="json"),
+    }
 
 
 def _execute_task(operation: str, arguments: Mapping[str, Any]) -> dict[str, Any]:

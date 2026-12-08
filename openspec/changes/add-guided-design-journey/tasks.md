@@ -6,7 +6,7 @@ Depends on `add-product-structure` for the worked product. The `simulated` and
 
 ## 1. Next step and journey state
 
-- [ ] 1.1 `next` on every workflow result, derived from the card by the precedence rule;
+- [x] 1.1 `next` on every workflow result, derived from the card by the precedence rule;
       a test walks every rule against the live tool catalog
       (`anvilate.journey`, next-steps 1.0.0, on `run_validation`, `build_combination`, a
       **product** result — whose card is every item's checks and the whole product's as
@@ -16,8 +16,13 @@ Depends on `add-product-structure` for the worked product. The `simulated` and
       agent is most likely to act on without reading is no longer the one whose next step
       arrived as prose. It is built in `_error` so a refusal added later cannot forget it.
       No step where there is no tool to call again — an unknown tool name, a malformed
-      request, or an unavailable tool, whose remedy is about the capability. build_part,
-      FEA and export results not yet)
+      request, or an unavailable tool, whose remedy is about the capability. build_part
+      names `run_validation`, because geometry is not a verdict; the FEA result derives
+      its steps with `just_ran`, so rule 4 never names the call that just returned, which
+      a release with no solver would otherwise repeat for ever; `export_artifact` with
+      `review_package` carries steps only where the card still asks for something, which
+      is to say only for a draft. The other export formats carry none: a STEP or QIF file
+      written from a passing card is the end of that path)
 - [x] 1.2 Journey stage and per-stage gaps on part, combination and product results
       (`journey_state`, journey-state 1.0.0, on `run_validation`, `build_combination` and
       a product result. The reducer reads `described` and not `screened`, because seven of

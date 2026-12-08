@@ -14,7 +14,14 @@ one fixed precedence:
 6. when nothing holds the result back, the export of the review package.
 
 A call that was REFUSED has no card to read, and :func:`steps_after_refusal` turns its own
-remedies into the same typed steps, naming the tool to call again.
+remedies into the same typed steps, naming the tool to call again. A BUILT PART has no card
+either -- geometry is not a verdict -- and :func:`steps_after_build` names the one call that
+turns it into one.
+
+Rule 4 never names the call that just returned. The tool that runs a tier is also a tool
+whose own result reports that tier, and this release ships no finite-element solver, so a
+card read back from ``run_fea_validation`` holds T3 FEA unevaluated for a reason no further
+call can mend: derived without ``just_ran``, the step would be "run the FEA", for ever.
 
 The list is a function of the result: the same card gives the same steps, and it is never
 empty, because a result short of review always has something left to do, even if that is
@@ -45,6 +52,7 @@ __all__ = [
     "NextSteps",
     "next_steps",
     "steps_after_refusal",
+    "steps_after_build",
 ]
 
 #: Every tool a step may name. A test holds each against the server's published catalog.
@@ -125,12 +133,30 @@ def steps_after_refusal(tool: str, remedies: Sequence[str]) -> tuple[NextStep, .
     )
 
 
+def steps_after_build() -> tuple[NextStep, ...]:
+    """The step a BUILT PART names: validate it.
+
+    ``build_part`` answers with a B-Rep summary and no scorecard, so there is nothing for
+    :func:`next_steps` to read. That is not the same as nothing to do. A solid that exists
+    states no verdict about itself, and an agent holding one has a reason to believe the
+    design is further along than it is -- the one failure mode this module exists to close.
+    """
+    return (
+        NextStep(
+            tool="run_validation",
+            reason="the part is built; geometry is not a verdict, so run the tiers the "
+            "document asks for",
+        ),
+    )
+
+
 def next_steps(
     card: Scorecard,
     *,
     remedies: Sequence[str] = (),
     tool: str = "run_validation",
     export_format: str = "review_package",
+    just_ran: str | None = None,
 ) -> tuple[NextStep, ...]:
     """The steps ``card`` calls for, by the precedence in this module's docstring.
 
@@ -140,7 +166,9 @@ def next_steps(
     ``tool`` with that correction, ahead of everything else. ``export_format`` is what the
     result's subject exports as when nothing holds it back: ``review_package`` for a
     screening (``draft`` when a check has no verdict nothing here can supply), ``step`` for
-    a combination.
+    a combination. ``just_ran`` is the tool whose result this card IS, when that tool runs a
+    tier of its own: no step names it, because calling it again is the call that just
+    returned.
     """
     if export_format not in _EXPORTS:
         raise _JourneyInputError(
@@ -156,6 +184,11 @@ def next_steps(
         raise _JourneyInputError(
             f"tool {tool!r} is not one a step may name to re-check ({list(_RECHECK_TOOLS)})",
             remedies=(Remedy(action="replace", subject="tool", source="the tool result"),),
+        )
+    if just_ran is not None and just_ran not in NEXT_STEP_TOOLS:
+        raise _JourneyInputError(
+            f"just_ran {just_ran!r} is not a tool a step may name ({list(NEXT_STEP_TOOLS)})",
+            remedies=(Remedy(action="replace", subject="just_ran", source="the tool result"),),
         )
     remedies = each_one(remedies, str, named="remedies")
     steps = [NextStep(tool=tool, reason=f"the call was refused: {remedy}") for remedy in remedies]
@@ -177,7 +210,7 @@ def next_steps(
             steps.append(NextStep(tool=tool, arguments={"change": move}, reason=reason))
     unrun = [e for e in card.entries if e.status is CheckStatus.NOT_EVALUATED]
     for entry in unrun:
-        if entry.name in _TIER_TOOLS and not entry.needs:
+        if entry.name in _TIER_TOOLS and not entry.needs and _TIER_TOOLS[entry.name] != just_ran:
             steps.append(NextStep(tool=_TIER_TOOLS[entry.name],
                                   reason=f"the document demands {entry.name}, which did not "
                                          "run"))  # fmt: skip

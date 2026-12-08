@@ -340,3 +340,70 @@ def test_a_design_a_search_chose_says_so_in_the_package(monkeypatch, tmp_path):
     plain_names = [Path(f["path"]).name for f in plain["files"]]
     assert json.loads((tmp_path / plain_names[2]).read_text())["study_derived"] == []
     assert "Study '" not in (tmp_path / plain_names[1]).read_text()
+
+
+def test_a_built_part_is_told_to_validate_it():
+    """Guided design journey 1.1, the build result: geometry is not a verdict.
+
+    `build_part` answers with a solid and no scorecard, so for as long as the result
+    carried no step the one answer that makes a design look finished was the one with
+    nothing to do next written on it.
+    """
+    from anvilate.journey import steps_after_build
+    from anvilate.mcp import _build_part
+    from anvilate.spec import load_spec_yaml
+
+    (step,) = steps_after_build()
+    assert step.tool == "run_validation" and "not a verdict" in step.reason
+    spec = load_spec_yaml((_EXAMPLES / "cover_plate.spec.yaml").read_text())
+    result = _build_part({"spec": spec.model_dump(mode="json")})
+    steps = NextSteps.model_validate(result["next"]).steps
+    assert [s.tool for s in steps] == ["run_validation"]
+
+
+def test_the_fea_result_never_names_the_call_that_just_returned():
+    """The tool that runs a tier also reports it, and this release ships no solver.
+
+    So the card `run_fea_validation` answers with holds T3 FEA unevaluated for a reason no
+    further call can mend. The counterfactual is the point of the test: derived the way
+    every other result derives its steps, this card's first step is "run the FEA" — the
+    call that just returned, for ever.
+    """
+    from anvilate.mcp import _run_fea_validation_task
+    from anvilate.spec import load_spec_yaml
+
+    card = Scorecard(entries=(_passing(), _unrun("T3 FEA")))
+    assert [s.tool for s in next_steps(card)] == ["run_fea_validation"]
+    assert all(
+        s.tool != "run_fea_validation" for s in next_steps(card, just_ran="run_fea_validation")
+    )
+
+    spec = load_spec_yaml((_EXAMPLES / "nema23_bracket.spec.yaml").read_text())
+    result = _run_fea_validation_task({"spec": spec.model_dump(mode="json")})
+    steps = NextSteps.model_validate(result["next"]).steps
+    assert steps and all(s.tool != "run_fea_validation" for s in steps)
+
+
+def test_a_tool_that_cannot_have_just_run_is_refused():
+    with pytest.raises(RefusalError, match="just_ran"):
+        next_steps(Scorecard(), just_ran="delete_everything")
+
+
+def test_a_draft_package_carries_what_forced_the_draft(monkeypatch, tmp_path):
+    """The export is the end of the journey -- unless it was written as a draft.
+
+    A draft is written because something has no verdict, and the card names what. The
+    steps are the screening's own, less the export itself: naming the call that just
+    returned would be a loop with nothing at the end of it, which is why a package
+    written whole carries no steps at all rather than a step going nowhere.
+    """
+    from anvilate.mcp import _export_artifact
+
+    monkeypatch.setenv("ANVILATE_OUT", str(tmp_path))
+    draft = _export_artifact({"subject": _screened("nema23_bracket.spec.yaml"),
+                              "format": "review_package", "draft": True})  # fmt: skip
+    steps = NextSteps.model_validate(draft["next"]).steps
+    assert steps and all(s.tool != "export_artifact" for s in steps)
+    whole = _export_artifact({"subject": _screened("padeye.spec.yaml"),
+                              "format": "review_package"})  # fmt: skip
+    assert whole["draft"] is False and "next" not in whole
