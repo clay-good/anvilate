@@ -76,7 +76,6 @@ LISTED = 60
 _INVENTORY_FILES = 200
 _INVENTORY_DEPTH = 4
 
-_STEP_SUFFIXES = (".step", ".stp")
 _READ = {
     ".step": ("step", "STEP solid model"),
     ".stp": ("step", "STEP solid model"),

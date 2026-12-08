@@ -1157,3 +1157,51 @@ fail on it. A gate relaxed until it passes is worse than no gate, because it rep
 
 The detector's four shapes are pinned directly in `test_the_detector_tells_the_four_shapes_apart`,
 since none of them is visible in the census's own green result.
+
+## A constant nobody reads
+
+A constant in this library is rarely a convenience. It is a refusal's `source=` — where a
+corrected value comes from — or a `_CLAUSE_*` naming the clause a number is cited to, or the
+table a check consults. So a module-private constant **nothing reads** is a claim made and
+not made: the text sits beside the live ones, reads as though it were in force, and is not.
+Ruff cannot see it. F841 is local scope, and a module-level name is never "unused" to it, so
+there was nothing at all between a leftover and the source.
+
+Twenty-four of them, found by reading every module's own loads out of its syntax tree and
+subtracting everything any file under `src/`, `tests/`, `tools/` and `examples/` imports or
+reads as an attribute — which is how a private name leaves its module, and the only two ways
+it can. The sweep is deliberately wide in the direction of mercy: a constant one test
+imports is in force.
+
+Two were struck in the same change, both superseded leftovers whose comments described a
+mechanism that is **no longer there** — which is the part worth noticing, because the comment
+still reads as documentation of how the code works:
+
+- `dcc.py`'s `_SI_PREFIX` anchored a regex scan for a measured value's line number, with six
+  lines explaining the bug it avoided (`<dcc:value>` in the identification block, pointing a
+  reader at a serial number instead of a measurement). The scan was replaced by a pull parser
+  that tracks the open-element stack and checks the path — exact where the regex was
+  positional, and carrying its own note about the same hazard.
+- `context.py`'s `_STEP_SUFFIXES` was superseded by the `_READ` table, which carries every
+  suffix and what each one reads.
+
+The remaining 22 are [`docs/api/unread-constants.txt`](api/unread-constants.txt), one line
+each with its kind and what it was for, and the gate in
+[`tests/test_unread_constants.py`](../tests/test_unread_constants.py) reads it **both ways**:
+a constant nothing reads and that is not listed fails by name, and a line whose constant is
+now read — or gone — fails too, so the list cannot stand still while the code moves
+underneath it. The count may only shrink.
+
+**One of the 22 is not a leftover.** `en1993_bolts.py`'s `_PRELOADED = ("B", "C", "E")` says
+which EN 1993-1-8 categories require a preloaded bolt, and so a class 8.8 or 10.9 one. That
+is a rule of the standard, written down and applied nowhere: no function in the module takes
+both a category and a bolt class, so a category C connection screened with a preload the
+caller computed for a class 4.6 bolt is not refused. The `rule` kind exists in the ledger to
+keep that line distinguishable from the sources and citations around it — it is the kind to
+read first, because the deadness of the constant is the smaller half of what it says.
+
+An empty sweep is what this gate returns on a clean tree, so its mechanism is pinned on
+sources whose answer is known: a planted constant nothing touches is found, and four that are
+read — in the module, by an import, under an alias, and through the module object — are not.
+Both ends were then proved on the real tree, by adding a leftover and by reading a listed
+constant inside an existing function.

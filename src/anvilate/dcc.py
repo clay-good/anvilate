@@ -204,14 +204,6 @@ _TOTHE = re.compile(r"^tothe\{(?P<exponent>-?\d+)\}$")
 # happens to have the same width.
 _GAUSSIAN_DISTRIBUTIONS = frozenset({"normal", "gaussian"})
 
-# Where a value's line number comes from. ElementTree does not report source lines, so the
-# raw text is scanned once for the quantity value elements in document order and zipped with
-# the quantities as they are parsed. The scan must be anchored to the *D-SI* namespace
-# prefix, not to any element named "value": a DCC's identification block carries
-# `<dcc:value>` elements, and matching those put every measured value's line number in the
-# administrative header, pointing a reader at a serial number instead of a measurement.
-_SI_PREFIX = re.compile(r"""xmlns:([A-Za-z_][\w.-]*)\s*=\s*["']https://ptb\.de/si["']""")
-
 
 def _text(element: ET.Element | None) -> str | None:
     if element is None or element.text is None:
