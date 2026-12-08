@@ -342,6 +342,52 @@ def test_the_helical_thrust_couple_example_lets_the_hand_decide_the_verdict():
     )
 
 
+def test_the_reducer_mass_study_finds_a_heavier_design_than_the_drawing():
+    """The study's answer is the uncomfortable one, so it is the one worth pinning.
+
+    Three things are checked, because each of them is a claim the prose makes. The
+    drawing's design fails, and on pitting rather than on the shaft a reader would be
+    tempted to shave. The search's own best design is *heavier* than that failing one —
+    a search that came back lighter would mean it had found a design the screens let
+    through, and the point of the example is that there is none. And it is locally
+    confirmed with pitting on its limit, which is what says the answer converged rather
+    than ran out of budget in a feasible corner.
+    """
+    namespace = runpy.run_path(str(_EXAMPLES / "reducer_mass_study.py"))
+    base = namespace["BASE"]
+
+    drawing = namespace["mesh_card"](base)
+    assert drawing.status is CheckStatus.FAIL
+    assert drawing.governing().name == "surface pitting"
+    assert namespace["shaft_card"](base).status is CheckStatus.PASS
+
+    result = namespace["study"]()
+    assert result.best is not None
+    assert result.confirmed, "the best design has a better feasible neighbor"
+    design = namespace["best_design"](result)
+    for card in (namespace["mesh_card"](design), namespace["shaft_card"](design)):
+        assert card.status is CheckStatus.PASS
+
+    # The lightest passing design is heavier than the drawing that does not pass.
+    assert namespace["mass"](design) > namespace["mass"](base)
+    # The mesh tier refutes points on its own, which is what the tiering buys.
+    assert any(point.tiers == ("gear mesh",) for point in result.points)
+    assert any(point.tiers == ("gear mesh", "pinion shaft") for point in result.points)
+
+    def factor(card, name):
+        return next(e for e in card.entries if e.name == name).safety_factor
+
+    _assert_narrates(
+        "reducer_mass_study.py",
+        factor(drawing, "surface pitting"),
+        factor(namespace["mesh_card"](design), "surface pitting"),
+        factor(namespace["shaft_card"](design), "torsional twist"),
+        namespace["mass"](base),
+        namespace["mass"](design),
+        *(design[name] for name in ("module", "diameter", "face_width")),
+    )
+
+
 def test_every_example_is_executed_by_this_file():
     """An example nobody runs is an example nobody notices breaking.
 

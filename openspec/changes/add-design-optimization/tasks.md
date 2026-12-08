@@ -49,6 +49,13 @@ independent and optional.
       1.0.0; synchronous with at most 2,000 evaluations per call, so the task with
       progress and cancellation waits on FEA-length studies)
 - [ ] 2.4 Worked study: the gear reducer, mass under drive-train checks and housing FEA
+      (the drive-train half ships as `examples/reducer_mass_study.py`: a 16 kW single-stage
+      spur reducer whose rotating mass is minimised over module, pinion-shaft diameter and
+      face width, through `tiered_evaluator` — the mesh screen first, the shaft statics
+      second — and `run_search`. The answer is the one worth having: the drawing fails
+      surface pitting at 1.29 against a wanted 1.50, and the lightest design the search
+      confirms is heavier than it, 12.87 kg against 10.06 kg. The housing FEA half waits on
+      `add-local-fea`)
 
 ## 3. Topology seeds (optional)
 

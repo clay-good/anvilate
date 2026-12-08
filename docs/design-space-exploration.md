@@ -223,6 +223,28 @@ whose shell and head thicknesses are stocked plate (multiples of 0.0625 in), lan
 published best cost, 6,059.714335, to within 0.01%, every candidate taking a stocked
 thickness.
 
+## A worked study: the lightest reducer that passes is heavier than the drawing
+
+[`examples/reducer_mass_study.py`](../examples/reducer_mass_study.py) runs the two tiers and
+the search over one real gearbox: a 16 kW, 1,500 rpm single-stage spur reducer, 20 teeth
+into 60, whose drawing says module 3 mm, a 28 mm pinion shaft and a 40 mm face. The study
+minimises the rotating steel — two solid gear blanks and the pinion shaft — over those three
+numbers, with the mesh screen as the cheap tier and the shaft statics as the expensive one.
+
+At a required factor of 1.50 the drawing fails, on surface pitting at 1.29, while tooth
+bending, the contact ratio, the undercut limit and all three shaft entries pass. The
+lightest design the search confirms is **heavier**: 12.87 kg against the drawing's 10.06 kg,
+at module 2.67 mm, a 24.73 mm shaft and a 68.10 mm face, with pitting exactly on its limit
+at 1.50 and the shaft's twist next at 1.52.
+
+Two things the study says that a single screened design does not. The margin is bought with
+face width rather than module, because blank mass grows with the square of the module and
+only the first power of the face — and the face stops short of its 80 mm bay because the
+twist takes over there. And "make it lighter" had no answer: the lighter design on the
+drawing is not a design, it is one that fails pitting by 14%. A search that came back with
+something lighter than a failing design would be reporting a screen it had got through, not
+a design.
+
 Out of scope: topology optimisation, FEA in the loop, surrogate models, and Bayesian
 optimisation. When an evaluation costs microseconds, an exhaustive seeded sweep with
 exact sorting is faster than the machinery for avoiding one, and a seeded search is the
