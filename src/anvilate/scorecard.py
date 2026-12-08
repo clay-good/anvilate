@@ -26,7 +26,13 @@ from .credibility import Correlation, DomainLabel
 from .derivation import Derivation, DerivationAbsence, Underived
 from .refusal import RefusalError, Remedy
 from .uncertainty import MarginUncertainty
-from .units import Quantity, UnitSystem, decimals_distinguishing, render, unit_label
+from .units import (
+    Quantity,
+    UnitSystem,
+    decimals_distinguishing,
+    system_unit,
+    unit_label,
+)
 
 _REQUIREMENT_SOURCE = "the design code clause or project basis that sets the factor"
 _CALCULATION_SOURCE = "the check's own calculation and its derivation record"
@@ -233,6 +239,28 @@ class RepairHint(StatableModel):
         solve for the corrective value.
         """
         return cls(parameter=parameter, direction=direction, provenance=provenance)
+
+    def rendered(self, *, system: UnitSystem | None = None) -> str:
+        """This hint as a line, with its value in ``system``'s units.
+
+        A hint is written in the unit its inverse solved in, which is the library's own and
+        not the reader's. The US calculation report for a lifting lug printed every length
+        in inches and then told the detailer to take the thickness "to 16 mm" -- the one
+        actionable line on the page, in the one unit system the rest of it does not use,
+        and a number a reader acting on it would cut in the units beside it.
+
+        The figure stays at four significant figures rather than falling to conventional
+        precision, for the reason :meth:`__str__` keeps it there: a hint is a target to
+        round up from, not a measurement.
+        """
+        if self.corrective_value is None or not self.unit or system is None:
+            return str(self)
+        quantity = Quantity(magnitude=self.corrective_value, unit=self.unit)
+        unit = system_unit(quantity, system)
+        return (
+            f"{self.direction.value} {self.parameter} to "
+            f"{quantity.to(unit).magnitude:.4g} {unit_label(unit)}"
+        )
 
     def __str__(self) -> str:
         if self.corrective_value is None:
@@ -461,7 +489,11 @@ class Comparison(StatableModel):
         left 0.041 mm vs minimum 0.000 mm` states the opposite of the FAIL it is rendered
         beside. The verdict and its sentence now take the sign from one rule.
         """
-        unit = render(self.measured, system=system).rsplit(" ", 1)[1]
+        # Through `system_unit`, not by splitting `render`'s answer on its last space:
+        # that is right for "0.630 in" and returns "2" for "6.20 in ** 2", so the first
+        # comparison carried in an area, a section modulus or a moment would have raised
+        # `could not read the unit '2'` out of the renderer of a document.
+        unit = str(self.measured.unit) if system is None else system_unit(self.measured, system)
         magnitude = self.measured.to(unit).magnitude
         measured = abs(magnitude) if self.sense is LimitSense.AT_MOST else magnitude
         limit = self.limit.to(unit).magnitude

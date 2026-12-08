@@ -289,7 +289,7 @@ def _check_block(entry: ScorecardEntry, *, system: UnitSystem | None) -> tuple[s
     # And the fix, from the same `ReportSection.repair_line` the report renders. This block
     # printed the failing check and the whole worked calculation and said nothing about the
     # value that lands the margin, while the other three surfaces named it.
-    repair = section.repair_line()
+    repair = section.repair_line(system=system)
     if repair:
         lines.append(f"    {repair}")
     return tuple(lines)

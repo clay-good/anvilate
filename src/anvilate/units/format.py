@@ -161,6 +161,25 @@ def spoken(machine: str, *, joined_by: str) -> str:
     return machine.replace("_", joined_by)
 
 
+def system_unit(quantity: Quantity, system: UnitSystem) -> str:
+    """The unit ``system`` reads ``quantity`` in, as a string ``Quantity.to`` accepts.
+
+    :func:`render` converts with this and then writes the figure at conventional precision.
+    A caller that wants its OWN precision -- a repair hint is written to four significant
+    figures, because it is a target to round up from and not a measurement -- needs the
+    unit without the rendering, and the two places that wanted it both recovered it by
+    splitting :func:`render`'s answer on its last space. That is right for ``"0.630 in"``
+    and wrong for ``"6.20 in ** 2"``, where it returns ``"2"``: every compound unit --
+    an area, a section modulus, a moment, a power density -- raised ``could not read the
+    unit '2'`` from the renderer of a document rather than printing.
+    """
+    return str(
+        (
+            quantity if (target := _system_unit(quantity, system)) is None else quantity.to(target)
+        ).unit
+    )
+
+
 def render(
     quantity: Quantity,
     *,

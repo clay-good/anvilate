@@ -720,6 +720,7 @@ units.rotation.count_rate_per_second
 units.rotation.revolutions_per_minute
 units.rotation.revolutions_per_second
 units.spoken
+units.system_unit
 units.system.UnitSystem
 units.temperature.OffsetTemperatureError
 units.temperature.temperature_difference_kelvin

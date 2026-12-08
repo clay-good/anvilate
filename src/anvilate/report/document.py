@@ -288,7 +288,7 @@ class ReportSection(StatableModel):
         status = entry.status.value.upper()
         return f"[{status}] {entry.name}: {self.verdict(system=system)}{fragile}{cite}{origin}"
 
-    def repair_line(self) -> str:
+    def repair_line(self, *, system: UnitSystem | None = None) -> str:
         """The check's repair hint with the source of its number, or the empty string.
 
         One definition for every surface that prints a check. Four print one — the CLI's
@@ -301,7 +301,13 @@ class ReportSection(StatableModel):
         if hint is None:
             return ""
         source = (hint.provenance or "").strip()
-        return f"repair: {hint}" + (f" — from the {source}" if source else "")
+        # In the document's units, like every other figure on the page. The US report for a
+        # lifting lug printed its lengths in inches and then said "increase thickness to
+        # 16 mm" -- the one line on the page a detailer acts on, in the one system the rest
+        # of it does not use.
+        return f"repair: {hint.rendered(system=system)}" + (
+            f" — from the {source}" if source else ""
+        )
 
     @property
     def fallback_label(self) -> str:
@@ -465,7 +471,7 @@ class CalculationReport(StatableModel):
                         f"  ({item.description})"
                     )
             out.append(f"  {section.verdict(system=self.unit_system)}")
-            repair = section.repair_line()
+            repair = section.repair_line(system=self.unit_system)
             if repair:
                 # With its provenance, which nothing rendered. The packs write a real
                 # sentence into it — "lug thickness inverse (σ ∝ 1/t, so SF ∝ t)" — and it
@@ -863,7 +869,7 @@ class CalculationReport(StatableModel):
                     )
                 out.append("</table>")
         out.append(f'<p class="detail">{escape(section.verdict(system=self.unit_system))}</p>')
-        repair = section.repair_line()
+        repair = section.repair_line(system=self.unit_system)
         if repair:
             # Only the first letter. `str.capitalize()` lowercases the REST, and the packs
             # write real notation into the provenance — "(σ ∝ 1/t, so SF ∝ t)" rendered as
@@ -950,7 +956,7 @@ class CalculationReport(StatableModel):
         """
         card = self.scorecard()
         governing, contested = card.governing_repairs()
-        lines = [f"to repair: {hint}" for hint in governing]
+        lines = [f"to repair: {hint.rendered(system=self.unit_system)}" for hint in governing]
         for parameter in contested:
             pulls = " and ".join(
                 f"{entry.name} wants it {entry.repair_hint.direction.value}d"

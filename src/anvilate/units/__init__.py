@@ -13,6 +13,7 @@ from .format import (
     render,
     render_dual,
     spoken,
+    system_unit,
     unit_label,
 )
 from .quantity import (
@@ -58,6 +59,7 @@ __all__ = [
     "count_rate_per_second",
     "temperature_difference_kelvin",
     "render",
+    "system_unit",
     "render_dual",
     "spoken",
     "unit_label",

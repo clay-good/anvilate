@@ -1580,3 +1580,31 @@ eleven of the twenty-four (pair, required factor) cases. A count written in pros
 gate unless something recomputes it, so `test_the_count_the_pages_quote_is_the_count_the_corpus_holds`
 measures it from the cards and a second test asserts the pages still say it — a pinned
 number whose prose has moved on pins nothing.
+
+## The one line a reader acts on, in the wrong units
+
+The US calculation report for a lifting lug printed `t = 0.472 in` under the check, and
+then, two lines down, `repair: increase thickness to 16 mm`. Every figure on the page is in
+the document's declared system because each surface asks `ReportSection` for it — the
+verdict, the worked calculation, the glossary of inputs — and the repair hint was the one
+that did not. It is also the only line on the page a detailer acts on, and `16` is a
+plausible number of inches.
+
+Four surfaces print a repair and all four did it: both forms of the report, the evidence
+bundle's check block, and `anvilate check`. The fix is one definition, `RepairHint.rendered
+(system=...)`, which the four now call. It keeps four significant figures rather than
+falling to conventional precision, for the reason the hint's own `__str__` does: a hint is a
+target to round up from, not a measurement, and `render()` would have written the lug's
+0.6299 in as 0.63 in — below the value that lands.
+
+Underneath it was a second fault that had never fired. Two places recovered "the unit this
+system reads a quantity in" by splitting `render()`'s answer on its last space. That is
+right for `"0.630 in"` and returns `"2"` for `"6.20 in ** 2"`, so the first scorecard
+comparison carried in an area, a section modulus, a moment or a power density would have
+raised `could not read the unit '2'` out of the renderer of a document rather than printing
+it. Nothing had failed because no check in the library carries one today: an instrument that
+harvested every `Comparison` built across 936 tests found sixteen units and every one of
+them simple. `units.system_unit` is that question asked once, and a sweep holds every
+comparison and every hint the element corpus produces against both systems, so the next
+compound unit lands on a test instead of on a reader. Seven mutations prove the pair,
+including the split idiom put back and the hint's precision dropped one figure.

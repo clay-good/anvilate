@@ -4814,8 +4814,10 @@ def _render(
         # design inverse exists it is the value that lands exactly on the required margin —
         # and it was printed by the calculation report and by nothing at the shell. A reader
         # was told the check failed and left to solve the inverse themselves.
+        # In the spec's own units too: the shell printed the value that lands the margin
+        # in the unit the inverse solved in, under a verdict restated in the reader's.
         if entry.repair_hint is not None:
-            lines.append(f"                 → {entry.repair_hint}")
+            lines.append(f"                 → {entry.repair_hint.rendered(system=system)}")
         # The library computes a worked calculation for most cited checks and the shell
         # could not show it: a reader at the terminal saw a safety factor and had to open
         # Python, or read the JSON, to find the formula behind it. `--show-work` prints the
