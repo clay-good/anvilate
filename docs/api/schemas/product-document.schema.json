@@ -676,6 +676,38 @@
       "title": "Expansion",
       "type": "object"
     },
+    "Fastening": {
+      "additionalProperties": false,
+      "description": "One fastener the product uses, how many of it, and the tool that drives it.\n\n``designation`` is what the parts list calls it, ``count`` how many the product uses,\nand ``drive`` with ``size`` the tool an assembler picks up for it. The three together\nare what assembly economy counts: the number of distinct fasteners is the variety a\nstores has to carry, and the number of distinct tools is how many times the line puts\none down and picks another up.\n\n**The tool is declared, not derived.** A thread size does not say which key: ISO 4762\ngives an M5 socket cap a 4 mm hex socket and ISO 10642 gives an M5 countersunk cap a\n3 mm one, so the same M5 is two tools depending on the head. Reading the tool off the\nthread would be inventing a number the designation does not carry, and the head\nstandard the designation names is where it is actually written.",
+      "properties": {
+        "count": {
+          "exclusiveMinimum": 0,
+          "maximum": 100000,
+          "title": "Count",
+          "type": "integer"
+        },
+        "designation": {
+          "title": "Designation",
+          "type": "string"
+        },
+        "drive": {
+          "title": "Drive",
+          "type": "string"
+        },
+        "size": {
+          "title": "Size",
+          "type": "string"
+        }
+      },
+      "required": [
+        "designation",
+        "count",
+        "drive",
+        "size"
+      ],
+      "title": "Fastening",
+      "type": "object"
+    },
     "Gear": {
       "additionalProperties": false,
       "description": "One gear: the item it is, its teeth, its pitch diameter, and what it is cut to.\n\nEverything after ``pitch_diameter`` is the data block: what a drawing view cannot\ndimension and a gear cannot be made or bought without. Each is optional and none is\nsupplied from this library — :func:`gear_data` names the fields a gear does not declare\nrather than filling them in, because a basic rack or an accuracy class nobody declared\nis a number a gear shop would cut to.\n\n``helix_angle`` and ``hand`` are declared together or not at all, and a gear that\ndeclares neither is a spur gear. A helix makes an axial thrust, and the thrust makes a\nbending couple at the gear's station, both of which :func:`solve_shaft_statics` carries:\na shaft with a helical gear on it must name the bearing that locates it axially.",
@@ -2120,6 +2152,15 @@
           "title": "Chains",
           "type": "array"
         },
+        "fasteners": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Fastening"
+          },
+          "maxItems": 256,
+          "title": "Fasteners",
+          "type": "array"
+        },
         "lateral_acceleration": {
           "anyOf": [
             {
@@ -2648,7 +2689,7 @@
       "type": "object"
     }
   },
-  "$id": "urn:anvilate:schema:product-document:1.23.0",
+  "$id": "urn:anvilate:schema:product-document:1.24.0",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
   "description": "Anvilate product document: items defined once (a catalog part's Design Spec, a sub-product or a placeholder) with their identity, placed as instances singly or in patterns, located by mates onto the ground and the layout's datums, with the layout's driving parameters and named variants. Generated from anvilate.product.Product.",
@@ -2679,7 +2720,8 @@
         "1.20.0",
         "1.21.0",
         "1.22.0",
-        "1.23.0"
+        "1.23.0",
+        "1.24.0"
       ],
       "title": "Anvilate Product",
       "type": "string"
@@ -2811,5 +2853,5 @@
   ],
   "title": "Product",
   "type": "object",
-  "x-anvilate-version": "1.23.0"
+  "x-anvilate-version": "1.24.0"
 }

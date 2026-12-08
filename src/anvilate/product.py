@@ -68,6 +68,7 @@ from .scorecard import CheckStatus, Need, Scorecard, ScorecardEntry, ValueSource
 from .units import Quantity
 
 __all__ = [
+    "Fastening",
     "PRODUCT_VERSION",
     "ItemSource",
     "ItemIdentity",
@@ -738,6 +739,31 @@ class Mounting(StatableModel):
     source: Provenance
 
 
+class Fastening(StatableModel):
+    """One fastener the product uses, how many of it, and the tool that drives it.
+
+    ``designation`` is what the parts list calls it, ``count`` how many the product uses,
+    and ``drive`` with ``size`` the tool an assembler picks up for it. The three together
+    are what assembly economy counts: the number of distinct fasteners is the variety a
+    stores has to carry, and the number of distinct tools is how many times the line puts
+    one down and picks another up.
+
+    **The tool is declared, not derived.** A thread size does not say which key: ISO 4762
+    gives an M5 socket cap a 4 mm hex socket and ISO 10642 gives an M5 countersunk cap a
+    3 mm one, so the same M5 is two tools depending on the head. Reading the tool off the
+    thread would be inventing a number the designation does not carry, and the head
+    standard the designation names is where it is actually written.
+    """
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+    states_requirements = True
+
+    designation: Named
+    count: int = Field(gt=0, le=100_000)
+    drive: Named
+    size: Named
+
+
 class Expansion(StatableModel):
     """A material's coefficient of thermal expansion, as the declaration read it, cited."""
 
@@ -1052,6 +1078,10 @@ class Screening(StatableModel):
     # How an item is installed, where its own rating depends on it: a bearing's equivalent
     # load is radial or axial by the axis it is mounted on, and nothing infers that.
     mountings: tuple[Mounting, ...] = Field(default=(), max_length=256)
+    # The fastener hardware the product uses, which no body in the tree is: a screw is not
+    # an instance and holds no interface, so nothing in the assembly says how many there
+    # are or how many tools they take. Advisory, and read only by assembly economy.
+    fasteners: tuple[Fastening, ...] = Field(default=(), max_length=256)
 
     @model_validator(mode="after")
     def _dimensions(self) -> Screening:
@@ -1078,6 +1108,16 @@ class Screening(StatableModel):
         if repeated:
             raise _refuse(f"materials {repeated} are declared twice; each is declared once",
                           subject="screening.materials")  # fmt: skip
+        # One line per fastener, with its count on it. Two lines for one designation would
+        # read as two fasteners to the variety count and as one to a reader -- and the
+        # count is the field that says how many, so a second line says nothing a larger
+        # count does not.
+        used = [f.designation for f in self.fasteners]
+        twice = sorted({d for d in used if used.count(d) > 1})
+        if twice:
+            raise _refuse(f"fasteners {twice} are declared twice; each is one line with the "
+                          "count of how many the product uses",
+                          subject="screening.fasteners")  # fmt: skip
         return self
 
 
@@ -1112,6 +1152,10 @@ class Product(StatableModel):
     # that interface is instead of in the middle of the item, and 1.21.0 how an item is
     # mounted — the axis it turns about or runs along — where its own rating depends on it,
     # which is how a bearing's load is known to be radial rather than axial, and 1.22.0 a
+    # 1.24.0 the fastener hardware the product uses -- each designation, how many, and the
+    # tool that drives it -- which no body in the tree can stand for, and which is what
+    # assembly economy needs to count the variety a stores carries and the tools a line
+    # picks up; an older document reads unchanged.
     # gear's helix angle and the hand of that helix, with the bearing on each shaft that
     # locates it axially — which is what lets a helical gear's thrust, and the bending
     # couple the thrust makes at the pitch radius, be carried instead of dropped, and 1.23.0
@@ -1144,6 +1188,7 @@ class Product(StatableModel):
         "1.21.0",
         "1.22.0",
         "1.23.0",
+        "1.24.0",
     ] = PRODUCT_VERSION
     name: Named
     description: Provenance | None = None

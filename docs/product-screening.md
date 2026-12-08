@@ -144,6 +144,26 @@ tolerance of its process on the nominal the link states, and the entry says so.
 designation with how many are used, and merge candidates, pairs of made parts joined without
 relative motion, of one material, neither listed in `serviced`.
 
+It also counts the fastener hardware, which is two numbers and not one. The *variety* is
+how many distinct fasteners a stores has to carry; the *tool count* is how many times the
+line puts one tool down and picks up another. They move independently, and the tool is
+declared rather than read off the thread, because a thread size does not say which key:
+
+```yaml
+screening:
+  fasteners:
+    - {designation: ISO 4762 M5x16 A2-70, count: 12, drive: hex socket, size: 4 mm}
+    - {designation: ISO 4762 M5x25 A2-70, count: 4, drive: hex socket, size: 4 mm}
+    - {designation: ISO 10642 M5x16 A2-70, count: 6, drive: hex socket, size: 3 mm}
+```
+
+`economy.fasteners` carries each line as `(designation, count, tool)` and `economy.tools`
+the distinct tools over all of them: three line items, 22 screws, two tools. The first two are the same key in different
+lengths; the third is the same M5 thread with a countersunk head, whose socket is 3 mm
+rather than 4 mm — so it costs a second tool and nothing about the M5 says so. A product
+that declares no fasteners reports both empty and says that, rather than reporting zero: a
+screw is not a body in the tree, and nothing here infers one.
+
 `report.costs` is a screening cost for each product node, rolled up from the unit prices of
 the items under it: a made part's or placeholder's `price`, and a component record's. A
 price is the user's, with its source and date:

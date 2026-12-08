@@ -1228,6 +1228,16 @@ class Economy(StatableModel):
     product uses; ``merge_candidates`` pairs of made parts joined by mates alone, of one
     material, neither separated for service, by the three part-count questions. None of it
     changes the verdict.
+
+    ``fasteners`` is each declared fastener as ``(designation, count, tool)`` — the tool
+    on the line, so a reader can see which of them is the odd one out — and ``tools`` the
+    distinct drives over all of them, each as ``"<drive> <size>"``. The two are
+    separate counts of separate costs: the fasteners are the variety a stores carries, and
+    the tools are how many times the line puts one down and picks another up. Seven
+    designations that all take one 4 mm hex key are one tool; two designations that differ
+    only in head are two. A product that declares no fasteners reports both empty and says
+    so in ``note`` — the hardware is not inferred from the bodies, because a screw is not
+    one.
     """
 
     model_config = ConfigDict(frozen=True, extra="forbid")
@@ -1235,6 +1245,8 @@ class Economy(StatableModel):
     parts: int
     purchased: tuple[tuple[str, int], ...] = ()
     merge_candidates: tuple[str, ...] = ()
+    fasteners: tuple[tuple[str, int, str], ...] = ()
+    tools: tuple[str, ...] = ()
     note: str = ""
 
 
@@ -1442,11 +1454,26 @@ def _economy(product: Product, shelf: Mapping[str, Product], bodies: list[Any]) 
         if made and ma is not None and ma == mb:
             candidates.append(f"{a} + {b}: one material ({ma}), joined without relative "
                               "motion, neither separated for service")  # fmt: skip
+    declared = product.screening.fasteners if product.screening is not None else ()
+    fasteners = tuple(
+        sorted((f.designation, f.count, f"{f.drive} {f.size}".strip()) for f in declared)
+    )
+    tools = tuple(sorted({tool for _, _, tool in fasteners}))
+    if not declared:
+        note = (
+            "no fastener hardware is declared, so the fastener variety and the tool count "
+            "are not reported: a screw is not a body in the tree, and nothing here infers "
+            "one -- declare screening.fasteners"
+        )
+    else:
+        placed = sum(count for _, count, _ in fasteners)
+        note = (
+            f"{placed} fasteners placed, {len(fasteners)} distinct, taking {len(tools)} "
+            f"{'tool' if len(tools) == 1 else 'different tools'}"
+        )
     return Economy(
         parts=len(bodies), purchased=tuple(sorted(counts.items())),
-        merge_candidates=tuple(candidates),
-        note="fasteners and the tools they need are not counted: a product declares no "
-        "fastener hardware yet",
+        merge_candidates=tuple(candidates), fasteners=fasteners, tools=tools, note=note,
     )  # fmt: skip
 
 

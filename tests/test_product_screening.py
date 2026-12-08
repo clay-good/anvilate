@@ -20,6 +20,7 @@ pytest.importorskip("build123d")
 from anvilate._models import parse_yaml  # noqa: E402
 from anvilate.product import parse_product  # noqa: E402
 from anvilate.product_screening import product_screening  # noqa: E402
+from anvilate.refusal import RefusalError  # noqa: E402
 from anvilate.scorecard import CheckStatus, Scorecard  # noqa: E402
 from test_interfaces import _hinge  # noqa: E402
 from test_product_cards import _box, _definition, _seat  # noqa: E402
@@ -388,6 +389,105 @@ def test_assembly_economy_counts_parts_and_bought_items_and_offers_merges():
                          "motion, neither separated for service")  # fmt: skip
     same["screening"] = {"serviced": ["plate"]}
     assert product_screening(parse_product(same)).economy.merge_candidates == ()
+
+
+def test_a_product_that_declares_no_fasteners_says_so_rather_than_counting_none():
+    economy = product_screening(parse_product(_carted(_THREE, ("right", "back")))).economy
+    assert economy.fasteners == ()
+    assert economy.tools == ()
+    assert "no fastener hardware is declared" in economy.note
+    # Not "0 fasteners": a screw is not a body in the tree, so an empty count would be a
+    # claim about the product rather than about what the document says.
+    assert "0 fasteners placed" not in economy.note
+
+
+def _fastened(*fasteners: dict) -> dict:
+    document = _carted(_THREE, ("right", "back"))
+    document["anvilate_product"] = "1.24.0"
+    # Added to whatever the cart already declares, not instead of it: replacing the block
+    # dropped its load splits, and the first draft of this test read the resulting FAIL as
+    # a fastener changing a verdict.
+    document.setdefault("screening", {})["fasteners"] = list(fasteners)
+    return document
+
+
+_SOCKET_M5 = {
+    "designation": "ISO 4762 M5x16 A2-70",
+    "count": 12,
+    "drive": "hex socket",
+    "size": "4 mm",
+}
+_SOCKET_M5_LONG = {
+    "designation": "ISO 4762 M5x25 A2-70",
+    "count": 4,
+    "drive": "hex socket",
+    "size": "4 mm",
+}
+_COUNTERSUNK_M5 = {
+    "designation": "ISO 10642 M5x16 A2-70",
+    "count": 6,
+    "drive": "hex socket",
+    "size": "3 mm",
+}
+
+
+def test_fastener_variety_and_tool_count_are_two_different_numbers():
+    """The point of counting both: more designations is not more tools, and can be.
+
+    Two lengths of the same socket cap are two line items a stores carries and one key an
+    assembler picks up. Add a countersunk cap of the SAME thread and it is a second key,
+    because the hex socket in the head is 3 mm rather than 4 mm -- which is why the tool
+    is declared beside the designation and not read off the M5.
+    """
+    one_tool = product_screening(parse_product(_fastened(_SOCKET_M5, _SOCKET_M5_LONG))).economy
+    assert one_tool.fasteners == (
+        ("ISO 4762 M5x16 A2-70", 12, "hex socket 4 mm"),
+        ("ISO 4762 M5x25 A2-70", 4, "hex socket 4 mm"),
+    )
+    assert one_tool.tools == ("hex socket 4 mm",)
+    assert one_tool.note == "16 fasteners placed, 2 distinct, taking 1 tool"
+
+    two_tools = product_screening(
+        parse_product(_fastened(_SOCKET_M5, _SOCKET_M5_LONG, _COUNTERSUNK_M5))
+    ).economy
+    assert two_tools.tools == ("hex socket 3 mm", "hex socket 4 mm")
+    # And the odd one out is visible on its own line, not only in the tool list.
+    assert ("ISO 10642 M5x16 A2-70", 6, "hex socket 3 mm") in two_tools.fasteners
+    assert two_tools.note == "22 fasteners placed, 3 distinct, taking 2 different tools"
+    # The variety grew by one and the tool count by one, from the same thread size.
+    assert len(two_tools.fasteners) == len(one_tool.fasteners) + 1
+    assert len(two_tools.tools) == len(one_tool.tools) + 1
+
+
+def test_one_fastener_is_one_line_with_its_count():
+    with pytest.raises(RefusalError, match="declared twice"):
+        parse_product(_fastened(_SOCKET_M5, dict(_SOCKET_M5, count=3)))
+
+
+def test_a_fastener_declares_how_many_and_what_drives_it():
+    for missing in ("designation", "count", "drive", "size"):
+        bad = {key: value for key, value in _SOCKET_M5.items() if key != missing}
+        with pytest.raises((RefusalError, ValueError)):
+            parse_product(_fastened(bad))
+    for count in (0, -1, 1.5):
+        with pytest.raises((RefusalError, ValueError)):
+            parse_product(_fastened(dict(_SOCKET_M5, count=count)))
+
+
+def test_the_fastener_count_does_not_reach_the_part_count_or_the_verdict():
+    """Advisory means advisory: nothing about a screw changes a card.
+
+    The bodies are what the tree holds, and a fastener is not one of them. Declaring
+    sixteen screws must not move the part count, the entry list or the status -- the
+    economy block is the only thing that may differ.
+    """
+    bare = product_screening(parse_product(_carted(_THREE, ("right", "back"))))
+    fastened = product_screening(parse_product(_fastened(_SOCKET_M5, _SOCKET_M5_LONG)))
+    assert fastened.economy.parts == bare.economy.parts
+    assert fastened.economy.purchased == bare.economy.purchased
+    assert [entry.name for entry in fastened.entries] == [entry.name for entry in bare.entries]
+    assert [entry.status for entry in fastened.entries] == [entry.status for entry in bare.entries]
+    assert fastened.rollup == bare.rollup
 
 
 def _stacked(required: tuple[float, float], samples: int | None = None) -> dict:

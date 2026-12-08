@@ -1,7 +1,7 @@
 # A worked product: an electronics enclosure with a board, a lid and a fan. The board
 # sits on datum planes at board_height; the lid's lip drops inside the walls.
 #   anvilate check examples/products/enclosure.product.yaml
-anvilate_product: 1.0.0
+anvilate_product: 1.24.0
 name: control-enclosure
 description: 'An electronics enclosure: the box, a board on standoff height inside it, the lid with its
   lip inside the walls, and a fan on the lid'
@@ -278,3 +278,20 @@ mates:
   'on':
     part: lid
     face: back
+screening:
+  # The hardware that holds it together. Three line items, 16 screws, two tools: the lid
+  # and the fan take the same 3 mm hex key even though they are different lengths, and
+  # only the board brings a second driver to the bench.
+  fasteners:
+  - designation: ISO 4762 M4x12 A2-70
+    count: 8
+    drive: hex socket
+    size: 3 mm
+  - designation: ISO 4762 M4x20 A2-70
+    count: 4
+    drive: hex socket
+    size: 3 mm
+  - designation: ISO 7045 M3x6 A2-70
+    count: 4
+    drive: Phillips
+    size: H1

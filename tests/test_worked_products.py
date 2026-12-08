@@ -163,3 +163,36 @@ def test_the_reducer_is_checked_as_a_machine_and_not_as_a_pile_of_parts():
     document["drive_train"]["input"]["torque"]["magnitude"] = 12
     with pytest.raises(ValueError, match="typed with a torque of 40 N.m and the drive train"):
         product_screening(parse_product(document))
+
+
+def test_the_enclosure_declares_its_hardware_and_the_screen_counts_the_tools():
+    """The one worked product that names its fasteners, read end to end.
+
+    Without this the fastener declaration would be exercised only by hand-built documents
+    in the screening tests, and nothing would prove a real product file can carry it.
+    """
+    from anvilate.product_screening import product_screening
+
+    path = _PRODUCTS / "enclosure.product.yaml"
+    product = parse_product(parse_yaml(path.read_text(encoding="utf-8")))
+    economy = product_screening(product).economy
+    assert economy.fasteners == (
+        ("ISO 4762 M4x12 A2-70", 8, "hex socket 3 mm"),
+        ("ISO 4762 M4x20 A2-70", 4, "hex socket 3 mm"),
+        ("ISO 7045 M3x6 A2-70", 4, "Phillips H1"),
+    )
+    # Three line items share two tools: the lid and the fan take the same hex key.
+    assert economy.tools == ("Phillips H1", "hex socket 3 mm")
+    assert economy.note == "16 fasteners placed, 3 distinct, taking 2 different tools"
+
+
+def test_the_other_worked_products_declare_no_hardware_and_say_so():
+    from anvilate.product_screening import product_screening
+
+    for name in _NAMES:
+        if name == "enclosure.product.yaml":
+            continue
+        product = parse_product(parse_yaml((_PRODUCTS / name).read_text(encoding="utf-8")))
+        economy = product_screening(product).economy
+        assert economy.fasteners == () and economy.tools == ()
+        assert "no fastener hardware is declared" in economy.note

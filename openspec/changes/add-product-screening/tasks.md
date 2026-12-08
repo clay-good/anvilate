@@ -67,9 +67,18 @@ reuses performance budgets, constraint topology, keepouts and the check dependen
 ## 4. Mechanism and economy
 
 - [x] 4.1 Grübler–Kutzbach count with axis caveats
-- [ ] 4.2 Part count, unique fasteners, tool count, merge candidates (advisory)
-      (part count, bought designations and merge candidates are built; fasteners and tools
-      wait on fastener hardware in products)
+- [x] 4.2 Part count, unique fasteners, tool count, merge candidates (advisory)
+      (all four. Part count, bought designations and merge candidates were already built;
+      `screening.fasteners` at product document schema 1.24.0 adds the hardware, since no
+      body in the tree can stand for a screw — it is not an instance and holds no
+      interface, so nothing in the assembly says how many there are. Each line is a
+      designation, how many, and the tool that drives it, and `economy` reports the
+      variety and the tool count separately because they move independently: two lengths
+      of one socket cap are two line items and one key, and a countersunk cap of the SAME
+      thread is a second key at 3 mm rather than 4 mm. The tool is declared for exactly
+      that reason — a thread size does not say which key, and reading one off it would be
+      inventing a number the designation does not carry. A product that declares nothing
+      reports empty and says so rather than reporting zero fasteners)
 - [x] 4.3 A docs page for product screening: each check, its method and its citation
 - [x] 4.4 Mass maturity (estimated, calculated, measured) and growth allowance per
       maturity; budgets on predicted mass
