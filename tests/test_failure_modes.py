@@ -679,7 +679,10 @@ def test_every_screen_declares_its_modes_or_is_recorded_as_declaring_none() -> N
     # and an anchor pulling out of its hole are the two failures of an anchorage, and the
     # catalogue carries neither; keying a new mode on `bolted_connection` would claim every
     # bolted joint ever declared, and an anchorage in a slab is not one of those.
-    assert len(none) <= 89, f"the declares-none list grew to {len(none)}"
+    # 90 with the same module's shear interaction screen, for the same reason and one more:
+    # the oblique screen's own subject is the interaction of two failures each already
+    # named by the entries beside it, so the mode it would declare is neither of theirs.
+    assert len(none) <= 90, f"the declares-none list grew to {len(none)}"
     # The page quotes both counts, and it said "five" while fourteen screens declared one.
     page = (Path(__file__).resolve().parents[1] / "docs" / "failure-mode-coverage.md").read_text()
     stated = f"{len(declares)} screens declare a mode today, and {len(none)} declare none"

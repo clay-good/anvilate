@@ -1787,7 +1787,16 @@ def test_the_probe_population_covers_the_share_of_the_surface_it_claims_to():
     # at, so the call never succeeds and the function stays out of the population. The
     # other two take a `LugAllowable`, which another of these functions produces. Every
     # one of their non-finite inputs is refused by name in tests/test_lugs.py.
-    assert share >= 0.834, (
+    # 0.834 -> 0.833 on 2026-12-07, for two of the concrete anchorage module's shear
+    # additions and the same cause as the lug line above it: `pry_out_shear_resistance`
+    # takes a `ConcreteAnchorResistance` as its `cone`, because ETAG 001 Annex C (5.6)
+    # reads pry-out off the tension cone and nothing else, and
+    # `concrete_anchor_interaction_scorecard` takes two tuples of them, one per load
+    # direction. Both are produced by other functions in the same module, so the probe has
+    # nothing to bind them to. The third addition, `concrete_edge_shear_resistance`, takes
+    # quantities and is in the population. Every non-finite input of all three is refused
+    # by name in tests/test_concrete_anchorage.py.
+    assert share >= 0.833, (
         f"the probes reach {len(reached):,} of {len(surface):,} public analysis functions "
         f"({share:.1%}); the gates above are written as claims about the whole surface, so "
         "a drop here is a claim quietly narrowing"
@@ -1916,14 +1925,22 @@ def test_the_probe_population_covers_the_share_of_the_surface_it_claims_to():
     # them. Every quantity and number input of all seven is refused non-finite by name in
     # tests/test_lugs.py (test_no_input_of_a_lug_screen_takes_a_non_finite_value), and the
     # chart record's own fields in the test beside it.
-    # 120 -> 121: concrete_anchor_tension_scorecard, whose `resistances` is the tuple of
+    # 120 -> 121: concrete_anchor_scorecard, whose `resistances` is the tuple of
     # concrete failures another function in the module produces. ETAG 001 Annex C screens a
     # demand against each failure in turn and the smallest governs, so a signature taking
     # one resistance would be a screen that cannot report which failure governed. Its own
     # inputs, and every input of the other three functions in the module, are refused
     # non-finite by name in tests/test_concrete_anchorage.py
     # (test_no_input_of_a_concrete_anchor_screen_takes_a_non_finite_value).
-    assert len(unbuildable) <= 121, (
+    # 121 -> 123: the same module's shear half. `pry_out_shear_resistance` takes the
+    # tension cone itself, because Annex C (5.6) multiplies N_Rk,c and defines pry-out no
+    # other way, and `concrete_anchor_interaction_scorecard` takes a tuple of resistances
+    # per load direction, because (5.9) is an interaction between the two governing
+    # failures and has no meaning given one number. Both are produced by other functions
+    # in the module. Their own quantity inputs, and those of
+    # `concrete_edge_shear_resistance` which the binder does reach, are refused non-finite
+    # by name in tests/test_concrete_anchorage.py.
+    assert len(unbuildable) <= 123, (
         f"{len(unbuildable)} functions have a parameter the binder cannot construct; if "
         "this is growing, the probes are covering less of each new module"
     )

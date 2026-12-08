@@ -31,6 +31,7 @@ never mistaken for the equation's own answer.
 | The vertical force | Computed: 0.2·S_DS·W_p (§13.3.1.6), the one term no coefficient reduces. |
 | The anchor forces | Computed, two ways. By [rigid-base statics](walking-working-surfaces.md#the-post-base-and-the-two-anchors-a-hand-pulls-out) from your mass, centre of gravity, footprint and anchor pattern; or, where the equipment sits on a declared **base frame**, from that frame's solved support reactions. Either way, **no friction relied on**. |
 | The **concrete's** capacity in tension | Computed, by [ETAG 001 Annex C](#the-concrete-side-a-cone-and-a-pull-out) §5.2.2.4: the cone, its area ratio, and the edge, shell-spalling and eccentricity factors. The partial factor comes from the anchor's declared installation safety class. |
+| The **concrete's** capacity in shear, and the two together | Computed, by the same Annex C: pry-out off the far side (§5.2.3.3) and the edge cone breaking out through a free face (§5.2.3.4), then the interaction of §5.2.4. The partial factor here is 1.5 flat — γ₂ is 1.0 in shear whatever the installation class. |
 | An anchor's **own** capacity | Yours, from its European Technical Assessment: N_Rk,p for pull-out, and the steel failure of the bolt, which is a fastener check and not a concrete one. |
 
 A non-seismic load — a declared wind pressure on rooftop equipment, a machine's own
@@ -105,7 +106,7 @@ never from the size of the reaction — a pinned skid's corners come back with a
 ## The concrete side: a cone and a pull-out
 
 A demand on its own is half an answer, so `analysis.concrete_anchorage` screens it against
-the concrete. Two failures, and the smaller governs:
+the concrete. In tension, two failures, and the smaller governs:
 
 - **The concrete cone** — a wedge of slab breaking out around the anchor — by the concrete
   capacity method as EOTA publishes it, **ETAG 001 Annex C §5.2.2.4**:
@@ -123,6 +124,33 @@ the common case here and the reason to read this line twice), concrete outside C
 C50/60 (§1.2), and an anchor spacing past s_cr,N, where the cones do not overlap and the
 group is not one anchorage.
 
+**And the shear half**, which is the one that usually decides. Annex C gives two more
+failures:
+
+- **Concrete edge failure** (§5.2.3.4) — a half-pyramid 3·c1 wide and 1.5·c1 deep breaking
+  out through the free face the load pushes at:
+  V⁰_Rk,c = k₁·d_nom^α·h_ef^β·√f_ck,cube·c1^1.5, with k₁ of 1.7 cracked and 2.4
+  non-cracked, α and β from (5.7b) and (5.7c), then the area ratio A_c,V/A⁰_c,V, ψ_s,V for
+  a second parallel edge, ψ_h,V for member thickness, ψ_α,V for a load angled away from
+  the perpendicular, ψ_ec,V for an eccentric resultant and ψ_re,V for edge reinforcement
+  in cracked concrete. **c1 is raised to the power 1.5**, so it is the lever: two thirds of
+  the edge distance leaves 59% of the resistance.
+- **Pry-out** (§5.2.3.3) — the cone levered out of the side *opposite* the load, which
+  Annex C reads straight off the tension cone as k·N_Rk,c, with k of 1 below 60 mm of
+  embedment and 2 above it. At exactly 60 mm the source gives neither, so that one depth
+  comes back NOT EVALUATED naming the gap rather than picking a side of a factor of two.
+
+Then **§5.2.4 brings the two directions together**: β_N^1.5 + β_V^1.5 ≤ 1 in the accurate
+form (5.9), with the conservative β_N + β_V ≤ 1.2 of (5.8c) reported beside it. This is
+where an anchorage that passed both directions on their own fails — on the worked example
+in `examples/skid_anchors_in_a_slab_edge.py` the tension factor is 5.22 and the shear
+factor 7.34, and the two together are 3.81.
+
+**γ_Mc is not the same number in the two directions.** §3.2.2.1 prints γ₂ twice: 1.0, 1.2
+or 1.4 by installation safety class in tension, and simply 1.0 for shear. So the
+installation class does not reach a shear check at all, and the shear functions here take
+no argument for it.
+
 **Why ETAG 001 and not ACI 318.** Chapter 17 is built on the same model and is what a US
 project cites, but its coefficients are paywalled, and the freely readable pages stating
 them disagree by what looks like a unit-system mix-up: one gives k_c of 24 and 17, another
@@ -132,11 +160,14 @@ two are not interchangeable, and the scorecard entry names the code that answere
 
 ## What is not here
 
-- **Shear**, and so combined tension and shear: concrete edge failure and pry-out
-  (Annex C §5.2.3) and the interaction of §5.2.4 are not implemented. A tension screen is
-  not an anchorage check for a machine that is pushed sideways, which is most of them.
+- **Shear with a lever arm** (§5.2.3.2(b)), where the anchor bends as well as shears, and
+  a group whose individual shear loads point different ways under torsion (§5.2.3.3, which
+  replaces the group check with the most unfavourable anchor).
 - **Splitting**, which turns on ETA minimum dimensions (§5.2.2.5 and §5.2.2.6), and the
-  **steel failure** of the anchor itself (§5.2.2.2), which is a bolt check.
+  **steel failure** of the anchor itself (§5.2.2.2 and §5.2.3.2(a)), which is a bolt check.
+- **The narrow-member refinements** of §5.2.2.4(f) and §5.2.3.4(i), where c1 is replaced
+  by a smaller c'1 to recover resistance the general equations give away. Leaving them out
+  is conservative, not wrong.
 - **ACI 318 Chapter 17**, for the reason above. An anchorage designed to Chapter 17 is not
   screened by what is here.
 - **Post-installed anchor capacities** beyond the cone, which are product-specific and

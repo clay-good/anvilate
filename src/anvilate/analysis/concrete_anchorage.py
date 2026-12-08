@@ -1,4 +1,4 @@
-"""What a cast-in or post-installed anchor in concrete can take in tension.
+"""What a cast-in or post-installed anchor in concrete can take, in tension and shear.
 
 :mod:`anvilate.analysis.anchorage` answers which bolt lifts first and how hard. This
 module answers the other half: how much tension the *concrete* will give before a cone of
@@ -43,16 +43,47 @@ Not evaluated, with the reason named, where Annex C's own scope stops:
 - an anchor spacing above s_cr,N, where the cones no longer overlap and the group is not
   one anchorage: each anchor is screened on its own instead.
 
-Out of scope, deliberately: shear (concrete edge and pry-out failure, §5.2.3), splitting
-(§5.2.2.5 and §5.2.2.6, which turn on ETA minimum dimensions), combined tension and
-shear (§5.2.4), steel failure of the anchor itself (§5.2.2.2, which is a bolt check), the
-narrow-member refinement of §5.2.2.4(f), and design methods B and C.
+**The shear half**, §5.2.3.3 for pry-out on the far side and §5.2.3.4 for the cone that
+breaks out towards a free edge:
+
+    V_Rk,cp  = k · N_Rk,c,  k = 1 for h_ef < 60 mm, k = 2 for h_ef > 60 mm        (5.6)
+    V⁰_Rk,c  = k₁ · d_nom^α · h_ef^β · √f_ck,cube · c1^1.5                        (5.7a)
+    α        = 0.1 · (l_f/c1)^0.5                                                 (5.7b)
+    β        = 0.1 · (d_nom/c1)^0.2                                              (5.7c)
+    V_Rk,c   = V⁰_Rk,c · (A_c,V/A⁰_c,V) · ψ_s,V · ψ_h,V · ψ_α,V · ψ_ec,V · ψ_re,V  (5.7)
+    A⁰_c,V   = 4.5·c1², a half pyramid 3·c1 wide and 1.5·c1 deep                  (5.7d)
+    ψ_s,V    = 0.7 + 0.3·c2/(1.5·c1) ≤ 1                                          (5.7e)
+    ψ_h,V    = (1.5·c1/h)^(1/2) ≥ 1                                               (5.7f)
+    ψ_α,V    = √(1/((cos α_V)² + (sin α_V/2.5)²)) ≥ 1                             (5.7g)
+    ψ_ec,V   = 1/(1 + 2·e_V/(3·c1)) ≤ 1                                           (5.7h)
+
+with k₁ = 1.7 cracked and 2.4 non-cracked, and ψ_re,V = 1.0 / 1.2 / 1.4 by the edge
+reinforcement in cracked concrete (§5.2.3.4(g)). **The partial factor is not the tension
+one**: §3.2.2.1 gives γ₂ = 1.0 for shear loading whatever the installation safety class,
+so γ_Mc in shear is 1.5 flat where in tension it reaches 2.1. Carrying the tension γ_Mc
+into a shear check would under-report the resistance by up to 40%.
+
+**Combined tension and shear**, §5.2.4, in the more accurate form (5.9):
+
+    β_N^α + β_V^α ≤ 1,  α = 1.5 for failure modes that are not steel failure      (5.9)
+
+with β_N and β_V "the largest value ... for the different failure modes" — the governing
+design resistance in each direction. The conservative (5.8c) sum β_N + β_V ≤ 1.2 is
+reported beside it, because that is the form a reviewer will have in hand.
+
+Out of scope, deliberately: splitting (§5.2.2.5 and §5.2.2.6, which turn on ETA minimum
+dimensions), steel failure of the anchor itself (§5.2.2.2 and §5.2.3.2, which are bolt
+checks — :mod:`anvilate.analysis.anchorage` answers that side), shear with a lever arm
+(§5.2.3.2(b)), the narrow-member refinements of §5.2.2.4(f) and §5.2.3.4(i), a group whose
+individual shear loads alter direction (§5.2.3.3, where the group check is replaced by the
+most unfavourable anchor), and design methods B and C.
 """
 
 from __future__ import annotations
 
 from enum import StrEnum
-from math import sqrt
+from math import cos, radians, sin, sqrt
+from typing import Literal
 
 from pydantic import ConfigDict, Field, model_validator
 
@@ -64,18 +95,25 @@ from ..units import Quantity, render, require_finite
 
 __all__ = [
     "ConcreteCondition",
-    "ConcreteTensionResistance",
+    "ConcreteAnchorResistance",
     "DeclaredAnchorResistance",
+    "EdgeReinforcement",
     "InstallationSafety",
-    "TensionLoading",
-    "concrete_anchor_tension_scorecard",
+    "AnchorLoading",
+    "concrete_anchor_interaction_scorecard",
+    "concrete_anchor_scorecard",
     "concrete_cone_tension_resistance",
+    "concrete_edge_shear_resistance",
     "critical_spacing",
+    "pry_out_shear_resistance",
     "pull_out_tension_resistance",
 ]
 
 _CLAUSE = "ETAG 001 Annex C §5.2.2.4 (EOTA, 1997 edition with its 2010 amendment)"
 _CLAUSE_PULL_OUT = "ETAG 001 Annex C §5.2.2.3 (EOTA, 1997 edition with its 2010 amendment)"
+_CLAUSE_PRY_OUT = "ETAG 001 Annex C §5.2.3.3 (EOTA, 1997 edition with its 2010 amendment)"
+_CLAUSE_EDGE = "ETAG 001 Annex C §5.2.3.4 (EOTA, 1997 edition with its 2010 amendment)"
+_CLAUSE_COMBINED = "ETAG 001 Annex C §5.2.4 (EOTA, 1997 edition with its 2010 amendment)"
 
 _CONCRETE_SOURCE = (
     "the concrete the anchor is set in: its strength class to EN 206 and whether the "
@@ -90,6 +128,11 @@ _ETA_SOURCE = (
     "critical spacing and edge distance, and its installation safety class"
 )
 _LOAD_SOURCE = "the tension demand on the anchor or group, from the anchorage statics"
+_SHEAR_SOURCE = "the shear demand on the anchor or group, from the anchorage statics"
+_ANCHOR_SOURCE = (
+    "the anchor itself: its nominal diameter at the concrete surface and the length of it "
+    "that bears against the concrete in shear"
+)
 
 # §5.2.2.4(a): the initial value, for anchors according to current experience (Annex B).
 _K1_CRACKED = 7.2
@@ -100,10 +143,32 @@ _CRITICAL_SPACING_OVER_EMBEDMENT = 3.0
 _SHELL_SPALLING_SCALE = 200.0
 # §3.2.2.1: the partial safety factor for concrete.
 _GAMMA_CONCRETE = 1.5
+# §3.2.2.1, under "Shear loading (concrete pry-out failure, concrete edge failure)": γ₂ =
+# 1.0, so γ_Mc = γ_c · 1.0 in shear whatever the installation safety class. Carrying the
+# tension γ_Mc into a shear check would divide by up to 2.1 instead and under-report the
+# resistance by 29%.
+_GAMMA_MC_SHEAR = _GAMMA_CONCRETE
 # §1.2: normal-weight concrete of at least C20/25 and at most C50/60 to EN 206. The cube
 # strength is the second number of the class, so the span is 25 to 60 N/mm².
 _MIN_CUBE_STRENGTH = 25.0
 _MAX_CUBE_STRENGTH = 60.0
+# §5.2.3.4(a): the initial value's coefficient, cracked and non-cracked.
+_K1_SHEAR_CRACKED = 1.7
+_K1_SHEAR_NON_CRACKED = 2.4
+# §5.2.3.4(b) and (5.7d): the half pyramid is 1.5·c1 either side of the anchor and 1.5·c1
+# deep into the member, so A⁰_c,V = 3·c1 · 1.5·c1 = 4.5·c1².
+_EDGE_CONE_REACH_OVER_C1 = 1.5
+# §5.2.3.3 (5.6c) and (5.6d): k steps from 1 to 2 across an embedment of 60 mm.
+_PRY_OUT_EMBEDMENT_STEP = 60.0
+# §5.2.3.4(a): the exponents of (5.7b) and (5.7c) share this coefficient.
+_SHEAR_EXPONENT_COEFFICIENT = 0.1
+# §5.2.3.4(e): α_V is capped at 90°, above which only the edge-parallel component acts.
+_MAX_LOAD_ANGLE = 90.0
+# §5.2.3.4(e): the 2.5 that turns the edge-parallel component into a smaller demand.
+_ANGLE_PARALLEL_DIVISOR = 2.5
+# §5.2.4: (5.9)'s exponent for failure modes that are not steel failure, and (5.8c)'s sum.
+_INTERACTION_EXPONENT = 1.5
+_INTERACTION_SUM_LIMIT = 1.2
 
 
 class _AnchorageCapacityInputError(RefusalError, ValueError):
@@ -129,8 +194,19 @@ class ConcreteCondition(StrEnum):
 
     @property
     def initial_coefficient(self) -> float:
-        """k₁: 7.2 cracked, 10.1 non-cracked (§5.2.2.4(a))."""
+        """k₁ in tension: 7.2 cracked, 10.1 non-cracked (§5.2.2.4(a))."""
         return _K1_CRACKED if self is ConcreteCondition.CRACKED else _K1_NON_CRACKED
+
+    @property
+    def shear_coefficient(self) -> float:
+        """k₁ in shear: 1.7 cracked, 2.4 non-cracked (§5.2.3.4(a)).
+
+        A different k₁ from :attr:`initial_coefficient`, not a different unit of the same
+        one — Equation (5.7a) raises its own powers of d_nom, h_ef and c1.
+        """
+        if self is ConcreteCondition.CRACKED:
+            return _K1_SHEAR_CRACKED
+        return _K1_SHEAR_NON_CRACKED
 
 
 class InstallationSafety(StrEnum):
@@ -139,6 +215,12 @@ class InstallationSafety(StrEnum):
     γ₂ is "evaluated from the results of the installation safety tests" and reported in
     the ETA; the three values here are the ones Annex C gives for anchors according to
     current experience, under tension loading.
+
+    **In tension only.** §3.2.2.1 prints γ₂ twice — once for tension loading, where it is
+    1.0, 1.2 or 1.4, and once for "Shear loading (concrete pry-out failure, concrete edge
+    failure)", where it is simply 1.0. So the installation safety class does not reach a
+    shear check at all, and the shear screens here take no ``installation`` argument;
+    γ_Mc in shear is :data:`_GAMMA_MC_SHEAR`, which is 1.5 flat.
     """
 
     HIGH = "high"
@@ -156,11 +238,11 @@ class InstallationSafety(StrEnum):
 
     @property
     def gamma_mc(self) -> float:
-        """γ_Mc = γ_c · γ₂, with γ_c = 1.5 (§3.2.2.1)."""
+        """γ_Mc = γ_c · γ₂ in tension, with γ_c = 1.5 (§3.2.2.1)."""
         return _GAMMA_CONCRETE * self.gamma_2
 
 
-class TensionLoading(StrEnum):
+class AnchorLoading(StrEnum):
     """What kind of load the tension is, because ETAG 001 Annex C §1.3 covers only one.
 
     "The design methods apply to anchors subjected to static or quasi-static loadings and
@@ -173,6 +255,30 @@ class TensionLoading(StrEnum):
     SEISMIC = "seismic"
     IMPACT = "impact"
     FATIGUE = "fatigue"
+
+
+class EdgeReinforcement(StrEnum):
+    """What reinforcement runs along the edge, which sets ψ_re,V (§5.2.3.4(g)).
+
+    The bonus is for cracked concrete only: Annex C's first line reads "anchorage in
+    non-cracked concrete **and** anchorage in cracked concrete without edge reinforcement
+    or stirrups", both at 1.0. A non-cracked anchorage therefore gets 1.0 whatever is in
+    the edge, and already carries the larger k₁ of 2.4.
+    """
+
+    NONE = "none"
+    STRAIGHT_BARS = "straight edge reinforcement above Ø12 mm"
+    BARS_AND_STIRRUPS = "edge reinforcement with stirrups closer than 100 mm"
+
+    def psi_re_v(self, condition: ConcreteCondition) -> float:
+        """ψ_re,V: 1.0, or 1.2 / 1.4 for the two reinforced cases in cracked concrete."""
+        if condition is not ConcreteCondition.CRACKED:
+            return 1.0
+        return {
+            EdgeReinforcement.NONE: 1.0,
+            EdgeReinforcement.STRAIGHT_BARS: 1.2,
+            EdgeReinforcement.BARS_AND_STIRRUPS: 1.4,
+        }[self]
 
 
 def critical_spacing(effective_embedment: Quantity) -> Quantity:
@@ -213,29 +319,41 @@ class DeclaredAnchorResistance(RevalidatedModel):
         return f"{render(self.quantity, pretty=True)} for {self.anchor} ({self.eta}; {self.source})"
 
 
-class ConcreteTensionResistance(RevalidatedModel):
-    """One concrete tension failure's resistance, or why it was not evaluated.
+class ConcreteAnchorResistance(RevalidatedModel):
+    """One concrete failure's resistance, in tension or in shear, or why it was not evaluated.
 
-    ``characteristic`` is N_Rk in N and ``design`` is N_Rk/γ_M; ``factors`` carries every
-    multiplier of ETAG 001 Annex C Equation (5.2) under its own symbol, because the
-    reduction a layout costs is what a reviewer of an anchorage reads first — a group
-    close to an edge
+    ``characteristic`` is N_Rk or V_Rk in N and ``design`` is that over γ_M; ``factors``
+    carries every multiplier of ETAG 001 Annex C Equation (5.2) or (5.7) under its own
+    symbol, because the reduction a layout costs is what a reviewer of an anchorage reads
+    first — a group close to an edge
     can lose more than half its cone to ψ_s,N and the area ratio together.
+
+    ``direction`` says which of the two a value belongs to. The two are screened
+    separately, as §5.2.2.1 and §5.2.3.1 each require, and are brought together only by
+    :func:`concrete_anchor_interaction_scorecard`; a scorecard handed a mix of the two
+    refuses, because the smallest design value across a mixed list is not the governing
+    failure of either direction.
     """
 
     model_config = ConfigDict(frozen=True)
 
     mode: Named
+    direction: Literal["tension", "shear"] = "tension"
     characteristic: float | None = Field(default=None, gt=0, allow_inf_nan=False)
     design: float | None = Field(default=None, gt=0, allow_inf_nan=False)
     partial_factor: float | None = Field(default=None, gt=0, allow_inf_nan=False)
     factors: tuple[tuple[Named, float], ...] = ()
-    anchors_in_tension: int = Field(default=1, gt=0)
+    anchors_loaded: int = Field(default=1, gt=0)
     citation: Provenance = _CLAUSE
     not_evaluated: str = ""
 
+    @property
+    def symbol(self) -> str:
+        """``N`` or ``V``: the letter Annex C gives this direction's actions and resistances."""
+        return "N" if self.direction == "tension" else "V"
+
     @model_validator(mode="after")
-    def _evaluated_or_not(self) -> ConcreteTensionResistance:
+    def _evaluated_or_not(self) -> ConcreteAnchorResistance:
         if self.characteristic is None:
             if not self.not_evaluated.strip():
                 raise _refusal(
@@ -284,7 +402,7 @@ class ConcreteTensionResistance(RevalidatedModel):
         if self.characteristic is None:
             return f"{self.mode}: not evaluated — {self.not_evaluated}"
         factors = ", ".join(f"{symbol} {value:.3f}" for symbol, value in self.factors)
-        over = f" over {self.anchors_in_tension} anchors" if self.anchors_in_tension > 1 else ""
+        over = f" over {self.anchors_loaded} anchors" if self.anchors_loaded > 1 else ""
         characteristic = render(Quantity(magnitude=self.characteristic, unit="N"), pretty=True)
         return (
             f"{self.mode}: {self._design_value} design{over} ({characteristic} "
@@ -314,6 +432,66 @@ def _magnitude(value: Quantity, unit: str, name: str, source: str) -> float:
 
 def _optional_magnitude(value: Quantity | None, unit: str, name: str, source: str) -> float | None:
     return None if value is None else _magnitude(value, unit, name, source)
+
+
+def _demand(value: Quantity, name: str, source: str) -> float:
+    """A demand in N, which may be zero, where :func:`_magnitude` refuses a zero.
+
+    An anchorage with no load on it in one direction is an ordinary case — a bracket that
+    only hangs, a skid that only slides — and the screen for that direction then has
+    nothing to judge rather than a bad input. So zero comes back as zero and the entry
+    reports itself not evaluated with the reason; a negative demand is still a refusal,
+    since Annex C §1.3 does not cover an anchor loaded in compression.
+    """
+    if not isinstance(value, Quantity):
+        raise _refusal(
+            f"{name} must be a [force] quantity in N; got {value!r}", subject=name, source=source
+        )
+    try:
+        magnitude = value.to("N").magnitude
+    except Exception as error:
+        raise _refusal(
+            f"{name} must be a [force] quantity in N; got {value}", subject=name, source=source
+        ) from error
+    magnitude = require_finite(magnitude, name=name)
+    if magnitude < 0:
+        raise _refusal(
+            f"{name} is {magnitude:.4g} N; a negative demand is a compression on the "
+            "anchor, and ETAG 001 Annex C §1.3 does not cover an anchor loaded in "
+            "compression — the concrete takes that in bearing, not the anchor",
+            subject=name,
+            source=source,
+        )
+    return magnitude
+
+
+def _angle_degrees(value: Quantity | None, name: str) -> float:
+    """α_V in degrees, measured from the perpendicular to the free edge (Figure 4.7b)."""
+    if value is None:
+        return 0.0
+    if not isinstance(value, Quantity):
+        raise _refusal(
+            f"{name} must be an angle quantity in degrees; got {value!r}",
+            subject=name,
+            source=_SHEAR_SOURCE,
+        )
+    try:
+        degrees = value.to("deg").magnitude
+    except Exception as error:
+        raise _refusal(
+            f"{name} must be an angle quantity in degrees; got {value}",
+            subject=name,
+            source=_SHEAR_SOURCE,
+        ) from error
+    degrees = require_finite(degrees, name=name)
+    if degrees < 0:
+        raise _refusal(
+            f"{name} is {degrees:g}°; α_V is measured from the direction perpendicular to "
+            "the free edge and is not signed — mirror the layout rather than the angle",
+            subject=name,
+            source=_SHEAR_SOURCE,
+        )
+    return degrees
 
 
 def _spacings(values: tuple[Quantity, ...] | None, name: str) -> tuple[float, ...]:
@@ -356,7 +534,7 @@ def concrete_cone_tension_resistance(
     cube_strength: Quantity,
     condition: ConcreteCondition = ConcreteCondition.CRACKED,
     installation: InstallationSafety = InstallationSafety.NORMAL,
-    loading: TensionLoading = TensionLoading.STATIC,
+    loading: AnchorLoading = AnchorLoading.STATIC,
     spacings_x: tuple[Quantity, ...] | None = None,
     spacings_y: tuple[Quantity, ...] | None = None,
     edges_x: tuple[Quantity | None, Quantity | None] = (None, None),
@@ -365,7 +543,7 @@ def concrete_cone_tension_resistance(
     reinforcement_spacing: Quantity | None = None,
     reinforcement_diameter: Quantity | None = None,
     critical_spacing_declared: Quantity | None = None,
-) -> ConcreteTensionResistance:
+) -> ConcreteAnchorResistance:
     """The concrete cone resistance in tension, ETAG 001 Annex C Equation (5.2).
 
     The anchorage is a rectangular arrangement: ``spacings_x`` and ``spacings_y`` are the
@@ -386,7 +564,7 @@ def concrete_cone_tension_resistance(
     for name, value, kind in (
         ("condition", condition, ConcreteCondition),
         ("installation", installation, InstallationSafety),
-        ("loading", loading, TensionLoading),
+        ("loading", loading, AnchorLoading),
     ):
         if not isinstance(value, kind):
             raise _refusal(
@@ -405,10 +583,10 @@ def concrete_cone_tension_resistance(
     gamma_mc = installation.gamma_mc
     anchors = (len(gaps_x) + 1) * (len(gaps_y) + 1)
 
-    if loading is not TensionLoading.STATIC:
-        return ConcreteTensionResistance(
+    if loading is not AnchorLoading.STATIC:
+        return ConcreteAnchorResistance(
             mode="concrete cone",
-            anchors_in_tension=anchors,
+            anchors_loaded=anchors,
             not_evaluated=(
                 f"the load is {loading.value}, and ETAG 001 Annex C §1.3 applies to "
                 "anchors under predominantly static or quasi-static load only; a "
@@ -416,9 +594,9 @@ def concrete_cone_tension_resistance(
             ),
         )
     if not _MIN_CUBE_STRENGTH <= f_ck_cube <= _MAX_CUBE_STRENGTH:
-        return ConcreteTensionResistance(
+        return ConcreteAnchorResistance(
             mode="concrete cone",
-            anchors_in_tension=anchors,
+            anchors_loaded=anchors,
             not_evaluated=(
                 f"f_ck,cube is {f_ck_cube:g} N/mm² and ETAG 001 Annex C §1.2 covers "
                 f"normal-weight concrete from C20/25 to C50/60, a cube strength of "
@@ -428,9 +606,9 @@ def concrete_cone_tension_resistance(
     for axis, gaps in (("x", gaps_x), ("y", gaps_y)):
         wide = [gap for gap in gaps if gap > s_cr]
         if wide:
-            return ConcreteTensionResistance(
+            return ConcreteAnchorResistance(
                 mode="concrete cone",
-                anchors_in_tension=anchors,
+                anchors_loaded=anchors,
                 not_evaluated=(
                     f"an anchor spacing in {axis} is {max(wide):g} mm, above s_cr,N = "
                     f"{s_cr:g} mm; cones that far apart do not overlap, so this is not "
@@ -449,12 +627,12 @@ def concrete_cone_tension_resistance(
     psi_re = _shell_spalling(h_ef, reinforcement_spacing, reinforcement_diameter)
     psi_ec = _eccentricity_factor(eccentricity, s_cr)
     characteristic = initial * area_ratio * psi_s * psi_re * psi_ec
-    return ConcreteTensionResistance(
+    return ConcreteAnchorResistance(
         mode="concrete cone",
         characteristic=characteristic,
         design=characteristic / gamma_mc,
         partial_factor=gamma_mc,
-        anchors_in_tension=anchors,
+        anchors_loaded=anchors,
         factors=(
             ("N⁰_Rk,c [N]", initial),
             ("A_c,N/A⁰_c,N", area_ratio),
@@ -525,7 +703,7 @@ def pull_out_tension_resistance(
     declared: DeclaredAnchorResistance,
     installation: InstallationSafety = InstallationSafety.NORMAL,
     anchors_in_tension: int = 1,
-) -> ConcreteTensionResistance:
+) -> ConcreteAnchorResistance:
     """The design pull-out resistance N_Rk,p/γ_Mp, from the ETA's own characteristic value.
 
     ETAG 001 Annex C §5.2.2.3 prints no equation, so this divides the declared value by γ_Mp, which
@@ -569,68 +747,363 @@ def pull_out_tension_resistance(
         * anchors_in_tension
     )
     gamma = installation.gamma_mc
-    return ConcreteTensionResistance(
+    return ConcreteAnchorResistance(
         mode="pull-out",
         characteristic=characteristic,
         design=characteristic / gamma,
         partial_factor=gamma,
-        anchors_in_tension=anchors_in_tension,
+        anchors_loaded=anchors_in_tension,
         factors=(("N_Rk,p per anchor [N]", characteristic / anchors_in_tension),),
         citation=declared.source,
+    )
+
+
+def pry_out_shear_resistance(
+    *,
+    cone: ConcreteAnchorResistance,
+    effective_embedment: Quantity,
+    factor_k: float | None = None,
+) -> ConcreteAnchorResistance:
+    """V_Rk,cp = k · N_Rk,c, the cone that levers out behind the anchor (§5.2.3.3).
+
+    An anchor pushed sideways does not only break the concrete out towards the near edge;
+    short and stiff, it rotates and prises a cone out of the *far* side, opposite the
+    load (Figure 5.4). Annex C reads that failure straight off the tension cone: the same
+    N_Rk,c, multiplied by k.
+
+    ``cone`` is therefore the tension cone resistance from
+    :func:`concrete_cone_tension_resistance`, computed — as §5.2.3.3 says — for the single
+    anchor or for all the anchors of the group that are loaded in shear, which is not
+    always the same set as the anchors in tension. Its *characteristic* value is what is
+    multiplied; the tension partial factor it carries is not, because γ₂ is 1.0 in shear
+    (§3.2.2.1), so the design value here divides by 1.5 whatever the installation class.
+
+    ``factor_k`` is "to be taken from the relevant ETA". Left out, the current-experience
+    values of (5.6c) and (5.6d) are used — k = 1 below 60 mm of embedment and k = 2 above
+    it. Annex C writes those two with strict inequalities and prints nothing for an
+    embedment of exactly 60 mm, so that one depth comes back not evaluated naming the
+    gap: picking either side of it would be inventing a coefficient, and k = 2 is a factor
+    of two on the resistance.
+    """
+    if not isinstance(cone, ConcreteAnchorResistance):
+        raise _refusal(
+            "cone must be the tension cone resistance from concrete_cone_tension_"
+            f"resistance, whose N_Rk,c (5.6) multiplies; got {cone!r}",
+            subject="cone",
+            source=_GEOMETRY_SOURCE,
+        )
+    if cone.direction != "tension":
+        raise _refusal(
+            f"cone is a {cone.direction} resistance for {cone.mode}; Equation (5.6) reads "
+            "pry-out off the tension cone N_Rk,c, so it takes the tension one",
+            subject="cone",
+            source=_GEOMETRY_SOURCE,
+        )
+    h_ef = _magnitude(effective_embedment, "mm", "effective_embedment", _GEOMETRY_SOURCE)
+    if factor_k is not None:
+        require_finite(factor_k, name="factor_k")
+        if factor_k <= 0:
+            raise _refusal(
+                f"factor_k is {factor_k:g}; k is the ETA's pry-out factor on N_Rk,c and is "
+                "positive — Annex C's own current-experience values are 1 and 2",
+                subject="factor_k",
+                source=_ETA_SOURCE,
+            )
+    if cone.characteristic is None:
+        return ConcreteAnchorResistance(
+            mode="concrete pry-out",
+            direction="shear",
+            anchors_loaded=cone.anchors_loaded,
+            citation=_CLAUSE_PRY_OUT,
+            not_evaluated=(
+                "Equation (5.6) is k times the tension cone resistance, and that was not "
+                f"evaluated: {cone.not_evaluated}"
+            ),
+        )
+    if factor_k is None and h_ef == _PRY_OUT_EMBEDMENT_STEP:
+        return ConcreteAnchorResistance(
+            mode="concrete pry-out",
+            direction="shear",
+            anchors_loaded=cone.anchors_loaded,
+            citation=_CLAUSE_PRY_OUT,
+            not_evaluated=(
+                f"h_ef is exactly {_PRY_OUT_EMBEDMENT_STEP:g} mm, and ETAG 001 Annex C "
+                "gives k = 1 for h_ef < 60 mm (5.6c) and k = 2 for h_ef > 60 mm (5.6d) "
+                "and nothing at 60 mm itself; k is a factor of two on the resistance, so "
+                "declare the ETA's own k rather than let this screen pick a side"
+            ),
+        )
+    k = factor_k if factor_k is not None else (1.0 if h_ef < _PRY_OUT_EMBEDMENT_STEP else 2.0)
+    characteristic = k * cone.characteristic
+    gamma = _GAMMA_MC_SHEAR
+    return ConcreteAnchorResistance(
+        mode="concrete pry-out",
+        direction="shear",
+        characteristic=characteristic,
+        design=characteristic / gamma,
+        partial_factor=gamma,
+        anchors_loaded=cone.anchors_loaded,
+        citation=_CLAUSE_PRY_OUT,
+        factors=(("k", k), ("N_Rk,c [N]", cone.characteristic)),
+    )
+
+
+def concrete_edge_shear_resistance(
+    *,
+    edge_distance: Quantity,
+    nominal_diameter: Quantity,
+    load_bearing_length: Quantity,
+    effective_embedment: Quantity,
+    cube_strength: Quantity,
+    condition: ConcreteCondition = ConcreteCondition.CRACKED,
+    loading: AnchorLoading = AnchorLoading.STATIC,
+    spacings: tuple[Quantity, ...] | None = None,
+    edges_parallel: tuple[Quantity | None, Quantity | None] = (None, None),
+    member_thickness: Quantity | None = None,
+    load_angle: Quantity | None = None,
+    eccentricity: Quantity | None = None,
+    reinforcement: EdgeReinforcement = EdgeReinforcement.NONE,
+) -> ConcreteAnchorResistance:
+    """The concrete edge resistance in shear, ETAG 001 Annex C Equation (5.7).
+
+    This is the failure a reviewer of a skid or a bracket at a slab edge looks for first:
+    the anchor pushes a half-pyramid of concrete out through the free face, 3·c1 wide and
+    1.5·c1 deep, and c1 — the distance from the anchor to that face, measured in the
+    direction the load pushes — is raised to the power 1.5. Halving c1 costs about 65% of
+    the resistance, which is why moving an anchor inboard is the lever that pays here.
+
+    ``spacings`` are the gaps between adjacent anchors *parallel to the edge*, and
+    ``edges_parallel`` the distances c2 to the two member edges parallel to the load, each
+    ``None`` where the member runs on past 1.5·c1. ``member_thickness`` is h; declared, it
+    cuts the cone's depth and then ψ_h,V (5.7f) gives part of that back, because a thin
+    member does not lose resistance in proportion to what the area ratio takes off it.
+
+    ``load_angle`` is α_V, between the shear and the perpendicular to the edge: at 0 the
+    load drives straight at the face, and ψ_α,V (5.7g) raises the resistance as the load
+    turns to run along it instead. Above 90° Annex C stops computing and reasons about
+    the load instead — only the component parallel to the edge acts, and the component
+    directed away from the edge "may be neglected" — so this screen reports not evaluated
+    rather than silently resolve a demand it was not given.
+
+    §5.2.3.4 opens with a waiver: edge failure "need not be verified for groups with not
+    more than 4 anchors when the edge distance in all directions is c > 10 h_ef and c >
+    60 d". This screen computes the resistance anyway, which is conservative and strictly
+    more use than a waiver — a reviewer gets a number to compare the other failures
+    against instead of a sentence saying not to look.
+    """
+    c1 = _magnitude(edge_distance, "mm", "edge_distance", _GEOMETRY_SOURCE)
+    d_nom = _magnitude(nominal_diameter, "mm", "nominal_diameter", _ANCHOR_SOURCE)
+    l_f = _magnitude(load_bearing_length, "mm", "load_bearing_length", _ANCHOR_SOURCE)
+    h_ef = _magnitude(effective_embedment, "mm", "effective_embedment", _GEOMETRY_SOURCE)
+    f_ck_cube = _magnitude(cube_strength, "MPa", "cube_strength", _CONCRETE_SOURCE)
+    for name, value, kind, source in (
+        ("condition", condition, ConcreteCondition, _CONCRETE_SOURCE),
+        ("loading", loading, AnchorLoading, _CONCRETE_SOURCE),
+        ("reinforcement", reinforcement, EdgeReinforcement, _GEOMETRY_SOURCE),
+    ):
+        if not isinstance(value, kind):
+            raise _refusal(
+                f"{name} must be one of {sorted(member.value for member in kind)}; got {value!r}",
+                subject=name,
+                source=source,
+            )
+    gaps = _spacings(spacings, "spacings")
+    parallel = _edge_pair(edges_parallel, "edges_parallel")
+    thickness = _optional_magnitude(member_thickness, "mm", "member_thickness", _GEOMETRY_SOURCE)
+    alpha_v = _angle_degrees(load_angle, "load_angle")
+    anchors = len(gaps) + 1
+    reach = _EDGE_CONE_REACH_OVER_C1 * c1
+
+    if loading is not AnchorLoading.STATIC:
+        return ConcreteAnchorResistance(
+            mode="concrete edge",
+            direction="shear",
+            anchors_loaded=anchors,
+            citation=_CLAUSE_EDGE,
+            not_evaluated=(
+                f"the load is {loading.value}, and ETAG 001 Annex C §1.3 applies to "
+                "anchors under predominantly static or quasi-static load only; a "
+                "seismic, impact or fatigue anchorage needs the provisions written for it"
+            ),
+        )
+    if not _MIN_CUBE_STRENGTH <= f_ck_cube <= _MAX_CUBE_STRENGTH:
+        return ConcreteAnchorResistance(
+            mode="concrete edge",
+            direction="shear",
+            anchors_loaded=anchors,
+            citation=_CLAUSE_EDGE,
+            not_evaluated=(
+                f"f_ck,cube is {f_ck_cube:g} N/mm² and ETAG 001 Annex C §1.2 covers "
+                f"normal-weight concrete from C20/25 to C50/60, a cube strength of "
+                f"{_MIN_CUBE_STRENGTH:g} to {_MAX_CUBE_STRENGTH:g} N/mm²"
+            ),
+        )
+    if alpha_v > _MAX_LOAD_ANGLE:
+        return ConcreteAnchorResistance(
+            mode="concrete edge",
+            direction="shear",
+            anchors_loaded=anchors,
+            citation=_CLAUSE_EDGE,
+            not_evaluated=(
+                f"α_V is {alpha_v:g}° and ETAG 001 Annex C §5.2.3.4(e) caps the angle "
+                f"inserted in (5.7g) at {_MAX_LOAD_ANGLE:g}°; past it only the component "
+                "of the shear parallel to the edge acts and the component directed away "
+                "from the edge may be neglected, which resolves the demand rather than "
+                "the resistance — pass the edge-parallel component at α_V = 90° instead"
+            ),
+        )
+    wide = [gap for gap in gaps if gap > 2.0 * reach]
+    if wide:
+        return ConcreteAnchorResistance(
+            mode="concrete edge",
+            direction="shear",
+            anchors_loaded=anchors,
+            citation=_CLAUSE_EDGE,
+            not_evaluated=(
+                f"an anchor spacing parallel to the edge is {max(wide):g} mm, above the "
+                f"3·c1 = {2.0 * reach:g} mm at which ETAG 001 Annex C §5.2.3.4(b) says "
+                "the cones stop overlapping; those anchors do not break out one cone, so "
+                "screen each on its own"
+            ),
+        )
+
+    alpha = _SHEAR_EXPONENT_COEFFICIENT * (l_f / c1) ** 0.5
+    beta = _SHEAR_EXPONENT_COEFFICIENT * (d_nom / c1) ** 0.2
+    initial = condition.shear_coefficient * d_nom**alpha * h_ef**beta * sqrt(f_ck_cube) * c1**1.5
+    near, far = parallel
+    width = (
+        (reach if near is None else min(near, reach))
+        + sum(gaps)
+        + (reach if far is None else min(far, reach))
+    )
+    depth = reach if thickness is None else min(thickness, reach)
+    area_ratio = (width * depth) / (2.0 * reach * reach)
+    declared_parallel = [edge for edge in parallel if edge is not None]
+    psi_s = 1.0 if not declared_parallel else min(1.0, 0.7 + 0.3 * min(declared_parallel) / reach)
+    psi_h = 1.0 if thickness is None else max(1.0, (reach / thickness) ** 0.5)
+    radians_v = radians(alpha_v)
+    psi_alpha = max(
+        1.0,
+        sqrt(1.0 / (cos(radians_v) ** 2 + (sin(radians_v) / _ANGLE_PARALLEL_DIVISOR) ** 2)),
+    )
+    psi_ec = _eccentricity_factor(eccentricity, 2.0 * reach)
+    psi_re = reinforcement.psi_re_v(condition)
+    characteristic = initial * area_ratio * psi_s * psi_h * psi_alpha * psi_ec * psi_re
+    gamma = _GAMMA_MC_SHEAR
+    return ConcreteAnchorResistance(
+        mode="concrete edge",
+        direction="shear",
+        characteristic=characteristic,
+        design=characteristic / gamma,
+        partial_factor=gamma,
+        anchors_loaded=anchors,
+        citation=_CLAUSE_EDGE,
+        factors=(
+            ("V⁰_Rk,c [N]", initial),
+            ("α", alpha),
+            ("β", beta),
+            ("A_c,V/A⁰_c,V", area_ratio),
+            ("ψ_s,V", psi_s),
+            ("ψ_h,V", psi_h),
+            ("ψ_α,V", psi_alpha),
+            ("ψ_ec,V", psi_ec),
+            ("ψ_re,V", psi_re),
+        ),
     )
 
 
 _NEEDS_A_RESISTANCE = Need(
     declaration="resistances",
     takes=(
-        "the concrete tension resistances from concrete_cone_tension_resistance and "
-        "pull_out_tension_resistance, the second needing the anchor's ETA value"
+        "the concrete resistances for one load direction — from "
+        "concrete_cone_tension_resistance and pull_out_tension_resistance in tension, or "
+        "pry_out_shear_resistance and concrete_edge_shear_resistance in shear"
     ),
     sources=(ValueSource.USER,),
 )
 _NEEDS_A_DEMAND = Need(
     declaration="demand",
     takes=(
-        "the tension this anchorage carries, from anchor_pattern_demand or "
-        "frame_anchor_demand, over the same anchors the resistance is stated for"
+        "the load this anchorage carries in the direction being screened, from "
+        "anchor_pattern_demand or frame_anchor_demand, over the same anchors the "
+        "resistance is stated for"
     ),
     sources=(ValueSource.USER, ValueSource.MEASUREMENT),
 )
+_NEEDS_BOTH_DIRECTIONS = Need(
+    declaration="tension and shear",
+    takes=(
+        "both directions' resistances and both demands; Equation (5.9) is an interaction "
+        "and has no answer from one of them"
+    ),
+    sources=(ValueSource.USER,),
+)
 
 
-def concrete_anchor_tension_scorecard(
+def _checked_resistances(
+    resistances: tuple[ConcreteAnchorResistance, ...], name: str
+) -> tuple[str, tuple[ConcreteAnchorResistance, ...]]:
+    """Validate a list of resistances and return the one direction they all belong to."""
+    if not isinstance(resistances, (tuple, list)) or not resistances:
+        raise _refusal(
+            f"{name} must be a non-empty tuple of ConcreteAnchorResistance, one per "
+            f"concrete failure screened; got {resistances!r}",
+            subject=name,
+            source=_ETA_SOURCE,
+        )
+    for index, resistance in enumerate(resistances):
+        if not isinstance(resistance, ConcreteAnchorResistance):
+            raise _refusal(
+                f"{name}[{index}] must be a ConcreteAnchorResistance from one of this "
+                "module's four resistance functions; "
+                f"got {resistance!r}",
+                subject=name,
+                source=_ETA_SOURCE,
+            )
+    directions = {resistance.direction for resistance in resistances}
+    if len(directions) > 1:
+        modes = ", ".join(f"{item.mode} ({item.direction})" for item in resistances)
+        raise _refusal(
+            f"{name} mixes load directions — {modes}. ETAG 001 Annex C §5.2.2.1 and "
+            "§5.2.3.1 screen tension and shear separately, and the smallest design value "
+            "across a mixed list is the governing failure of neither; screen each "
+            "direction, then combine them with concrete_anchor_interaction_scorecard",
+            subject=name,
+            source=_ETA_SOURCE,
+        )
+    return directions.pop(), tuple(resistances)
+
+
+def _governing(
+    resistances: tuple[ConcreteAnchorResistance, ...],
+) -> ConcreteAnchorResistance | None:
+    """The smallest design resistance, or ``None`` while any candidate has no number."""
+    if any(item.characteristic is None for item in resistances):
+        return None
+    return min(resistances, key=lambda item: item.design or 0.0)
+
+
+def concrete_anchor_scorecard(
     name: str,
     *,
     demand: Quantity,
-    resistances: tuple[ConcreteTensionResistance, ...],
+    resistances: tuple[ConcreteAnchorResistance, ...],
     required: float = 1.0,
 ) -> ScorecardEntry:
-    """Screen a tension demand against every ETAG 001 Annex C concrete tension failure.
+    """Screen one direction's demand against every ETAG 001 Annex C concrete failure in it.
 
-    The smallest design resistance governs, as Annex C §3.1 requires of each failure mode in turn,
+    Hand it the tension resistances with the tension demand, or the shear resistances with
+    the shear demand; a mixed list is refused. The smallest design resistance governs, as
+    Annex C §3.1 requires of each failure mode in turn,
     and the detail names all of them so a reader sees how close the second was. A single
     resistance that was not evaluated makes the whole entry ``NOT_EVALUATED``: the
     governing failure cannot be known while one candidate has no number, and a screen that
     quietly dropped the unevaluated one would report the wrong mode as governing.
     """
     require_finite(required, name="required")
-    if not isinstance(resistances, (tuple, list)) or not resistances:
-        raise _refusal(
-            "resistances must be a non-empty tuple of ConcreteTensionResistance, one per "
-            f"concrete failure screened; got {resistances!r}",
-            subject="resistances",
-            source=_ETA_SOURCE,
-        )
-    for index, resistance in enumerate(resistances):
-        if not isinstance(resistance, ConcreteTensionResistance):
-            raise _refusal(
-                f"resistances[{index}] must be a ConcreteTensionResistance from "
-                f"concrete_cone_tension_resistance or pull_out_tension_resistance; "
-                f"got {resistance!r}",
-                subject="resistances",
-                source=_ETA_SOURCE,
-            )
-    unevaluated = [item for item in resistances if item.characteristic is None]
+    direction, checked = _checked_resistances(resistances, "resistances")
+    source = _LOAD_SOURCE if direction == "tension" else _SHEAR_SOURCE
+    unevaluated = [item for item in checked if item.characteristic is None]
     if unevaluated:
         return ScorecardEntry(
             name=name,
@@ -640,50 +1113,173 @@ def concrete_anchor_tension_scorecard(
             reference=unevaluated[0].citation,
             needs=(_NEEDS_A_RESISTANCE,),
         )
-    governing = min(resistances, key=lambda item: item.design or 0.0)
-    load = _magnitude(demand, "N", "demand", _LOAD_SOURCE)
+    governing = min(checked, key=lambda item: item.design or 0.0)
+    symbol = governing.symbol
+    load = _demand(demand, "demand", source)
+    if load == 0.0:
+        return ScorecardEntry.from_safety_factor(
+            name,
+            computed=None,
+            required=required,
+            unavailable=(
+                f"the {direction} demand is zero, so there is no {direction} to screen; "
+                f"pass the {direction} this anchorage carries, or leave this failure out"
+            ),
+            needs=(_NEEDS_A_DEMAND,),
+        )
     entry = ScorecardEntry.from_safety_factor(
         name,
         computed=(governing.design or 0.0) / load,
         required=required,
-        unavailable=(
-            "the demand is zero, so there is no tension to screen; pass the tension this "
-            "anchorage carries"
-        ),
         needs=(_NEEDS_A_DEMAND,),
     )
-    modes = ", ".join(item.summary for item in resistances)
+    modes = ", ".join(item.summary for item in checked)
     return entry.model_copy(
         update={
             "detail": (
                 f"{governing.mode} governs: "
                 f"{render(Quantity(magnitude=governing.design, unit='N'), pretty=True)} "
-                f"design resistance against a demand of "
+                f"design resistance against a {direction} demand of "
                 f"{render(Quantity(magnitude=load, unit='N'), pretty=True)} ({modes})"
             ),
             "reference": governing.citation,
             "derivation": Derivation(
-                symbolic="FS = N_Rd / N_Sd",
+                symbolic=f"FS = {symbol}_Rd / {symbol}_Sd",
                 inputs=(
                     SymbolValue(
-                        symbol="N_Rd",
+                        symbol=f"{symbol}_Rd",
                         description=f"design resistance, {governing.mode} governing",
                         value=governing.design,
                         unit="N",
                     ),
                     SymbolValue(
-                        symbol="N_Sd",
-                        description="tension demand on the anchorage",
+                        symbol=f"{symbol}_Sd",
+                        description=f"{direction} demand on the anchorage",
                         value=load,
                         unit="N",
                     ),
                 ),
                 result=SymbolValue(
                     symbol="FS",
-                    description="safety factor on the governing concrete tension failure",
+                    description=f"safety factor on the governing concrete {direction} failure",
                     value=(governing.design or 0.0) / load,
                 ),
                 citation=governing.citation,
+            ),
+        }
+    )
+
+
+def concrete_anchor_interaction_scorecard(
+    name: str,
+    *,
+    tension: tuple[ConcreteAnchorResistance, ...],
+    shear: tuple[ConcreteAnchorResistance, ...],
+    tension_demand: Quantity,
+    shear_demand: Quantity,
+    required: float = 1.0,
+) -> ScorecardEntry:
+    """Screen combined tension and shear, ETAG 001 Annex C Equation (5.9).
+
+    An anchorage that passes both directions on their own can still fail on the two
+    together, and §5.2.4 is the clause that says so. It is written twice: (5.8a) to (5.8c)
+    as β_N ≤ 1, β_V ≤ 1 and β_N + β_V ≤ 1.2, which Annex C itself calls conservative, and
+    then (5.9) as β_N^α + β_V^α ≤ 1 for "more accurate results". The exponent is 2.0 only
+    where both design resistances are governed by *steel* failure; every concrete failure
+    this module screens takes α = 1.5, which is what is used here. The detail reports the
+    (5.8c) sum beside it, since that is the form most reviewers will have in hand.
+
+    β_N and β_V are each taken against the governing — smallest — design resistance in
+    that direction, which is what §5.2.4 means by "the largest value of β_N and β_V for
+    the different failure modes". The safety factor is the multiple of *both* demands at
+    once that brings (5.9) to equality, so it is read the same way as every other factor
+    on the card: 1.6 means the anchorage takes 60% more of the load it is actually under,
+    proportions kept.
+    """
+    require_finite(required, name="required")
+    tension_direction, tension_checked = _checked_resistances(tension, "tension")
+    shear_direction, shear_checked = _checked_resistances(shear, "shear")
+    for label, got, wanted in (
+        ("tension", tension_direction, "tension"),
+        ("shear", shear_direction, "shear"),
+    ):
+        if got != wanted:
+            raise _refusal(
+                f"{label} holds {got} resistances; Equation (5.9) needs each direction's "
+                "own failures, so pass the tension ones as tension and the shear ones as "
+                "shear",
+                subject=label,
+                source=_ETA_SOURCE,
+            )
+    governing_tension = _governing(tension_checked)
+    governing_shear = _governing(shear_checked)
+    if governing_tension is None or governing_shear is None:
+        missing = [
+            item for item in (*tension_checked, *shear_checked) if item.characteristic is None
+        ]
+        return ScorecardEntry(
+            name=name,
+            status=CheckStatus.NOT_EVALUATED,
+            detail="not evaluated — "
+            + "; ".join(f"{item.mode}: {item.not_evaluated}" for item in missing),
+            reference=_CLAUSE_COMBINED,
+            needs=(_NEEDS_BOTH_DIRECTIONS,),
+        )
+    tension_load = _demand(tension_demand, "tension_demand", _LOAD_SOURCE)
+    shear_load = _demand(shear_demand, "shear_demand", _SHEAR_SOURCE)
+    beta_n = tension_load / (governing_tension.design or 1.0)
+    beta_v = shear_load / (governing_shear.design or 1.0)
+    interaction = beta_n**_INTERACTION_EXPONENT + beta_v**_INTERACTION_EXPONENT
+    if interaction == 0.0:
+        return ScorecardEntry.from_safety_factor(
+            name,
+            computed=None,
+            required=required,
+            unavailable=(
+                "both the tension and the shear demand are zero, so there is no oblique "
+                "load to resolve; Equation (5.9) needs at least one of them"
+            ),
+            needs=(_NEEDS_BOTH_DIRECTIONS,),
+        )
+    computed = interaction ** (-1.0 / _INTERACTION_EXPONENT)
+    entry = ScorecardEntry.from_safety_factor(
+        name, computed=computed, required=required, needs=(_NEEDS_BOTH_DIRECTIONS,)
+    )
+    return entry.model_copy(
+        update={
+            "detail": (
+                f"β_N {beta_n:.3f} against {governing_tension.summary}, β_V {beta_v:.3f} "
+                f"against {governing_shear.summary}; (5.9) sum "
+                f"{interaction:.3f} of 1 at α {_INTERACTION_EXPONENT:g}, and the "
+                f"conservative (5.8c) sum β_N + β_V is {beta_n + beta_v:.3f} of "
+                f"{_INTERACTION_SUM_LIMIT:g}"
+            ),
+            "reference": _CLAUSE_COMBINED,
+            "derivation": Derivation(
+                symbolic="FS = (β_N^α + β_V^α)^(-1/α)",
+                inputs=(
+                    SymbolValue(
+                        symbol="β_N",
+                        description="tension demand over the governing tension resistance",
+                        value=beta_n,
+                    ),
+                    SymbolValue(
+                        symbol="β_V",
+                        description="shear demand over the governing shear resistance",
+                        value=beta_v,
+                    ),
+                    SymbolValue(
+                        symbol="α",
+                        description="interaction exponent, 1.5 for failure modes other than steel",
+                        value=_INTERACTION_EXPONENT,
+                    ),
+                ),
+                result=SymbolValue(
+                    symbol="FS",
+                    description="multiple of both demands at once that brings (5.9) to equality",
+                    value=computed,
+                ),
+                citation=_CLAUSE_COMBINED,
             ),
         }
     )

@@ -1822,6 +1822,40 @@ def test_every_public_screen_records_whether_it_offers_a_repair_lever():
     )
 
 
+def test_each_section_of_the_lever_manifest_holds_only_the_lines_it_is_named_for():
+    """The two headings are a claim about what is under them, so they are checked.
+
+    Nothing was reading them. A screen with no lever was filed under `## levers` and the
+    census still passed, because every other gate here parses the whole file and takes a
+    line's shape -- bare name, or `name -> parameter (kind)` -- as the whole truth. A
+    heading no gate reads is a heading that will drift, and this file's two are the first
+    thing a reader uses to see how much of the surface offers a lever at all.
+    """
+    section = ""
+    misfiled: list[str] = []
+    seen: set[str] = set()
+    for line in _LEVER_MANIFEST.read_text().splitlines():
+        line = line.strip()
+        if line.startswith("## "):
+            section = line[3:]
+            seen.add(section)
+            continue
+        if not line or line.startswith("#"):
+            continue
+        has_lever = " -> " in line
+        if section == "levers" and not has_lever:
+            misfiled.append(f"{line!r} is a bare name under '## levers'")
+        if section == "no lever recorded" and has_lever:
+            misfiled.append(f"{line!r} records a lever under '## no lever recorded'")
+    assert seen == {"levers", "no lever recorded"}, (
+        f"docs/api/repair-levers.txt has sections {sorted(seen)}; this gate knows two, so "
+        "a new one needs its own rule here rather than passing unread"
+    )
+    assert not misfiled, (
+        "lines under the wrong heading in docs/api/repair-levers.txt:\n  " + "\n  ".join(misfiled)
+    )
+
+
 def test_every_recorded_repair_lever_is_one_the_screen_actually_offers():
     """Both directions: a recorded lever must be constructed, and a constructed one recorded."""
     screens = _public_screens()

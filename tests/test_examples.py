@@ -10617,8 +10617,8 @@ def test_skid_anchors_example_swaps_the_governing_failure_at_the_slab_edge():
     namespace = runpy.run_path(str(_EXAMPLES / "skid_anchors_in_a_slab_edge.py"))
     card = namespace["anchor_screens"]()
     by_name = {entry.name: entry for entry in card.entries}
-    inside = by_name["well inside the slab"]
-    at_edge = by_name["80 mm from a free edge"]
+    inside = by_name["tension, well inside the slab"]
+    at_edge = by_name["tension, 80 mm from a free edge"]
     # Both pass, and the edge costs a third of the cone — but the thing to see is that the
     # failure governing the anchorage is not the same one in the two positions.
     assert inside.passed and at_edge.passed
@@ -10630,6 +10630,25 @@ def test_skid_anchors_example_swaps_the_governing_failure_at_the_slab_edge():
     assert seismic.status is CheckStatus.NOT_EVALUATED
     assert "§1.3" in seismic.detail
     assert card.status is CheckStatus.NOT_EVALUATED
+    # The shear half: the same lateral push, and at the edge it is pointed at it. Pry-out
+    # is never close inside the slab; the edge cone is six times smaller than it.
+    inside_shear = by_name["shear, well inside the slab"]
+    edge_shear = by_name["shear, 80 mm from a free edge"]
+    assert "concrete pry-out governs" in inside_shear.detail
+    assert "concrete edge governs" in edge_shear.detail
+    assert edge_shear.safety_factor < inside_shear.safety_factor / 4
+    # And the point of §5.2.4: both directions pass on their own at the edge, and the
+    # interaction of the two is the smallest factor on the card.
+    oblique_inside = by_name["tension and shear together, well inside the slab"]
+    oblique_edge = by_name["tension and shear together, 80 mm from a free edge"]
+    assert inside_shear.passed and edge_shear.passed
+    assert oblique_inside.passed and oblique_edge.passed
+    assert oblique_edge.safety_factor < min(at_edge.safety_factor, edge_shear.safety_factor)
+    # Inside the slab the combination costs almost nothing; at the edge it costs a quarter.
+    assert oblique_inside.safety_factor > 0.95 * inside.safety_factor
+    assert oblique_edge.safety_factor < 0.75 * at_edge.safety_factor
     cost = namespace["edge_cost"]()
     assert cost["kept"] == pytest.approx(0.659, abs=0.001)
+    assert cost["oblique_factor_at_edge"] == pytest.approx(3.813, abs=0.001)
+    assert cost["oblique_factor_inside"] == pytest.approx(6.377, abs=0.001)
     _assert_narrates_computed("skid_anchors_in_a_slab_edge.py", namespace)

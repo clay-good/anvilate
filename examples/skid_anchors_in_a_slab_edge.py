@@ -25,6 +25,21 @@ slab, where the cone is worth more than it, and the cone at the edge, where it i
 safety factor goes from **6.59** to **5.22** on the same skid, the same bolts and the same
 concrete.
 
+**The same push is also a shear**, and at the edge it is pointed at it. Spread over four
+anchors the 4 kN gives each one **1.00 kN** of shear, and the failure that answers it is
+the half-pyramid of §5.2.3.4 breaking out through the free face: 1.7·12^α·100^β·√25·80^1.5
+with α = 0.112 and β = 0.068, which is **11.0 kN** characteristic and **7.34 kN** design at
+γ_Mc = 1.5 — a smaller partial factor than the tension one, because §3.2.2.1 sets γ₂ = 1.0
+for shear whatever the installation class. Pry-out, the cone levered out of the far side,
+is twice the tension cone and never close: **48.0 kN** of design resistance well inside
+the slab.
+
+**And then the two directions together.** Each passes on its own — 5.22 on tension, 7.34
+on shear — and §5.2.4's interaction, β_N^1.5 + β_V^1.5 ≤ 1, puts the real factor at
+**3.81**. Well inside the slab the same combination costs almost nothing: 6.59 becomes
+**6.38**. The interaction is not a correction applied evenly; it bites exactly where one
+dimension is already short, and neither single-direction factor says so.
+
 And the one every equipment anchorage should notice: declare the push as seismic and the
 screen returns NOT EVALUATED, naming §1.3. Annex C covers predominantly static load only,
 so a number here would be the wrong kind of answer and there is none.
@@ -38,10 +53,13 @@ from __future__ import annotations
 from anvilate.analysis import anchor_pattern_demand
 from anvilate.analysis.anchorage import AnchorPosition
 from anvilate.analysis.concrete_anchorage import (
+    AnchorLoading,
     DeclaredAnchorResistance,
-    TensionLoading,
-    concrete_anchor_tension_scorecard,
+    concrete_anchor_interaction_scorecard,
+    concrete_anchor_scorecard,
     concrete_cone_tension_resistance,
+    concrete_edge_shear_resistance,
+    pry_out_shear_resistance,
     pull_out_tension_resistance,
 )
 from anvilate.scorecard import Scorecard
@@ -56,6 +74,10 @@ ANCHOR_SPACING = Q("400 mm")
 EMBEDMENT = Q("100 mm")
 CUBE_STRENGTH = Q("25 MPa")  # C20/25, the lowest class Annex C covers
 EDGE_DISTANCE = Q("80 mm")
+ANCHOR_DIAMETER = Q("12 mm")
+#: l_f, the length of the anchor bearing against the concrete in shear. For a bolt of
+#: uniform section Annex C's symbol list gives l_f = h_ef.
+BEARING_LENGTH = EMBEDMENT
 
 #: The anchor's own pull-out resistance, which §5.2.2.3 says comes from its ETA.
 PULL_OUT = DeclaredAnchorResistance(
@@ -91,48 +113,121 @@ def anchor_tension() -> Quantity:
     return demand.governing.tension
 
 
+def anchor_shear() -> Quantity:
+    """The shear the governing anchor carries: the lateral push, spread over four."""
+    demand = anchor_pattern_demand(
+        anchors=_pattern(),
+        weight=SKID_WEIGHT,
+        lateral_force=LATERAL_FORCE,
+        height=FORCE_HEIGHT,
+    )
+    return demand.governing.shear
+
+
+def _resistances() -> dict[str, object]:
+    """Every concrete failure this anchorage can suffer, inside the slab and at its edge."""
+    common = {"effective_embedment": EMBEDMENT, "cube_strength": CUBE_STRENGTH}
+    inside = concrete_cone_tension_resistance(**common)
+    at_edge = concrete_cone_tension_resistance(**common, edges_x=(EDGE_DISTANCE, None))
+    return {
+        "inside": inside,
+        "at_edge": at_edge,
+        "seismic": concrete_cone_tension_resistance(**common, loading=AnchorLoading.SEISMIC),
+        "pull_out": pull_out_tension_resistance(declared=PULL_OUT),
+        # Pry-out reads off the tension cone of the anchors loaded in shear, so the one
+        # at the edge carries the edge's own reduction into the shear check too.
+        "pry_inside": pry_out_shear_resistance(cone=inside, effective_embedment=EMBEDMENT),
+        "pry_at_edge": pry_out_shear_resistance(cone=at_edge, effective_embedment=EMBEDMENT),
+        # With no free edge in reach there is no edge cone to break out, so well inside the
+        # slab pry-out is the whole shear answer.
+        "edge_shear": concrete_edge_shear_resistance(
+            edge_distance=EDGE_DISTANCE,
+            nominal_diameter=ANCHOR_DIAMETER,
+            load_bearing_length=BEARING_LENGTH,
+            **common,
+        ),
+    }
+
+
 def anchor_screens() -> Scorecard:
     """The same anchorage screened well inside the slab, at its edge, and under seismic load."""
     tension = anchor_tension()
-    common = {"effective_embedment": EMBEDMENT, "cube_strength": CUBE_STRENGTH}
+    shear = anchor_shear()
     # The two windward anchors are 400 mm apart, past the 300 mm critical spacing, so each
     # carries its own cone and is screened on its own.
-    inside = concrete_cone_tension_resistance(**common)
-    at_edge = concrete_cone_tension_resistance(**common, edges_x=(EDGE_DISTANCE, None))
-    seismic = concrete_cone_tension_resistance(**common, loading=TensionLoading.SEISMIC)
-    pull_out = pull_out_tension_resistance(declared=PULL_OUT)
+    parts = _resistances()
+    inside_shear = (parts["pry_inside"],)
+    edge_shear = (parts["pry_at_edge"], parts["edge_shear"])
     return Scorecard(
         entries=(
-            concrete_anchor_tension_scorecard(
-                "well inside the slab", demand=tension, resistances=(inside, pull_out)
+            concrete_anchor_scorecard(
+                "tension, well inside the slab",
+                demand=tension,
+                resistances=(parts["inside"], parts["pull_out"]),
             ),
-            concrete_anchor_tension_scorecard(
-                "80 mm from a free edge", demand=tension, resistances=(at_edge, pull_out)
+            concrete_anchor_scorecard(
+                "tension, 80 mm from a free edge",
+                demand=tension,
+                resistances=(parts["at_edge"], parts["pull_out"]),
             ),
-            concrete_anchor_tension_scorecard(
-                "the same anchorage, seismic", demand=tension, resistances=(seismic, pull_out)
+            concrete_anchor_scorecard(
+                "shear, well inside the slab", demand=shear, resistances=inside_shear
+            ),
+            concrete_anchor_scorecard(
+                "shear, 80 mm from a free edge", demand=shear, resistances=edge_shear
+            ),
+            concrete_anchor_interaction_scorecard(
+                "tension and shear together, well inside the slab",
+                tension=(parts["inside"], parts["pull_out"]),
+                shear=inside_shear,
+                tension_demand=tension,
+                shear_demand=shear,
+            ),
+            concrete_anchor_interaction_scorecard(
+                "tension and shear together, 80 mm from a free edge",
+                tension=(parts["at_edge"], parts["pull_out"]),
+                shear=edge_shear,
+                tension_demand=tension,
+                shear_demand=shear,
+            ),
+            concrete_anchor_scorecard(
+                "the same anchorage, seismic",
+                demand=tension,
+                resistances=(parts["seismic"], parts["pull_out"]),
             ),
         )
     )
 
 
 def edge_cost() -> dict[str, float]:
-    """What the edge takes off the cone, factor by factor."""
-    common = {"effective_embedment": EMBEDMENT, "cube_strength": CUBE_STRENGTH}
-    inside = concrete_cone_tension_resistance(**common)
-    at_edge = concrete_cone_tension_resistance(**common, edges_x=(EDGE_DISTANCE, None))
-    pull_out = pull_out_tension_resistance(declared=PULL_OUT)
+    """What the edge takes off the cone, factor by factor, in both directions."""
+    parts = _resistances()
+    inside, at_edge = parts["inside"], parts["at_edge"]
     factors = dict(at_edge.factors)
+    shear_factors = dict(parts["edge_shear"].factors)
+    card = {entry.name: entry for entry in anchor_screens().entries}
     return {
         "tension_kn": anchor_tension().to("kN").magnitude,
+        "shear_kn": anchor_shear().to("kN").magnitude,
         "inside_characteristic_kn": inside.characteristic / 1000.0,
         "inside_design_kn": inside.design / 1000.0,
-        "pull_out_design_kn": pull_out.design / 1000.0,
+        "pull_out_design_kn": parts["pull_out"].design / 1000.0,
         "edge_characteristic_kn": at_edge.characteristic / 1000.0,
         "edge_design_kn": at_edge.design / 1000.0,
         "area_ratio": factors["A_c,N/A⁰_c,N"],
         "edge_factor": factors["ψ_s,N"],
         "kept": at_edge.characteristic / inside.characteristic,
+        "shear_alpha": shear_factors["α"],
+        "shear_beta": shear_factors["β"],
+        "edge_shear_characteristic_kn": parts["edge_shear"].characteristic / 1000.0,
+        "edge_shear_design_kn": parts["edge_shear"].design / 1000.0,
+        "pry_out_inside_design_kn": parts["pry_inside"].design / 1000.0,
+        "oblique_factor_inside": card[
+            "tension and shear together, well inside the slab"
+        ].safety_factor,
+        "oblique_factor_at_edge": card[
+            "tension and shear together, 80 mm from a free edge"
+        ].safety_factor,
     }
 
 
@@ -146,6 +241,12 @@ def main() -> None:
         f"\nThe edge costs area {cost['area_ratio']:.3f} and ψ_s,N {cost['edge_factor']:.3f}: "
         f"{cost['inside_characteristic_kn']:.1f} kN becomes "
         f"{cost['edge_characteristic_kn']:.1f} kN, {cost['kept'] * 100:.0f}% of it kept"
+    )
+    print(
+        f"The same edge takes shear from {cost['pry_out_inside_design_kn']:.1f} kN of pry-out "
+        f"to {cost['edge_shear_design_kn']:.2f} kN of edge failure, and the two directions "
+        f"together bring {cost['oblique_factor_inside']:.2f} down to "
+        f"{cost['oblique_factor_at_edge']:.2f}"
     )
     print("  -> the margin was in a dimension the anchor's datasheet does not mention")
 

@@ -25,9 +25,9 @@ Builds on `src/anvilate/analysis/building_loads.py` and the anchorage screens in
       pull-out from the anchor's own declared ETA value and γ_Mc = 1.5·γ₂ by installation
       safety class. The US route was the blocker: ACI 318 Chapter 17's coefficients are
       paywalled and the free pages restating them disagree, so EOTA's own published
-      Annex C answers instead, and the entry names the code that answered. Static tension
-      only: shear, the tension-shear interaction, splitting and steel failure are out,
-      and a seismic, impact or fatigue load is NOT_EVALUATED naming §1.3)
+      Annex C answers instead, and the entry names the code that answered. Splitting and
+      steel failure are out, and a seismic, impact or fatigue load is NOT_EVALUATED
+      naming §1.3)
 - [x] 2.3 Base frames through frame analysis when declared
       (`anchorage.frame_anchor_demand`: each solved support reaction is one anchor's
       demand, uplift being a negative vertical reaction and the shear the resultant of the
@@ -37,6 +37,17 @@ Builds on `src/anvilate/analysis/building_loads.py` and the anchorage screens in
       being told. A support declaring a rotational restraint is named, because a bolt is a
       pin — taken from the declaration, never from a reaction magnitude that is solver
       noise at a pinned node)
+- [x] 2.4 The shear half of the same Annex C, and the two directions together
+      (`pry_out_shear_resistance`: k·N_Rk,c off the tension cone per §5.2.3.3, k being 1
+      below 60 mm of embedment and 2 above it — and NOT_EVALUATED at exactly 60 mm, which
+      the source leaves undefined and which is a factor of two.
+      `concrete_edge_shear_resistance`: the half-pyramid of §5.2.3.4 with c1 to the power
+      1.5, the exponents α and β of (5.7b) and (5.7c), the area ratio and all five ψ
+      factors, and NOT_EVALUATED past α_V = 90° where Annex C resolves the demand rather
+      than the resistance. `concrete_anchor_interaction_scorecard`: (5.9) at α = 1.5 with
+      the conservative (5.8c) sum reported beside it. γ_Mc in shear is 1.5 flat because
+      §3.2.2.1 sets γ₂ = 1.0 there, which is the one number that does not follow the
+      tension side)
 
 ## 3. Proof
 

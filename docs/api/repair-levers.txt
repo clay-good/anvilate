@@ -65,7 +65,6 @@
 # reverses above it.
 
 ## levers
-concrete_anchorage.concrete_anchor_tension_scorecard
 dynamics.isolation_scorecard -> frequency_ratio (solved)
 electrical.screen_feeder -> conductor_ampacity (solved)
 electrical.screen_feeder -> conductor_area (solved)
@@ -119,7 +118,6 @@ structural.screen_tension_member -> net_area (solved)
 structural.screen_welded_connection -> leg_size (solved)
 thermal.junction_temperature_scorecard -> thermal_resistance (solved)
 timber.screen_timber_beam -> depth (solved)
-timber.screen_timber_connection
 ventilation.screen_ventilation -> provided_outdoor_airflow (solved)
 
 walking_working.screen_guardrail -> post_section_modulus (solved)
@@ -128,11 +126,14 @@ walking_working.screen_guardrail -> toeboard_section_modulus (solved)
 walking_working.screen_stair -> tread_capacity (solved)
 walking_working.screen_fixed_ladder -> fall_protection (directional)
 walking_working.screen_platform_edge -> protection (directional)
-## no lever recorded
-assembly.screen_adjustment_access
-assembly.screen_inspectability
 assembly.screen_tool_access -> body_diameter (directional)
 assembly.screen_swing_arc -> handle_length (directional)
+## no lever recorded
+timber.screen_timber_connection
+concrete_anchorage.concrete_anchor_scorecard
+concrete_anchorage.concrete_anchor_interaction_scorecard
+assembly.screen_adjustment_access
+assembly.screen_inspectability
 aluminum.aluminum_compression_scorecard
 beam.deflection_scorecard
 callouts.callout_scorecard

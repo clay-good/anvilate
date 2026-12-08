@@ -122,9 +122,20 @@ capacity side of a tension demand now exists — under its own code, named on th
 and not interchangeable with Chapter 17. The ACI route stays open and stays blocked; the
 three unblocking conditions above are still what it would take.
 
-Still out, and deliberately: shear (concrete edge and pry-out, §5.2.3), the
-tension-shear interaction (§5.2.4), splitting (§5.2.2.5, §5.2.2.6, which turn on ETA
-minimum dimensions) and the anchor's own steel failure (§5.2.2.2, a bolt check). Annex C
+**The shear half followed, 2026-12-07.** Once the tension cone existed, §5.2.3.3 came
+almost free — pry-out is k·N_Rk,c off that same cone — and §5.2.3.4 and §5.2.4 were then
+the rest of design method A for concrete failures. Two things in the shear equations are
+worth recording because they are the kind of detail a copy of the tension side gets
+wrong: §3.2.2.1 prints γ₂ twice and it is 1.0 for shear whatever the installation class,
+so γ_Mc there is 1.5 flat and the shear functions take no installation argument; and (5.6)
+gives k for h_ef < 60 mm and h_ef > 60 mm and nothing at 60 mm itself, so that one depth
+is NOT_EVALUATED naming the gap rather than picking a side of a factor of two.
+
+Still out, and deliberately: splitting (§5.2.2.5, §5.2.2.6, which turn on ETA minimum
+dimensions), the anchor's own steel failure (§5.2.2.2 and §5.2.3.2, a bolt check), shear
+with a lever arm (§5.2.3.2(b)), a group whose shear loads alter direction under torsion
+(§5.2.3.3) and the narrow-member refinements of §5.2.2.4(f) and §5.2.3.4(i), which recover
+resistance the general equations give away and so are conservative to omit. Annex C
 §1.3 covers predominantly static load only, so a seismic anchorage — the common case for
 equipment — comes back NOT_EVALUATED naming the clause rather than carrying a number the
 standard does not stand behind.
