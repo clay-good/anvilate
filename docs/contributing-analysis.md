@@ -1705,3 +1705,30 @@ to 36.01 mm` under a US spec. Unlike a report, a step is applied to a document w
 quantities each carry their own unit, so there is no reader to mislead and nothing to
 convert for: the edit is exact as it stands. Converting it would add a conversion to every
 agent edit to make the step look like the page.
+
+## The number in the payload, not just on the page
+
+Rounding the printed repair figure onto the safe side fixed five surfaces, and left the one
+that matters most here untouched. Anvilate is driven by an agent over MCP, and what an agent
+receives is the card's JSON:
+
+```json
+{"parameter": "thickness", "direction": "increase",
+ "corrective_value": 36.000000000036, "unit": "mm"}
+```
+
+That is the only number in the payload, and it offers a consumer two ways to go wrong:
+write it as it stands, into a drawing, or round it — which is rounding to the nearest four
+significant figures and is below the solve half the time. The step the journey emits says
+`36.01 mm` correctly, but a caller reading the card rather than the steps never sees it.
+
+So the hint says which figure to write, in the field: `applied_value`, a `computed_field`
+because the MCP surface IS the reader and a conclusion reachable only by calling Python
+does not reach an agent holding JSON. `__str__` formats it, so the line and the field are
+one answer rather than two, and the round-trip sweep applies the serialised field as a
+fourth reading beside the stored float and the two declared systems.
+
+Five published schemas embed `RepairHint` — the scorecard, the evidence bundle, the node
+card, the CLI output and the step-interface candidates — so all five versions move and all
+five are frozen under their new numbers. A version nobody froze is a version a client
+cannot pin, which is the half of the contract gate that a regenerate cannot satisfy.

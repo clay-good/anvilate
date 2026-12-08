@@ -214,7 +214,11 @@ _SPEC_REF = "urn:anvilate:schema:design-spec:1.24.0"
 # 1.15.0 adds the optional `correlation` and `domain` annotations a recorded test writes
 # onto an entry: both are absent on every card nothing has been correlated against.
 # 1.16.0 adds the optional typed `life` a check whose result is a life publishes.
-_SCORECARD_REF = "urn:anvilate:schema:scorecard:1.16.0"
+# 1.17.0 adds `applied_value` to a repair hint: the figure to WRITE, four significant
+# figures stepped onto the side the direction needs. `corrective_value` is the solve
+# plus a part in 10^12 and is still there; a client that rounded it itself was rounding
+# to the nearest figure, which is below the solve half the time.
+_SCORECARD_REF = "urn:anvilate:schema:scorecard:1.17.0"
 # The evidence bundle, published so `export_artifact` can describe what it returns. It could
 # not before: the tool declared its entire output as `{"type": "object"}`, because
 # `contracts.py` generated a spec schema and a scorecard schema and no third one. A literal
@@ -240,7 +244,8 @@ _SCORECARD_REF = "urn:anvilate:schema:scorecard:1.16.0"
 # 1.36.0 follows Design Spec 1.24.0.
 # 1.37.0 adds `tiers` to a design point: the evaluation tiers that ran for it, empty
 # unless the study used a tiered evaluator.
-_BUNDLE_REF = "urn:anvilate:schema:evidence-bundle:1.37.0"
+# 1.38.0 follows Scorecard 1.17.0.
+_BUNDLE_REF = "urn:anvilate:schema:evidence-bundle:1.38.0"
 _GEOMETRY_REF = "urn:anvilate:schema:geometry-summary:1.5.0"
 _VIEWPORT_REF = "urn:anvilate:schema:viewport-image:1.3.0"
 _MEASUREMENT_REF = "urn:anvilate:schema:geometry-measurement:1.2.0"
@@ -249,7 +254,8 @@ _CONTEXT_INVENTORY_REF = "urn:anvilate:schema:context-inventory:1.0.0"
 _CAD_FACTS_REF = "urn:anvilate:schema:cad-file-facts:1.2.0"
 _COMBINATION_REF = "urn:anvilate:schema:combination-summary:1.0.0"
 _PRODUCT_SUMMARY_REF = "urn:anvilate:schema:product-summary:1.2.0"
-_NODE_CARD_REF = "urn:anvilate:schema:node-card:1.4.0"
+# 1.5.0 follows Scorecard 1.17.0 for the repair hint a node card embeds.
+_NODE_CARD_REF = "urn:anvilate:schema:node-card:1.5.0"
 _NEXT_STEPS_REF = "urn:anvilate:schema:next-steps:1.1.0"
 _JOURNEY_STATE_REF = "urn:anvilate:schema:journey-state:1.0.0"
 _PROFILE_LISTING_REF = "urn:anvilate:schema:profile-listing:1.0.0"

@@ -1351,3 +1351,43 @@ def test_a_site_that_rewrites_its_detail_keeps_the_reason_ahead_of_its_figures()
     assert entry.status is CheckStatus.NOT_EVALUATED
     assert entry.detail.startswith("not evaluated — the temperature rise is zero")
     assert "junction rise 0.0 K" in entry.detail
+
+
+def test_a_hint_says_which_figure_to_write_in_the_payload_itself():
+    """`corrective_value` is not a number that belongs in a document.
+
+    It is the solve plus the margin nudge — `RepairHint.solved(value=36.0)` stores
+    36.000000000036 — so a consumer reading the payload has two ways to go wrong with it:
+    write it as it stands, or round it itself, which is rounding to the nearest four
+    significant figures and lands below the solve half the time. `applied_value` is the
+    figure every rendering writes, said once, in the field.
+
+    It has to SERIALISE. The MCP surface is the reader here: an agent holding the JSON
+    never calls `__str__`, and a conclusion it can only reach by calling Python does not
+    reach it at all.
+    """
+    hint = RepairHint.solved("thickness", direction=Direction.INCREASE, value=36.0, unit="mm")
+    assert hint.corrective_value == pytest.approx(36.0, rel=1e-9)
+    assert hint.corrective_value != 36.0  # the nudge is in there
+    assert hint.applied_value == 36.01
+    payload = hint.model_dump(mode="json")
+    assert payload["applied_value"] == 36.01, (
+        "applied_value does not reach the payload, so the agent-facing surface is back to "
+        "offering corrective_value and nothing else"
+    )
+
+    # The line and the field are one answer, not two: the line formats the field.
+    assert str(hint) == f"increase thickness to {hint.applied_value:g} mm"
+
+    # A hint with no value has no figure to write, and says so rather than inventing one.
+    bare = RepairHint.directional("thickness", direction=Direction.INCREASE)
+    assert bare.applied_value is None
+    assert bare.model_dump(mode="json")["applied_value"] is None
+
+    # Decreases go the other way, and a whole count is already the figure to write.
+    down = RepairHint.solved("span", direction=Direction.DECREASE, value=5.5, unit="m")
+    assert down.applied_value == 5.499
+    count = RepairHint.solved(
+        "luminaire_count", direction=Direction.INCREASE, value=57.0, whole=True
+    )
+    assert count.applied_value == 57.0

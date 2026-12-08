@@ -209,14 +209,27 @@ def test_every_solved_repair_hint_lands_the_margin_it_promised() -> None:
 
 #: Floors for the printed-value sweep. Lower than the sweep above, because it is the same
 #: hints read three ways and only those whose printed figure is placeable count.
-_PRINTED = 250
-_PRINTED_SYSTEMS = 3
+_PRINTED = 330
+_PRINTED_SYSTEMS = 4
 
 _LINE = re.compile(r" to (-?[\d.]+(?:[eE][-+]?\d+)?)(?: (.+))?$")
 
 
 def _as_printed(hint: object, system: object) -> tuple[float, str | None, str]:
-    """The value and unit a surface PRINTS for ``hint``, read back off the line itself."""
+    """The value and unit a surface PRINTS for ``hint``, read back off the line itself.
+
+    ``system`` of ``"field"`` reads `applied_value` out of the serialised payload instead.
+    That is the same promise made to a consumer that never renders a line -- an agent
+    reading JSON over MCP -- and it is read from the dump rather than the attribute, because
+    a conclusion that does not serialise does not reach that consumer.
+    """
+    if system == "field":
+        payload = hint.model_dump(mode="json")  # type: ignore[attr-defined]
+        return (
+            payload["applied_value"],
+            payload["unit"],
+            f"applied_value {payload['applied_value']!r}",
+        )
     line = str(hint) if system is None else hint.rendered(system=system)  # type: ignore[attr-defined]
     found = _LINE.search(line)
     assert found is not None, f"a hint's line does not end in a value: {line!r}"
@@ -268,7 +281,7 @@ def test_every_repair_hint_lands_the_margin_as_the_reader_reads_it() -> None:
                     continue
                 if hint.corrective_value is None:
                     continue
-                for system in (None, *UnitSystem):
+                for system in (None, "field", *UnitSystem):
                     value, unit, line = _as_printed(hint, system)
                     moved = _with(document, hint.parameter, value, unit)
                     if moved is None:
@@ -277,7 +290,7 @@ def test_every_repair_hint_lands_the_margin_as_the_reader_reads_it() -> None:
                     if isinstance(outcome, str):
                         continue  # the single edit is refused; the sweep above owns that
                     applied += 1
-                    systems.add("stored" if system is None else system.name)
+                    systems.add("stored" if system is None else getattr(system, "name", system))
                     if outcome.status is CheckStatus.FAIL:
                         # A blocking check without a safety factor can still FAIL, and
                         # formatting its None was the first thing the mutation hit.

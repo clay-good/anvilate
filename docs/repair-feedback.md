@@ -37,6 +37,21 @@ When no inverse exists but the check is monotonic in a known parameter, use
 value rather than inventing one. A hint only rides on a `FAIL` entry — it is
 dropped from a passing check even if you pass one.
 
+### Which field to apply
+
+A hint carries two numbers, and they answer different questions.
+
+| Field | What it is | Use it for |
+|---|---|---|
+| `corrective_value` | the solve, plus a part in 10^12 | re-solving, comparing hints, anything arithmetic |
+| `applied_value` | the figure every rendering writes | **writing into a document** |
+
+`corrective_value` is 36.000000000036, which is the number the hint is correct about and
+not a number that belongs in a drawing. `applied_value` is 36.01: four significant figures,
+stepped onto the side the direction needs. Both are in `unit`, and both serialise, so an
+agent reading the JSON over MCP is told which figure to write rather than left to round the
+other one — rounding it to the nearest four figures is below the solve half the time.
+
 Repair turns from a search into a single solve: apply `hint.corrective_value` and
 the forward check lands at the required margin — and passes. `RepairHint.solved`
 places the value one part in 10^12 into the passing side rather than exactly on the

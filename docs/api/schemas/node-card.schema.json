@@ -522,6 +522,19 @@
     "RepairHint": {
       "description": "How to move a failing check back into bounds.\n\nA failed check computes this deterministically — never an LLM guess. It names\nthe governing spec ``parameter`` by its stable name and the ``direction`` that\nimproves the margin. When a paired design inverse exists, ``corrective_value``\n(in ``unit``) is the value of that parameter which satisfies the check at the\nrequired margin — turning repair from a search into a single solve. Without an\ninverse the value is ``None``: a direction is still honest, an invented number\nis not. ``provenance`` records where the hint came from (the inverse function,\nor a monotonicity declaration).",
       "properties": {
+        "applied_value": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The value a caller WRITES, as every rendering of this hint writes it.\n\n`corrective_value` is the solve plus the margin nudge -- 36.000000000036 -- which is\nthe number this hint is correct about and not a number that belongs in a document. A\nconsumer reading the payload has two ways to go wrong with it: write it as it stands,\nor round it itself, which is rounding to the nearest four significant figures and is\nbelow the solve half the time. Both are avoidable by saying what to write.\n\nIt is a computed field rather than a property because the MCP surface IS the reader\nhere: a conclusion a caller can only reach by calling Python does not reach an agent\nreading JSON.",
+          "readOnly": true,
+          "title": "Applied Value"
+        },
         "corrective_value": {
           "anyOf": [
             {
@@ -568,7 +581,8 @@
       },
       "required": [
         "parameter",
-        "direction"
+        "direction",
+        "applied_value"
       ],
       "title": "RepairHint",
       "type": "object"
@@ -934,7 +948,7 @@
       "type": "string"
     }
   },
-  "$id": "urn:anvilate:schema:node-card:1.4.0",
+  "$id": "urn:anvilate:schema:node-card:1.5.0",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "description": "Anvilate node card: one node of a placed product, the checks it owns and its children's cards, with its status the worst of them; not evaluated is never a pass. Generated from anvilate.product.NodeCard.",
   "properties": {
@@ -981,5 +995,5 @@
   ],
   "title": "NodeCard",
   "type": "object",
-  "x-anvilate-version": "1.4.0"
+  "x-anvilate-version": "1.5.0"
 }

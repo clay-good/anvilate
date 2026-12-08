@@ -268,6 +268,25 @@ class RepairHint(StatableModel):
             provenance=provenance,
         )
 
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def applied_value(self) -> float | None:
+        """The value a caller WRITES, as every rendering of this hint writes it.
+
+        `corrective_value` is the solve plus the margin nudge -- 36.000000000036 -- which is
+        the number this hint is correct about and not a number that belongs in a document. A
+        consumer reading the payload has two ways to go wrong with it: write it as it stands,
+        or round it itself, which is rounding to the nearest four significant figures and is
+        below the solve half the time. Both are avoidable by saying what to write.
+
+        It is a computed field rather than a property because the MCP surface IS the reader
+        here: a conclusion a caller can only reach by calling Python does not reach an agent
+        reading JSON.
+        """
+        if self.corrective_value is None:
+            return None
+        return written_value(self.corrective_value, self.direction)
+
     @classmethod
     def directional(
         cls,
@@ -319,7 +338,7 @@ class RepairHint(StatableModel):
         # at four significant figures rather than conventional precision, because a hint is
         # a target to round up from and not a measurement.
         unit = f" {unit_label(self.unit)}" if self.unit else ""
-        figure = written_value(self.corrective_value, self.direction)
+        figure = self.applied_value
         return f"{self.direction.value} {self.parameter} to {figure:.{_HINT_FIGURES}g}{unit}"
 
 
