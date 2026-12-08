@@ -1217,9 +1217,10 @@ Negating one argument at a time across every public analysis function the guard-
 can reach — 3,111 arguments — sorts into four answers: 2,817 refused, **127 negated**, 107
 changed some other way, and 59 came back unchanged. The 127 are not all wrong. `coulomb_force`
 with one charge negated is an attractive force and the sign is the answer;
-`buck_output_voltage` and `capacitor_charge` are the same. That is the measurement, and it is
-left as one: deciding per function whether an answer should carry a load's sign is design, not
-a defect.
+`buck_output_voltage` and `capacitor_charge` are the same. Deciding per function whether an
+answer should carry a load's sign is design and not a defect, so it stays a measurement — but
+a measurement nothing holds is one the next change can move without anybody seeing it, which
+is what [the census below](#the-census-that-holds-the-rest) is for.
 
 **Inside it is a class with no judgment in it.** Nineteen arguments that name a material
 property took a negative value, and what came back was worse than a sign error:
@@ -1294,3 +1295,33 @@ classes `preload_force` will serve are exactly the preloadable ones. Six mutatio
 on it: dropping E from the rule, allowing 8.8 alone, turning the refusal off, unwiring it from
 `slip_resistance`, widening it to every category, and pointing the remedy at `category`
 instead of `bolt_class`. Each fails.
+
+### The census that holds the rest
+
+Three findings came out of negating one argument at a time — seventeen material properties
+that took a negative value, eight torsion functions that reported a signed peak stress, and a
+twist angle that was right to keep its sign. Then the measurement had nothing holding it. The
+next change to a formula could move an argument from `refused` to `signed`, or quietly start
+reading a load as a size, and no test in the repo would notice; the three findings would have
+to be rediscovered by running the sweep again and remembering what it said last time.
+
+So the sweep is a committed census: [`docs/api/load-sign-response.txt`](api/load-sign-response.txt),
+written by `tools/audit/load_signs.py`, one line per argument —
+`module.function | argument | response` — where the response is `refused`, `magnitude`
+(the same answer: read as a size, or squared out of the formula), `signed`, `other`, or
+`shape`. It is **not** a rule. There is no right answer to "what should a negated charge do",
+and a file that pretended otherwise would be an exemption list wearing a gate's clothes.
+What it holds is that nothing moves silently. 3,111 arguments, in 10 seconds.
+
+Its gate, [`tests/test_load_signs.py`](../tests/test_load_signs.py), has three independent
+ends, because a census has three ways to lie:
+
+1. **The page is what the library does today** — regenerate and compare, which catches both a
+   stale page and a hand edit.
+2. **The rows that carry a judgement are named**, not left in a count. A census of 3,111 lines
+   passes whatever it says, so the way to defeat end (1) is to change a formula and regenerate
+   the page; it then agrees with itself perfectly. Both of this session's fixes were put back
+   *and the page regenerated*, and the pinned rows caught each one.
+3. **The floor and the resolvability** — at least 3,000 arguments reached, every row naming a
+   public function and one of its own parameters. The binder reaches what it can reach, so a
+   harness that broke would write a short file and agree with it.
