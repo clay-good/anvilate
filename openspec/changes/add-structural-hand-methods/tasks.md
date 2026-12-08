@@ -7,8 +7,14 @@ anchored to a worked example from a public-domain source, with a runnable exampl
 
 - [x] 1.1 Preloaded joints to NASA-STD-5020B: preload bounds, separation, slip, fitting
       factor, separation before rupture
-- [ ] 1.2 Lugs: axial, transverse, oblique interaction, bushing bearing; curve ranges
-      enforced; curves only from public-domain sources
+- [x] 1.2 Lugs: axial, transverse, oblique interaction, bushing bearing; curve ranges
+      enforced; curves only from public-domain sources — `anvilate.analysis.lugs`, by
+      AFFDL-TR-69-42 §9.3/§9.7 with the interaction rule from NASA TM X-73305 §B2.3.0,
+      anchored to §9.6's own worked lug (28,557.6 lb and 57,897.6 lb). The curves
+      themselves are NOT digitized: each coefficient is declared with the figure, the
+      abscissa it was read at and the span that curve covers, the screen refuses one read
+      at another lug's ratio, and a ratio past the end of the curve — or D/t above 5, or
+      an elongation below 5% — is not evaluated with the limit named
 - [x] 1.3 Fastener groups: stiffness distribution, shear-tension interaction, pull-through
 
 ## 2. Thin-walled structure

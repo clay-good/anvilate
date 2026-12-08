@@ -176,6 +176,17 @@ plasticity.PlateEdge
 plasticity.PlasticBuckling
 plasticity.plastic_column_buckling_stress
 plasticity.plastic_plate_buckling_stress
+lugs.LugChartValue
+lugs.LugMode
+lugs.LugAllowable
+lugs.LugObliqueAllowable
+lugs.lug_shape_parameter
+lugs.lug_axial_allowable
+lugs.lug_transverse_allowable
+lugs.lug_bushing_allowable
+lugs.lug_oblique_allowable
+lugs.lug_scorecard
+lugs.lug_oblique_scorecard
 fastener_group.ShearPlane
 fastener_group.GroupFastener
 fastener_group.FastenerLoad

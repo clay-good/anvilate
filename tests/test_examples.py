@@ -10489,3 +10489,29 @@ def test_no_excused_figure_is_one_its_example_can_already_prove():
         "these excused figures are in reach of their example's own values; check them in "
         f"the test and strike the lines: {provable}"
     )
+
+
+def test_lug_axial_transverse_oblique_example():
+    namespace = runpy.run_path(str(_EXAMPLES / "lug_axial_transverse_oblique.py"))
+    d = namespace["lug_screens"]()
+    # AFFDL-TR-69-42 §9.6: 1.304 × 1.46 × 0.75 × 40,000 × 1.00 × 0.50 = 28,557.6 lb, which
+    # the manual rounds to 28,600, and 2 × 1.304 × 0.74 × 40,000 × 1.50 × 0.50 = 57,897.6,
+    # which it prints as 57,898 for the pair of female lugs.
+    assert d["bearing_lbf"] == pytest.approx(28_557.6, abs=0.1)
+    assert d["manual_pair_tension_lbf"] == pytest.approx(57_898.0, abs=1.0)
+    # Shear-bearing governs, so the axial allowable is the bearing one.
+    assert d["axial_lbf"] == pytest.approx(d["bearing_lbf"], rel=1e-12)
+    assert d["axial_lbf"] < d["tension_lbf"]
+    # Across the axis the same lug is weaker, and the interaction is the two together.
+    assert d["transverse_lbf"] < d["axial_lbf"]
+    assert d["interaction"] == pytest.approx(
+        d["axial_ratio"] ** 1.6 + d["transverse_ratio"] ** 1.6, rel=1e-12
+    )
+    assert d["safety_factor"] == pytest.approx(d["interaction"] ** -0.625, rel=1e-12)
+    # The transverse pound costs more of the lug than the axial one.
+    assert d["transverse_ratio"] / d["transverse_component_lbf"] > (
+        d["axial_ratio"] / d["axial_component_lbf"]
+    )
+    # The thinned lug is past Figure 9-2's D/t limit of 5, which is why it is not screened.
+    assert d["thin_diameter_to_thickness"] > 5.0
+    _assert_narrates_computed("lug_axial_transverse_oblique.py", namespace)

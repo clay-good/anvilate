@@ -75,6 +75,8 @@ lifting_device.bth1_pin_plate_scorecard
 lifting_device.screen_lifter_device
 lighting.screen_lighting
 loads.combination_scorecard
+lugs.lug_oblique_scorecard
+lugs.lug_scorecard
 machinery.screen_shaft_key
 masonry.screen_masonry_wall
 nds_timber.nds_bearing_scorecard

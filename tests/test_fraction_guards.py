@@ -1779,7 +1779,15 @@ def test_the_probe_population_covers_the_share_of_the_surface_it_claims_to():
     # builds no call out of. These are the module's reason to exist, not incidental, exactly
     # as k_yy and k_zy before them. Their non-finite inputs are refused by name in
     # tests/test_en1993_interaction.py (the same non-finite test as k_yy).
-    assert share >= 0.837, (
+    # 0.837 -> 0.834 on 2026-12-07, for six of the lug module's seven functions and with
+    # their cause: four of them take a `LugChartValue` — a coefficient read off a design
+    # curve, carrying the abscissa it was read at — and the screen refuses one read at any
+    # ratio but this lug's own, which is the point of the model and not a signature that
+    # could be widened. The probe builds the record but cannot know the ratio to read it
+    # at, so the call never succeeds and the function stays out of the population. The
+    # other two take a `LugAllowable`, which another of these functions produces. Every
+    # one of their non-finite inputs is refused by name in tests/test_lugs.py.
+    assert share >= 0.834, (
         f"the probes reach {len(reached):,} of {len(surface):,} public analysis functions "
         f"({share:.1%}); the gates above are written as claims about the whole surface, so "
         "a drop here is a claim quietly narrowing"
@@ -1900,7 +1908,15 @@ def test_the_probe_population_covers_the_share_of_the_surface_it_claims_to():
     # omit them would be a worse module with a better number here.
     # 109 -> 119: the EN 1993-1-8 bolt module's ten enum-taking functions, for the reason
     # given at the share floor above.
-    assert len(unbuildable) <= 119, (
+    # 119 -> 120: the lug module's six functions that take something the binder cannot
+    # construct — a `LugChartValue` (a coefficient read off a design curve, which the screen
+    # refuses unless it was read at this lug's own ratio), a `LugAllowable` that another of
+    # them produces, or the four areas around the hole as a tuple. Each is a declaration the
+    # method cannot default: AFFDL-TR-69-42 plots K, K_n and K_tru rather than tabulating
+    # them. Every quantity and number input of all seven is refused non-finite by name in
+    # tests/test_lugs.py (test_no_input_of_a_lug_screen_takes_a_non_finite_value), and the
+    # chart record's own fields in the test beside it.
+    assert len(unbuildable) <= 120, (
         f"{len(unbuildable)} functions have a parameter the binder cannot construct; if "
         "this is growing, the probes are covering less of each new module"
     )

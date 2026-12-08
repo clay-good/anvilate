@@ -146,6 +146,7 @@ and reuse it. The DXF example additionally needs the `export` extra
 | `floor_beam_serviceability.py` | An office floor beam strong in bending (97 MPa, SF 1.7) that still fails L/360: it deflects ~18 mm past the 16.7 mm limit — floors are governed by stiffness, so the fix is a deeper section, not a stronger one. |
 | `fixture_clamp_washers.py` | A machining clamp losing 0.4 mm of grip per shift against a 10 % force-constancy spec: a shallow disc washer dumps 52 % of the clamp force (SF 0.19) while a disc coned to the Almen-Laszlo h/t = √2 plateau loses 2.3 % (4.34) — Bellevilles hold force while position drifts. |
 | `guide_spring_buckling.py` | A return spring restretched to a 280 mm free length for more stroke: the wire stress is fine (350 MPa, SF 2.0) but the coil is now a slender column that buckles past ~45 mm, so the 60 mm stroke folds it sideways — a longer stroke wants a guided or squatter spring. |
+| `lug_axial_transverse_oblique.py` | The lug worked in the Air Force Stress Analysis Manual §9.6, screened three ways: 28,558 lbf along its axis (shear-bearing governs, just, over 28,949 lbf of net tension), 17,734 lbf across it, and at 30° the interaction rule R_a^1.6 + R_tr^1.6 = 1 leaves 1.108 — the transverse pound costs more of the lug than the axial one. Thinned to 0.15 in, D/t passes Figure 9-2's limit of 5 and the screen says NOT_EVALUATED rather than reading off the end of a curve. |
 
 ## Power transmission, mechanisms & machine dynamics
 

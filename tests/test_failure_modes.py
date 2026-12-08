@@ -671,7 +671,11 @@ def test_every_screen_declares_its_modes_or_is_recorded_as_declaring_none() -> N
     # no local-buckling or yielding mode a structural steel section reaches.
     # 86 with the Eurocode column screen: flexural buckling and squashing are member-stability
     # modes the catalogue does not carry, the same gap the beam and hollow screens record.
-    assert len(none) <= 86, f"the declares-none list grew to {len(none)}"
+    # 88 with the two lug screens. Shear-tearout ahead of the pin, net-section tension
+    # through the hole, bending of the material beside it and bushing bearing yield are the
+    # strength modes of a pinned fitting; the catalogue carries no bearing or net-section
+    # mode, and its applicability keys are elements, of which a lug is not one.
+    assert len(none) <= 88, f"the declares-none list grew to {len(none)}"
     # The page quotes both counts, and it said "five" while fourteen screens declared one.
     page = (Path(__file__).resolve().parents[1] / "docs" / "failure-mode-coverage.md").read_text()
     stated = f"{len(declares)} screens declare a mode today, and {len(none)} declare none"

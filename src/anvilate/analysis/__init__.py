@@ -1118,6 +1118,10 @@ modules:
 - :mod:`~anvilate.analysis.plasticity` — a Ramberg-Osgood curve fitted at F_0.7 and
   F_0.85, and the tangent-modulus column and plasticity-reduced plate buckling stresses of
   the Astronautic Structures Manual §C2
+- :mod:`~anvilate.analysis.lugs` — a lug's axial, transverse and oblique static strength
+  by the Air Force Stress Analysis Manual's method (AFFDL-TR-69-42 §9), with each chart
+  coefficient declared where it was read and a geometry off the end of a curve reported as
+  not evaluated
 - :mod:`~anvilate.analysis.fastener_group` — in-plane load shared over a bolt pattern by
   stiffness or shank area, eccentricity included, and each fastener's NASA-STD-5020B
   shear-tension interaction and pull-through
@@ -2616,6 +2620,19 @@ from .load_combinations import (
     asce7_asd_factored_load,
     asce7_lrfd_factored_load,
 )
+from .lugs import (
+    LugAllowable,
+    LugChartValue,
+    LugMode,
+    LugObliqueAllowable,
+    lug_axial_allowable,
+    lug_bushing_allowable,
+    lug_oblique_allowable,
+    lug_oblique_scorecard,
+    lug_scorecard,
+    lug_shape_parameter,
+    lug_transverse_allowable,
+)
 from .machining import (
     cutting_power,
     cutting_speed,
@@ -3863,6 +3880,17 @@ __all__ = [
     "PlasticBuckling",
     "plastic_column_buckling_stress",
     "plastic_plate_buckling_stress",
+    "LugChartValue",
+    "LugMode",
+    "LugAllowable",
+    "LugObliqueAllowable",
+    "lug_shape_parameter",
+    "lug_axial_allowable",
+    "lug_transverse_allowable",
+    "lug_bushing_allowable",
+    "lug_oblique_allowable",
+    "lug_scorecard",
+    "lug_oblique_scorecard",
     "ShearPlane",
     "GroupFastener",
     "FastenerLoad",

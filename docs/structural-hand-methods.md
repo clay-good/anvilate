@@ -10,6 +10,7 @@ table under a cited factor set.
 | `laminate` | A ply stack's ABD matrix, each ply's strains and stresses under running loads, and first-ply failure by maximum stress, maximum strain and Tsai-Wu | `laminate_response`, then `first_ply_failure` |
 | `random_vibration` | A breakpoint spectrum's overall Grms, Miles' response at a mount's natural frequency, the 3σ load, and its combination with a quasi-static load | `random_vibration_load` |
 | `preloaded_joint` | NASA-STD-5020B preload bounds from the tightening method, separation, ultimate and yield margins with separation-before-rupture decided, and slip | `preload_bounds`, then `preloaded_joint_margins` |
+| `lugs` | A lug's axial, transverse and oblique allowables by the Air Force Stress Analysis Manual's method, with each chart coefficient declared where it was read | `lug_axial_allowable`, then `lug_oblique_allowable` |
 | `fastener_group` | In-plane load shared over a bolt pattern by stiffness or shank area, eccentricity included, then each fastener's NASA-STD-5020B shear-tension interaction and pull-through | `fastener_group_loads` |
 | `sandwich` | A sandwich panel's local modes: intracell dimpling, face wrinkling, shear crimping, core shear and insert pull-out, each with how conservative its coefficient is | `sandwich_local_modes` |
 | `crippling` | Gerard's closed-form crippling stress of formed and extruded thin-walled sections, by their corners and flanges | `gerard_crippling_stress` |
@@ -31,6 +32,15 @@ table under a cited factor set.
   variation. Friction above 0.2 on cleaned uncoated metal, or 0.1 on anything else, is
   refused too: the standard does not credit more without a test. There is no default
   load-introduction factor either, because the standard gives none.
+- **A lug coefficient read at some other lug's ratio.** K, K_n and K_tru are read off
+  charts, so each is declared with the figure, the value, the abscissa it was read at and
+  the span that curve covers. The screen recomputes e/D, D/w and A_av/A_br from the
+  drawing: a coefficient read anywhere else is refused, and a lug whose ratio falls past
+  the end of the curve is not evaluated, naming the ratio and the span. Three more cases
+  come back not evaluated for the same reason — the answer is a chart this library does
+  not digitize: D/t above 5 (Figure 9-2 stops there and Figure 9-3 takes over), an
+  ultimate elongation below 5% (the ductility factor B of Figure 9-17), and a load more
+  than 90° from the lug's axis, which the method does not cover.
 - **A crippling ratio above its form's cutoff.** Above the cutoff the section fails at its
   elements' local buckling stress, which this screen does not compute, so it refuses
   rather than extrapolate. The cutoff for a Z or a channel rises with β, so hardened
@@ -56,6 +66,7 @@ Every source below was read on 2026-10-17 from the document itself.
 | Joint margins | NASA-STD-5020B Eqs. 1–19 and 86 | The standard works no margin example. Each margin is a hand calculation with every intermediate stated. |
 | Fastener groups | [NASA TM X-73305](https://ntrs.nasa.gov/citations/19760071125) §B1.1.1 for the sharing rule; NASA-STD-5020B Eqs. 20 and 22 for the interaction | Statics: the shares sum to the applied shear, and their moments about the centroid to the applied moment. The interaction is checked at half of each allowable. The bending term is not included, and every result says so. |
 | Sandwich local modes | [NASA CR-1457](https://ntrs.nasa.gov/citations/19700004831) (1969) §2, with the Astronautic Structures Manual §C3 | The two sources restate each other: ASM's dimpling 2.2 is CR-1457's 2.0/(1 − ν²) at ν = 0.3, and its solid-core wrinkling omits CR-1457's (1 − ν²). CR-1457's honeycomb fit sits 5% below Bartelds and Mayers' 0.86, and its 0.33 lower bound is 0.4 of the fit. Insert pull-out has no public closed form, so it is held to a declared allowable. |
+| Lugs | [AFFDL-TR-69-42](https://apps.dtic.mil/sti/pdfs/AD0759199.pdf) (*Stress Analysis Manual*, August 1969) §9.3 and §9.7, with the interaction rule from [NASA TM X-73305](https://ntrs.nasa.gov/citations/19760071125) §B2.3.0 | §9.6's own worked female lug, both allowables: 1.304 × 1.46 × 0.75 × 40,000 × 1.00 × 0.50 = 28,557.6 lb in shear-bearing, which the manual rounds to 28,600, and 57,897.6 lb in net tension for the pair, which it prints as 57,898. The manual plots the oblique interaction (Figure 9-12) rather than printing it; TM X-73305 §B2.3.0 prints R_a^1.6 + R_tr^1.6 = 1 and the factor of safety 1/(R_a^1.6 + R_tr^1.6)^0.625, citing Melcon and Hoblit (1953), and the code is held to the two agreeing: the factor scales a load to an interaction of exactly 1. |
 | Crippling | [NACA TN 3784](https://ntrs.nasa.gov/citations/19930084522) (Gerard, 1957), Tables 13–15 and eqs. A6, A7 and 61 | TN 3784 works no full example. It restates three of its general forms for a specific section, and the code reproduces each one: the formed angle (eq. 54), the square tube (eq. 51) and the two-corner cutoff (A8). The Astronautic Structures Manual's element method is not used, because its allowable exists only as a chart. |
 | Plasticity correction | [NASA TM X-73306](https://ntrs.nasa.gov/citations/19760071126) §C2, Eq. 2 and Figs. C2-10, C2-11 | The manual prints its Ramberg-Osgood equation without the 3/7 its own definitions need: printed as is, the secant modulus at F_0.7 is 0.5E, not 0.7E. The curve here passes through both secant points exactly. The tangent modulus is checked against a numerical derivative, and each buckling stress against the equation it solves. |
 | Thin-cylinder knockdown | [NASA SP-8007](https://ntrs.nasa.gov/citations/19690013955) (1968) Eqs. 4–6 and 9, retained in [NASA/SP-8007-2020/REV 2](https://ntrs.nasa.gov/citations/20205011530) as its Empirical Approach | Neither edition works an example. The printed equations are evaluated by hand, and checked against Rev 2's Figure 4-2 restatement. |

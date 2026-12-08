@@ -165,6 +165,8 @@ lifting_device.bth1_member_scorecard
 lifting_device.bth1_pin_plate_scorecard
 lifting_device.screen_lifter_device
 loads.combination_scorecard
+lugs.lug_oblique_scorecard
+lugs.lug_scorecard
 nds_timber.nds_bearing_scorecard
 nds_timber.nds_bending_scorecard
 nds_timber.nds_compression_scorecard
