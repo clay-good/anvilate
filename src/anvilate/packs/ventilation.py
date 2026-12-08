@@ -105,10 +105,15 @@ def screen_ventilation(
         inputs=(
             # The four units of this sum are required rather than preferred, because they
             # only add up together: L/s per person, L/s per square metre, and an area in
-            # square metres. The system's table has no unit for a volumetric flow or for
-            # a flow per area, so a declared system converted the area alone and left the
+            # square metres. A declared system used to convert the area alone and leave the
             # rates where they were — `5.00 ft³/min · 50 + 0.0600 ft/min · 464515200.00 mm²`,
             # three units in one sum and no reader able to add it.
+            #
+            # `UnitSystem` has a volumetric flow and a velocity now, and the pin still has
+            # to stay: those live in the metre/foot family (ft³/s, ft/s) while an area is
+            # `area_unit`, in². ft/s · in² is not ft³/s — it is out by 144 — so converting
+            # this sum would trade three units for three that compose no better. The unit
+            # a sum adds up in is a fact about the sum, which is why these say it.
             SymbolValue(
                 symbol="R_p",
                 description="outdoor airflow required per person",
@@ -186,8 +191,10 @@ def screen_ventilation(
                 value=zone.provided_outdoor_airflow,
                 unit="m**3/hour",
                 # Both halves keep their unit under every system, because the pair has to
-                # divide to a per-hour rate and the system's table has no unit for a
-                # volumetric flow and reads a volume as a section modulus.
+                # divide to a per-hour rate. `UnitSystem` has a volumetric flow now, in
+                # ft³/s, and it does not help: a volume has the dimensionality of a section
+                # modulus and converts to mm³, and ft³/s divided by mm³ is not a per-hour
+                # rate of anything.
                 unit_is_required=True,
             ),
             SymbolValue(

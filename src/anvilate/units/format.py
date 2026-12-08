@@ -285,6 +285,21 @@ def _system_unit(quantity: Quantity, system: UnitSystem) -> str | None:
         # (3048.00 mm)² / 8". Every other factor had been converted and these had not.
         ("[length] ** 3", system.section_modulus_unit),
         ("[force] / [length]", system.distributed_load_unit),
+        # The metre family. Found by asking the same question of every quantity the
+        # element corpus renders: eight dimensions had no conventional unit in either
+        # system, so a US document printed them in SI beside factors it had converted.
+        ("[mass] / [length] ** 3", system.density_unit),
+        ("[force] / [length] ** 3", system.unit_weight_unit),
+        ("[mass] / [length] ** 2", system.areal_density_unit),
+        ("[length] / [time]", system.velocity_unit),
+        ("[length] / [time] ** 2", system.acceleration_unit),
+        ("[length] ** 3 / [time]", system.volumetric_flow_unit),
+        ("[power] / [length] ** 2", system.power_density_unit),
+        ("[pressure] ** 0.5", system.stress_root_unit),
+        # NOT MAPPED, on purpose. An illuminance and a luminous flux stay as the document
+        # wrote them: pint defines no footcandle, and `37.16 lm/ft²` is not how a US
+        # lighting document spells the unit it would convert to. An ampere, a volt, an ohm,
+        # a watt, a hertz and an hour are the same in both systems and need no line here.
     ]
     for token, unit in mapping:
         if dim == UREG.get_dimensionality(token):

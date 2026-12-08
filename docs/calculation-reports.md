@@ -382,17 +382,32 @@ ANVILATE_ACCEPT_RENDERINGS=1 pytest tests/test_renderings.py
 **A declared unit system does not reach every discipline.** The mechanical and structural
 families follow it completely — lengths, forces, stresses, moments, second moments, areas,
 section moduli and line loads all convert, and every substituted line evaluates to its own
-printed result in both systems. Three families do not, and say so rather than mixing:
-a ventilation zone's outdoor-air requirement stays in L/s and m², and an air-change rate in
-m³/hour, whatever the document declares.
+printed result in both systems. So, since a sweep of every quantity the element corpus
+renders went looking for the ones that did not, do densities, unit weights, areal
+densities, velocities, accelerations, volumetric flows, power densities and the square root
+of a stress — eight dimensions that used to print in whatever the screen wrote them in, so
+a US pump report read `1000.00 kg/m³ · 9.81 m/s² · 0.0500 m³/s · 787.402 in / 0.7` and a US
+gear mesh put `C_p = 190.27 MPa⁰⋅⁵` above a stress in ksi.
 
-The reason is that the system's table holds **one unit per dimension**, and two disciplines
-want different ones. `area_unit` is mm² because a structural section modulus divides by it;
-a flow per square millimetre is not a unit anybody writes. Where a pack's units are
+What a declared system still does not reach is electrical and lighting work, and the
+dimensions that have no second convention to convert to: **8 dimensions** in all — a
+duration, a frequency, an ampere, a volt, an ohm, a watt, a lumen and an illuminance. Each
+is a decision rather than an oversight, and each one's reason is written down in
+[docs/api/unconverted-dimensions.txt](api/unconverted-dimensions.txt), which a test holds
+both ways — a dimension that reaches a rendered figure and is neither converted nor listed
+there fails, and so does a line there for a dimension that now converts.
+
+A pack can also pin a unit on the symbol itself, and two do. Where a pack's units are
 arithmetic rather than taste — the sum only adds up in that set — the symbol says so and
-keeps them, which is visible in the document rather than silent. A US-customary ventilation
-report is therefore in SI, and that is a gap rather than a decision: closing it means a
-per-system required unit, which nothing has asked for yet.
+keeps them, which is visible in the document rather than silent. A ventilation zone's
+outdoor-air requirement stays in L/s and m² for that reason. A declared system has a
+volumetric flow and a velocity now, and the pin still has to stay: those live in the
+metre/foot family — ft³/s and ft/s — while an area is `area_unit`, in², because a
+structural section modulus divides by it. ft/s · in² is not ft³/s, it is out by 144, so
+converting that sum would trade three units in one addition for three that compose no
+better. The unit a sum adds up in is a fact about the sum. A
+US-customary ventilation report is therefore partly in SI, and that is a gap rather than a
+decision: closing it means a per-system required unit, which nothing has asked for yet.
 
 
 Five limits that used to be listed here are closed, and the first mattered more than it

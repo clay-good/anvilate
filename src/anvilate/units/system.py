@@ -101,6 +101,97 @@ class UnitSystem(StrEnum):
         return "N/mm" if self is UnitSystem.SI else "kip/in"
 
     @property
+    def density_unit(self) -> str:
+        """The conventional unit for a mass density, kg/m³ or lb/ft³.
+
+        The audits behind :attr:`area_unit`, :attr:`second_moment_unit` and
+        :attr:`section_modulus_unit` each found one dimension that a document converted
+        around. This one and the seven below it came out of the same question asked of
+        every quantity the element corpus renders: a US pump report printed
+        ``P_s = 1000.00 kg/m³ · 9.81 m/s² · 0.0500 m³/s · 787.402 in / 0.7`` -- one factor
+        converted to inches and the rest left in SI, inside one equals sign.
+
+        **These sit in the METRE family, not the millimetre one.** The bending units above
+        are spelled in mm so that σ = M/Z composes; a density, a velocity and an
+        acceleration are written in m by every text that states the formulas they appear
+        in, and ρ·g·h in kg/mm³ is not a line any reviewer has ever checked. The two
+        families meet only through a spelled-out substituted line, which is the thing a
+        report prints.
+        """
+        return "kg/m**3" if self is UnitSystem.SI else "lb/ft**3"
+
+    @property
+    def unit_weight_unit(self) -> str:
+        """The conventional unit for a weight density, kN/m³ or lbf/ft³ (pcf).
+
+        A force over a volume, which is what a soil or concrete unit weight is: the
+        shallow-footing bearing-capacity line carried ``18.00 kN/m³`` beside ``0.00290 ksi``
+        and ``78.740 in``. Distinct from :attr:`density_unit` by dimension -- pint reads one
+        as ``[mass] / [length] ** 3`` and the other as
+        ``[mass] / [length] ** 2 / [time] ** 2`` -- so no caller has to say which it meant.
+        """
+        return "kN/m**3" if self is UnitSystem.SI else "lbf/ft**3"
+
+    @property
+    def areal_density_unit(self) -> str:
+        """The conventional unit for a mass per unit area, kg/m² or lb/ft².
+
+        A plate's mass per area, which a resonance check carries: the cover plate's first
+        mode printed ``√(280.11 kip·in/(94.20 kg/m²·(11.811 in)⁴))`` -- the moment and the
+        thickness converted, the areal density not.
+        """
+        return "kg/m**2" if self is UnitSystem.SI else "lb/ft**2"
+
+    @property
+    def velocity_unit(self) -> str:
+        """The conventional unit for a speed, m/s or ft/s."""
+        return "m/s" if self is UnitSystem.SI else "ft/s"
+
+    @property
+    def acceleration_unit(self) -> str:
+        """The conventional unit for an acceleration, m/s² or ft/s².
+
+        Standard gravity is the one that shows: a US report printed ``g = 9.81 m/s²`` in
+        its own glossary of inputs, where a US document writes 32.17 ft/s².
+        """
+        return "m/s**2" if self is UnitSystem.SI else "ft/s**2"
+
+    @property
+    def volumetric_flow_unit(self) -> str:
+        """The conventional unit for a volumetric flow, m³/s or ft³/s.
+
+        **The self-consistent spelling, not the familiar one**, for the reason
+        :attr:`moment_unit` is N·mm: US practice writes air flow in cfm and liquid flow in
+        gpm, and which of the two is right is a fact about the FLUID and not about the
+        dimension -- the same impasse :func:`~anvilate.units.format._is_written_as_energy`
+        exists to get around for a moment and an energy. ft³/s needs no such decision and
+        composes with :attr:`velocity_unit` and :attr:`area_unit`'s metre-family sibling,
+        so a pump line's factors are all in one system and a reader converts once at the
+        end if they want cfm.
+        """
+        return "m**3/s" if self is UnitSystem.SI else "ft**3/s"
+
+    @property
+    def power_density_unit(self) -> str:
+        """The conventional unit for a power per unit area, W/m² or W/ft².
+
+        W/ft² is what ASHRAE 90.1 states a lighting power density in, so this is the one
+        place where the US convention and the self-consistent spelling agree outright. The
+        lighting check printed its allowable in W/m² inside a US document.
+        """
+        return "W/m**2" if self is UnitSystem.SI else "W/ft**2"
+
+    @property
+    def stress_root_unit(self) -> str:
+        """The conventional unit for the square root of a stress, MPa^0.5 or ksi^0.5.
+
+        An odd dimension with one real user: the AGMA elastic coefficient C_p, which is a
+        stress to the half power. A US gear-mesh card printed ``C_p = 190.27 MPa⁰⋅⁵`` above
+        a contact stress in ksi.
+        """
+        return "MPa**0.5" if self is UnitSystem.SI else "ksi**0.5"
+
+    @property
     def sheet_standard(self) -> str:
         """Default drawing-sheet series for this system."""
         return "ISO" if self is UnitSystem.SI else "ANSI"

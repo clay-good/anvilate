@@ -183,3 +183,142 @@ def test_no_card_in_the_corpus_fails_to_render_in_either_system() -> None:
     assert not broken, "\n  ".join(["these entries cannot be rendered:", *sorted(set(broken))])
     assert entries >= _ENTRIES, f"only {entries} entries were rendered, under {_ENTRIES}"
     assert hints >= _HINTS, f"only {hints} of them carried a repair, under {_HINTS}"
+
+
+_UNCONVERTED = _REPO / "docs" / "api" / "unconverted-dimensions.txt"
+
+#: Floors for the dimension sweep, so it cannot pass by rendering nothing.
+_DIMENSIONS = 20
+_QUANTITIES = 400
+
+
+def _unconverted() -> dict[str, str]:
+    """``dimensionality -> reason``, from the committed page."""
+    listed: dict[str, str] = {}
+    key: str | None = None
+    for line in _UNCONVERTED.read_text(encoding="utf-8").splitlines():
+        if line.startswith("#") or not line.strip():
+            continue
+        if line.startswith("    "):
+            assert key is not None, f"a reason before any dimension: {line!r}"
+            listed[key] = f"{listed[key]} {line.strip()}".strip()
+        else:
+            key = line.strip()
+            listed[key] = ""
+    return listed
+
+
+def test_every_dimension_a_card_renders_is_converted_or_written_down() -> None:
+    """The gap that put `kg/m³` beside `ksi` inside one equals sign, asked as a question.
+
+    `UnitSystem` converts per dimension. One it does not name is printed in the unit the
+    screen wrote it in, which inside an otherwise-converted substituted line is two systems
+    in one equals sign. Three separate audits each found one such dimension; this asks it of
+    every quantity the corpus renders at once, and holds the answer against a page that
+    says which ones are deliberate.
+    """
+    from anvilate.screening import element_registry
+    from anvilate.units import Quantity, UnitSystem
+    from anvilate.units.format import _system_unit
+    from test_element_zero_sweep import _corpus
+
+    listed = _unconverted()
+    registry = element_registry()
+    quantities = 0
+    seen: dict[str, set[str]] = {}
+    unmapped: dict[str, set[str]] = {}
+
+    def note(quantity: object, where: str) -> None:
+        nonlocal quantities
+        if not isinstance(quantity, Quantity):
+            return
+        quantities += 1
+        dimension = str(quantity.pint.dimensionality)
+        if dimension in ("", "dimensionless"):
+            return
+        seen.setdefault(dimension, set()).add(where)
+        if any(_system_unit(quantity, system) is None for system in UnitSystem):
+            unmapped.setdefault(dimension, set()).add(f"{where} [{quantity.unit}]")
+
+    for _label, element_type, document in _corpus():
+        model, screen = registry[element_type]
+        keywords = (
+            {"required_safety_factor": 2.0}
+            if "required_safety_factor" in inspect.signature(screen).parameters
+            else {}
+        )
+        try:
+            card = screen(model.model_validate(document), **keywords)
+        except (ValueError, LookupError):
+            continue
+        for entry in card.entries:
+            where = f"{element_type} / {entry.name}"
+            if entry.comparison is not None:
+                note(entry.comparison.measured, where)
+                note(entry.comparison.limit, where)
+            derivation = entry.derivation
+            for item in list(getattr(derivation, "inputs", ()) or ()):
+                note(getattr(item, "value", None), where)
+            note(getattr(getattr(derivation, "result", None), "value", None), where)
+
+    assert quantities >= _QUANTITIES, f"only {quantities} quantities were reached"
+    assert len(seen) >= _DIMENSIONS, f"only {len(seen)} dimensions were reached"
+    missing = sorted(set(unmapped) - set(listed))
+    stale = sorted(set(listed) - set(unmapped))
+    assert not missing, (
+        "these dimensions reach a rendered quantity and no unit system names a unit for "
+        "them, so a declared system prints them in whatever the screen wrote:\n  "
+        + "\n  ".join(f"{dimension}: {sorted(unmapped[dimension])[:2]}" for dimension in missing)
+        + "\nAdd the convention to UnitSystem and the dimension to format._system_unit, or "
+        "record the decision in docs/api/unconverted-dimensions.txt with its reason"
+    )
+    assert not stale, (
+        f"docs/api/unconverted-dimensions.txt lists {stale}, which every unit system now "
+        "names a unit for. Take the lines out: a page of exemptions that no longer exempt "
+        "anything reads as a list of gaps"
+    )
+
+
+def test_each_unconverted_dimension_gives_a_reason_and_not_a_restatement() -> None:
+    listed = _unconverted()
+    assert len(listed) >= 8, f"only {len(listed)} dimensions are recorded"
+    for dimension, reason in sorted(listed.items()):
+        assert len(reason) >= 60, f"{dimension}: the reason is {len(reason)} characters"
+        assert dimension not in reason, (
+            f"{dimension}: the reason repeats the dimensionality instead of naming the "
+            "unit and saying why US practice writes the same one"
+        )
+
+
+@pytest.mark.parametrize(
+    ("unit", "attribute"),
+    [
+        ("kg/m**3", "density_unit"),
+        ("kN/m**3", "unit_weight_unit"),
+        ("kg/m**2", "areal_density_unit"),
+        ("m/s", "velocity_unit"),
+        ("m/s**2", "acceleration_unit"),
+        ("m**3/s", "volumetric_flow_unit"),
+        ("W/m**2", "power_density_unit"),
+        ("MPa**0.5", "stress_root_unit"),
+    ],
+)
+def test_the_metre_family_converts_both_ways(unit: str, attribute: str) -> None:
+    """Each new convention is reachable from the dimension and holds the same quantity."""
+    from anvilate.units import Quantity, UnitSystem, system_unit
+
+    quantity = Quantity(magnitude=1.0, unit=unit)
+    si = getattr(UnitSystem.SI, attribute)
+    us = getattr(UnitSystem.US, attribute)
+    assert si != us, f"{attribute} is the same spelling in both systems"
+
+    # Spelling is normalised through the registry on both sides: `MPa**0.5` and
+    # `MPa ** 0.5` are one unit, and the property is the spelling an author types.
+    def canonical(spelling: str) -> str:
+        # Through the registry: `Quantity.unit` is the string the author typed.
+        return str(Quantity(magnitude=1.0, unit=spelling).pint.units)
+
+    assert canonical(system_unit(quantity, UnitSystem.SI)) == canonical(si)
+    assert canonical(system_unit(quantity, UnitSystem.US)) == canonical(us)
+    there = quantity.to(us)
+    assert there.to(si).magnitude == pytest.approx(1.0, rel=1e-12)

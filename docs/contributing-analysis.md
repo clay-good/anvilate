@@ -1608,3 +1608,52 @@ them simple. `units.system_unit` is that question asked once, and a sweep holds 
 comparison and every hint the element corpus produces against both systems, so the next
 compound unit lands on a test instead of on a reader. Seven mutations prove the pair,
 including the split idiom put back and the hint's precision dropped one figure.
+
+## Two systems in one equals sign
+
+Rendering the repair hint through the declared system raised the question of how many other
+figures never went through it. A declared system converts **per dimension** — `UnitSystem`
+names one unit for a length, a force, a stress, a moment, an area and a handful more, and a
+dimension it does not name is printed in whatever the screen wrote it in. Inside an
+otherwise-converted substituted line, that is two systems in one equals sign.
+
+A sweep of every quantity the element corpus renders — every comparison, every derivation
+input, every result, 400-odd quantities across 20 dimensions — asked it of all of them at
+once. Eight dimensions came back unmapped and visible on a US page: a US pump report printed
+`1000.00 kg/m³ · 9.81 m/s² · 0.0500 m³/s · 787.402 in / 0.7`, a US footing printed
+`18.00 kN/m³` beside `0.00290 ksi`, a US cover plate printed `94.20 kg/m²` beside
+`280.11 kip·in`, and a US gear mesh printed `C_p = 190.27 MPa⁰⋅⁵` above a stress in ksi.
+Three earlier audits had each found one of these on its own. The difference is that each of
+those read one page; this one asks the population, so the answer is a count rather than an
+example.
+
+The eight are a density, a unit weight, an areal density, a velocity, an acceleration, a
+volumetric flow, a power density and the square root of a stress. They share a trap worth
+writing down: they belong to the **metre family**, not the millimetre one. `length_unit` is
+mm and `area_unit` is mm², because a structural section modulus divides by them — but
+nobody writes a density in kg/mm³ or a flow in mm³/s, so these eight name m and m³ and the
+US side names ft and ft³. A pack whose sum mixes the two therefore still pins its units: a
+ventilation zone adds a flow per person to a flow per unit area, and ft/s · in² is not
+ft³/s — it is out by 144 — so pinning three units beats converting to three that compose no
+better. Both comments that explain those pins used to say the system had no unit for a
+volumetric flow. It does now, and the reason had to be rewritten rather than deleted.
+
+What is left unconverted is written down with its reason in
+[docs/api/unconverted-dimensions.txt](api/unconverted-dimensions.txt): a duration, a
+frequency, an ampere, a volt, an ohm, a watt, a lumen and an illuminance. Each is a
+decision. US practice writes a duration in seconds, minutes and hours, as the OSHA
+noise-dose tables do; every US electrical code states its limits in amperes; an illuminance
+*does* have a US convention, the footcandle, and the registry defines no footcandle — the
+spelling that converts is `lm/ft**2`, which is not what a US lighting document calls it, so
+printing `37.16 lm/ft²` where a reader expects `37 fc` trades one unfamiliar figure for
+another.
+
+The ledger is read both ways: a dimension that reaches a rendered quantity and is neither
+mapped nor listed fails, and a line listed for a dimension that is now mapped fails too. A
+pre-existing gate on the prose page was already asking the same question from a hand-written
+list of five dimension names, and four of its five entries had just become wrong — the gate
+itself told me so, in its own failure message, including the part about checking whether the
+pack that pinned its units still needed to. Rather than keep two lists of the same facts, it
+now asks what the ledger cannot: whether the **page** still agrees with the ledger, by
+reading the count the page quotes. Adding a mapping takes a line out of the ledger, and the
+sentence a reader acts on now fails until it is corrected with it.

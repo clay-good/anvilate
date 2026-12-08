@@ -1,0 +1,56 @@
+# Dimensions a declared unit system does NOT convert, and why. Gate: tests/test_readers_units.py.
+#
+# A Design Spec declares a unit system and every figure in its report goes through it. The
+# conversion is per DIMENSION: `UnitSystem` names the conventional unit for a length, a
+# force, a stress, a moment, an area, a second moment, a section modulus, a line load, a
+# density, a weight density, an areal density, a velocity, an acceleration, a volumetric
+# flow, a power density and the square root of a stress. A dimension it does not name is
+# printed in the unit the screen wrote it in -- which, inside an otherwise-converted
+# substituted line, is two systems in one equals sign.
+#
+# Eight dimensions were added at once after a sweep of every quantity the element corpus
+# renders found them unmapped and visible: a US pump report printed
+# `1000.00 kg/m³ · 9.81 m/s² · 0.0500 m³/s · 787.402 in / 0.7`, a US footing printed
+# `18.00 kN/m³` beside `0.00290 ksi`, a US cover plate printed `94.20 kg/m²` beside
+# `280.11 kip·in`, and a US gear mesh printed `C_p = 190.27 MPa⁰⋅⁵` above a stress in ksi.
+#
+# These are the ones left, each a decision rather than an oversight. The gate reads this
+# file both ways: a dimension that reaches a rendered quantity and is neither mapped nor
+# listed here fails, and a line here for a dimension that is now mapped fails too.
+
+[time]
+    A second, a minute or an hour. US practice writes a duration in exactly these, as the
+    OSHA noise-dose tables do, so there is nothing to convert and no convention to name.
+
+1 / [time]
+    A frequency is in hertz in both systems. Cycles per minute exists in machinery
+    practice and is a spelling an author pins on the symbol, not a system convention.
+
+[current]
+    An ampere. The US customary system has no electrical units of its own: every US
+    electrical code states its conductor limits in amperes, as the NEC ampacity tables do.
+
+[mass] * [length] ** 2 / [time] ** 3 / [current]
+    A volt. A US feeder's voltage drop is stated in volts and as a percentage of the
+    nominal voltage, which is what the check compares, so there is nothing to convert.
+
+[mass] * [length] ** 2 / [time] ** 3 / [current] ** 2
+    An ohm. Conductor resistance is published per unit length in both systems and the
+    ohm is the unit on both sides of that table; only the length differs, and it is
+    converted by `length_unit` like any other.
+
+[mass] * [length] ** 2 / [time] ** 3
+    A watt. Horsepower is the familiar US unit for a shaft, and it is not the unit a motor
+    rating or a lighting load is declared in; an author who wants hp pins the symbol.
+    `power_density_unit` is mapped, because W/ft² is what ASHRAE 90.1 states a lighting
+    power density in -- the power itself has no such convention to follow.
+
+[luminosity]
+    A lumen is a lumen: a luminaire's output is stated in lumens on both sides of the
+    Atlantic.
+
+[luminosity] / [length] ** 2
+    An illuminance. US lighting practice writes footcandles, and the registry defines no
+    footcandle -- the spelling that converts is `lm/ft**2`, which is not what a US lighting
+    document calls it. Printing `37.16 lm/ft²` where the reader expects `37 fc` trades one
+    unfamiliar figure for another, so the lux stays and the decision is written here.

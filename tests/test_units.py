@@ -1140,44 +1140,61 @@ def test_the_dimensions_the_system_does_not_convert_are_the_ones_the_page_names(
     dimension added to the table would make the page wrong in the direction that matters —
     telling a US engineer their ventilation report is in SI when it is no longer.
 
-    Held from the table rather than from a list of names, so adding a mapping fails here.
+    The exemptions themselves live in `docs/api/unconverted-dimensions.txt`, which
+    `tests/test_readers_units.py` holds against every dimension the corpus renders. This
+    gate asks the question that file cannot: does the **page** still say what the ledger
+    says? It reads the page's own count, so adding a mapping — which takes a line out of
+    the ledger — fails here until the sentence a reader acts on is corrected too. The
+    converted half is held from the table, so losing a mapping fails here as well.
     """
     from anvilate.units import Quantity, UnitSystem
     from anvilate.units.format import _system_unit
 
-    unconverted = {
-        "a volumetric flow": Quantity.parse("340 m**3/hour"),
-        "a flow per unit area": Quantity.parse("0.3 L/s/m**2"),
-        "a mass per unit area": Quantity.parse("94.2 kg/m**2"),
-        "a density": Quantity.parse("1000 kg/m**3"),
-        "a unit weight": Quantity.parse("18 kN/m**3"),
-    }
     converted = {
         "a length": Quantity.parse("4 m"),
         "a force": Quantity.parse("10 kN"),
         "a stress": Quantity.parse("250 MPa"),
         "a moment": Quantity.parse("10 kN*m"),
         "an area": Quantity.parse("15000 mm**2"),
+        "a density": Quantity.parse("1000 kg/m**3"),
+        "a unit weight": Quantity.parse("18 kN/m**3"),
+        "a mass per unit area": Quantity.parse("94.2 kg/m**2"),
+        "an acceleration": Quantity.parse("9.81 m/s**2"),
+        "a volumetric flow": Quantity.parse("340 m**3/hour"),
     }
-    page = (
-        pathlib.Path(__file__).resolve().parent.parent / "docs" / "calculation-reports.md"
-    ).read_text(encoding="utf-8")
-    assert "does not reach every discipline" in page, (
-        "the page no longer states the limit; either restore the sentence or delete this "
-        "gate with it — a gate on a claim nobody makes passes forever"
-    )
-
     for system in UnitSystem:
         for label, quantity in converted.items():
             assert _system_unit(quantity, system) is not None, (
                 f"{label} stopped following a declared system, and the page says it does"
             )
-        for label, quantity in unconverted.items():
-            assert _system_unit(quantity, system) is None, (
-                f"{label} now follows a declared system. That is an improvement, and "
-                "docs/calculation-reports.md still tells a reader it does not — update the "
-                "page, and check whether the pack that pinned its units still needs to"
-            )
+
+    repo = pathlib.Path(__file__).resolve().parent.parent
+    page = (repo / "docs" / "calculation-reports.md").read_text(encoding="utf-8")
+    assert "does not reach every discipline" in page, (
+        "the page no longer states the limit; either restore the sentence or delete this "
+        "gate with it — a gate on a claim nobody makes passes forever"
+    )
+    assert "api/unconverted-dimensions.txt" in page, (
+        "the page states the limit and no longer sends the reader to the ledger that "
+        "lists it, so the reasons are only in a file nobody is pointed at"
+    )
+
+    ledger = (repo / "docs" / "api" / "unconverted-dimensions.txt").read_text(encoding="utf-8")
+    listed = [
+        line for line in ledger.splitlines() if line.strip() and not line.startswith(("#", " "))
+    ]
+    quoted = re.search(r"\*\*(\d+) dimensions\*\* in all", page)
+    assert quoted is not None, (
+        "the page's limits section no longer states how many dimensions a declared system "
+        "does not reach, so nothing holds its list against the ledger"
+    )
+    assert int(quoted.group(1)) == len(listed), (
+        f"docs/calculation-reports.md says {quoted.group(1)} dimensions go unconverted and "
+        f"docs/api/unconverted-dimensions.txt lists {len(listed)}: {listed}. A mapping "
+        "added to UnitSystem takes a line out of the ledger and leaves the page telling a "
+        "reader their figures are unconverted when they are not — correct the sentence, "
+        "and the names it lists beside the count"
+    )
 
 
 def test_the_memoised_unit_helpers_answer_the_stable_form_of_what_pint_answers():
