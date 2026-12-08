@@ -76,8 +76,13 @@ is exactly the defect that nudge was added for.
 
 The hint names the lever as the *screen's* parameter — `diameter`, not
 `element_params.diameter` — because the same name is the argument of the analysis function
-the screen calls. A caller holding a document resolves it: the lever as written, then under
-`element_params`, `constraints` and `acceptance`.
+the screen calls. `next_steps` resolves it against the document when it has one (the lever
+as written, then under `element_params`, `constraints` and `acceptance`), so the step a
+caller receives names the path they edit. It also writes the value at four significant
+figures *on the side the lever needs*: nearest-figure rounding published a solved
+28.65188969577009 mm as `28.65 mm`, and setting the diameter to exactly that returned the
+same FAIL from the step that called itself the repair. The hint's part-in-10^12 guard was
+being given away by the rendering.
 
 ### Every screen records whether it has a lever
 

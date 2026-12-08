@@ -278,6 +278,14 @@ same pair for a combination, re-checking with `build_combination` itself and end
 `export_artifact` with `step`; a stage the document does not
 call for (no FEA demanded, no study declared) is *not applicable*, never reached.
 
+**A step that solves a value is one you can act on verbatim.** `set` names the path in the
+document the caller edits — `element_params.diameter`, resolved from the screen's own
+parameter name, which is what the hint carries — and `to` is the solved value at four
+significant figures, rounded to the side the lever needs. Rounding to the nearest figure
+published the shaft's solved 28.65188969577009 mm as `28.65 mm`, below the solve, so doing
+exactly what the step said returned the same FAIL. A sweep over the examples now provokes
+each failure, acts on each solved step and requires the check it names to pass.
+
 **A step's arguments are either the tool's own or an edit no tool takes.** Four names --
 `set`, `to`, `change`, `declare` -- are the edit to make to the document before calling the
 tool again, and a test holds them against every published tool's `inputSchema` so one can

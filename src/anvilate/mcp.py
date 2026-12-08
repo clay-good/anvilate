@@ -3092,7 +3092,11 @@ def _run_validation(arguments: Mapping[str, Any]) -> dict[str, Any]:
             ) from refused
         screened, listing = profiled.card, profiled.listing.model_dump(mode="json")
     card = screened.model_dump(mode="json")
-    steps = NextSteps(steps=next_steps(screened)).model_dump(mode="json")
+    # The document goes in so each step names the path the caller edits, not the screen's
+    # own parameter name: `set: element_params.diameter`, which is applicable as it stands.
+    steps = NextSteps(steps=next_steps(screened, document=spec.model_dump(mode="json"))).model_dump(
+        mode="json"
+    )
     # The card is returned *and* published: returned because it is closed-form and the answer
     # fits in the reply, published because `read_scorecard` and `export_artifact` need a name
     # for it that is not "the last thing you asked me".

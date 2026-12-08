@@ -487,3 +487,80 @@ def _required_value(schema: dict) -> object:
     what the validation is reading."""
     kinds = {"object": {}, "array": [], "string": "x", "boolean": True, "number": 1, "integer": 1}
     return kinds.get(schema.get("type"), {})
+
+
+def test_a_step_that_solves_a_value_repairs_the_check_when_acted_on_verbatim():
+    """The strongest thing the steps claim: do what one says and the check it names passes.
+
+    Chunk by chunk this was true of the *hint* and false of the *step*. The hint is guarded
+    to a part in 10^12 off the boundary; the step wrote it at four significant figures with
+    plain rounding, so the shaft's solved 28.65188969577009 mm was published as
+    `28.65 mm` — below the solve — and an agent that set the diameter to exactly what the
+    step said got the same FAIL back from the step that called itself the repair.
+
+    So the sweep acts on the step and nothing else: it reads `set` as a path into the
+    document, `to` as a number and a unit, sets it, screens again, and requires the named
+    check to pass. Not "no longer fails": a repair that leaves the check unevaluated is not
+    a repair either.
+    """
+    import copy
+
+    from anvilate.mcp import _run_validation
+    from anvilate.scorecard import CheckStatus
+    from anvilate.screening import screen_spec
+    from anvilate.spec import load_spec_yaml, parse_spec
+
+    acted, wrong = 0, []
+    for example in sorted(_EXAMPLES.glob("*.spec.yaml")):
+        base = load_spec_yaml(example.read_text()).model_dump(mode="json")
+        documents = []
+        for name, value in list((base.get("element_params") or {}).items()):
+            for factor in (0.2, 0.4, 3.0):
+                if isinstance(value, dict) and "magnitude" in value:
+                    moved = {**value, "magnitude": value["magnitude"] * factor}
+                elif isinstance(value, (int, float)) and not isinstance(value, bool):
+                    moved = value * factor
+                else:
+                    continue
+                shifted = copy.deepcopy(base)
+                shifted["element_params"][name] = moved
+                documents.append(shifted)
+        for document in documents:
+            try:
+                answer = _run_validation({"spec": document})
+            except Exception:  # noqa: BLE001 - a scaling the document refuses is not a case
+                continue
+            for step in NextSteps.model_validate(answer["next"]).steps:
+                arguments = dict(step.arguments)
+                if "set" not in arguments or "to" not in arguments:
+                    continue
+                path, written = str(arguments["set"]), str(arguments["to"])
+                named = step.reason.split(" fails;")[0]
+                repaired = copy.deepcopy(document)
+                node = repaired
+                *parents, leaf = path.split(".")
+                for part in parents:
+                    node = node.get(part) if isinstance(node, dict) else None
+                    if node is None:
+                        break
+                if not isinstance(node, dict) or leaf not in node:
+                    wrong.append(f"{example.name} {named}: `set: {path}` is not in the document")
+                    continue
+                magnitude = float(written.split()[0])
+                node[leaf] = (
+                    {**node[leaf], "magnitude": magnitude}
+                    if isinstance(node[leaf], dict) and "magnitude" in node[leaf]
+                    else magnitude
+                )
+                acted += 1
+                again = [e for e in screen_spec(parse_spec(repaired)).entries if e.name == named]
+                if not again:
+                    wrong.append(f"{example.name} {named}: gone after `{path} = {written}`")
+                elif again[0].status is not CheckStatus.PASS:
+                    wrong.append(
+                        f"{example.name} {named}: {again[0].status.value} after doing exactly "
+                        f"what the step said — `{path} = {written}`"
+                    )
+    # A floor, not a count: a sweep that provokes no failure agrees with everything.
+    assert acted >= 25, f"only {acted} solved steps were acted on; the sweep stopped provoking"
+    assert not wrong, "steps that did not repair what they named:\n  " + "\n  ".join(sorted(wrong))

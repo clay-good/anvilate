@@ -31,14 +31,14 @@ against the live catalog.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from typing import Any
 
 from pydantic import ConfigDict, Field
 
 from ._models import EMPTY_MAP, FrozenMap, ItemCollection, Named, StatableModel, each_one
 from .refusal import RefusalError, Remedy
-from .scorecard import CheckStatus, Scorecard
+from .scorecard import CheckStatus, Direction, Scorecard
 
 __all__ = [
     "JOURNEY_STAGES",
@@ -116,8 +116,68 @@ class NextSteps(ItemCollection, StatableModel):
     steps: tuple[NextStep, ...] = Field(min_length=1)
 
 
-def _value(value: float, unit: str | None) -> str:
-    return f"{value:.4g} {unit}".strip() if unit else f"{value:.4g}"
+#: Significant figures a step's value is written to. Four is what a person acts on; the
+#: solve's own 28.65188969577009 mm is not a number anybody cuts metal to.
+_FIGURES = 4
+
+#: Where a Design Spec keeps the parameters a screen names, in the order a lever is looked
+#: for. The lever itself is tried first, for a document that holds it at the top.
+_SPEC_SECTIONS = ("element_params", "constraints", "acceptance")
+
+
+def _rounded(value: float, direction: Direction) -> float:
+    """``value`` at four significant figures, on the side its direction needs.
+
+    Rounding to the nearest figure moves the value half the time to the side that fails.
+    The shaft's solved 28.65188969577009 mm was written `28.65 mm`, which is BELOW the
+    solve: an agent that set the diameter to exactly what the step said got the same FAIL
+    back, from a step whose own reason called itself the repair. ``RepairHint.solved``
+    guards the boundary to a part in 10^12 and the rendering gave it all away.
+
+    So the nearest figure is kept when it is already on the safe side -- which it is for a
+    value that was round to begin with, and testing it that way rather than always rounding
+    away keeps float noise from writing 7.401 for a solved 7.4 -- and otherwise the value
+    moves one step in the last figure, up for an INCREASE and down for a DECREASE whatever
+    its sign: a lever that must be *at least* this much cannot be written as less.
+    """
+    import math
+
+    if value == 0 or not math.isfinite(value) or value == int(value):
+        return value  # an integral value is a count; writing it as 1.235e+04 is worse
+    nearest = float(f"{value:.{_FIGURES}g}")
+    up = direction is Direction.INCREASE
+    if nearest >= value if up else nearest <= value:
+        return nearest
+    step = 10.0 ** (math.floor(math.log10(abs(value))) - (_FIGURES - 1))
+    return nearest + step if up else nearest - step
+
+
+def _value(value: float, unit: str | None, direction: Direction) -> str:
+    moved = _rounded(value, direction)
+    written = f"{int(moved)}" if moved == int(moved) else f"{moved:.{_FIGURES}g}"
+    return f"{written} {unit}".strip() if unit else written
+
+
+def _lever_path(document: Any, lever: str) -> str:
+    """Where ``lever`` sits in ``document``, or ``lever`` itself when it sits nowhere.
+
+    A hint names the lever as the SCREEN's parameter -- `diameter` -- because that is the
+    argument of the analysis function the screen calls. The caller edits a document, which
+    holds it at `element_params.diameter`, and a step that says `set: diameter` leaves them
+    to guess which section. Where the document is in hand, the step names the path.
+    """
+    if not isinstance(document, Mapping):
+        return lever
+    for candidate in (lever, *(f"{section}.{lever}" for section in _SPEC_SECTIONS)):
+        node: Any = document
+        for part in candidate.split("."):
+            if not isinstance(node, Mapping) or part not in node:
+                node = None
+                break
+            node = node[part]
+        if node is not None:
+            return candidate
+    return lever
 
 
 def steps_after_refusal(tool: str, remedies: Sequence[str]) -> tuple[NextStep, ...]:
@@ -174,6 +234,7 @@ def next_steps(
     tool: str = "run_validation",
     export_format: str = "review_package",
     just_ran: str | None = None,
+    document: Mapping[str, Any] | None = None,
 ) -> tuple[NextStep, ...]:
     """The steps ``card`` calls for, by the precedence in this module's docstring.
 
@@ -185,7 +246,9 @@ def next_steps(
     screening (``draft`` when a check has no verdict nothing here can supply), ``step`` for
     a combination. ``just_ran`` is the tool whose result this card IS, when that tool runs a
     tier of its own: no step names it, because calling it again is the call that just
-    returned.
+    returned. ``document`` is the Design Spec the card was read from, as data, when the
+    caller has it: each lever is then named by the path that document holds it at, which is
+    what the caller edits.
     """
     if export_format not in _EXPORTS:
         raise _JourneyInputError(
@@ -213,16 +276,17 @@ def next_steps(
     for entry in failed:
         hint = entry.repair_hint
         if hint is not None and hint.corrective_value is not None:
-            value = _value(hint.corrective_value, hint.unit)
+            value = _value(hint.corrective_value, hint.unit, hint.direction)
+            lever = _lever_path(document, hint.parameter)
             steps.append(NextStep(
-                tool=tool, arguments={"set": hint.parameter, "to": value},
-                reason=f"{entry.name} fails; its inverse solves {hint.parameter} = {value}",
+                tool=tool, arguments={"set": lever, "to": value},
+                reason=f"{entry.name} fails; its inverse solves {lever} = {value}",
             ))  # fmt: skip
     for entry in failed:
         hint = entry.repair_hint
         if hint is None or hint.corrective_value is None:
-            move = (f"{hint.direction.value} {hint.parameter}" if hint is not None
-                    else "revise the design")  # fmt: skip
+            move = (f"{hint.direction.value} {_lever_path(document, hint.parameter)}"
+                    if hint is not None else "revise the design")  # fmt: skip
             reason = f"{entry.name} fails; {move}, then re-validate"
             steps.append(NextStep(tool=tool, arguments={"change": move}, reason=reason))
     unrun = [e for e in card.entries if e.status is CheckStatus.NOT_EVALUATED]
