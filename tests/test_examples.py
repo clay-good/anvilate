@@ -17,8 +17,37 @@ from anvilate.units import Quantity
 _EXAMPLES = Path(__file__).resolve().parent.parent / "examples"
 
 
-def _narrated_numbers(example: str) -> list[str]:
-    """Distinctive numbers an example's docstring quotes and its own code does not carry.
+_LEDGER = Path(__file__).resolve().parent.parent / "docs" / "api" / "example-figures-unchecked.txt"
+
+
+def _unchecked() -> dict[str, set[str]]:
+    """The figures the ratchet does not yet hold, by example, from the committed ledger.
+
+    A line is ``example.py figure figure …``; ``#`` comments and blank lines are skipped.
+    """
+    out: dict[str, set[str]] = {}
+    for line in _LEDGER.read_text(encoding="utf-8").splitlines():
+        stripped = line.strip()
+        if not stripped or stripped.startswith("#"):
+            continue
+        name, *figures = stripped.split()
+        out[name] = set(figures)
+    return out
+
+
+#: Read once: every helper and gate below reads the same ledger.
+_UNCHECKED = _unchecked()
+
+#: A grouped integer (``1,500``), or a decimal. **One** decimal place counts only where the
+#: integer part has two or more digits: ``212.6`` is a computed magnitude, while ``1.7`` and
+#: ``0.5`` are as often a ratio, a fraction or a code factor as a result, and holding those
+#: would fail examples over figures that are not claims. Two or more decimal places count
+#: whatever their size — ``1.92`` is a result.
+_DISTINCTIVE = re.compile(r"(?<![\w.])(\d{1,3}(?:,\d{3})+|\d+\.\d{2,}|\d{2,}\.\d)(?![\w])")
+
+
+def _quoted_numbers(example: str) -> list[str]:
+    """Every distinctive number an example's docstring quotes that its code does not carry.
 
     A figure written into the source is an input a reader can see; a figure that appears
     only in the prose is a *result*, and until something recomputes it, it is a claim with
@@ -29,15 +58,28 @@ def _narrated_numbers(example: str) -> list[str]:
     # Digit separators differ between prose and code — 27,000 in a docstring is 27_000.0
     # in the source — so both sides are compared with their separators removed.
     body = re.sub(r"(?<=\d)[_,](?=\d)", "", source.replace(docstring, "", 1))
-    distinctive = re.compile(r"(?<![\w.])(\d{1,3}(?:,\d{3})+|\d+\.\d{2,})(?![\w])")
     # A clause number is a citation, not a quantity: "29 CFR 1926.251(a)(4)" is the
     # rule's name and there is nothing to recompute about it.
     cited = set(re.findall(r"(?:CFR|§|Part)\s+(\S+)", docstring))
     return [
         number
-        for number in sorted(set(distinctive.findall(docstring)))
+        for number in sorted(set(_DISTINCTIVE.findall(docstring)))
         if number.replace(",", "") not in body and not any(number in citation for citation in cited)
     ]
+
+
+def _narrated_numbers(example: str) -> list[str]:
+    """The quoted figures this example is **held** to: everything but its ledger entry.
+
+    The detector was narrower than its premise. It counted a figure only at two decimal
+    places or more, so `212.6 MPa` and `139.7 N` — results, quoted as results — were
+    invisible to the gate that exists to catch exactly that. Widening it put 68 example
+    tests into failure at once, which is a measurement and not a change anybody can land,
+    so the gap is a ledger instead: every figure in it is one the gate can see and does
+    not yet hold, and `docs/api/example-figures-unchecked.txt` may only shrink.
+    """
+    held = _UNCHECKED.get(example, set())
+    return [number for number in _quoted_numbers(example) if number not in held]
 
 
 def _rounding_of(number: str) -> float:
@@ -146,23 +188,40 @@ def _assert_narrates_rendered(example: str, namespace: dict) -> None:
         )
 
 
-def _assert_narrates_computed(example: str, namespace: dict) -> None:
+def _assert_narrates_computed(example: str, namespace: dict, *extra: float) -> None:
     """Every figure the docstring narrates is one the example itself computes.
 
     The batch form of :func:`_assert_narrates`, for an example whose results all come
     back from its own entry points: it does not say *which* value a figure is, but a
     quoted number that matches none of them is a claim the example does not support,
     which is the drift this is here to catch.
+
+    ``extra`` carries the figures the example narrates that its entry points do not
+    return — a constant of the standard it reads out, an input it echoes, a closed form
+    the prose compares against. Each one still has to be used by some figure, so the
+    list cannot drift past what the prose claims, which is what :func:`_assert_narrates`
+    checks for the values given to it.
     """
-    pool = _computed_values(namespace)
+    pool = dict(_computed_values(namespace))
     assert pool, f"{example} exposes no computed values to check its docstring against"
+    for index, value in enumerate(extra):
+        pool[f"(given) {index}"] = value
+    used = set()
     for number in _narrated_numbers(example):
         value = float(number.replace(",", ""))
         rounding = _rounding_of(number)
-        assert any(abs(value - computed) <= rounding * (1 + 1e-9) for computed in pool.values()), (
+        matches = [
+            name
+            for name, computed in pool.items()
+            if abs(value - computed) <= rounding * (1 + 1e-9)
+        ]
+        assert matches, (
             f"{example}'s docstring quotes {number} and the example computes no such value "
             f"(it computes {sorted(pool.items())})"
         )
+        used.update(matches)
+    unused = [pool[name] for name in pool if name.startswith("(given) ") and name not in used]
+    assert not unused, f"{example}: no docstring figure uses {unused}"
 
 
 def _assert_narrates(example: str, *computed: float) -> None:
@@ -603,6 +662,8 @@ def test_beam_bearing_web_checks_example_is_governed_by_crippling():
     assert crippling < yielding
     assert result["governing"] is result["crippling"]
     assert crippling == pytest.approx(212.6, abs=0.5)
+    # Every figure the docstring reads out as a result.
+    _assert_narrates_computed("beam_bearing_web_checks.py", namespace)
 
 
 def test_rc_t_beam_floor_example_flange_adds_strength_and_ductility():
@@ -657,8 +718,9 @@ def test_aluminum_ladder_rail_example_is_buckling_governed():
     constants = namespace["aluminum_buckling_constants"](
         compressive_yield=namespace["COMPRESSIVE_YIELD"], elastic_modulus=namespace["MODULUS"]
     )
-    _assert_narrates(
+    _assert_narrates_computed(
         "aluminum_ladder_rail.py",
+        namespace,
         constants.slope_member.to("MPa").magnitude,
         _aluminum._OUT_OF_STRAIGHTNESS,
     )
@@ -987,6 +1049,8 @@ def test_dc_motor_operating_point_example():
     assert p["torque_nm"] == pytest.approx(0.1, rel=1e-6)
     # Terminal voltage = back-EMF + I*R_a = 15.71 + 3 = 18.71 V.
     assert p["terminal_voltage_v"] == pytest.approx(p["back_emf_v"] + 3.0, rel=1e-6)
+    # Every figure the docstring reads out as a result.
+    _assert_narrates_computed("dc_motor_operating_point.py", namespace)
 
 
 def test_exergy_waste_heat_example_shows_the_lost_work():
@@ -1071,6 +1135,8 @@ def test_sprinkler_remote_head_demand_example():
     assert d["required_pressure_psi"] == pytest.approx((18 / 5.6) ** 2, rel=1e-6)
     assert d["required_pressure_psi"] == pytest.approx(10.33, abs=0.02)
     assert d["delivered_flow_gpm"] == pytest.approx(18.0, rel=1e-6)
+    # Every figure the docstring reads out as a result.
+    _assert_narrates_computed("sprinkler_remote_head_demand.py", namespace)
 
 
 def test_coating_spec_wet_film_and_coverage_example():
@@ -1122,6 +1188,8 @@ def test_comminution_ball_mill_energy_example():
     assert d["bond_work_kwh_per_tonne"] == pytest.approx(10.8, rel=1e-6)
     # Rittinger with C_R = 1 J*m/kg: (1/1e-4 - 1/1e-2) = 9900 J/kg = 9.9 kJ/kg.
     assert d["rittinger_energy_kj_per_kg"] == pytest.approx(9.9, rel=1e-6)
+    # Every figure the docstring reads out as a result.
+    _assert_narrates_computed("comminution_ball_mill_energy.py", namespace)
 
 
 def test_fuel_cell_hydrogen_efficiency_example():
@@ -1181,6 +1249,8 @@ def test_clausius_clapeyron_altitude_boiling_example():
     assert a["boiling_temperature_c"] < 100.0
     # The two points recover the 40.66 kJ/mol latent heat we started from.
     assert a["recovered_latent_heat_kj_mol"] == pytest.approx(40.66, abs=0.05)
+    # Every figure the docstring reads out as a result.
+    _assert_narrates_computed("clausius_clapeyron_altitude_boiling.py", namespace)
 
 
 def test_temperature_sensor_pt100_vs_thermistor_example():
@@ -1475,6 +1545,8 @@ def test_boiler_flue_gas_efficiency_example_tuning_matters():
     assert b["tuned_efficiency"] == pytest.approx(94.1, abs=0.1)
     assert b["drifted_loss"] > b["tuned_loss"]
     assert b["drifted_efficiency"] < b["tuned_efficiency"]
+    # Every figure the docstring reads out as a result.
+    _assert_narrates_computed("boiler_flue_gas_efficiency.py", namespace)
 
 
 def test_boiler_combustion_air_example_flue_confirms_excess():
@@ -1808,6 +1880,8 @@ def test_nickel_plating_time_example_faraday_sets_tank_time():
     assert d["mass_deposited_g"] == pytest.approx(2.23, abs=0.02)
     # Thickness checks back to the 25 um spec (round-trip).
     assert d["thickness_check_um"] == pytest.approx(25.0, abs=0.05)
+    # Every figure the docstring reads out as a result.
+    _assert_narrates_computed("nickel_plating_time.py", namespace)
 
 
 def test_spot_weld_schedule_efficiency_example_needs_kiloamperes():
@@ -1956,6 +2030,8 @@ def test_ship_turbine_gyroscopic_load_example_couple_in_a_turn():
     assert d["reaction_moment_kn_m"] == pytest.approx(16.449, abs=0.01)
     # The couple precesses the axis at exactly the ship's turn rate (round-trip).
     assert d["precession_rate_deg_s"] == pytest.approx(6.0, abs=0.001)
+    # Every figure the docstring reads out as a result.
+    _assert_narrates_computed("ship_turbine_gyroscopic_load.py", namespace)
 
 
 def test_muffler_and_pipe_resonance_example_open_vs_closed():
@@ -1995,7 +2071,7 @@ def test_camera_lens_and_resolution_example_image_and_diffraction_limit():
     # Diffraction limit at 550 nm, 25 mm aperture ~5.5 arcsec.
     assert d["resolution_arcsec"] == pytest.approx(5.54, abs=0.05)
     # The magnification the docstring quotes, in magnitude.
-    _assert_narrates("camera_lens_and_resolution.py", abs(d["magnification"]))
+    _assert_narrates_computed("camera_lens_and_resolution.py", namespace, abs(d["magnification"]))
 
 
 def test_lens_speed_and_depth_example_f_number_trade():
@@ -2005,6 +2081,8 @@ def test_lens_speed_and_depth_example_f_number_trade():
     assert d["f_number"] == pytest.approx(2.0, rel=1e-9)
     assert d["airy_spot_um"] == pytest.approx(2.684, abs=0.005)
     assert d["hyperfocal_m"] == pytest.approx(10.417, abs=0.02)
+    # Every figure the docstring reads out as a result.
+    _assert_narrates_computed("lens_speed_and_depth.py", namespace)
 
 
 def test_fiber_optic_acceptance_example_refraction_and_trapping():
@@ -2055,7 +2133,7 @@ def test_highway_cruise_power_example_hills_dominate():
     assert d["grade_power_kw"] == pytest.approx(34.0, abs=0.5)
     assert d["grade_power_kw"] > 2 * d["flat_power_kw"]
     # The grade the docstring gives in degrees for its "5%" slope.
-    _assert_narrates("highway_cruise_power.py", namespace["GRADE_ANGLE"])
+    _assert_narrates_computed("highway_cruise_power.py", namespace, namespace["GRADE_ANGLE"])
 
 
 def test_radiation_shield_and_view_factor_example():
@@ -2114,6 +2192,8 @@ def test_police_radar_speed_gun_example():
     assert d["doppler_shift_hz"] == pytest.approx(2101.45, abs=0.5)
     assert d["recovered_speed_m_s"] == pytest.approx(30.0, rel=1e-9)
     assert d["max_unambiguous_speed_m_s"] == pytest.approx(35.69, abs=0.1)
+    # Every figure the docstring reads out as a result.
+    _assert_narrates_computed("police_radar_speed_gun.py", namespace)
 
 
 def test_silicon_pn_junction_example():
@@ -2142,6 +2222,8 @@ def test_crate_on_ramp_example():
     assert d["friction_force_n"] == pytest.approx(300.0, rel=1e-9)
     assert d["angle_of_repose_deg"] == pytest.approx(16.70, abs=0.01)
     assert d["ramp_haul_force_n"] == pytest.approx(623.9, abs=0.1)
+    # Every figure the docstring reads out as a result.
+    _assert_narrates_computed("crate_on_ramp.py", namespace)
 
 
 def test_servo_step_response_example():
@@ -2300,6 +2382,8 @@ def test_compressed_air_cylinder_example():
     assert d["confined_pressure_kpa"] == pytest.approx(101.39, abs=0.05)
     assert d["released_volume_l"] == pytest.approx(24.94, abs=0.05)
     assert d["cylinder_moles"] == pytest.approx(417.4, abs=0.5)
+    # Every figure the docstring reads out as a result.
+    _assert_narrates_computed("compressed_air_cylinder.py", namespace)
 
 
 def test_ice_water_calorimetry_example():
@@ -2455,6 +2539,8 @@ def test_paper_towel_wicking_example():
     assert d["capillary_pressure_kpa"] == pytest.approx(14.56, abs=0.01)
     assert d["penetration_1s_mm"] == pytest.approx(19.079, abs=0.01)
     assert d["time_to_50mm_s"] == pytest.approx(6.868, abs=0.01)
+    # Every figure the docstring reads out as a result.
+    _assert_narrates_computed("paper_towel_wicking.py", namespace)
 
 
 def test_iron_core_magnetic_circuit_example():
@@ -2558,6 +2644,8 @@ def test_supersonic_expansion_fan_example():
     assert d["prandtl_meyer_angle_deg"] == pytest.approx(26.38, abs=0.01)
     assert d["mach_angle_deg"] == pytest.approx(30.0, abs=1e-6)
     assert d["maximum_turning_angle_deg"] == pytest.approx(130.45, abs=0.01)
+    # Every figure the docstring reads out as a result.
+    _assert_narrates_computed("supersonic_expansion_fan.py", namespace)
 
 
 def test_optical_instrument_magnification_example():
@@ -2663,8 +2751,9 @@ def test_solar_cell_iv_example():
     assert d["max_power_w"] == pytest.approx(5.073, abs=0.01)
     assert d["efficiency_percent"] == pytest.approx(20.85, abs=0.1)
     # The cell area the efficiency is taken over, in m².
-    _assert_narrates(
+    _assert_narrates_computed(
         "solar_cell_iv.py",
+        namespace,
         namespace["CELL_AREA"].to("m**2").magnitude,
         d["fill_factor"],
         d["max_power_w"],
@@ -2759,8 +2848,9 @@ def test_xrd_and_grating_example_angles_and_spacing():
     assert d["recovered_spacing_nm"] == pytest.approx(0.314, rel=1e-9)
     assert d["grating_angle_deg"] == pytest.approx(19.269, abs=0.01)
     # The groove spacing in micrometres the docstring gives for a 600 line/mm grating.
-    _assert_narrates(
+    _assert_narrates_computed(
         "xrd_and_grating.py",
+        namespace,
         namespace["GRATING_GROOVE_SPACING"].to("um").magnitude,
     )
 
@@ -2778,8 +2868,9 @@ def test_gps_and_accelerator_relativity_example():
     mass = namespace["ELECTRON_MASS"].to("kg").magnitude
     speed = namespace["ELECTRON_SPEED"].to("m/s").magnitude
     joules_per_mev = 1.602176634e-13
-    _assert_narrates(
+    _assert_narrates_computed(
         "gps_and_accelerator_relativity.py",
+        namespace,
         namespace["lorentz_factor"](velocity=namespace["ELECTRON_SPEED"]),
         0.5 * mass * speed**2 / joules_per_mev,
         d["electron_kinetic_energy_mev"],
@@ -2829,6 +2920,8 @@ def test_road_salt_and_osmosis_example_freezing_and_pressure():
     # 1 molal NaCl (i=2): ~3.7 K depression; 0.6 mol/L NaCl: ~30 bar osmotic.
     assert d["freezing_point_depression_k"] == pytest.approx(3.72, rel=1e-9)
     assert d["osmotic_pressure_bar"] == pytest.approx(29.7, abs=0.2)
+    # Every figure the docstring reads out as a result.
+    _assert_narrates_computed("road_salt_and_osmosis.py", namespace)
 
 
 def test_colorimetry_concentration_example_absorbance_and_recovery():
@@ -2847,8 +2940,9 @@ def test_ph_electrode_nernst_example_slope_and_ph():
     assert d["nernst_slope_mv_per_decade"] == pytest.approx(59.159, abs=0.05)
     assert d["implied_ph"] == pytest.approx(3.0, abs=0.05)
     # The electrode reading the docstring quotes, in volts.
-    _assert_narrates(
+    _assert_narrates_computed(
         "ph_electrode_nernst.py",
+        namespace,
         abs(namespace["MEASURED_POTENTIAL"].to("V").magnitude),
     )
 
@@ -2860,7 +2954,9 @@ def test_accelerated_life_test_example_factor_and_activation_energy():
     assert d["acceleration_factor"] == pytest.approx(11.7, abs=0.2)
     assert d["recovered_activation_energy_kj_mol"] == pytest.approx(80.0, rel=1e-6)
     # The field hours a 1000-hour oven run stands in for, at the computed factor.
-    _assert_narrates("accelerated_life_test.py", 1000.0 * d["acceleration_factor"])
+    _assert_narrates_computed(
+        "accelerated_life_test.py", namespace, 1000.0 * d["acceleration_factor"]
+    )
 
 
 def test_dc_dc_converter_topologies_example_outputs():
@@ -2989,6 +3085,8 @@ def test_impeller_euler_head_example_tip_speed_and_vane_penalty():
     assert d["backward_vane_head_m"] == pytest.approx(37.96, abs=0.1)
     assert d["radial_vane_head_m"] == pytest.approx(52.9, abs=0.1)
     assert d["radial_vane_head_m"] > d["backward_vane_head_m"]
+    # Every figure the docstring reads out as a result.
+    _assert_narrates_computed("impeller_euler_head.py", namespace)
 
 
 def test_aluminium_extrusion_press_example_ratio_pressure_force():
@@ -3150,6 +3248,8 @@ def test_micro_hydro_sizing_example_penstock_loss_costs_power():
     # A 12 kW target at the net head needs ~49 L/s, under the 60 L/s the stream carries.
     assert s["flow_for_target_lps"] == pytest.approx(48.6, abs=0.5)
     assert s["flow_for_target_lps"] < 60.0
+    # Every figure the docstring reads out as a result.
+    _assert_narrates_computed("micro_hydro_sizing.py", namespace)
 
 
 def test_solar_collector_stagnation_example_hot_fluid_bleeds_efficiency():
@@ -3348,6 +3448,8 @@ def test_battery_round_trip_losses_example():
     assert d["lithium_kwh"] == pytest.approx(11.28, abs=0.05)
     assert d["lead_acid_kwh"] == pytest.approx(9.6, abs=0.05)
     assert d["lithium_kwh"] > d["lead_acid_kwh"]
+    # Every figure the docstring reads out as a result.
+    _assert_narrates_computed("battery_round_trip_losses.py", namespace)
 
 
 def test_ups_battery_bank_sizing_example_shallower_dod_shortens_runtime():
@@ -3867,8 +3969,9 @@ def test_motor_branch_circuit_example_efficiency_and_nec_factor():
 
     from anvilate.analysis import motor_branch_circuit_ampacity
 
-    _assert_narrates(
+    _assert_narrates_computed(
         "motor_branch_circuit.py",
+        namespace,
         _inspect.signature(motor_branch_circuit_ampacity).parameters["sizing_factor"].default,
     )
 
@@ -4070,6 +4173,8 @@ def test_hss_beam_flexure_shear_example_flags_flange_local_buckling():
     assert (m_p - m_n) / m_p == pytest.approx(0.068, abs=0.01)
     # Shear (§G5) carries a large margin, as it does for most compact-to-noncompact HSS.
     assert result["shear_strength"].to("kN").magnitude > 500
+    # Every figure the docstring reads out as a result.
+    _assert_narrates_computed("hss_beam_flexure_shear.py", namespace)
 
 
 def test_machine_on_floor_beam_example_recovers_margin_from_the_real_position():
@@ -6720,8 +6825,9 @@ def test_servo_inertia_matching_example_ratio_governs():
     assert matched.status is CheckStatus.PASS
 
     # The closed-form minimum torque the matched ratio reaches, and the ratio it leaves.
-    _assert_narrates(
+    _assert_narrates_computed(
         "servo_inertia_matching.py",
+        namespace,
         by_name["motor peak torque vs acceleration demand"].safety_factor,
         matched_by_name["motor peak torque vs acceleration demand"].safety_factor,
         2.0
@@ -8579,8 +8685,9 @@ def test_spreader_beam_example_passes_as_category_a_and_fails_as_category_b():
     # Every allowable scales by exactly 2/3 between the categories, so every margin does.
     # The two design factors the docstring names, and the Service Class 0 boundary,
     # from the enumerations that define them.
-    _assert_narrates(
+    _assert_narrates_computed(
         "spreader_beam_bth1_category.py",
+        namespace,
         DesignCategory.A.design_factor,
         DesignCategory.B.design_factor,
         float(ServiceClass.CLASS_0.cycle_range[1]),
@@ -10329,3 +10436,56 @@ def test_eurocode_fillet_weld_example_shows_the_method_is_a_declaration():
     assert d["normal_alone_combined"] < 1.0 < d["normal_alone_normal"]
 
     _assert_narrates_computed("eurocode_fillet_weld.py", namespace)
+
+
+def test_the_unchecked_figure_ledger_names_real_examples_and_real_figures():
+    """A line nothing can act on is worse than no line: it reads as debt and is noise."""
+    for name, figures in _UNCHECKED.items():
+        assert (_EXAMPLES / name).is_file(), f"{name} is listed and does not exist"
+        seen = set(_quoted_numbers(name))
+        missing = sorted(figures - seen)
+        assert not missing, (
+            f"{name} is excused from {missing} and its docstring no longer quotes them "
+            "(or its code now carries them); strike the figures from "
+            "docs/api/example-figures-unchecked.txt"
+        )
+
+
+def test_the_unchecked_figure_ledger_only_shrinks():
+    """The ratchet. It opened at 89 examples and 158 figures, on 2026-12-07.
+
+    Both numbers are here rather than in the file's header, because a count in a comment is
+    a count nothing recomputes — which is the whole subject of this ledger.
+    """
+    figures = sum(len(f) for f in _UNCHECKED.values())
+    assert len(_UNCHECKED) <= 89, (
+        f"{len(_UNCHECKED)} examples are excused; the ledger may not grow. A new example is "
+        "held to every figure it quotes"
+    )
+    assert figures <= 158, f"{figures} figures are excused; the ledger may not grow"
+
+
+def test_no_excused_figure_is_one_its_example_can_already_prove():
+    """The pressure that makes the ledger shrink, and the reason it cannot become an excuse.
+
+    An entry survives only while the example's own values do not contain the figure. The
+    moment one does — because the example grew an entry point, or because its figure was
+    always in reach — the line has to go. This runs each listed example once, which is why
+    the ledger is read before anything is run: nothing else here needs these namespaces.
+    """
+    provable: dict[str, list[str]] = {}
+    for name, figures in sorted(_UNCHECKED.items()):
+        try:
+            namespace = runpy.run_path(str(_EXAMPLES / name))
+        except Exception:  # noqa: BLE001 — an example needing a live resource is not the subject
+            continue
+        pool = _computed_values(namespace).values()
+        for figure in sorted(figures):
+            value = float(figure.replace(",", ""))
+            rounding = _rounding_of(figure)
+            if any(abs(value - computed) <= rounding * (1 + 1e-9) for computed in pool):
+                provable.setdefault(name, []).append(figure)
+    assert not provable, (
+        "these excused figures are in reach of their example's own values; check them in "
+        f"the test and strike the lines: {provable}"
+    )

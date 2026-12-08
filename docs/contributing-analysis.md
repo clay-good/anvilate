@@ -669,19 +669,35 @@ importing the module by path. The sixth, `anvilate.specbench`, was real and is d
 now. **Read the output as a list to check by hand, not as a list of gaps**, which is why
 this one is not a test.
 
-## Three sweeps that came back clean
-
-Both were run at HEAD and found nothing. Recorded so the next person spends the afternoon
-somewhere else.
+## A sweep whose detector was narrower than its premise
 
 **Numbers narrated in `examples/` docstrings.** The ratchet in `test_examples.py` requires
 every example quoting a figure to call `_assert_narrates`, which checks each narrated number
 against a computed value **in both directions** — a quoted figure with nothing behind it
-fails, and a computed value no figure uses fails too. Confirmed behaviourally rather than
-read: a sampled docstring number perturbed in four examples failed the suite every time.
+fails, and a computed value no figure uses fails too. Perturbing a sampled docstring number
+in four examples failed the suite every time, and this sweep was recorded as clean.
 
-**Every example's printed output, not just its exit status.** `test_examples.py` runs all
-490 and asserts they exit zero, and `_assert_narrates` checks the figures a docstring
+It was not. The premise is "a figure the prose quotes as a result"; the detector counted a
+figure only at **two** decimal places or more, so `212.6 MPa` and `139.7 N` — results, read
+out as results, on the library's public teaching surface — were invisible to the gate that
+exists to catch exactly that. Widening it to one decimal place, where the integer part has
+two or more digits, put **68 example tests into failure at once**: a measurement, not a
+change anybody can land in one go. So the gap is written down instead.
+`docs/api/example-figures-unchecked.txt` lists every figure the widened detector sees and
+no test yet proves, it may only shrink, and **a listed figure the example can already prove
+fails the gate** — so the list cannot drift into an excuse. It opened at 89 examples and 158
+figures, after a first payment of 64 examples whose own entry points already returned the
+value and 19 more that the narrow detector had left with no figure gate at all. The lesson
+generalizes: read what a sweep *claims* to detect against what its
+detector *matches*, not against its findings.
+
+## Two sweeps that came back clean
+
+Both were run at HEAD and found nothing. Recorded so the next person spends the afternoon
+somewhere else.
+
+**Every example's printed output, not just its exit status.** `test_examples.py` runs every one
+of them and asserts they exit zero, and `_assert_narrates` checks the figures a docstring
 quotes — but nothing looked at the rest of what they print. Run them all and grep the
 output for `nan`, `inf`, `None`, and exponents past 1e15: ten lines matched and every one
 is legitimate — a carrier density of 1e22 /m³, a photon flux of 2.5e15 /s, the
