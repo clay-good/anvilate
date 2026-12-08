@@ -23,6 +23,14 @@ has not shipped exits 4 naming that gap.
 | `read` | a CAD file, or a folder | `--against`, `--material`, `--unit` | the file was measured, or the folder listed |
 | `parts` | an element type, or none to list them | none | the catalog, or that element's fields and example, was printed |
 
+The table above is held to the parser both ways: a flag it names that no command takes,
+and a flag a command takes that it omits, each fail the build. So is every command line on
+any page of these docs — each one in a shell block is handed to the real parser, so a
+renamed command, a dropped flag or a choice that no longer exists cannot ship as
+instructions. So is every command the library names in a message: `anvilate <command>` and
+the flags it uses have to exist, which is how `anvilate --format json` was caught in the
+contract for every `--format json` result, naming a flag that belongs to the subcommands.
+
 Each command's `--help` states its own exit rule, because what counts as failure differs
 between them — `diff` returns 0 on a run where every check fails, as long as none of them
 got worse. It also ends with one copyable example for that command; a parser-derived gate

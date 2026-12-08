@@ -3471,61 +3471,56 @@ def test_every_command_line_the_docs_print_is_one_this_cli_accepts():
     """A shell block is the part of a docs page a reader runs first.
 
     Nothing held them against the parser, so a renamed command or a dropped flag would ship
-    as instructions — and the pages carry twelve invocations across four commands, which is
-    the kind of surface that drifts a flag at a time. Held by parsing the parser rather than
-    by a list here: a flag added to `check` needs no edit, and one removed fails on the page
-    that still tells a reader to pass it.
+    as instructions — and the pages carry 47 invocations, which is the kind of surface that
+    drifts a flag at a time. Held by parsing the parser rather than by a list here: a flag
+    added to `check` needs no edit, and one removed fails on the page that still tells a
+    reader to pass it.
+
+    **The line is parsed, not read token by token.** This walked the words and compared
+    each `--flag` against the subcommand's options, which is most of the check and not all
+    of it: `anvilate export part.yaml --artifact bogus` and `anvilate check -q part.yaml`
+    both passed it, one naming a choice no `--artifact` takes and the other a short option
+    nothing publishes. `parse_args` is the same decision the reader's shell will get.
+    Nothing here executes a line; argparse only reads it.
 
     Only ```bash blocks are read. A ```text block prints Anvilate's *output*, which quotes
     command lines back — including the refusals, whose whole point is that they name a flag
     combination the parser accepted and the library then declined.
     """
-    import argparse
+    import contextlib
+    import io
     import re
+    import shlex
     from pathlib import Path
 
     from anvilate.cli import _build_parser
 
     parser = _build_parser()
-    commands = next(
-        dict(action.choices)
-        for action in parser._actions
-        if isinstance(action, argparse._SubParsersAction)
-    )
-    flags = {
-        name: {option for a in sub._actions for option in a.option_strings}
-        for name, sub in commands.items()
-    }
-
     repo = Path(__file__).resolve().parent.parent
     pages = [repo / "README.md", *sorted((repo / "docs").rglob("*.md"))]
     invocations = []
     for page in pages:
-        for block in re.findall(r"^```bash\n(.*?)^```", page.read_text(), re.M | re.S):
+        for number, block in enumerate(
+            re.findall(r"^```bash\n(.*?)^```", page.read_text(), re.M | re.S)
+        ):
             for line in block.splitlines():
-                line = line.split("#", 1)[0].strip()
-                match = re.match(r"anvilate\s+(\S+)((?:\s+\S+)*)", line)
-                if match:
-                    invocations.append((page.name, match.group(1), match.group(2).split()))
+                line = re.sub(r"\s+#.*$", "", line.strip().removeprefix("$ ")).rstrip("\\").strip()
+                if not line.startswith("anvilate ") or any(c in line for c in "|><$`"):
+                    continue  # a pipeline or a substitution is the shell's to read first
+                invocations.append((f"{page.name} block {number + 1}", line))
 
-    assert len(invocations) >= 8, f"only {len(invocations)} documented command lines found"
+    assert len(invocations) >= 40, f"only {len(invocations)} documented command lines found"
     problems = []
-    for page, command, rest in invocations:
-        if command.startswith("-"):
-            if command not in {option for a in parser._actions for option in a.option_strings}:
-                problems.append(f"{page}: `anvilate {command}` is not an option of anvilate")
-            continue
-        if command not in commands:
-            problems.append(
-                f"{page}: `anvilate {command}` is not a command; have {sorted(commands)}"
-            )
-            continue
-        for token in rest:
-            if token.startswith("--") and token not in flags[command]:
-                problems.append(
-                    f"{page}: `anvilate {command} {token}` — {command} takes "
-                    f"{sorted(f for f in flags[command] if f.startswith('--'))}"
-                )
+    for where, line in invocations:
+        held = io.StringIO()
+        try:
+            with contextlib.redirect_stderr(held), contextlib.redirect_stdout(held):
+                parser.parse_args(shlex.split(line)[1:])
+        except SystemExit:
+            said = held.getvalue().strip().splitlines()[-1:]
+            problems.append(f"{where}: `{line}` → {said}")
+        except ValueError as unbalanced:  # a quote the page never closes
+            problems.append(f"{where}: `{line}` → {unbalanced}")
     assert not problems, "documented command lines the CLI would refuse:\n  " + "\n  ".join(
         problems
     )
@@ -5930,3 +5925,125 @@ def test_study_refuses_a_document_it_cannot_run(tmp_path, extra, said):
     _lug, study = _study_files(tmp_path, **extra)
     code, _out, err = _run("study", str(study))
     assert code == 3 and said in err
+
+
+_REPO = Path(__file__).resolve().parents[1]
+
+#: An `anvilate <word>` in the source that is not a command and is not meant to be one.
+#: Five entries, each because the sentence around it is English or a deliberate example.
+_NOT_A_COMMAND = {
+    "anvilate": "`complete -o filenames -F _anvilate anvilate`, the completion script's own line",
+    "at": "'without importing anvilate at all'",
+    "contract": "'is not a published anvilate contract'",
+    "frobnicate": "the docstring's own example of a command that does not exist",
+    "rather": "'the anvilate rather than the ...' -- English, not a call",
+    "review": "the review manifest's own `package` field: what the document IS, named in "
+    "English, not a command to run",
+}
+
+
+def _cli_parser() -> argparse.ArgumentParser:
+    from anvilate.cli import _build_parser
+
+    return _build_parser()
+
+
+def _subcommands(parser: argparse.ArgumentParser) -> dict[str, argparse.ArgumentParser]:
+    (action,) = [a for a in parser._actions if isinstance(a, argparse._SubParsersAction)]
+    return dict(action.choices)
+
+
+def test_every_command_the_library_names_in_a_message_exists_with_the_flags_it_uses():
+    """What the library tells a user to type has to be typeable.
+
+    Shape only: the subcommand, and each `--flag` against that subcommand's own options.
+    Not the positionals -- half of these are prose naming a command (``run `anvilate
+    check` on it``) and leaving the file to the reader -- and not a `{placeholder}`, which
+    is filled in before anyone sees it.
+
+    It found `anvilate --format json`, written in the contract for every `--format json`
+    result: `--format` belongs to the subcommands, so the one line in the library that
+    named the flag without one named a call that cannot be made.
+    """
+    parser = _cli_parser()
+    subcommands = _subcommands(parser)
+    top = {option for action in parser._actions for option in action.option_strings}
+    quoted = re.compile(r"`(anvilate [^`]+)`")
+    word = re.compile(r"anvilate (-{1,2}[a-z][\w-]*|[a-z][a-z-]*)\b")
+    wrong, seen = [], set()
+    for path in sorted((_REPO / "src" / "anvilate").rglob("*.py")):
+        for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+            where = f"{path.relative_to(_REPO)}:{number}"
+            for first in word.findall(line):
+                if first in subcommands or first in top:
+                    continue
+                if first in _NOT_A_COMMAND:
+                    seen.add(first)
+                    continue
+                wrong.append(f"{where}: `anvilate {first}` names no command or option")
+            for command in quoted.findall(line):
+                if any(character in command for character in "|><$"):
+                    continue  # a shell line, not one call: `anvilate check p.yaml || [ $? -eq 2 ]`
+                words = command.split()[1:]
+                if not words or words[0].startswith(("{", "<")):
+                    continue
+                name = words[0]
+                if name not in subcommands:
+                    continue  # the first word is held above; a placeholder is nobody's call
+                options = {o for a in subcommands[name]._actions for o in a.option_strings}
+                for used in words[1:]:
+                    bare = used.split("=")[0]
+                    if not bare.startswith("-") or "{" in bare:
+                        continue
+                    if bare not in options:
+                        wrong.append(f"{where}: `{command}` -> {name} has no {bare}")
+    assert not wrong, "\n".join(wrong)
+    assert seen == set(_NOT_A_COMMAND), (
+        "these are listed as English rather than commands, and the source no longer says "
+        f"them: {sorted(set(_NOT_A_COMMAND) - seen)}"
+    )
+
+
+def test_the_cli_pages_flag_table_names_every_flag_each_command_takes_and_no_other():
+    """`docs/headless-cli.md` opens with a row per command and its flags.
+
+    It is right today and nothing held it, which is the whole of the risk: a flag added to
+    `check` or dropped from `export` leaves a table that still reads plausibly. Both
+    directions, because "every flag listed is real" is half a gate — the half that passes
+    while the page quietly omits the flag a reader came for.
+
+    `--help` is left out of the rows deliberately; every command takes it.
+    """
+    import argparse
+    import re
+    from pathlib import Path
+
+    from anvilate.cli import _build_parser
+
+    parser = _build_parser()
+    (action,) = [a for a in parser._actions if isinstance(a, argparse._SubParsersAction)]
+    commands = dict(action.choices)
+    page = (Path(__file__).resolve().parent.parent / "docs" / "headless-cli.md").read_text()
+    rows = {
+        name: flags
+        for name, _takes, flags, _means in re.findall(
+            r"^\| `([a-z]+)` \| (.*?) \| (.*?) \| (.*?) \|$", page, re.M
+        )
+    }
+    assert set(rows) == set(commands), (
+        f"the table and the parser name different commands: {sorted(set(rows) ^ set(commands))}"
+    )
+    wrong = []
+    for name, flags in rows.items():
+        listed = set(re.findall(r"`(--[\w-]+)`", flags))
+        real = {
+            option
+            for a in commands[name]._actions
+            for option in a.option_strings
+            if option.startswith("--") and option != "--help"
+        }
+        if listed - real:
+            wrong.append(f"{name}: the table names {sorted(listed - real)}, which it does not take")
+        if real - listed:
+            wrong.append(f"{name}: {sorted(real - listed)} is taken and not in the table")
+    assert not wrong, "\n".join(wrong)

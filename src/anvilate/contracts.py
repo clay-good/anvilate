@@ -922,7 +922,7 @@ def schema_artifacts() -> dict[str, dict[str, Any]]:
 
 
 def cli_output_json_schema() -> dict[str, Any]:
-    """Every completed ``anvilate --format json`` result as one union contract."""
+    """Every completed ``anvilate <command> --format json`` result as one union contract."""
     from ._cli_output import CLI_OUTPUT_SCHEMA_ID
     from ._cli_output import cli_output_json_schema as generated
 
