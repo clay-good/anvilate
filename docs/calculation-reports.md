@@ -108,6 +108,26 @@ could not run, then an over-engineered one, then the ratio above. See
 [the governing check](repair-feedback.md#governing-check-and-governing-change) for the
 ordering in full, including the one rung where the tie-break inverts.
 
+## What to change, once
+
+Each failing check prints its own repair under its own section. Two checks on one element
+can name the same parameter with different values — a cover plate failing bending and
+flatness asks for 28.6 mm and 13.2 mm of the same `thickness`, pages apart — and a reviewer
+reading them in order has no way to tell which to cut to. The margin summary closes with
+one line per lever, from
+[`governing_repairs()`](repair-feedback.md#applying-a-whole-card):
+
+```
+  not evaluated: 0, out of declared depth: 0
+  to repair: increase thickness to 28.65 mm
+  overall: FAIL
+```
+
+A lever two checks pull apart has no such value, and the summary says that rather than
+printing one of the two: `no single value of free_length satisfies the card: solid-height
+clearance wants it increased and lateral buckling wants it decreased`. A report with
+nothing failing gains no block at all.
+
 ## What "screening" means
 
 Every number here comes from a closed-form handbook or code formula, evaluated

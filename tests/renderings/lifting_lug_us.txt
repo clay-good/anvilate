@@ -65,6 +65,7 @@ Margin summary
   PASS                    5.25  2.00      padeye_weld weld shear
   governing check: padeye pin bearing
   not evaluated: 0, out of declared depth: 0
+  to repair: increase thickness to 16 mm
   overall: FAIL
 
 Performance budgets

@@ -1563,3 +1563,11 @@ agent's final write undid the repair it had made two steps earlier, and both val
 individually correct and individually tested. The steps are one per lever now, with the
 other claims on that lever stated beside the value as a fact about the card rather than a
 promise about the result; a contested lever gets a single step naming both checks.
+
+The calculation report had the same shape of problem one layer further out. It prints a
+repair under each failing check, which is right — the line belongs to the check — but a
+reviewer holding a report with two checks on one lever reads 28.6 mm on one page and 13.2 mm
+on another and is left to work out which to cut to. The margin summary now closes with the
+governing set, one line per lever, and names a contested lever rather than printing one of
+the two values. Both renderings carry it from one definition, because a summary correct in
+the text and missing from the HTML is a bug this repo has had before.

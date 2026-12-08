@@ -348,3 +348,92 @@ def test_a_contested_lever_whose_other_hint_is_directional_still_gets_one_step()
         "decreased: " + repr(moves)
     )
     assert [m for m in moves if m.startswith("resolve")] == ["resolve free_length"]
+
+
+def _two_lever_report():
+    """A report over a card whose two failing checks name one lever with two values."""
+    from anvilate.report import CalculationReport, ReportSection
+    from anvilate.scorecard import Direction, RepairHint, ScorecardEntry
+
+    def entry(name: str, hint: RepairHint) -> ScorecardEntry:
+        return ScorecardEntry.from_safety_factor(name, computed=1.0, required=2.0, repair_hint=hint)
+
+    bending = RepairHint.solved("thickness", direction=Direction.INCREASE, value=28.0, unit="mm")
+    flatness = RepairHint.solved("thickness", direction=Direction.INCREASE, value=13.0, unit="mm")
+    entries = (entry("manway plate bending", bending), entry("manway flatness", flatness))
+    report = CalculationReport(
+        title="cover plate",
+        sections=tuple(ReportSection(entry=one) for one in entries),
+    )
+    assert report.scorecard().entries == entries
+    return report
+
+
+def test_the_report_says_what_to_change_once_per_lever() -> None:
+    """The per-check repair lines stay; the summary adds the one value that covers them.
+
+    Each failing section prints its own repair, on its own page, and a reviewer reading
+    28.6 mm under one check and 13.2 mm under another has no way to tell which to cut to.
+    """
+    report = _two_lever_report()
+    text = report.to_text()
+    assert "repair: increase thickness to 28" in text  # under the bending section
+    assert "repair: increase thickness to 13" in text  # under the flatness section
+    summary = text.split("Margin summary")[1]
+    assert "to repair: increase thickness to 28" in summary
+    assert "13" not in summary.split("to repair:")[1].split("\n")[0], (
+        "the summary names the smaller value, which does not satisfy both checks"
+    )
+    assert summary.count("to repair:") == 1, "one line per lever, not one per check"
+
+
+def test_both_renderings_of_the_report_carry_the_same_repairs() -> None:
+    """A summary correct in the text and missing from the HTML is the older bug here."""
+    report = _two_lever_report()
+    html = report.to_html()
+    assert '<ul class="repairs">' in html
+    assert "to repair: increase thickness to 28" in html
+    for line in report._repair_lines():
+        assert line in report.to_text(), line
+        assert line in html, line
+
+
+def test_a_clean_report_gains_no_repair_block() -> None:
+    from anvilate.report import CalculationReport, ReportSection
+    from anvilate.scorecard import ScorecardEntry
+
+    report = CalculationReport(
+        title="plate",
+        sections=(
+            ReportSection(
+                entry=ScorecardEntry.from_safety_factor("bending", computed=3.0, required=2.0)
+            ),
+        ),
+    )
+    assert report._repair_lines() == ()
+    assert "to repair:" not in report.to_text()
+    assert 'class="repairs"' not in report.to_html()
+
+
+def test_a_contested_lever_is_named_in_the_report_as_having_no_value() -> None:
+    from anvilate.report import CalculationReport, ReportSection
+    from anvilate.scorecard import Direction, RepairHint, ScorecardEntry
+
+    def entry(name: str, hint: RepairHint) -> ScorecardEntry:
+        return ScorecardEntry.from_safety_factor(name, computed=1.0, required=2.0, repair_hint=hint)
+
+    longer = RepairHint.solved("free_length", direction=Direction.INCREASE, value=310.0, unit="mm")
+    shorter = RepairHint.solved("free_length", direction=Direction.DECREASE, value=90.0, unit="mm")
+    report = CalculationReport(
+        title="spring",
+        sections=(
+            ReportSection(entry=entry("solid-height clearance", longer)),
+            ReportSection(entry=entry("lateral buckling", shorter)),
+        ),
+    )
+    (line,) = report._repair_lines()
+    assert line.startswith("no single value of free_length")
+    assert "solid-height clearance wants it increased" in line
+    assert "lateral buckling wants it decreased" in line
+    assert line in report.to_text() and line in report.to_html()
+    assert "to repair:" not in report.to_text()

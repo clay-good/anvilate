@@ -505,6 +505,7 @@ class CalculationReport(StatableModel):
             out.append(f"  governing check: {governing.name}")
         not_evaluated, out_of_depth = self.scorecard().completeness()
         out.append(f"  not evaluated: {not_evaluated}, out of declared depth: {out_of_depth}")
+        out.extend(f"  {line}" for line in self._repair_lines())
         out.append(f"  overall: {_STATUS_LABEL[self.status]}")
         blocks.append(_TextBlock(tuple(out), heading=3))
         out = ["Performance budgets", "-------------------"]
@@ -926,8 +927,38 @@ class CalculationReport(StatableModel):
             out.append(f"<p>Governing check: <strong>{escape(governing.name)}</strong></p>")
         not_evaluated, out_of_depth = self.scorecard().completeness()
         out.append(f"<p>Not evaluated: {not_evaluated}. Out of declared depth: {out_of_depth}.</p>")
+        repairs = self._repair_lines()
+        if repairs:
+            out.append('<ul class="repairs">')
+            out.extend(f"<li>{escape(line)}</li>" for line in repairs)
+            out.append("</ul>")
         out.append(f"<p>Overall: <strong>{_STATUS_LABEL[self.status]}</strong></p>")
         return out
+
+    def _repair_lines(self) -> tuple[str, ...]:
+        """What to change, once per lever rather than once per check.
+
+        Each failing section already prints its own repair, and two checks on one element
+        can name the same parameter with different values: a cover plate failing bending
+        and flatness asks for 28.6 mm and 13.2 mm of the same thickness, on two different
+        pages. A reviewer reading them in order has no way to tell which one to cut to.
+        `Scorecard.governing_repairs` is the set that satisfies all of them, and a lever
+        two checks pull apart is named as having no value rather than left to the reader
+        to discover by trying one.
+
+        Empty when nothing failed, so a clean report gains no block.
+        """
+        card = self.scorecard()
+        governing, contested = card.governing_repairs()
+        lines = [f"to repair: {hint}" for hint in governing]
+        for parameter in contested:
+            pulls = " and ".join(
+                f"{entry.name} wants it {entry.repair_hint.direction.value}d"
+                for entry in card.entries
+                if entry.repair_hint is not None and entry.repair_hint.parameter == parameter
+            )
+            lines.append(f"no single value of {parameter} satisfies the card: {pulls}")
+        return tuple(lines)
 
     def _budget_rows(self, result: BudgetResult) -> list[tuple[str, str, str, str]]:
         """Per contributor: its value in the reader's units, its source, and its share."""
