@@ -22,6 +22,7 @@ here rather than shipping.
 from __future__ import annotations
 
 import ast
+import dataclasses
 import importlib
 import inspect
 import math
@@ -31,7 +32,7 @@ import re
 from collections.abc import Callable
 from enum import Enum
 from functools import cache
-from typing import Any
+from typing import Any, get_args, get_origin
 
 import pytest
 from pydantic import BaseModel
@@ -1086,7 +1087,150 @@ _ANGLE = "angle"
 _RECORDS = re.compile(r"(?:tuple\[(\w+), \.\.\.\]|(\w+))")
 
 
-def _probe_record(module: object, spelled: str) -> object | None:
+@dataclasses.dataclass
+class _Blueprint:
+    """How a bound record was built, so its own refusals can rebuild it.
+
+    A record is a declaration, and the probe writes the smallest one its fields allow: a
+    metre for every `Quantity`, 1 for every number, the first member of every enum, and
+    one sub-record for a `tuple[SubRecord, ...]`. That first draft is usually refused, and
+    the refusal is the instruction — the same way the function binder treats a refused
+    call. Two readings are acted on:
+
+    - a dimension ("temperature must be a [temperature] quantity"), which names the field
+      and the dimension; it may name a field of a SUB-record, so the search recurses.
+    - a number the record will not take at 1. A permissible strain is a fraction in (0, 1)
+      and a count of plies wants more than one, so a short ladder is tried rather than a
+      message read: no phrasing to keep up with, and the record itself says which works.
+
+    Without this, every record holding a Quantity was unbuildable and its reader dropped
+    out of the probe population silently — a permissible strain by temperature and a
+    creep-modulus curve were both outside every probe here.
+    """
+
+    cls: type
+    fields: dict
+    quantity_fields: tuple[str, ...]
+    number_fields: tuple[str, ...]
+    nested: dict
+    as_tuple: bool
+    pinned: frozenset = frozenset()
+
+    def _raw(self) -> object:
+        """This record, or the exception it refuses with."""
+        fields = dict(self.fields)
+        for name, blueprint in self.nested.items():
+            built = blueprint._raw()
+            if isinstance(built, Exception):
+                return built
+            fields[name] = (built,)
+        try:
+            return self.cls(**fields)
+        except Exception as refused:  # noqa: BLE001 - the refusal is the instruction
+            return refused
+
+    def build(self) -> object | None:
+        """This record as the probe will pass it, after taking its refusals at their word."""
+        current = self
+        for _attempt in range(8):
+            built = current._raw()
+            if not isinstance(built, Exception):
+                self.fields, self.nested, self.pinned = (
+                    current.fields,
+                    current.nested,
+                    current.pinned,
+                )
+                return (built,) if self.as_tuple else built
+            if not isinstance(built, ValueError):
+                return None
+            following = current._following(str(built))
+            if following is None:
+                return None
+            current = following
+        return None
+
+    def _following(self, message: str) -> _Blueprint | None:
+        """This blueprint with one field moved, from what ``message`` said about it."""
+        wanted = _which_dimension_it_wanted(message)
+        if wanted is not None:
+            named, dimension = wanted
+            unit = "rad" if dimension == _ANGLE else _unit_for(dimension)
+            if unit is not None:
+                moved = self._with_quantity(named, Quantity(magnitude=1.0, unit=unit))
+                if moved is not None:
+                    return moved
+        return self._next_number()
+
+    def _with_quantity(self, named: str, value: object) -> _Blueprint | None:
+        """This blueprint with Quantity field ``named`` set, searching sub-records too."""
+        if named in self.quantity_fields and named not in self.pinned:
+            return dataclasses.replace(
+                self, fields=dict(self.fields) | {named: value}, pinned=self.pinned | {named}
+            )
+        for field_name, blueprint in self.nested.items():
+            moved = blueprint._with_quantity(named, value)
+            if moved is not None:
+                return dataclasses.replace(self, nested=dict(self.nested) | {field_name: moved})
+        return None
+
+    def _next_number(self) -> _Blueprint | None:
+        """This blueprint with its next number field moved one rung down the ladder.
+
+        1 first, because a count, a layer and a cycle all want at least one. Then 0.5 for
+        a fraction in (0, 1), then 2 for the records that want more than one of something.
+        """
+        for name in self.number_fields:
+            held = self.fields[name]
+            rung = {1: 0.5, 0.5: 2.0}.get(held)
+            if rung is None:
+                continue
+            # A 0.5 handed to an int field is refused, and the next attempt moves on.
+            return dataclasses.replace(self, fields=dict(self.fields) | {name: rung})
+        for field_name, blueprint in self.nested.items():
+            moved = blueprint._next_number()
+            if moved is not None:
+                return dataclasses.replace(self, nested=dict(self.nested) | {field_name: moved})
+        return None
+
+    def rebuilt(self, dimension: str) -> tuple[_Blueprint, object] | None:
+        """This record with its next unpinned Quantity field on ``dimension``.
+
+        For a refusal raised by the FUNCTION rather than by the record: the module passes
+        the parameter's own name to its check, so "records must be a [temperature] quantity"
+        gives the dimension and not the field. They are tried in declaration order.
+        """
+        unit = "rad" if dimension == _ANGLE else _unit_for(dimension)
+        if unit is None:
+            return None
+        for name in self.quantity_fields + tuple(self.nested):
+            value = Quantity(magnitude=1.0, unit=unit)
+            moved = (
+                dataclasses.replace(
+                    self, fields=dict(self.fields) | {name: value}, pinned=self.pinned | {name}
+                )
+                if name in self.quantity_fields
+                else self._with_quantity_anywhere(name, value)
+            )
+            if moved is None or name in self.pinned:
+                continue
+            built = moved.build()
+            if built is not None:
+                return moved, built
+        return None
+
+    def _with_quantity_anywhere(self, field_name: str, value: object) -> _Blueprint | None:
+        """This blueprint with the next unpinned Quantity inside sub-record ``field_name``."""
+        blueprint = self.nested[field_name]
+        for name in blueprint.quantity_fields:
+            if name in blueprint.pinned:
+                continue
+            moved = blueprint._with_quantity(name, value)
+            if moved is not None:
+                return dataclasses.replace(self, nested=dict(self.nested) | {field_name: moved})
+        return None
+
+
+def _probe_record(module: object, spelled: str) -> tuple[object, _Blueprint] | None:
     """A record the function takes, built from its required fields alone, or ``None``.
 
     Screens that take declared records — a harness crossing, a surface's ratings, an
@@ -1098,9 +1242,14 @@ def _probe_record(module: object, spelled: str) -> object | None:
     if found is None:
         return None
     cls = getattr(module, found.group(1) or found.group(2), None)
+    return _blueprint(cls, as_tuple=bool(found.group(1)), depth=0)
+
+
+def _blueprint(cls: object, *, as_tuple: bool, depth: int) -> tuple[object, _Blueprint] | None:
+    """`cls` built from its required fields alone, with the blueprint that made it."""
     if not (isinstance(cls, type) and issubclass(cls, BaseModel)):
         return None
-    fields = {}
+    fields, quantities, numbers, nested = {}, [], [], {}
     for field_name, field in cls.model_fields.items():
         if not field.is_required():
             continue
@@ -1111,13 +1260,40 @@ def _probe_record(module: object, spelled: str) -> object | None:
             fields[field_name] = "probe"
         elif annotation in (float, int):
             fields[field_name] = annotation(1)
+            numbers.append(field_name)
+        elif annotation is Quantity:
+            fields[field_name] = Quantity(magnitude=1.0, unit="m")
+            quantities.append(field_name)
+        elif (sub := _sub_blueprint(annotation, depth)) is not None:
+            nested[field_name] = sub
         else:
             return None
-    try:
-        record = cls(**fields)
-    except ValueError:
+    blueprint = _Blueprint(
+        cls=cls,
+        fields=fields,
+        quantity_fields=tuple(quantities),
+        number_fields=tuple(numbers),
+        nested=nested,
+        as_tuple=as_tuple,
+    )
+    built = blueprint.build()
+    return None if built is None else (built, blueprint)
+
+
+def _sub_blueprint(annotation: object, depth: int) -> _Blueprint | None:
+    """The blueprint for a required ``tuple[SubRecord, ...]`` field, or ``None``.
+
+    One level only: a record that needs a record that needs a record is a declaration no
+    probe should be inventing, and the bound keeps a self-referential model from hanging
+    the sweep.
+    """
+    if depth >= 1 or get_origin(annotation) is not tuple:
         return None
-    return (record,) if found.group(1) else record
+    arguments = get_args(annotation)
+    if len(arguments) != 2 or arguments[1] is not Ellipsis:
+        return None
+    built = _blueprint(arguments[0], as_tuple=False, depth=depth + 1)
+    return None if built is None else built[1]
 
 
 @cache
@@ -1337,6 +1513,7 @@ def _uniformly_callable() -> list[tuple[str, object, dict]]:
             wanted = _declared_dimensions().get(info.name, {})
             for count in (2, 3):
                 arguments, bindable = {}, True
+                blueprints: dict[str, _Blueprint] = {}
                 for parameter in parameters:
                     annotation = parameter.annotation
                     spelled = (
@@ -1353,7 +1530,7 @@ def _uniformly_callable() -> list[tuple[str, object, dict]]:
                         # it unbound kept every scorecard out of the probe population.
                         value = "probe"
                     elif (record := _probe_record(module, spelled)) is not None:
-                        value = record
+                        value, blueprints[parameter.name] = record
                     elif isinstance(member := getattr(module, spelled, None), type) and issubclass(
                         member, Enum
                     ):
@@ -1406,6 +1583,16 @@ def _uniformly_callable() -> list[tuple[str, object, dict]]:
                             arguments[spinning] = Quantity(magnitude=100.0, unit="rpm")
                             continue
                         wanted_dimension = _which_dimension_it_wanted(message)
+                        if wanted_dimension is not None and wanted_dimension[0] in blueprints:
+                            # The argument is a RECORD, so the dimension belongs to one of
+                            # its fields. Replacing the record with a quantity would answer
+                            # the message and destroy the call.
+                            target, dimension = wanted_dimension
+                            again = blueprints[target].rebuilt(dimension)
+                            if again is None:
+                                break
+                            blueprints[target], arguments[target] = again
+                            continue
                         if wanted_dimension is not None and wanted_dimension[0] in arguments:
                             target, dimension = wanted_dimension
                             unit = _unit_for(dimension)
@@ -1940,17 +2127,24 @@ def test_the_probe_population_covers_the_share_of_the_surface_it_claims_to():
     # in the module. Their own quantity inputs, and those of
     # `concrete_edge_shear_resistance` which the binder does reach, are refused non-finite
     # by name in tests/test_concrete_anchorage.py.
-    # 123 -> 124: snap_fit_strain_screen, whose `record` is a PermissibleStrainRecord.
-    # The blocker is one level deeper than the record: every point in it carries a
-    # `temperature` Quantity, and _probe_record builds a record only out of enum, string
-    # and plain-number fields. Widening it to Quantity fields needs a dimension per FIELD,
-    # where _declared_dimensions reads dimensions per PARAMETER, so it is its own piece of
-    # work -- and it would reach several records at once, `CreepModulusRecord` among them,
-    # which have never been in this population either. Until then the hole is closed by
-    # hand: tests/test_analysis.py
-    # (test_no_input_of_a_snap_fit_strain_screen_takes_a_non_finite_value) refuses every
-    # quantity and number of the screen, and both fields of the record, by name.
-    assert len(unbuildable) <= 124, (
+    # 123 -> 119, the piece of work the note here used to defer. `_probe_record` built a
+    # record only out of enum, string and plain-number fields, so every record holding a
+    # `Quantity` was unbuildable and its reader dropped out of this population silently.
+    # The fix is not a dimension table: the record's own refusal names the dimension it
+    # wants ("temperature must be a [temperature] quantity"), the same reading the function
+    # binder already does on a refused call. So `_Blueprint` takes its record's refusals
+    # at their word -- a metre first, then whatever it is told, and a short ladder of
+    # numbers for a field that will not take 1. It reaches one level of
+    # `tuple[SubRecord, ...]` too, because a table of points is how a record states a
+    # curve.
+    # It bound five more functions, and the probes found three real defects in them:
+    # `surface_flaw_reference_stress` had no isinstance check on `flaw` where its own
+    # sibling `surface_flaw_stress_intensity` has one, so junk there came back as
+    # Python's AttributeError; `aluminum_compression_strength` read `welded` by
+    # truthiness, so `welded="no"` screened the member on heat-affected properties nobody
+    # asked for; and `snap_fit_strain_screen` had the first defect's shape in its own
+    # `record`.
+    assert len(unbuildable) <= 119, (
         f"{len(unbuildable)} functions have a parameter the binder cannot construct; if "
         "this is growing, the probes are covering less of each new module"
     )

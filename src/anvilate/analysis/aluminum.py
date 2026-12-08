@@ -43,6 +43,7 @@ from ..derivation import Derivation, SymbolValue
 from ..refusal import RefusalError, Remedy
 from ..scorecard import CheckStatus, Need, ScorecardEntry, ValueSource
 from ..units import Quantity, require_finite
+from ._flags import require_flag
 
 _ALUMINUM_GEOMETRY_SOURCE = "the aluminum member drawing or verified section properties"
 _ALUMINUM_MATERIAL_SOURCE = "the mill certificate, cited ADM table, or project specification"
@@ -1186,6 +1187,11 @@ def aluminum_compression_strength(
             subject="slenderness",
             source=_ALUMINUM_GEOMETRY_SOURCE,
         )
+    # Truthiness is not a declaration: `welded="no"` read as welded and screened the member
+    # on heat-affected properties nobody asked for, while `welded=None` read as unwelded and
+    # screened it on parent metal it does not have where it is joined. Both are correct
+    # arithmetic on the wrong branch.
+    require_flag(welded, name="welded", source=_ALUMINUM_WELD_SOURCE)
     sets: list[tuple[bool, AlloyProperties]] = [(False, properties)]
     if welded:
         if properties.weld_affected is None:

@@ -15010,13 +15010,13 @@ def test_a_permissible_strain_record_refuses_what_is_not_one():
 
 
 def test_no_input_of_a_snap_fit_strain_screen_takes_a_non_finite_value():
-    """By hand, because the probe population cannot reach this function.
+    """By name, beside the sweep that also reaches it.
 
-    `snap_fit_strain_screen` takes a `PermissibleStrainRecord`, and the non-finite probe's
-    binder builds a record only out of enum, string and plain-number fields — a `Quantity`
-    field, which every point in this record has, it cannot construct. So the function sits
-    in the binder's unbuildable list, and the hole that leaves is closed here instead:
-    every quantity and number it reads, and every field of the record, refused by name.
+    This was written because the non-finite probe could not build a `PermissibleStrainRecord`
+    at all, so the function stood outside it. Widening `_probe_record` to Quantity fields
+    brought it in — and this stays, because the sweep poisons one parameter at a time while
+    this poisons the record's OWN fields, which no caller of the screen can reach past, and
+    because a function's guarantee should be readable where the function is tested.
     """
     from anvilate.analysis import snapfit as sf
 
@@ -15361,7 +15361,9 @@ def test_every_shared_branch_flag_caller_names_its_source():
             ):
                 callers.append((path, node))
 
-    assert len(callers) == 27
+    # 27 -> 28: aluminum_compression_strength's `welded`, which read by truthiness
+    # until the widened non-finite probe reached it.
+    assert len(callers) == 28
     for path, call in callers:
         assert {"name", "source"} <= {keyword.arg for keyword in call.keywords}, (
             f"{path.relative_to(root.parent.parent.parent)}:{call.lineno}"

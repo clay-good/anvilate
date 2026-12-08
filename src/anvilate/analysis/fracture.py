@@ -831,6 +831,13 @@ def surface_flaw_reference_stress(
     Note α uses (a/t)/(1 + t/c), not a/t: a short flaw takes far less of the ligament
     than its depth suggests, because the material either side of it still carries load.
     """
+    # The same check `surface_flaw_stress_intensity` makes, which this sibling did not:
+    # without it a None, a string or a NaN in `flaw` reached `flaw.depth` and came back as
+    # Python's AttributeError, which anvilate.cli does not catch.
+    if not isinstance(flaw, SurfaceFlaw):
+        raise _fracture_refusal(
+            f"flaw must be a SurfaceFlaw; got {flaw!r}", subject="flaw", source=_FLAW_SOURCE
+        )
     _require(membrane_stress, "[pressure]", "membrane_stress")
     if bending_stress is not None:
         _require(bending_stress, "[pressure]", "bending_stress")

@@ -407,6 +407,12 @@ def snap_fit_strain_screen(
     between two printed temperatures a resin can pass its glass transition, and a straight
     line through the end points reports a value the material never has.
     """
+    if not isinstance(record, PermissibleStrainRecord):
+        raise _snapfit_refusal(
+            f"record must be a PermissibleStrainRecord; got {record!r}",
+            subject="record",
+            source=_RECORD_SOURCE,
+        )
     strain = snap_fit_strain(deflection=deflection, length=length, thickness=thickness)
     kelvin = _positive_temperature(temperature)
     celsius = kelvin - 273.15
