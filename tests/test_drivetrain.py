@@ -1549,6 +1549,99 @@ def test_a_bearing_that_carries_thrust_is_not_handed_a_radial_equivalent_load():
     assert any("radial reaction at A2" in d.source for d in demands["A2"])
 
 
+_TABLE = "the 6206 catalogue's table at F_a/C_0 = 0.07"
+
+
+def _spur_pair() -> DriveTrain:
+    """The same layout as :func:`_helical` with the teeth cut straight: no thrust at all."""
+    return DriveTrain(
+        shafts=(DriveShaft(name="A", carries=("pinion",),
+                           supports=(ShaftSupport(name="A1", at=_q("0 mm"), locating=True),
+                                     ShaftSupport(name="A2", at=_q("250 mm"))),
+                           stations=(ShaftStation(item="pinion", at=_q("100 mm")),)),
+                DriveShaft(name="B", carries=("wheel",),
+                           supports=(ShaftSupport(name="B1", at=_q("0 mm")),
+                                     ShaftSupport(name="B2", at=_q("250 mm"))),
+                           stations=(ShaftStation(item="wheel", at=_q("100 mm")),))),
+        gears=(Gear(item="pinion", teeth=18, pitch_diameter=_q("54 mm")),
+               Gear(item="wheel", teeth=54, pitch_diameter=_q("162 mm"))),
+        meshes=(Mesh(name="m1", driver="pinion", driven="wheel", efficiency=1.0,
+                     source="lossless, declared", pressure_angle=_q(_PHI)),),
+        input=DriveInput(shaft="A", speed=_q("1000 rpm"), torque=_q("100 N*m")),
+    )  # fmt: skip
+
+
+def _with_factors(train, *, radial=0.56, thrust=1.6, source=_TABLE, locating=True):
+    """Shaft A's locating bearing, declaring its own X and Y. Built, not ``model_copy``d:
+    a copy skips the validators, which is the thing under test on the refusal cases."""
+    first = train.shafts[0]
+    return train.model_copy(update={"shafts": (
+        first.model_copy(update={"supports": (
+            ShaftSupport(name="A1", at=_q("0 mm"), locating=locating, radial_factor=radial,
+                         thrust_factor=thrust, factor_source=source),
+            first.supports[1],
+        )}),
+        train.shafts[1],
+    )})  # fmt: skip
+
+
+def test_a_declared_x_and_y_combine_the_thrust_into_the_equivalent_load():
+    """P = X·F_r + Y·F_a, hand-computed from the reactions the statics already derives.
+
+    The demand says which numbers it used and where they came from, because an equivalent
+    load is the one input a bearing's rating life is cubic in: a reader who cannot see
+    the X and the Y cannot tell a combined load from a radial one.
+    """
+    train = _with_factors(_helical())
+    flow = derive_flow(train)
+    reaction = solve_shaft_statics(train, flow, "A").reaction("A1")
+    radial = reaction.magnitude.to("N").magnitude
+    thrust = abs(reaction.axial.to("N").magnitude)
+    assert thrust > 0.0  # the fixture is helical; a zero would make this test vacuous
+
+    load = {d.name: d for d in bearing_demands(train, flow, "A")["A1"]}["equivalent_load"]
+    assert load.value.to("N").magnitude == pytest.approx(0.56 * radial + 1.6 * thrust, rel=1e-12)
+    # And it is a real combination, not the radial load under another name.
+    assert load.value.to("N").magnitude > radial
+    assert "X = 0.56 and Y = 1.6" in load.source
+    assert _TABLE in load.source
+
+
+def test_a_declared_x_and_y_do_not_touch_a_bearing_with_no_thrust():
+    """The standard's own rule: with F_a = 0 the equivalent load is F_r, not X·F_r.
+
+    Applying a declared X of 0.56 to a radial-only bearing would understate it by 44%,
+    which is the same mistake as the withholding this replaces, in the other direction.
+    """
+    spur = _with_factors(_spur_pair())
+    flow = derive_flow(spur)
+    reaction = solve_shaft_statics(spur, flow, "A").reaction("A1")
+    assert reaction.axial.to("N").magnitude == 0.0
+    load = {d.name: d for d in bearing_demands(spur, flow, "A")["A1"]}["equivalent_load"]
+    assert load.value.to("N").magnitude == pytest.approx(
+        reaction.magnitude.to("N").magnitude, rel=1e-12
+    )
+    assert "do not change" in load.source
+
+
+def test_half_a_declared_bearing_factor_is_refused():
+    """X without Y combines nothing, and either without the table it was read from is a
+    number with no basis — the same rule `share` and `source` are already held to."""
+    for missing in ("radial", "thrust", "source"):
+        with pytest.raises(ValueError, match="half of it combines nothing"):
+            _with_factors(_helical(), **{missing: None})
+
+
+def test_bearing_factors_on_a_floating_support_are_refused():
+    """A floating bearing takes no thrust, so a declared X and Y there answer nothing.
+
+    Reported at parse rather than ignored at the demand: a mounting whose factors are on
+    the wrong bearing of the pair is a mounting the engineer has to look at again.
+    """
+    with pytest.raises(ValueError, match="does not locate the shaft"):
+        _with_factors(_helical(locating="A2"), locating=False)
+
+
 def test_the_gear_data_block_carries_the_helix_angle_and_the_hand():
     data = gear_data(_helical())
     assert "helix angle" in GEAR_DATA_COLUMNS and "hand" in GEAR_DATA_COLUMNS

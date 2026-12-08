@@ -43,9 +43,14 @@ Depends on `add-product-structure`. Uses `add-interface-contracts` and
       of a mesh come out equal and opposite, which is the check on the convention. Refused:
       a mesh whose gears disagree on helix angle or share a hand, a shaft with a thrust and
       no locating bearing, two locating bearings, a declared support split under a thrust
-      couple, and a helical gear with no pitch diameter. `bearing_demands` withholds
-      `equivalent_load` from a bearing that carries thrust, since P = X·F_r + Y·F_a needs
-      that bearing's own X and Y)
+      couple, and a helical gear with no pitch diameter. `bearing_demands` combines the two
+      into P = X·F_r + Y·F_a where the locating support declares `radial_factor`,
+      `thrust_factor` and the `factor_source` they were read from — the three go together,
+      only on the locating support, and the demand names the X, the Y and the table — and
+      withholds `equivalent_load` where it does not, since a rating life is cubic in the
+      load and nothing a train derives can produce a bearing's own factors. With no thrust
+      to combine the declaration changes nothing, which is the standard's own rule: at
+      F_a = 0 the equivalent load is F_r, not X·F_r)
 - [x] 3.2 Two-bearing statics; indeterminate shafts named; declared splits with basis
 - [x] 3.3 Existing shaft, key and bearing screens fed derived loads as dependent entries
       (`bearing_demands` sources each bearing's equivalent load, speed and required life to

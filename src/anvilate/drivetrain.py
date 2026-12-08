@@ -264,11 +264,42 @@ class ShaftSupport(StatableModel):
     # shaft free to walk. It is declared rather than inferred — which bearing of a pair
     # floats is a mounting decision, not something a position gives away.
     locating: bool = False
+    # The bearing's own load factors X and Y, which turn a radial reaction and a thrust into
+    # the one equivalent load its rating life is read at: P = X*F_r + Y*F_a. They are the
+    # bearing's, not the shaft's — X and Y come from its catalogue's table at its own
+    # F_a/C_0 — so nothing a drive train derives can produce them, and the shaft's statics
+    # has no business guessing. Declared together with the table they were read from, or not
+    # at all; and only on the locating support, because it is the only one with a thrust to
+    # combine.
+    radial_factor: float | None = Field(default=None, gt=0, allow_inf_nan=False)
+    thrust_factor: float | None = Field(default=None, gt=0, allow_inf_nan=False)
+    factor_source: Provenance | None = None
 
     @model_validator(mode="after")
     def _placed(self) -> ShaftSupport:
         _at(self.at, name=f"support {self.name} at")
         _limits(self.slope_limit, self.deflection_limit, self.limit_source, f"support {self.name}")
+        declared = {
+            "radial_factor": self.radial_factor,
+            "thrust_factor": self.thrust_factor,
+            "factor_source": self.factor_source,
+        }
+        missing = sorted(name for name, value in declared.items() if value is None)
+        if missing and len(missing) < len(declared):
+            raise _refuse(
+                f"support {self.name} declares "
+                f"{', '.join(sorted(n for n in declared if n not in missing))} and not "
+                f"{', '.join(missing)}; an equivalent load is X*F_r + Y*F_a read from one "
+                "table, and half of it combines nothing",
+                subject=missing[0],
+            )
+        if self.radial_factor is not None and not self.locating:
+            raise _refuse(
+                f"support {self.name} declares bearing load factors and does not locate the "
+                "shaft; a floating bearing takes no thrust, so there is nothing for X and Y "
+                "to combine",
+                subject="locating",
+            )
         if self.share is not None and self.source is None:
             raise _refuse(f"support {self.name} declares a share of {self.share:g} and no "
                           "source; a split a shaft's statics cannot give is only as good as "
@@ -1202,13 +1233,24 @@ def bearing_demands(
     demand is left out, and the bearing screen reports its life entry as not evaluated naming
     it, which is the honest answer: nothing here knows how long the product must run.
 
-    The equivalent load is the radial reaction alone, and it is **left out for a bearing
-    that also carries thrust**. A helical train's locating bearing takes an axial load the
-    statics now derives, and the equivalent load that combines the two is P = X·F_r + Y·F_a
-    with X and Y read from the bearing's own table — numbers the drive train does not hold.
-    Offering the radial reaction alone there would understate the demand, and a bearing's
-    rating life is cubic in it, so the demand is withheld and the bearing screen reports its
-    life as not evaluated. Its speed and required life still come through.
+    The equivalent load is the radial reaction alone for a bearing that carries no thrust.
+    A helical train's locating bearing also takes an axial load the statics derives, and the
+    equivalent load that combines the two is P = X·F_r + Y·F_a with X and Y read from the
+    bearing's own table at its own F_a/C_0 — numbers the drive train cannot derive. So that
+    bearing's demand depends on what the support declares:
+
+    * ``radial_factor`` and ``thrust_factor`` declared, with the table they came from: the
+      combined load is derived, and the demand names the declaration beside the statics.
+    * nothing declared: the demand is **withheld**. Offering the radial reaction alone would
+      understate it, and a bearing's rating life is cubic in the load, so the bearing screen
+      reports its life as not evaluated rather than reporting a long one. Its speed and
+      required life still come through.
+
+    A support that declares the factors and turns out to carry no thrust gets the radial
+    reaction unchanged, and the demand's source says so: X and Y are the standard's answer
+    to combining two loads, and with F_a = 0 the standard's own rule is P = F_r, not
+    X·F_r — a declared X below 1 applied to a radial-only bearing would understate it in
+    the other direction.
     """
     from .components import Demand
 
@@ -1216,17 +1258,41 @@ def bearing_demands(
     speed = flow.shaft(shaft).speed
     rpm = speed.to("rpm").magnitude
     how = "two-bearing statics" if statics.determinate else "a declared support split"
+    here = next(s for s in train.shafts if s.name == shaft)
+    declared = {s.name: s for s in here.supports}
     demands: dict[str, tuple[Demand, ...]] = {}
     for reaction in statics.reactions:
         each = [
             Demand(name="speed", value=speed,
                    source=f"the drive train flow: shaft {shaft} turns at {rpm:.4g} rpm"),
         ]  # fmt: skip
-        if not reaction.axial.to("N").magnitude:
+        radial = reaction.magnitude
+        thrust = abs(reaction.axial.to("N").magnitude)
+        support = declared[reaction.support]
+        combined = support.radial_factor is not None and thrust > 0.0
+        if combined:
+            assert support.radial_factor is not None  # held by `combined`
+            assert support.thrust_factor is not None  # declared with it, by ShaftSupport
+            assert support.factor_source is not None  # declared with it, by ShaftSupport
             each.insert(0, Demand(
-                name="equivalent_load", value=reaction.magnitude,
+                name="equivalent_load",
+                value=Quantity(
+                    magnitude=support.radial_factor * radial.to("N").magnitude
+                    + support.thrust_factor * thrust,
+                    unit="N",
+                ),
+                source=f"the drive train's {how} on shaft {shaft}: "
+                       f"X*F_r + Y*F_a at {reaction.support}, with "
+                       f"X = {support.radial_factor:g} and Y = {support.thrust_factor:g} "
+                       f"from {support.factor_source}"))  # fmt: skip
+        elif not thrust:
+            each.insert(0, Demand(
+                name="equivalent_load", value=radial,
                 source=f"the drive train's {how} on shaft {shaft}: the radial reaction at "
-                       f"{reaction.support}"))  # fmt: skip
+                       f"{reaction.support}"
+                       + (", which its declared X and Y do not change: with no thrust to "
+                          "combine, the equivalent load is the radial load"
+                          if support.radial_factor is not None else "")))  # fmt: skip
         if train.output is not None and train.output.life is not None:
             each.append(Demand(name="required_life", value=train.output.life,
                                source=f"the drive train's required output life "

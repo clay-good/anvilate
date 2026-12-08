@@ -2362,6 +2362,18 @@
           ],
           "default": null
         },
+        "factor_source": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Factor Source"
+        },
         "limit_source": {
           "anyOf": [
             {
@@ -2382,6 +2394,19 @@
         "name": {
           "title": "Name",
           "type": "string"
+        },
+        "radial_factor": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Radial Factor"
         },
         "share": {
           "anyOf": [
@@ -2419,6 +2444,19 @@
           ],
           "default": null,
           "title": "Source"
+        },
+        "thrust_factor": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Thrust Factor"
         }
       },
       "required": [
@@ -2610,7 +2648,7 @@
       "type": "object"
     }
   },
-  "$id": "urn:anvilate:schema:product-document:1.22.0",
+  "$id": "urn:anvilate:schema:product-document:1.23.0",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
   "description": "Anvilate product document: items defined once (a catalog part's Design Spec, a sub-product or a placeholder) with their identity, placed as instances singly or in patterns, located by mates onto the ground and the layout's datums, with the layout's driving parameters and named variants. Generated from anvilate.product.Product.",
@@ -2640,7 +2678,8 @@
         "1.19.0",
         "1.20.0",
         "1.21.0",
-        "1.22.0"
+        "1.22.0",
+        "1.23.0"
       ],
       "title": "Anvilate Product",
       "type": "string"
@@ -2772,5 +2811,5 @@
   ],
   "title": "Product",
   "type": "object",
-  "x-anvilate-version": "1.22.0"
+  "x-anvilate-version": "1.23.0"
 }

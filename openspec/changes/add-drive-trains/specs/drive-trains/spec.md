@@ -91,7 +91,10 @@ along its length. A shaft on more than two radial
 supports SHALL be reported as statically indeterminate naming the supports, and the
 screens that need its reactions SHALL be not evaluated unless a split is declared with its
 basis. Shaft, key and bearing screens SHALL run on these derived loads, and bearing life
-SHALL be held against the product's required life.
+SHALL be held against the product's required life. A bearing carrying both a radial
+reaction and a thrust SHALL be given the combined equivalent load P = X*F_r + Y*F_a where
+its support declares the two load factors and the table they were read from, and SHALL be
+given no equivalent load at all where it does not.
 
 #### Scenario: A countershaft bearing short of life
 
@@ -112,6 +115,19 @@ SHALL be held against the product's required life.
 - **THEN** the bending moment at each station includes the couple the thrust makes at the
   pitch radius, the two bearing reactions carry that couple's equal and opposite share, and
   the locating bearing's reaction reports the axial load apart from its radial resultant
+
+#### Scenario: A thrust bearing whose own load factors are declared
+
+- **WHEN** the locating support of a helical shaft declares its radial and thrust load
+  factors with the catalogue table they were read from
+- **THEN** its equivalent load is the combination of the derived radial reaction and the
+  derived thrust, and the demand names both factors and that table
+
+#### Scenario: A thrust bearing with no load factors
+
+- **WHEN** the locating support of a helical shaft declares no load factors
+- **THEN** no equivalent load is given for it, and its life entry is not evaluated naming
+  the factors to declare, rather than being rated on the radial reaction alone
 
 ### Requirement: Shaft deflection and slope are held at gears and bearings
 

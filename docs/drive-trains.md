@@ -217,13 +217,29 @@ entry.life.value          # the ISO 281 L10 rating life, in hours
 `required_life` is the train's declared output life (`RequiredOutput.life`). Where the train
 declares none, the demand is left out and the bearing entry reports as not evaluated naming
 it — the honest answer, because nothing in the train knows how long the product must run.
-The equivalent load is the radial reaction alone, and it is **left out for a bearing that
-also carries thrust**. The locating bearing of a helical shaft takes an axial load the
-statics derives, and the equivalent load that combines the two is `P = X·F_r + Y·F_a` with X
-and Y read from the bearing's own table — numbers the drive train does not hold. Offering the
-radial reaction alone there would understate the demand, and a rating life is cubic in it, so
-the demand is withheld and that bearing's life entry reports as not evaluated. Its speed and
-required life still come through, and the floating bearing gets all three.
+The equivalent load is the radial reaction alone for a bearing that carries no thrust. The
+locating bearing of a helical shaft also takes an axial load the statics derives, and the
+load that combines the two is `P = X·F_r + Y·F_a`, with X and Y read from that bearing's own
+catalogue table at its own `F_a/C_0`. Nothing in a drive train can derive them, so the
+support declares them:
+
+```python
+ShaftSupport(name="A1", at=Quantity.parse("0 mm"), locating=True,
+             radial_factor=0.56, thrust_factor=1.6,
+             factor_source="the 6206 catalogue's table at F_a/C_0 = 0.07")
+```
+
+| What the support declares | What `bearing_demands` gives it |
+|---|---|
+| `radial_factor`, `thrust_factor` and `factor_source`, on the locating support | the combined load, with the demand naming the X, the Y and the table |
+| nothing, on a support carrying thrust | **no equivalent load at all** — the radial reaction alone would understate it, and a rating life is cubic in the load, so that bearing's life entry reports as not evaluated. Its speed and required life still come through |
+| the factors, on a support that turns out to carry no thrust | the radial reaction unchanged, and the demand says so: at `F_a = 0` the standard's own rule is `P = F_r`, and a declared X of 0.56 applied there would understate the load by 44% in the other direction |
+
+Two of the declaration are refused rather than patched. All three parts go together — X
+without Y combines nothing, and either without the table it was read from is a number with
+no basis — and they belong only to the locating support, because a floating bearing has no
+thrust for them to combine. The floating bearing of a pair gets all three demands either
+way.
 
 The shaft and key screens need no wrapper. The torque is `flow.shaft(name).torque` and the
 bending moment is `statics.peak.magnitude`, and both are quantities the existing analysis

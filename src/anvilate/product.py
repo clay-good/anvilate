@@ -1114,7 +1114,10 @@ class Product(StatableModel):
     # which is how a bearing's load is known to be radial rather than axial, and 1.22.0 a
     # gear's helix angle and the hand of that helix, with the bearing on each shaft that
     # locates it axially — which is what lets a helical gear's thrust, and the bending
-    # couple the thrust makes at the pitch radius, be carried instead of dropped; an older
+    # couple the thrust makes at the pitch radius, be carried instead of dropped, and 1.23.0
+    # the two load factors a thrust-taking bearing combines its radial reaction and its
+    # thrust with, beside the catalogue table they were read from — numbers no drive train
+    # can derive, and without which that bearing gets no equivalent load at all; an older
     # document reads unchanged.
     anvilate_product: Literal[
         "1.0.0",
@@ -1140,6 +1143,7 @@ class Product(StatableModel):
         "1.20.0",
         "1.21.0",
         "1.22.0",
+        "1.23.0",
     ] = PRODUCT_VERSION
     name: Named
     description: Provenance | None = None
