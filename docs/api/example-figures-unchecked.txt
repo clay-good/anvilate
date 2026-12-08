@@ -22,8 +22,6 @@ bracket_bolt_group_eccentric.py 27.6
 bracket_redesign_embodied_carbon.py 10.8 22.3 34.3
 bracket_weld_group_eccentric.py 17.7 66.5
 cable_resonance_tuning.py 12.2 15.8
-cam_return_spring.py 139.7
-canopy_beam_load_combinations.py 26.5 47.2
 control_valve_sizing.py 63.2
 coupling_key_sizing.py 13.3
 dc_motor_operating_point.py 12.5
@@ -31,27 +29,20 @@ driveshaft_universal_joint.py 12.4
 drivetrain_torsional_mode.py 35.6 79.6
 enclosure_keepouts.py 19.5
 eurocode_beam_column_resistance.py 20.5
-eurocode_hollow_section.py 13.7 661.4
-fan_deck_resonance.py 17.0 24.2 29.0 38.6
 flat_bar_strut_weak_axis.py 17.3
-floor_beam_serviceability.py 16.7
-flywheel_torsional_mode.py 50.5 78.8
 fracture_toughness_screen.py 19.9
 gear_nonstandard_center.py 24.6 26.5
-genset_on_two_rails.py 12.5
 helical_shaft_thrust_couple.py 187.9 192.7 198.7
-helicopter_hover.py 12.6
 high_speed_belt_drive.py 25.8
 hoist_sheave_bending.py 20.3
 hss_beam_flexure_shear.py 27.0 30.3 33.7
 hub_heating_for_assembly.py 179.5
 impeller_euler_head.py 16.3
 indexing_table_stations.py 62.5 66.7
-injected_display_housing.py 59.8 297.0 358.9 462.0
-isolator_amplifies_at_running_speed.py 17.1 22.3 24.2
+isolator_amplifies_at_running_speed.py 17.1
 isolator_mount_selection.py 15.8
 laser_cutter_beam_expander.py 16.9
-lens_focus_budget.py 14.7 17.6 25.4
+lens_focus_budget.py 14.7 25.4
 lens_housing_athermal.py 11.2 16.0 17.6 18.4 34.4 76.4 92.4
 lifting_lug_calc_report.py 166.7
 lighting_energy_tradeoff.py 90.1
@@ -64,21 +55,17 @@ o_ring_cold_squeeze.py 12.8 17.1 72.9
 off_center_post_load.py 123.4 239.6
 office_ventilation_scorecard.py 62.1
 plated_shaft_callouts_change_the_verdict.py 327.5
-plenum_access_panel.py 108.3 205.5
 preloaded_bracket_joint.py 10.9
-press_brake_springback.py 87.5 89.5
 press_on_clamped_beam.py 18.5
-pressure_vessel_nozzle_and_flange.py 218.7 400.0
-pump_mezzanine_beam.py 23.9 29.0
+pressure_vessel_nozzle_and_flange.py 218.7
 radiant_barrier_shield.py 14.5
 rc_floor_beam.py 22.3
 reactor_pfr_vs_cstr_conversion.py 66.7 86.5
-retaining_wall_post.py 10.1 11.1 13.6 40.5
+retaining_wall_post.py 40.5
 reverse_osmosis_seawater_flux.py 99.5
 riveted_lap_joint_efficiency.py 18.8 28.8 37.7
 roof_cabinet_component_force_by_edition.py 13.6
 roof_rack_rollover.py 18.7 22.0
-ruggedized_shock_assembly.py 22.0
 sealed_lens_housing.py 36.2
 shear_spinning_sine_law.py 62.5
 sheave_repair_from_inverse.py 298.8
@@ -86,18 +73,14 @@ short_stiffener_plasticity.py 72.4
 spec_load_combination_check.py 85.6 125.6
 spreader_beam_bth1_category.py 82.7 124.0
 spreader_beam_buckling.py 13.3 21.2
-spreader_beam_device_screen.py 98.0 104.2 105.9
+spreader_beam_device_screen.py 98.0
 support_beam_resonance.py 14.6 21.7 24.7 64.6
 tank_baffle_end_fixity.py 73.4 94.1 97.8
 tapped_hole_engagement.py 48.9 84.3
-thermal_range_assembly.py 31.6 49.9
 timber_beam_nds.py 21.4 807.9
 timber_post_slenderness.py 14.6
 transmission_line_clearance.py 60.0 61.8
-trawler_hull_speed.py 12.2
 ultrasonic_flaw_standoff.py 21.2
-walkway_beam_end_fixity.py 11.1 11.6
-welded_aluminum_platform_beam.py 87.4 178.5
 welding_shop_ventilation.py 62.1
 wifi_link_budget.py 55.8
 winch_full_drum_stall.py 63.3 63.9 106.5 119.5 145.5

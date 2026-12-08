@@ -687,7 +687,15 @@ change anybody can land in one go. So the gap is written down instead.
 no test yet proves, it may only shrink, and **a listed figure the example can already prove
 fails the gate** — so the list cannot drift into an excuse. It opened at 89 examples and 158
 figures, after a first payment of 64 examples whose own entry points already returned the
-value and 19 more that the narrow detector had left with no figure gate at all. The lesson
+value and 19 more that the narrow detector had left with no figure gate at all. It stands at
+**72 examples and 117 figures**, paid in 41 figures without one example changing: nine quote
+a constant the example declares (a deflection limit, a forcing frequency, a waterline), which
+the test now passes in as a given so the prose is tied to the input it reads out; three were
+hidden only because the value pool read the top level of a return while those entry points
+answer with a nested dict, a tuple, or the figure signed one way and quoted the other; and the
+rest were figures the screen already *prints* — a deflection against its limit, a mode against
+its floor — which the rendered pool reads and the computed pool does not, so their tests moved
+to `_assert_narrates_rendered` (four were already on it and listed anyway). The lesson
 generalizes: read what a sweep *claims* to detect against what its
 detector *matches*, not against its findings.
 

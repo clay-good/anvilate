@@ -124,31 +124,47 @@ def _computed_values(namespace: dict) -> dict[str, float]:
     return pool
 
 
-def _numbers_in(result: object) -> list[tuple[str, float]]:
+def _numbers_in(result: object, depth: int = 0) -> list[tuple[str, float]]:
+    """Every number a summary carries, at whatever depth its shape puts it.
+
+    An entry point answers in the shape its subject wants: a scorecard, a flat dict of
+    floats, one quantity — but also a dict of dicts (the same screen in two materials)
+    or a tuple (the governing combination and its demand). The shape is not the claim,
+    so a figure one level in is as computed as a figure at the top, and reading only the
+    top level excused figures the example does produce.
+    """
+    if depth > 3:
+        return []
     if hasattr(result, "entries"):
+        # Not every card's entry carries a safety factor: a margin stack reports a margin,
+        # and reaching for the factor by name raises on a model that has no such field.
         return [
-            (entry.name, entry.safety_factor)
+            (entry.name, getattr(entry, "safety_factor", None))
             for entry in result.entries
-            if entry.safety_factor is not None
+            if getattr(entry, "safety_factor", None) is not None
         ]
-    if isinstance(result, dict):
-        found = []
-        for key, value in result.items():
-            if isinstance(value, bool):
-                continue
-            if isinstance(value, (int, float)):
-                found.append((key, float(value)))
-            elif hasattr(value, "magnitude") and isinstance(value.magnitude, (int, float)):
-                found.append((key, float(value.magnitude)))
-        return found
-    if isinstance(result, (int, float)) and not isinstance(result, bool):
+    if isinstance(result, bool):
+        return []
+    if isinstance(result, (int, float)):
         return [("", float(result))]
     if hasattr(result, "magnitude") and isinstance(result.magnitude, (int, float)):
         return [("", float(result.magnitude))]
-    return []
+    if isinstance(result, dict):
+        items: list[tuple[str, object]] = [(str(key), value) for key, value in result.items()]
+    elif isinstance(result, (list, tuple)):
+        items = [(str(index), value) for index, value in enumerate(result)]
+    else:
+        return []
+    found: list[tuple[str, float]] = []
+    for key, value in items:
+        found.extend(
+            (f"{key}.{sub}" if sub else key, number)
+            for sub, number in _numbers_in(value, depth + 1)
+        )
+    return found
 
 
-def _assert_narrates_rendered(example: str, namespace: dict) -> None:
+def _assert_narrates_rendered(example: str, namespace: dict, *extra: float) -> None:
     """As :func:`_assert_narrates_computed`, but reading the entries' rendered detail too.
 
     Some figures a docstring quotes are printed by the check rather than returned by it —
@@ -179,13 +195,24 @@ def _assert_narrates_rendered(example: str, namespace: dict) -> None:
             for token in re.findall(r"-?\d+(?:\.\d+)?", stated):
                 pool[f"{name}:{entry.name}:{token}"] = float(token)
     assert pool, f"{example} renders no values to check its docstring against"
+    for index, given in enumerate(extra):
+        pool[f"(given) {index}"] = given
+    used = set()
     for number in _narrated_numbers(example):
         value_ = float(number.replace(",", ""))
         rounding = _rounding_of(number)
-        assert any(abs(value_ - computed) <= rounding * (1 + 1e-9) for computed in pool.values()), (
+        matches = [
+            name
+            for name, computed in pool.items()
+            if abs(value_ - computed) <= rounding * (1 + 1e-9)
+        ]
+        assert matches, (
             f"{example}'s docstring quotes {number} and the example neither computes "
             "nor prints such a value"
         )
+        used.update(matches)
+    unused = [pool[name] for name in pool if name.startswith("(given) ") and name not in used]
+    assert not unused, f"{example}: no docstring figure uses {unused}"
 
 
 def _assert_narrates_computed(example: str, namespace: dict, *extra: float) -> None:
@@ -1708,13 +1735,17 @@ def test_press_brake_springback_example_spring_steel_recovers_more():
     # The resilient alloy springs back much more, and its factor is further from 1.
     assert spring["overbend_deg"] > mild["overbend_deg"]
     assert spring["springback_factor"] < mild["springback_factor"]
-    # The springback factors and sprung radii the docstring quotes for both materials.
+    # The springback factors, sprung radii and sprung angles the docstring quotes for both.
     _assert_narrates(
         "press_brake_springback.py",
         *(
             value
             for material in (mild, spring)
-            for value in (material["springback_factor"], material["sprung_radius_mm"])
+            for value in (
+                material["springback_factor"],
+                material["sprung_radius_mm"],
+                material["sprung_angle_deg"],
+            )
         ),
     )
     # Both sprung radii open up past the formed 4 mm.
@@ -2588,7 +2619,12 @@ def test_helicopter_hover_example():
     assert d["induced_velocity_m_s"] == pytest.approx(12.74, abs=0.01)
     assert d["ideal_hover_power_kw"] == pytest.approx(63.719, abs=0.01)
     assert d["figure_of_merit"] == pytest.approx(0.7496, abs=0.001)
-    _assert_narrates_computed("helicopter_hover.py", namespace)
+    _assert_narrates_computed(
+        "helicopter_hover.py",
+        namespace,
+        # The disk area the prose states for the 2 m rotor.
+        namespace["DISK_AREA"].to("m**2").magnitude,
+    )
 
 
 def test_light_aircraft_wing_example():
@@ -4228,6 +4264,12 @@ def test_walkway_beam_example_recovers_deflection_margin_from_end_fixity():
     assert not by_name["assumed pin-pin deflection"].passed
     assert by_name["wall end fixed bending"].passed
     assert by_name["wall end fixed deflection"].passed
+    _assert_narrates_rendered(
+        "walkway_beam_end_fixity.py",
+        namespace,
+        # The L/360 limit the two end conditions are judged against.
+        namespace["DEFLECTION_LIMIT"].to("mm").magnitude,
+    )
 
 
 def test_i_beam_same_steel_example_shows_shape_beats_area():
@@ -4354,6 +4396,7 @@ def test_lens_focus_budget_fails_with_every_contributing_screen_green():
     # The same three terms under root-sum-square would pass: the rule decides.
     assert results["rss"].to_entry().status is CheckStatus.PASS
     assert results["rss"].total == pytest.approx(14.67, abs=0.01)
+    _assert_narrates_rendered("lens_focus_budget.py", namespace)
 
 
 def test_sealed_lens_housing_passes_its_screens_and_its_pointing_budget_by_rss():
@@ -4550,7 +4593,12 @@ def test_genset_example_recovers_margin_from_the_declared_rails():
     assert by_name["declared skid rails deflection"].passed
     assert "deflection 11.650" in by_name["declared skid rails deflection"].detail
     assert card.status is CheckStatus.FAIL
-    _assert_narrates_rendered("genset_on_two_rails.py", namespace)
+    _assert_narrates_rendered(
+        "genset_on_two_rails.py",
+        namespace,
+        # The L/240 platform limit the prose quotes is this example's own constant.
+        namespace["DEFLECTION_LIMIT"].to("mm").magnitude,
+    )
 
 
 def test_canopy_snow_drift_example_flips_on_the_drift_orientation():
@@ -4782,8 +4830,9 @@ def test_flywheel_example_moves_the_twist_mode_with_shaft_diameter():
         .magnitude
         for _label, diameter in namespace["_SHAFTS"]
     ]
-    _assert_narrates(
+    _assert_narrates_rendered(
         "flywheel_torsional_mode.py",
+        namespace,
         namespace["FLYWHEEL"].to("kg*m**2").magnitude,
         polar[1] / polar[0],
         math.sqrt(polar[1] / polar[0]),
@@ -4804,7 +4853,12 @@ def test_pump_beam_example_fails_only_the_modal_dimension():
     assert by_name["pump beam resonance"].status is CheckStatus.FAIL
     assert "fundamental 23.9 Hz" in by_name["pump beam resonance"].detail
     assert card.status is CheckStatus.FAIL
-    _assert_narrates_computed("pump_mezzanine_beam.py", namespace)
+    _assert_narrates_rendered(
+        "pump_mezzanine_beam.py",
+        namespace,
+        # The 20%-over-1450-rpm floor the screen is run against.
+        namespace["MIN_FREQUENCY"].to("Hz").magnitude,
+    )
 
 
 def test_fan_deck_example_rescues_resonance_with_end_fixity():
@@ -4824,10 +4878,15 @@ def test_fan_deck_example_rescues_resonance_with_end_fixity():
     # own constants rather than from the two frequencies printed above.
     from anvilate.analysis import dynamics as _dynamics
 
-    _assert_narrates(
+    _assert_narrates_rendered(
         "fan_deck_resonance.py",
+        namespace,
         _dynamics._LAMBDA_SQ_FIXED_FIXED,
         _dynamics._LAMBDA_SQ_FIXED_FIXED / _dynamics._LAMBDA_SQ_SIMPLY_SUPPORTED,
+        # The 20%-over-running-speed floor the two modes are screened against, and the
+        # 1450 rpm the floor is 20% over — the forcing frequency the paragraph opens on.
+        namespace["MIN_FREQUENCY"].to("Hz").magnitude,
+        namespace["MIN_FREQUENCY"].to("Hz").magnitude / 1.2,
     )
 
 
@@ -4844,7 +4903,12 @@ def test_retaining_wall_example_catches_the_unconservative_shortcut():
     assert by_name["resultant-at-centroid deflection"].passed
     assert by_name["soldier post deflection"].status is CheckStatus.FAIL
     assert card.status is CheckStatus.FAIL
-    _assert_narrates_computed("retaining_wall_post.py", namespace)
+    _assert_narrates_rendered(
+        "retaining_wall_post.py",
+        namespace,
+        # The L/180 cantilever limit the prose quotes.
+        namespace["DEFLECTION_LIMIT"].to("mm").magnitude,
+    )
 
 
 def test_plenum_panel_example_hears_the_blower_only_through_the_modal_screen():
@@ -4911,6 +4975,7 @@ def test_cam_spring_example_fails_the_speed_up_on_surge_alone():
     assert by_name["coil surge at 1200 rpm"].status is CheckStatus.FAIL
     assert "fundamental 139.7 Hz" in by_name["coil surge at 1200 rpm"].detail
     assert card.status is CheckStatus.FAIL
+    _assert_narrates_rendered("cam_return_spring.py", namespace)
 
 
 def test_hub_heating_example_sizes_the_oven_not_just_the_fit():
@@ -5264,6 +5329,7 @@ def test_floor_beam_serviceability_example_is_governed_by_deflection():
     assert deflection.status is CheckStatus.FAIL
     assert "18.095 mm vs limit 16.667 mm" in deflection.detail
     assert card.status is CheckStatus.FAIL
+    _assert_narrates_rendered("floor_beam_serviceability.py", namespace)
 
 
 def test_bracket_weld_sizing_example_fails_the_default_fillet():
@@ -7480,6 +7546,13 @@ def test_canopy_beam_load_combinations_example_uplift_is_hidden():
     # And a net uplift the gravity cases never show governs the hold-down.
     assert up_combo.name == "LRFD 5"
     assert up == pytest.approx(-26.5)
+    _assert_narrates_computed(
+        "canopy_beam_load_combinations.py",
+        namespace,
+        # The prose quotes the uplift twice: signed, as the combination nets it, and then
+        # unsigned as the demand on the hold-down. The second is its magnitude.
+        abs(up),
+    )
 
 
 def test_bracket_load_scatter_fragility_example_flags_a_nominal_pass():
@@ -7701,7 +7774,12 @@ def test_trawler_hull_speed_example_short_hull_falls_short():
     long_hull = namespace["screen_long_hull"]()
     assert long_hull.entries[0].passed
     assert long_hull.status is CheckStatus.PASS
-    _assert_narrates_computed("trawler_hull_speed.py", namespace)
+    _assert_narrates_computed(
+        "trawler_hull_speed.py",
+        namespace,
+        # The 40 ft waterline the second hull is declared with.
+        namespace["LONG_WATERLINE"].to("m").magnitude,
+    )
 
 
 def test_ultrasonic_flaw_standoff_example_large_probe_buries_flaw():
@@ -7740,7 +7818,12 @@ def test_isolator_amplifies_example_flips_between_vibration_and_shock():
         shock["300 Hz (near-rigid)"].safety_factor
         > shock["73 Hz (the spectrum peak)"].safety_factor
     )
-    _assert_narrates_rendered("isolator_amplifies_at_running_speed.py", namespace)
+    _assert_narrates_rendered(
+        "isolator_amplifies_at_running_speed.py",
+        namespace,
+        # The 1450 rpm forcing frequency the paragraph opens on.
+        namespace["RUNNING_SPEED"].to("Hz").magnitude,
+    )
 
 
 def test_the_isolator_examples_docstring_numbers_are_its_own_spectrum():
@@ -7835,7 +7918,7 @@ def test_welded_aluminum_platform_beam_example_is_governed_by_the_weld():
         rest = " ".join(detail.split())
         for fragment in rest.split("..."):
             assert fragment.strip() in entry.detail, (entry.name, fragment)
-    _assert_narrates_computed("welded_aluminum_platform_beam.py", namespace)
+    _assert_narrates_rendered("welded_aluminum_platform_beam.py", namespace)
 
 
 def test_vessel_surface_flaw_fad_example_is_a_screening_margin_not_a_disposition():
@@ -8436,8 +8519,9 @@ def test_spreader_beam_example_fails_only_once_the_device_weight_is_in_the_load(
 
     from anvilate.analysis import bth1_allowable_stresses
 
-    _assert_narrates(
+    _assert_narrates_rendered(
         "spreader_beam_device_screen.py",
+        namespace,
         rated.safety_factor,
         designed.safety_factor,
         as_a.safety_factor,
@@ -8597,6 +8681,8 @@ def test_pressure_vessel_example_fails_at_the_opening_before_it_fails_at_the_wal
         seating.to("N").magnitude / namespace["BOLT_ALLOWABLE_AMBIENT"].to("MPa").magnitude,
         required_area.to("mm**2").magnitude,
         namespace["shell_required_thickness"]().to("mm").magnitude,
+        # The shell's inside radius, which the opening paragraph states.
+        namespace["INSIDE_RADIUS"].to("mm").magnitude,
     )
     # Reinforcement depends on the wall's EXCESS, so it degrades far faster than the
     # wall does: 1.9x thinner shell, 3.4x worse opening.
@@ -10130,7 +10216,7 @@ def test_eurocode_hollow_section_example_reproduces_published_resistances():
     shs_class = next(e for e in shs.entries if e.name.endswith("section class"))
     assert "circular" in chs_class.detail and "class 1" in chs_class.detail
     assert "box" in shs_class.detail and "W_pl" in shs_class.detail
-    _assert_narrates_computed("eurocode_hollow_section.py", namespace)
+    _assert_narrates_rendered("eurocode_hollow_section.py", namespace)
 
 
 def test_timber_beam_nds_example_screens_the_joist_by_hand_worked_numbers():
@@ -10452,17 +10538,27 @@ def test_the_unchecked_figure_ledger_names_real_examples_and_real_figures():
 
 
 def test_the_unchecked_figure_ledger_only_shrinks():
-    """The ratchet. It opened at 89 examples and 158 figures, on 2026-12-07.
+    """The ratchet. It opened at 89 examples and 158 figures on 2026-12-07, and stands at 72/117.
 
     Both numbers are here rather than in the file's header, because a count in a comment is
     a count nothing recomputes — which is the whole subject of this ledger.
+
+    Two payments, 41 figures, and not one example had to change. Nine quote a constant the
+    example declares — a deflection limit, a forcing frequency, a waterline — which the test
+    now passes in as a given, so the prose is tied to the input it reads out. Three were
+    hidden only because the value pool read the top level of a return while those entry
+    points answer with a nested dict, a tuple, or the figure signed one way and quoted the
+    other. The rest were figures the screen already *prints* — a deflection against its
+    limit, a mode against its floor — which the rendered pool reads and the computed pool
+    does not, so their tests moved to :func:`_assert_narrates_rendered`; four were already
+    on it and listed anyway.
     """
     figures = sum(len(f) for f in _UNCHECKED.values())
-    assert len(_UNCHECKED) <= 89, (
+    assert len(_UNCHECKED) <= 72, (
         f"{len(_UNCHECKED)} examples are excused; the ledger may not grow. A new example is "
         "held to every figure it quotes"
     )
-    assert figures <= 158, f"{figures} figures are excused; the ledger may not grow"
+    assert figures <= 117, f"{figures} figures are excused; the ledger may not grow"
 
 
 def test_no_excused_figure_is_one_its_example_can_already_prove():

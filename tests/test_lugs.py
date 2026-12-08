@@ -430,3 +430,63 @@ def test_every_lug_chart_field_refuses_a_non_finite_value():
             value=1.0, read_at=1.0, covers=(float("nan"), 4.0), figure="Figure 9-2",
             source=_MANUAL,
         )  # fmt: skip
+
+
+def test_a_chart_reading_renders_its_value_where_it_was_read_and_what_it_covers():
+    rendered = str(_BEARING)
+    # The whole point of declaring the reading is that a reader can check it against the
+    # drawing, so each of the four things that makes it checkable has to be in the line.
+    assert "1.46 at 1.25" in rendered
+    assert "curve covers [0.5, 4]" in rendered
+    assert _BEARING.figure in rendered and _BEARING.source in rendered
+
+
+def test_an_allowable_renders_its_governing_mode_and_every_mode_behind_it():
+    allowable = _female_lug()
+    rendered = str(allowable)
+    assert f"{allowable.load:.4g} N" in rendered
+    assert "shear-bearing governing" in rendered
+    # Both modes, each with its own load and stress: the line a reader acts on has to say
+    # which failure the number came from and what the other one was.
+    for mode in allowable.modes:
+        assert f"{mode.name} {mode.load:.4g} N at {mode.stress:.4g} MPa" in rendered
+    assert allowable.citation in rendered
+
+
+def test_an_unevaluated_allowable_renders_the_reason_and_no_number():
+    allowable = _female_lug(thickness=0.15)
+    rendered = str(allowable)
+    assert rendered.startswith("not evaluated — ")
+    assert allowable.not_evaluated in rendered
+    # A NOT_EVALUATED that reads like a load is the one failure this rendering must not
+    # have: nothing in the line may look like an allowable.
+    assert " N," not in rendered
+
+
+def test_an_oblique_screen_renders_both_ratios_its_interaction_and_its_factor():
+    axial, transverse = _female_lug(), _transverse_lug()
+    oblique = lug_oblique_allowable(
+        applied_load=Quantity(magnitude=20_000.0, unit="lbf"),
+        angle=Quantity(magnitude=30.0, unit="degree"),
+        axial=axial, transverse=transverse,
+    )  # fmt: skip
+    rendered = str(oblique)
+    assert "at 30°:" in rendered
+    assert f"R_a {oblique.axial_ratio:.3f}" in rendered
+    assert f"R_tr {oblique.transverse_ratio:.3f}" in rendered
+    assert f"interaction {oblique.interaction:.3f}" in rendered
+    assert f"safety factor {oblique.factor_of_safety:.3f}" in rendered
+    assert oblique.citation in rendered
+
+
+def test_an_unevaluated_oblique_screen_renders_the_reason_and_no_factor():
+    axial, transverse = _female_lug(thickness=0.15), _transverse_lug()
+    oblique = lug_oblique_allowable(
+        applied_load=Quantity(magnitude=20_000.0, unit="lbf"),
+        angle=Quantity(magnitude=30.0, unit="degree"),
+        axial=axial, transverse=transverse,
+    )  # fmt: skip
+    assert oblique.factor_of_safety is None
+    rendered = str(oblique)
+    assert rendered.startswith("not evaluated — ")
+    assert "safety factor" not in rendered
