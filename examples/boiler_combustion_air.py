@@ -3,7 +3,7 @@
 Tuning a burner is a balance: too little air leaves fuel unburned, too much air carries heat up the
 stack. This example works both sides of that balance for a natural-gas (methane) boiler. First it
 computes the stoichiometric air-fuel ratio from the fuel's ultimate analysis — for methane, about
-17.2 kg of air per kg of fuel — the exact air for complete combustion with nothing to spare. Then it
+17.3 kg of air per kg of fuel — the exact air for complete combustion with nothing to spare. Then it
 turns to the field measurement a technician actually makes: the oxygen left in the flue gas. A
 reading of 3% O₂ works back to about 17% excess air, a healthy target for a gas burner, and the
 example scales the stoichiometric ratio up to the actual air the boiler is really pulling. The two

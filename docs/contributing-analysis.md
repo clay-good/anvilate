@@ -695,9 +695,26 @@ hidden only because the value pool read the top level of a return while those en
 answer with a nested dict, a tuple, or the figure signed one way and quoted the other; and the
 rest were figures the screen already *prints* — a deflection against its limit, a mode against
 its floor — which the rendered pool reads and the computed pool does not, so their tests moved
-to `_assert_narrates_rendered` (four were already on it and listed anyway). The lesson
-generalizes: read what a sweep *claims* to detect against what its
-detector *matches*, not against its findings.
+to `_assert_narrates_rendered` (four were already on it and listed anyway). A third payment
+on 2026-12-08 took it to **58 examples and 96 figures**, and was the first that had to read
+the examples to find the value behind the figure: a universal joint's speed fluctuation
+quoted as a percentage, the second of two critical crack lengths, a radius of gyration the
+bar's own dimensions give — and one figure the prose had simply written wrong (17.2 kg of
+air per kg of fuel, where the library computes 17.3), which is the drift the ratchet exists
+to find.
+
+That payment also closed the hole in the sentence above. "A listed figure the example can
+already prove fails the gate" was true only where the test names its values one by one: the
+narrated-figure check subtracts the ledger entry before it reads the pool, so for the two
+batch helpers — which harvest the pool from the example itself — an entry was a hole in the
+gate for as long as it stood, and nothing noticed when the example grew the value that
+filled it. `_assert_ledger_still_owes` now reads the excused figures against that pool. The
+sweep found nothing to strike, which is the answer an empty gate always gives, so it was
+proved the other way: listing a figure one example already computes fails that example.
+
+The lesson generalizes: read what a sweep *claims* to detect against what its
+detector *matches*, not against its findings — and when the sweep comes back empty, a
+claim in prose is still only a claim.
 
 ## Two sweeps that came back clean
 

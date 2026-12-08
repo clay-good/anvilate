@@ -13,24 +13,10 @@
 # switch to `_assert_narrates_computed`/`_rendered`, whose pools are wider. A LISTED FIGURE
 # THE TEST CAN ALREADY PROVE FAILS THE GATE, so the list cannot drift into an excuse, and
 # nothing may be added: a new example is held to every figure it quotes.
-aluminum_ladder_rail.py 17.6 69.6 269.9
-base_to_final_turn.py 53.7 70.7
-bevel_gear_thrust.py 26.6 63.4
-boiler_combustion_air.py 17.2
-bolt_tension_thread_area.py 84.3
-bracket_bolt_group_eccentric.py 27.6
 bracket_redesign_embodied_carbon.py 10.8 22.3 34.3
-bracket_weld_group_eccentric.py 17.7 66.5
-cable_resonance_tuning.py 12.2 15.8
-control_valve_sizing.py 63.2
-coupling_key_sizing.py 13.3
 dc_motor_operating_point.py 12.5
-driveshaft_universal_joint.py 12.4
-drivetrain_torsional_mode.py 35.6 79.6
 enclosure_keepouts.py 19.5
 eurocode_beam_column_resistance.py 20.5
-flat_bar_strut_weak_axis.py 17.3
-fracture_toughness_screen.py 19.9
 gear_nonstandard_center.py 24.6 26.5
 helical_shaft_thrust_couple.py 187.9 192.7 198.7
 high_speed_belt_drive.py 25.8

@@ -164,6 +164,34 @@ def _numbers_in(result: object, depth: int = 0) -> list[tuple[str, float]]:
     return found
 
 
+def _assert_ledger_still_owes(example: str, pool: dict[str, float] | tuple[float, ...]) -> None:
+    """The ledger's other end: an excused figure the example can already prove must leave.
+
+    `_narrated_numbers` subtracts the ledger entry before the figures are checked, so an
+    entry is a hole in the gate for as long as it stands — and nothing noticed when the
+    example grew the value that fills it. The caps in
+    :func:`test_the_unchecked_figure_ledger_only_shrinks` stop the ledger growing; this
+    stops it standing still while the code moves underneath it.
+    """
+    owed = _UNCHECKED.get(example, set())
+    if not owed:
+        return
+    values = pool.values() if isinstance(pool, dict) else pool
+    provable = sorted(
+        number
+        for number in owed
+        if any(
+            abs(float(number.replace(",", "")) - computed) <= _rounding_of(number) * (1 + 1e-9)
+            for computed in values
+        )
+    )
+    assert not provable, (
+        f"{example} now computes {provable}, which it is excused from in "
+        "docs/api/example-figures-unchecked.txt; strike those figures from the ledger "
+        "and lower its caps"
+    )
+
+
 def _assert_narrates_rendered(example: str, namespace: dict, *extra: float) -> None:
     """As :func:`_assert_narrates_computed`, but reading the entries' rendered detail too.
 
@@ -213,6 +241,7 @@ def _assert_narrates_rendered(example: str, namespace: dict, *extra: float) -> N
         used.update(matches)
     unused = [pool[name] for name in pool if name.startswith("(given) ") and name not in used]
     assert not unused, f"{example}: no docstring figure uses {unused}"
+    _assert_ledger_still_owes(example, pool)
 
 
 def _assert_narrates_computed(example: str, namespace: dict, *extra: float) -> None:
@@ -249,6 +278,7 @@ def _assert_narrates_computed(example: str, namespace: dict, *extra: float) -> N
         used.update(matches)
     unused = [pool[name] for name in pool if name.startswith("(given) ") and name not in used]
     assert not unused, f"{example}: no docstring figure uses {unused}"
+    _assert_ledger_still_owes(example, pool)
 
 
 def _assert_narrates(example: str, *computed: float) -> None:
@@ -267,6 +297,7 @@ def _assert_narrates(example: str, *computed: float) -> None:
         used.update(matches)
     unused = [c for c in computed if c not in used]
     assert not unused, f"{example}: no docstring figure uses {unused}"
+    _assert_ledger_still_owes(example, computed)
 
 
 # Three examples quote a figure that is not this library's to compute: a code factor
@@ -750,6 +781,12 @@ def test_aluminum_ladder_rail_example_is_buckling_governed():
         namespace,
         constants.slope_member.to("MPa").magnitude,
         _aluminum._OUT_OF_STRAIGHTNESS,
+        # The three figures the prose reads out of the alloy: the modulus in the gigapascals
+        # it is quoted in, the ADM intercept B_c, and the percentage the knockdown is worth
+        # -- which is the whole point of the last paragraph and was quoted without a gate.
+        namespace["MODULUS"].to("GPa").magnitude,
+        constants.intercept_member.to("MPa").magnitude,
+        (1.0 / _aluminum._OUT_OF_STRAIGHTNESS - 1.0) * 100.0,
     )
 
 
@@ -1583,6 +1620,7 @@ def test_boiler_combustion_air_example_flue_confirms_excess():
     assert t["excess_air_percent"] == pytest.approx(16.8, abs=0.5)
     # The actual ratio is the stoichiometric one scaled up by the excess air.
     assert t["actual_afr"] > t["stoichiometric_afr"]
+    _assert_narrates_computed("boiler_combustion_air.py", namespace)
 
 
 def test_parking_lot_storm_drain_example_swale_carries_the_storm():
@@ -2530,6 +2568,8 @@ def test_driveshaft_universal_joint_example():
         d["max_speed_ratio"],
         1.0 / d["max_speed_ratio"],
         d["peak_to_peak_fluctuation"],
+        # The same fluctuation as the percentage the prose quotes it as.
+        d["peak_to_peak_fluctuation"] * 100.0,
     )
 
 
@@ -4466,6 +4506,10 @@ def test_flat_bar_strut_example_buckles_about_the_weak_axis():
     assert by_name["as-drawn (guarded) buckling (AISC E3 elastic)"].status is CheckStatus.FAIL
     assert by_name["raw strong-axis section buckling (AISC E3 inelastic)"].passed
     assert card.status is CheckStatus.FAIL
+    # The as-drawn radius of gyration the prose quotes, in millimetres, from the
+    # bar's own dimensions: r = h / sqrt(12) through the 60 mm depth. The weak-axis
+    # 5.8 mm is below the gate's figure threshold, so passing it is refused.
+    _assert_narrates("flat_bar_strut_weak_axis.py", 60.0 / math.sqrt(12.0))
 
 
 def test_flood_barrier_example_recovers_margin_from_the_true_load_shape():
@@ -5128,6 +5172,17 @@ def test_frame_member_torsion_example_collapses_when_the_seam_is_left_open():
     assert card.status is CheckStatus.FAIL
 
 
+def _thread_area(namespace: dict, pitch_factor: float) -> float:
+    """The ISO 898 tensile stress area the bolt example's docstring writes out, in mm^2."""
+    diameter = namespace["NOMINAL_DIAMETER"].to("mm").magnitude
+    reduced = diameter - pitch_factor * namespace["PITCH"].to("mm").magnitude
+    return (
+        namespace["circular_area"](namespace["Quantity"].parse(f"{reduced} mm"))
+        .to("mm**2")
+        .magnitude
+    )
+
+
 def test_bolt_tension_thread_area_example_fails_on_the_real_area():
     namespace = runpy.run_path(str(_EXAMPLES / "bolt_tension_thread_area.py"))
     card = namespace["screen_bolt_tension"]()
@@ -5146,6 +5201,11 @@ def test_bolt_tension_thread_area_example_fails_on_the_real_area():
         "bolt_tension_thread_area.py",
         _fastener._TENSILE_AREA_PITCH_FACTOR,
         by_name["tensile-area tension (threads)"].safety_factor,
+        # The tensile stress area itself, which the docstring writes out as a formula and
+        # a number: the library's own circular area at the pitch-reduced diameter.
+        # `Quantity` refuses a scalar product, so the pitch reduction is done in the
+        # millimetres both quantities are written in.
+        _thread_area(namespace, _fastener._TENSILE_AREA_PITCH_FACTOR),
     )
     thread = by_name["tensile-area tension (threads)"]
     assert thread.status is CheckStatus.FAIL
@@ -5252,6 +5312,11 @@ def test_coupling_key_example_passes_shear_but_fails_bearing():
     req = namespace["required_key_length"]()
     assert req.governing_mode == "bearing"
     assert req.required_length.to("mm").magnitude == pytest.approx(17.778, rel=1e-3)
+    # The tangential force the docstring sizes the intuitive way, F = 2T/d, in kilonewtons.
+    _assert_narrates(
+        "coupling_key_sizing.py",
+        2 * namespace["TORQUE"].to("N*m").magnitude / namespace["SHAFT"].to("m").magnitude / 1000.0,
+    )
 
 
 def test_beam_section_sizing_example_picks_the_section_above_the_floor():
@@ -5696,12 +5761,15 @@ def test_fracture_toughness_example_favors_toughness_over_strength():
     # The critical crack length the brittle steel tolerates, in millimetres.
     _assert_narrates(
         "fracture_toughness_screen.py",
-        namespace["critical_crack_length"](
-            fracture_toughness=namespace["MATERIALS"]["high-strength steel (K_IC 50)"],
-            remote_stress=namespace["OPERATING_STRESS"],
-        )
-        .to("mm")
-        .magnitude,
+        # Both critical crack lengths the prose quotes, in millimetres.
+        *(
+            namespace["critical_crack_length"](
+                fracture_toughness=toughness, remote_stress=namespace["OPERATING_STRESS"]
+            )
+            .to("mm")
+            .magnitude
+            for toughness in namespace["MATERIALS"].values()
+        ),
         brittle.safety_factor,
         tough.safety_factor,
     )
@@ -5789,7 +5857,17 @@ def test_cable_resonance_example_tunes_off_the_forcing():
     assert "safety factor 1.32" in high.detail
     # With a resonant option present, the overall screen fails.
     assert card.status is CheckStatus.FAIL
-    _assert_narrates_computed("cable_resonance_tuning.py", namespace)
+    _assert_narrates_computed(
+        "cable_resonance_tuning.py",
+        namespace,
+        # The two fundamentals the prose quotes, in hertz. The 40 kN cable's 8.2 Hz is
+        # not among them -- the prose says it sits "right onto the forcing" and leaves
+        # the figure out -- and an extra no figure uses fails this check.
+        *(
+            namespace["fundamental"](namespace["TENSIONS"][tension]).to("Hz").magnitude
+            for tension in ("90 kN", "150 kN")
+        ),
+    )
 
 
 def test_imperfect_column_example_fails_where_euler_passes():
@@ -5906,7 +5984,14 @@ def test_bevel_gear_thrust_example_loads_the_gear_shaft_harder():
     assert gear.status is CheckStatus.FAIL
     assert "safety factor 0.92" in gear.detail
     assert card.status is CheckStatus.FAIL
-    _assert_narrates_computed("bevel_gear_thrust.py", namespace)
+    cone = namespace["bevel_pitch_cone_angle"]
+    _assert_narrates_computed(
+        "bevel_gear_thrust.py",
+        namespace,
+        # The two pitch-cone half-angles the prose names, from the library and not retyped.
+        cone(pinion_teeth=namespace["PINION_TEETH"], gear_teeth=namespace["GEAR_TEETH"]),
+        90.0 - cone(pinion_teeth=namespace["PINION_TEETH"], gear_teeth=namespace["GEAR_TEETH"]),
+    )
 
 
 def test_indexing_table_example_runs_out_of_dwell():
@@ -6260,6 +6345,17 @@ def test_drivetrain_torsional_mode_example_stiffer_coupling_clears_the_firing_fr
         "drivetrain_torsional_mode.py",
         by_name["soft coupling (20 kN·m/rad)"].safety_factor * namespace["REQUIRED_SEPARATION"],
         by_name["stiff coupling (100 kN·m/rad)"].safety_factor,
+        # Each coupling's two-rotor mode, in the hertz the prose quotes.
+        *(
+            namespace["two_rotor_torsional_natural_frequency"](
+                torsional_stiffness=stiffness,
+                polar_mass_moment_1=namespace["ENGINE_INERTIA"],
+                polar_mass_moment_2=namespace["LOAD_INERTIA"],
+            )
+            .to("Hz")
+            .magnitude
+            for stiffness in namespace["COUPLINGS"].values()
+        ),
     )
 
 
@@ -6294,7 +6390,18 @@ def test_bracket_bolt_group_eccentric_example_direct_shear_underestimates():
     assert by_name["true peak (eccentric)"].status is CheckStatus.FAIL
     assert "safety factor 0.90" in by_name["true peak (eccentric)"].detail
     assert card.status is CheckStatus.FAIL
-    _assert_narrates_computed("bracket_bolt_group_eccentric.py", namespace)
+    _assert_narrates_computed(
+        "bracket_bolt_group_eccentric.py",
+        namespace,
+        # The corner bolt's peak force in the kilonewtons the prose quotes.
+        namespace["eccentric_shear_group_peak_force"](
+            positions=namespace["_bolt_positions"](),
+            load=namespace["LOAD"],
+            eccentricity=namespace["ECCENTRICITY"],
+        )
+        .to("kN")
+        .magnitude,
+    )
 
 
 def test_rotor_unbalance_response_example_resonance_amplifies_the_shake():
@@ -6388,7 +6495,26 @@ def test_bracket_weld_group_eccentric_example_direct_shear_underestimates():
     assert by_name["true peak (eccentric)"].status is CheckStatus.FAIL
     assert "safety factor 0.90" in by_name["true peak (eccentric)"].detail
     assert card.status is CheckStatus.FAIL
-    _assert_narrates_computed("bracket_weld_group_eccentric.py", namespace)
+    _assert_narrates_computed(
+        "bracket_weld_group_eccentric.py",
+        namespace,
+        # The naive direct-shear estimate and the elastic-method peak, both in MPa.
+        namespace["fillet_weld_throat_stress"](
+            force=namespace["LOAD"],
+            leg_size=namespace["LEG_SIZE"],
+            length=namespace["TOTAL_WELD_LENGTH"],
+        )
+        .to("MPa")
+        .magnitude,
+        namespace["eccentric_weld_group_peak_stress"](
+            segments=namespace["_weld_segments"](),
+            load=namespace["LOAD"],
+            eccentricity=namespace["ECCENTRICITY"],
+            leg_size=namespace["LEG_SIZE"],
+        )
+        .to("MPa")
+        .magnitude,
+    )
 
 
 def test_shaft_bearing_misalignment_example_slope_governs():
@@ -7640,9 +7766,17 @@ def test_base_to_final_turn_example_bank_governs_the_stall():
     assert shallow.status is CheckStatus.PASS
 
     # The load factor a 30-degree bank pulls — the secant the docstring names.
+    stall = namespace["accelerated_stall_speed"]
+    level = namespace["WINGS_LEVEL_STALL_SPEED"]
+    factor = namespace["load_factor_from_bank_angle"]
     _assert_narrates(
         "base_to_final_turn.py",
         1.0 / math.cos(math.radians(namespace["SHALLOW_BANK"])),
+        # Both accelerated stall speeds the prose quotes, in the knots it quotes them in.
+        *(
+            stall(level_stall_speed=level, load_factor=factor(bank_angle=bank)).to("knot").magnitude
+            for bank in (namespace["SHALLOW_BANK"], namespace["STEEP_BANK"])
+        ),
     )
 
 
@@ -7708,6 +7842,12 @@ def test_control_valve_sizing_example_undersized_valve_fails():
         "control_valve_sizing.py",
         undersized.entries[0].safety_factor,
         selected.entries[0].safety_factor,
+        # The duty's required Cv, which is the number both valves are judged against.
+        namespace["required_flow_coefficient"](
+            flow_rate=namespace["DESIGN_FLOW"],
+            pressure_drop=namespace["ALLOTTED_PRESSURE_DROP"],
+            specific_gravity=namespace["WATER_SPECIFIC_GRAVITY"],
+        ),
     )
 
 
@@ -10538,7 +10678,7 @@ def test_the_unchecked_figure_ledger_names_real_examples_and_real_figures():
 
 
 def test_the_unchecked_figure_ledger_only_shrinks():
-    """The ratchet. It opened at 89 examples and 158 figures on 2026-12-07, and stands at 72/117.
+    """The ratchet. It opened at 89 examples and 158 figures on 2026-12-07, and stands at 58/96.
 
     Both numbers are here rather than in the file's header, because a count in a comment is
     a count nothing recomputes — which is the whole subject of this ledger.
@@ -10552,13 +10692,21 @@ def test_the_unchecked_figure_ledger_only_shrinks():
     limit, a mode against its floor — which the rendered pool reads and the computed pool
     does not, so their tests moved to :func:`_assert_narrates_rendered`; four were already
     on it and listed anyway.
+
+    The third payment, 2026-12-08, took 14 examples and 21 figures, and is the first that
+    had to read the examples to find the value: a joint's speed fluctuation quoted as a
+    percentage, the second of two critical crack lengths, a radius of gyration the bar's
+    own dimensions give, and one figure the prose had simply written wrong (17.2 kg of air
+    per kg of fuel, where the library computes 17.3). That payment also built the ledger's
+    other end, :func:`_assert_ledger_still_owes`: these caps stop the list growing, and
+    nothing stopped an entry standing while the example grew the value that fills it.
     """
     figures = sum(len(f) for f in _UNCHECKED.values())
-    assert len(_UNCHECKED) <= 72, (
+    assert len(_UNCHECKED) <= 58, (
         f"{len(_UNCHECKED)} examples are excused; the ledger may not grow. A new example is "
         "held to every figure it quotes"
     )
-    assert figures <= 117, f"{figures} figures are excused; the ledger may not grow"
+    assert figures <= 96, f"{figures} figures are excused; the ledger may not grow"
 
 
 def test_no_excused_figure_is_one_its_example_can_already_prove():
