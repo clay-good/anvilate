@@ -10611,3 +10611,25 @@ def test_lug_axial_transverse_oblique_example():
     # The thinned lug is past Figure 9-2's D/t limit of 5, which is why it is not screened.
     assert d["thin_diameter_to_thickness"] > 5.0
     _assert_narrates_computed("lug_axial_transverse_oblique.py", namespace)
+
+
+def test_skid_anchors_example_swaps_the_governing_failure_at_the_slab_edge():
+    namespace = runpy.run_path(str(_EXAMPLES / "skid_anchors_in_a_slab_edge.py"))
+    card = namespace["anchor_screens"]()
+    by_name = {entry.name: entry for entry in card.entries}
+    inside = by_name["well inside the slab"]
+    at_edge = by_name["80 mm from a free edge"]
+    # Both pass, and the edge costs a third of the cone — but the thing to see is that the
+    # failure governing the anchorage is not the same one in the two positions.
+    assert inside.passed and at_edge.passed
+    assert "pull-out governs" in inside.detail
+    assert "concrete cone governs" in at_edge.detail
+    assert at_edge.safety_factor < inside.safety_factor
+    # Annex C §1.3 is static load only, so the seismic case is not screened at all.
+    seismic = by_name["the same anchorage, seismic"]
+    assert seismic.status is CheckStatus.NOT_EVALUATED
+    assert "§1.3" in seismic.detail
+    assert card.status is CheckStatus.NOT_EVALUATED
+    cost = namespace["edge_cost"]()
+    assert cost["kept"] == pytest.approx(0.659, abs=0.001)
+    _assert_narrates_computed("skid_anchors_in_a_slab_edge.py", namespace)

@@ -1916,7 +1916,14 @@ def test_the_probe_population_covers_the_share_of_the_surface_it_claims_to():
     # them. Every quantity and number input of all seven is refused non-finite by name in
     # tests/test_lugs.py (test_no_input_of_a_lug_screen_takes_a_non_finite_value), and the
     # chart record's own fields in the test beside it.
-    assert len(unbuildable) <= 120, (
+    # 120 -> 121: concrete_anchor_tension_scorecard, whose `resistances` is the tuple of
+    # concrete failures another function in the module produces. ETAG 001 Annex C screens a
+    # demand against each failure in turn and the smallest governs, so a signature taking
+    # one resistance would be a screen that cannot report which failure governed. Its own
+    # inputs, and every input of the other three functions in the module, are refused
+    # non-finite by name in tests/test_concrete_anchorage.py
+    # (test_no_input_of_a_concrete_anchor_screen_takes_a_non_finite_value).
+    assert len(unbuildable) <= 121, (
         f"{len(unbuildable)} functions have a parameter the binder cannot construct; if "
         "this is growing, the probes are covering less of each new module"
     )

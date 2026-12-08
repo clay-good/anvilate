@@ -113,5 +113,18 @@ it would pass this repo's citation gate while resting on a calculator page.
    then carry as a declared reference the way `TabulatedCoefficient` already does for the
    ASCE 7 tables.
 
-Until one of those, `frame_anchor_demand` stops at the per-anchor demand and the capacity
-side stays out. That boundary is deliberate and is stated on the module's own surface.
+**Resolved 2026-12-07, by a different standard rather than one of those three.** The
+search above was for ACI 318 and it is still blocked. What was not tried was the *other*
+code built on the same concrete capacity model: EOTA publishes **ETAG 001 Annex C,
+"Design methods for anchorages"**, in full and free, and §5.2.2.4 prints the cone with
+every factor and both k₁ values. `analysis.concrete_anchorage` implements it, so the
+capacity side of a tension demand now exists — under its own code, named on the entry,
+and not interchangeable with Chapter 17. The ACI route stays open and stays blocked; the
+three unblocking conditions above are still what it would take.
+
+Still out, and deliberately: shear (concrete edge and pry-out, §5.2.3), the
+tension-shear interaction (§5.2.4), splitting (§5.2.2.5, §5.2.2.6, which turn on ETA
+minimum dimensions) and the anchor's own steel failure (§5.2.2.2, a bolt check). Annex C
+§1.3 covers predominantly static load only, so a seismic anchorage — the common case for
+equipment — comes back NOT_EVALUATED naming the clause rather than carrying a number the
+standard does not stand behind.

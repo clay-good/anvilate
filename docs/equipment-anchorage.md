@@ -30,7 +30,8 @@ never mistaken for the equation's own answer.
 | H_f, R_μ | Computed, from §13.3.1.1 and §13.3.1.2 — the attachment height over the roof height, the structure's approximate period, and its R and Ω_0. |
 | The vertical force | Computed: 0.2·S_DS·W_p (§13.3.1.6), the one term no coefficient reduces. |
 | The anchor forces | Computed, two ways. By [rigid-base statics](walking-working-surfaces.md#the-post-base-and-the-two-anchors-a-hand-pulls-out) from your mass, centre of gravity, footprint and anchor pattern; or, where the equipment sits on a declared **base frame**, from that frame's solved support reactions. Either way, **no friction relied on**. |
-| An anchor's **capacity** | Nobody's, yet. The concrete provisions are not implemented; see what is missing below. |
+| The **concrete's** capacity in tension | Computed, by [ETAG 001 Annex C](#the-concrete-side-a-cone-and-a-pull-out) §5.2.2.4: the cone, its area ratio, and the edge, shell-spalling and eccentricity factors. The partial factor comes from the anchor's declared installation safety class. |
+| An anchor's **own** capacity | Yours, from its European Technical Assessment: N_Rk,p for pull-out, and the steel failure of the bolt, which is a fastener check and not a concrete one. |
 
 A non-seismic load — a declared wind pressure on rooftop equipment, a machine's own
 dynamic force, an impact allowance — is a load case on the same anchors, and §13.3.1.7
@@ -101,12 +102,44 @@ restraint** carries a moment, and a single anchor bolt is a pin and does not tak
 never from the size of the reaction — a pinned skid's corners come back with about
 10⁻¹⁴ N·m of solver noise, and reading the magnitude named all four of them.
 
+## The concrete side: a cone and a pull-out
+
+A demand on its own is half an answer, so `analysis.concrete_anchorage` screens it against
+the concrete. Two failures, and the smaller governs:
+
+- **The concrete cone** — a wedge of slab breaking out around the anchor — by the concrete
+  capacity method as EOTA publishes it, **ETAG 001 Annex C §5.2.2.4**:
+  N⁰_Rk,c = k₁·√f_ck,cube·h_ef^1.5 with k₁ of 7.2 cracked and 10.1 non-cracked, then the
+  area ratio A_c,N/A⁰_c,N for edges and overlapping cones, ψ_s,N for the nearest edge,
+  ψ_re,N for shell spalling and ψ_ec,N for an eccentric resultant.
+- **Pull-out** — the anchor coming out of its hole — for which Annex C prints no equation
+  at all: N_Rk,p "is given in the relevant ETA". So it is declared, as a
+  `DeclaredAnchorResistance` carrying the anchor and the assessment it was read from.
+
+γ_Mc is γ_c·γ₂ = 1.5 × the installation-safety factor, which is 1.0, 1.2 or 1.4 in tension
+by the system's class (§3.2.2.1). Three things come back NOT EVALUATED rather than
+answered: a load that is not predominantly static (§1.3 — **seismic included**, which is
+the common case here and the reason to read this line twice), concrete outside C20/25 to
+C50/60 (§1.2), and an anchor spacing past s_cr,N, where the cones do not overlap and the
+group is not one anchorage.
+
+**Why ETAG 001 and not ACI 318.** Chapter 17 is built on the same model and is what a US
+project cites, but its coefficients are paywalled, and the freely readable pages stating
+them disagree by what looks like a unit-system mix-up: one gives k_c of 24 and 17, another
+17 and 10. A coefficient that cannot be cited to the edition it claims would pass this
+library's citation gate while resting on a calculator page, so the US route stays out. The
+two are not interchangeable, and the scorecard entry names the code that answered.
+
 ## What is not here
 
-- **Anchor capacities.** The ACI 318 Chapter 17 concrete breakout and pullout provisions
-  are not implemented, so this produces a *demand* and nothing checks it yet. That is the
-  open half of `add-equipment-anchorage`.
-- **Post-installed anchor capacities**, which are product-specific and gated on an
-  evaluation report. Those stay user-declared with the report cited.
+- **Shear**, and so combined tension and shear: concrete edge failure and pry-out
+  (Annex C §5.2.3) and the interaction of §5.2.4 are not implemented. A tension screen is
+  not an anchorage check for a machine that is pushed sideways, which is most of them.
+- **Splitting**, which turns on ETA minimum dimensions (§5.2.2.5 and §5.2.2.6), and the
+  **steel failure** of the anchor itself (§5.2.2.2), which is a bolt check.
+- **ACI 318 Chapter 17**, for the reason above. An anchorage designed to Chapter 17 is not
+  screened by what is here.
+- **Post-installed anchor capacities** beyond the cone, which are product-specific and
+  gated on an evaluation report. Those stay user-declared with the report cited.
 - **The coefficient tables**, deliberately and permanently.
 - **Any statement of code compliance**, or of which edition your jurisdiction adopted.

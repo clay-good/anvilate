@@ -16,9 +16,18 @@ Builds on `src/anvilate/analysis/building_loads.py` and the anchorage screens in
 
 - [x] 2.1 Overturning, uplift and sliding from mass, center of gravity, footprint and anchor
       pattern; per-anchor tension and shear for the governing direction
-- [ ] 2.2 Existing anchorage screens on per-anchor forces; declared overstrength or
+- [x] 2.2 Existing anchorage screens on per-anchor forces; declared overstrength or
       ductility basis — **a build, not a wiring-up**: no concrete breakout or pullout
-      screen exists yet; see design.md
+      screen existed; see design.md
+      (`analysis.concrete_anchorage`: the concrete cone of ETAG 001 Annex C §5.2.2.4 —
+      k₁ 7.2 cracked and 10.1 non-cracked, the area ratio for edges and overlapping
+      cones, ψ_s,N, ψ_re,N and ψ_ec,N — screened against the per-anchor demand, with
+      pull-out from the anchor's own declared ETA value and γ_Mc = 1.5·γ₂ by installation
+      safety class. The US route was the blocker: ACI 318 Chapter 17's coefficients are
+      paywalled and the free pages restating them disagree, so EOTA's own published
+      Annex C answers instead, and the entry names the code that answered. Static tension
+      only: shear, the tension-shear interaction, splitting and steel failure are out,
+      and a seismic, impact or fatigue load is NOT_EVALUATED naming §1.3)
 - [x] 2.3 Base frames through frame analysis when declared
       (`anchorage.frame_anchor_demand`: each solved support reaction is one anchor's
       demand, uplift being a negative vertical reaction and the shear the resultant of the

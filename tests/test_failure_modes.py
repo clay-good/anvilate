@@ -675,7 +675,11 @@ def test_every_screen_declares_its_modes_or_is_recorded_as_declaring_none() -> N
     # through the hole, bending of the material beside it and bushing bearing yield are the
     # strength modes of a pinned fitting; the catalogue carries no bearing or net-section
     # mode, and its applicability keys are elements, of which a lug is not one.
-    assert len(none) <= 88, f"the declares-none list grew to {len(none)}"
+    # 89 with the concrete anchor screen. A cone of concrete breaking out around an anchor
+    # and an anchor pulling out of its hole are the two failures of an anchorage, and the
+    # catalogue carries neither; keying a new mode on `bolted_connection` would claim every
+    # bolted joint ever declared, and an anchorage in a slab is not one of those.
+    assert len(none) <= 89, f"the declares-none list grew to {len(none)}"
     # The page quotes both counts, and it said "five" while fourteen screens declared one.
     page = (Path(__file__).resolve().parents[1] / "docs" / "failure-mode-coverage.md").read_text()
     stated = f"{len(declares)} screens declare a mode today, and {len(none)} declare none"

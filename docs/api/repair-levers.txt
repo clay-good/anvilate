@@ -65,6 +65,7 @@
 # reverses above it.
 
 ## levers
+concrete_anchorage.concrete_anchor_tension_scorecard
 dynamics.isolation_scorecard -> frequency_ratio (solved)
 electrical.screen_feeder -> conductor_ampacity (solved)
 electrical.screen_feeder -> conductor_area (solved)

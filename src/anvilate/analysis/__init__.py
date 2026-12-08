@@ -1122,6 +1122,9 @@ modules:
   by the Air Force Stress Analysis Manual's method (AFFDL-TR-69-42 §9), with each chart
   coefficient declared where it was read and a geometry off the end of a curve reported as
   not evaluated
+- :mod:`~anvilate.analysis.concrete_anchorage` — what an anchor in concrete can take in
+  tension: the concrete cone of ETAG 001 Annex C §5.2.2.4 with its area ratio, edge,
+  shell-spalling and eccentricity factors, and pull-out from the anchor's own ETA value
 - :mod:`~anvilate.analysis.fastener_group` — in-plane load shared over a bolt pattern by
   stiffness or shank area, eccentricity included, and each fastener's NASA-STD-5020B
   shear-tension interaction and pull-through
@@ -2620,6 +2623,17 @@ from .load_combinations import (
     asce7_asd_factored_load,
     asce7_lrfd_factored_load,
 )
+from .concrete_anchorage import (
+    ConcreteCondition,
+    ConcreteTensionResistance,
+    DeclaredAnchorResistance,
+    InstallationSafety,
+    TensionLoading,
+    concrete_anchor_tension_scorecard,
+    concrete_cone_tension_resistance,
+    critical_spacing,
+    pull_out_tension_resistance,
+)
 from .lugs import (
     LugAllowable,
     LugChartValue,
@@ -3891,6 +3905,15 @@ __all__ = [
     "lug_oblique_allowable",
     "lug_scorecard",
     "lug_oblique_scorecard",
+    "ConcreteCondition",
+    "InstallationSafety",
+    "TensionLoading",
+    "DeclaredAnchorResistance",
+    "ConcreteTensionResistance",
+    "critical_spacing",
+    "concrete_cone_tension_resistance",
+    "pull_out_tension_resistance",
+    "concrete_anchor_tension_scorecard",
     "ShearPlane",
     "GroupFastener",
     "FastenerLoad",
