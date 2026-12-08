@@ -1940,7 +1940,17 @@ def test_the_probe_population_covers_the_share_of_the_surface_it_claims_to():
     # in the module. Their own quantity inputs, and those of
     # `concrete_edge_shear_resistance` which the binder does reach, are refused non-finite
     # by name in tests/test_concrete_anchorage.py.
-    assert len(unbuildable) <= 123, (
+    # 123 -> 124: snap_fit_strain_screen, whose `record` is a PermissibleStrainRecord.
+    # The blocker is one level deeper than the record: every point in it carries a
+    # `temperature` Quantity, and _probe_record builds a record only out of enum, string
+    # and plain-number fields. Widening it to Quantity fields needs a dimension per FIELD,
+    # where _declared_dimensions reads dimensions per PARAMETER, so it is its own piece of
+    # work -- and it would reach several records at once, `CreepModulusRecord` among them,
+    # which have never been in this population either. Until then the hole is closed by
+    # hand: tests/test_analysis.py
+    # (test_no_input_of_a_snap_fit_strain_screen_takes_a_non_finite_value) refuses every
+    # quantity and number of the screen, and both fields of the record, by name.
+    assert len(unbuildable) <= 124, (
         f"{len(unbuildable)} functions have a parameter the binder cannot construct; if "
         "this is growing, the probes are covering less of each new module"
     )

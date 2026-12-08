@@ -1067,7 +1067,9 @@ modules:
 - :mod:`~anvilate.analysis.snapfit` — constant-section cantilever snap-fit design by
   strain: the permissible deflection a material allowable permits, the peak root strain
   a required undercut imposes, the finger deflection (spring) force, and the mating
-  (assembly) force over the lead-in ramp
+  (assembly) force over the lead-in ramp — and that strain screened against a declared
+  permissible-strain record at the service temperature, never interpolated between the
+  temperatures the datasheet prints
 - :mod:`~anvilate.analysis.injection_molding` — injection-moulding process: the clamp
   force F = A·p a mould needs (and the inverse max projected area a machine's tonnage
   allows), and the cooling time t = (s²/π²α)·ln[…] that dominates the cycle (goes as
@@ -3413,10 +3415,14 @@ from .slider_crank import (
     slider_crank_velocity,
 )
 from .snapfit import (
+    PermissibleStrainPoint,
+    PermissibleStrainRecord,
+    SnapFitStrainScreen,
     snap_fit_deflection_force,
     snap_fit_mating_force,
     snap_fit_permissible_deflection,
     snap_fit_strain,
+    snap_fit_strain_screen,
 )
 from .solar_cell import (
     fill_factor,
@@ -4982,8 +4988,12 @@ __all__ = [
     "slider_crank_acceleration",
     "slider_crank_piston_side_thrust",
     "slider_crank_torque",
+    "PermissibleStrainPoint",
+    "PermissibleStrainRecord",
+    "SnapFitStrainScreen",
     "snap_fit_permissible_deflection",
     "snap_fit_strain",
+    "snap_fit_strain_screen",
     "snap_fit_deflection_force",
     "snap_fit_mating_force",
     "scotch_yoke_displacement",

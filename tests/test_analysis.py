@@ -14909,6 +14909,140 @@ def test_snap_fit_strain_deflection_and_forces_are_consistent():
         sf.snap_fit_permissible_deflection(permissible_strain=0, **geom)
 
 
+def _strain_record(*points: tuple[float, float], source: str = "Bayer manual, Table 2"):
+    """A permissible-strain record from (°C, strain) pairs."""
+    from anvilate.analysis import snapfit as sf
+
+    return sf.PermissibleStrainRecord(
+        points=tuple(
+            sf.PermissibleStrainPoint(temperature=Quantity(magnitude=c, unit="degC"), strain=strain)
+            for c, strain in points
+        ),
+        source=source,
+    )
+
+
+def test_a_snap_fit_is_screened_against_the_allowable_at_its_own_temperature():
+    from anvilate.analysis import snapfit as sf
+
+    record = _strain_record((23.0, 0.02), (85.0, 0.012))
+    # 1.5 mm of deflection is 1.5% of strain: inside the cold allowable, outside the hot
+    # one. Not 1.2 mm, which lands on 1.2% exactly and would test float arithmetic rather
+    # than the comparison.
+    geom = {"deflection": _q("1.5 mm"), "length": _q("15 mm"), "thickness": _q("1.5 mm")}
+    strain = sf.snap_fit_strain(**geom)
+    assert strain == pytest.approx(0.015, rel=1e-12)
+
+    cold = sf.snap_fit_strain_screen(temperature=_q("23 degC"), record=record, **geom)
+    assert cold.evaluated and cold.permissible == 0.02
+    assert cold.utilisation == pytest.approx(strain / 0.02, rel=1e-12)
+    assert cold.within_allowable is True
+
+    # The same finger, the same strain, a hotter allowable: over it.
+    hot = sf.snap_fit_strain_screen(temperature=_q("85 degC"), record=record, **geom)
+    assert hot.evaluated and hot.permissible == 0.012
+    assert hot.strain == cold.strain and hot.within_allowable is False
+    assert "over it" in str(hot) and "within it" in str(cold)
+
+
+def test_a_snap_fit_at_a_temperature_the_record_does_not_carry_is_not_evaluated():
+    """The spec's own scenario: an allowable at 23 degC only, a service condition of 85.
+
+    The strain is still reported -- it is geometry, and no material declaration is needed
+    for it -- and no verdict is, because a verdict would need a number the datasheet does
+    not state at that condition.
+    """
+    from anvilate.analysis import snapfit as sf
+
+    record = _strain_record((23.0, 0.02))
+    result = sf.snap_fit_strain_screen(
+        deflection=_q("1.2 mm"), length=_q("15 mm"), thickness=_q("1.5 mm"),
+        temperature=_q("85 degC"), record=record,
+    )  # fmt: skip
+    assert not result.evaluated
+    assert result.permissible is None and result.utilisation is None
+    assert result.within_allowable is None
+    assert result.strain == pytest.approx(1.5 * 1.5 * 1.2 / 15**2, rel=1e-12)
+    assert "no permissible strain at 85 °C" in result.reason
+    assert "it states one at 23 °C" in result.reason
+    assert "no temperature is interpolated or extrapolated" in result.reason
+    assert "not evaluated" in str(result)
+
+
+def test_a_temperature_between_two_printed_ones_is_not_interpolated():
+    """Unlike time under load, which `plastic_retention` does interpolate in log time.
+
+    Between two printed temperatures a resin can pass its glass transition, where the
+    allowable drops by a step, so a straight line through the end points reports a value
+    the material never has. 54 degC sits squarely between 23 and 85 and gets no verdict.
+    """
+    from anvilate.analysis import snapfit as sf
+
+    result = sf.snap_fit_strain_screen(
+        deflection=_q("1.2 mm"), length=_q("15 mm"), thickness=_q("1.5 mm"),
+        temperature=_q("54 degC"), record=_strain_record((23.0, 0.02), (85.0, 0.012)),
+    )  # fmt: skip
+    assert not result.evaluated and "no permissible strain at 54 °C" in result.reason
+
+
+def test_the_same_condition_written_two_ways_is_one_temperature():
+    """296.15 K is 23 °C, and a record keyed on one must answer to the other."""
+
+    record = _strain_record((23.0, 0.02))
+    assert record.at(_q("296.15 K")).strain == 0.02
+    assert record.at(_q("296.3 K")).strain == 0.02  # within half a kelvin
+    assert record.at(_q("297 K")) is None  # and not beyond it
+
+
+def test_a_permissible_strain_record_refuses_what_is_not_one():
+    from anvilate.analysis import snapfit as sf
+
+    with pytest.raises(ValueError, match="at least one temperature"):
+        sf.PermissibleStrainRecord(points=(), source="Bayer manual, Table 2")
+    for bad in (0.0, -0.01, 1.0, 2.5, float("inf")):
+        with pytest.raises(ValueError, match="strain"):
+            _strain_record((23.0, bad))
+    with pytest.raises(ValueError, match="two permissible strains"):
+        _strain_record((23.0, 0.02), (23.2, 0.015))
+    # A temperature difference is not a condition, and absolute zero is not a service one.
+    with pytest.raises(ValueError, match="absolute temperature"):
+        _strain_record((-273.15, 0.02))
+
+
+def test_no_input_of_a_snap_fit_strain_screen_takes_a_non_finite_value():
+    """By hand, because the probe population cannot reach this function.
+
+    `snap_fit_strain_screen` takes a `PermissibleStrainRecord`, and the non-finite probe's
+    binder builds a record only out of enum, string and plain-number fields — a `Quantity`
+    field, which every point in this record has, it cannot construct. So the function sits
+    in the binder's unbuildable list, and the hole that leaves is closed here instead:
+    every quantity and number it reads, and every field of the record, refused by name.
+    """
+    from anvilate.analysis import snapfit as sf
+
+    good = {
+        "deflection": _q("1.5 mm"),
+        "length": _q("15 mm"),
+        "thickness": _q("1.5 mm"),
+        "temperature": _q("23 degC"),
+    }
+    # Built, not parsed: the quantity parser refuses the string "inf degC" outright, which
+    # would have made this a test of the parser rather than of the screen.
+    for poison in (float("inf"), float("-inf"), float("nan")):
+        for name in good:
+            unit = "degC" if name == "temperature" else "mm"
+            poisoned = {**good, name: Quantity(magnitude=poison, unit=unit)}
+            with pytest.raises(ValueError, match="finite|number"):
+                sf.snap_fit_strain_screen(
+                    **poisoned, record=_strain_record((23.0, 0.02))
+                )  # fmt: skip
+        # And the record's own two fields, which no caller of the screen can reach past.
+        with pytest.raises(ValueError, match="finite|number|strain"):
+            _strain_record((23.0, poison))
+        with pytest.raises(ValueError, match="finite|number|temperature"):
+            _strain_record((poison, 0.02))
+
+
 def test_o_ring_gland_squeeze_fill_and_stretch():
     from math import pi
 

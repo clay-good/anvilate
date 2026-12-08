@@ -1687,10 +1687,14 @@ slider_crank.slider_crank_displacement
 slider_crank.slider_crank_piston_side_thrust
 slider_crank.slider_crank_torque
 slider_crank.slider_crank_velocity
+snapfit.PermissibleStrainPoint
+snapfit.PermissibleStrainRecord
+snapfit.SnapFitStrainScreen
 snapfit.snap_fit_deflection_force
 snapfit.snap_fit_mating_force
 snapfit.snap_fit_permissible_deflection
 snapfit.snap_fit_strain
+snapfit.snap_fit_strain_screen
 solar_cell.fill_factor
 solar_cell.solar_cell_efficiency
 solar_cell.solar_cell_max_power

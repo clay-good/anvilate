@@ -10,6 +10,7 @@ what excites them, and the load a drop puts on what is inside.**
 | `duty_cycle_damage(events, ...)` | Miner damage per pass, per life and in total over named events, each counted by rainflow, with a declared mean-stress correction, naming the event that drives it |
 | `o_ring_seal_screen(...)` | An O-ring's squeeze at the cold extreme and fill at the hot one, its extrusion gap against the cited limit, the squeeze left after compression set, and fluid compatibility |
 | `retention_after_creep(...)` | The force a snap-fit, boss or press fit keeps after time at temperature, from a declared creep-modulus record |
+| `snap_fit_strain_screen(...)` | The strain a snap finger's deflection imposes, against the permissible strain a declared record states at the service temperature |
 | `drop_screen(...)` | A drop's energy, landing speed and half-sine pulse, and the peak load on each mounted item |
 
 ## Rainflow, open or repeating
@@ -73,6 +74,38 @@ comes from the caller's record at the service temperature, interpolated in log t
 its points. A temperature the record does not state, or a time outside its points, is not
 evaluated. The [clip example](../examples/clip_retention.py) keeps 0.67 of its grip after a
 hot summer.
+
+### And the strain it flexes to, at the same temperature
+
+Retention is one half of a clip's life at temperature; the other is whether it could flex
+over the lip there at all. A polymer's permissible fibre strain falls as it warms towards
+its glass transition — for a glass-filled grade it can halve over the span a datasheet
+prints — so the same finger that is at 60% of its allowable at 23 °C can be over it at 85 °C
+without a single dimension changing.
+
+`snap_fit_strain_screen` takes the finger's geometry, the service temperature and a
+`PermissibleStrainRecord`: the datasheet's own table, one point per temperature it prints.
+
+```python
+record = PermissibleStrainRecord(
+    points=(
+        PermissibleStrainPoint(temperature=Quantity(magnitude=23, unit="degC"), strain=0.02),
+        PermissibleStrainPoint(temperature=Quantity(magnitude=85, unit="degC"), strain=0.012),
+    ),
+    source="the resin datasheet, Table 2",
+)
+```
+
+The strain is always reported — it is geometry, and needs no material declaration. The
+verdict is reported only where the record states an allowable at that temperature, within
+half a kelvin, so 296.15 K and 23 °C are one condition. Anywhere else it is not evaluated
+and says which temperatures the record does carry.
+
+**Nothing is interpolated between the printed temperatures**, which is the one place this
+differs from the creep record above. Time under load has no transition in it, so reading
+between two points in log time is a reading of the curve. Temperature does: between 23 °C
+and 85 °C a resin can pass its glass transition, where the allowable drops by a step, and a
+straight line through the end points reports a value the material never has.
 
 ## Modes and drops
 

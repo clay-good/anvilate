@@ -7,6 +7,32 @@ Depends on `add-product-structure` (BOM lines) and `add-interface-contracts`
 
 - [ ] 1.1 Polymer and elastomer records with property temperatures and creep durations,
       each value sourced
+      (the MECHANISM ships, for both halves of the requirement. Creep durations were already
+      there: `CreepModulusRecord` carries a curve at one temperature with its source, and
+      `retention_after_creep` reads it, interpolating in log time between the points and
+      refusing a temperature it does not state. Property temperatures now match it.
+      `PermissibleStrainRecord` carries a resin's permissible fibre strain by temperature,
+      one point per temperature the datasheet prints, and `snap_fit_strain_screen` screens a
+      finger against the allowable at its declared service temperature. The spec's own
+      scenario passes: a record stating 0.02 at 23 °C gives no verdict at 85 °C, and the
+      result names the temperatures it does state.
+
+      The strain is reported either way, because it is geometry and needs no material
+      declaration; only the verdict waits on the record. Temperature is matched within half a
+      kelvin, the same tolerance and the same reason as the creep record (296.15 K and 23 °C
+      are one condition written two ways), and the two share nothing else: a temperature
+      between two printed ones is NOT interpolated, where a time between two points is.
+      Time under load has no transition in it; between 23 °C and 85 °C a resin can pass its
+      glass transition, where the allowable drops by a step, and a straight line through the
+      end points reports a value the material never has. That asymmetry is the one design
+      decision here and it is written in the record's own docstring.
+
+      **Open**: the DATA. "The materials database SHALL include records for common
+      engineering plastics and elastomers" wants a bundled table, and every value in one has
+      to come from a named datasheet at a named temperature. The carriers are built and the
+      refusals are in place, so a grade added later is a table, not a mechanism; what it
+      needs is a sourcing pass over manufacturer datasheets of the kind the bundled
+      dimension tables got)
 - [x] 1.2 Composite lamina records with strength basis
       (`Lamina` already carried all five strengths with a `strength_basis` required beside
       them, and `FirstPlyFailure` already printed it. What it did not do was say what the
