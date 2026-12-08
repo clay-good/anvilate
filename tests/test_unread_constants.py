@@ -18,8 +18,11 @@ _REPO = Path(__file__).resolve().parent.parent
 _LEDGER = _REPO / "docs" / "api" / "unread-constants.txt"
 _ROOTS = ("src/anvilate", "tests", "tools", "examples")
 
-#: The debt, as at the head of this file's history. It may only shrink.
-LISTED = 22
+#: The debt, as at the head of this file's history. It may only shrink. It opened at 24,
+#: and the `rule` entry was the first to leave by having its rule applied rather than
+#: its constant deleted — `en1993_bolts._PRELOADED`, now read by
+#: `preloadable_class_for_category`.
+LISTED = 21
 
 
 def _is_constant(name: str) -> bool:

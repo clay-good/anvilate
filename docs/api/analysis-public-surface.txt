@@ -2065,6 +2065,7 @@ en1993_bolts.bolt_strengths
 en1993_bolts.category_requirements
 en1993_bolts.combined_shear_and_tension
 en1993_bolts.preload_force
+en1993_bolts.preloadable_class_for_category
 en1993_bolts.punching_shear_resistance
 en1993_bolts.shear_factor
 en1993_bolts.shear_resistance_per_plane

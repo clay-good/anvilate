@@ -26,14 +26,16 @@
 # only shrink. A constant is read when its own module loads it, when another module or a
 # test imports it by name, or when anything reads it as an attribute.
 #
-# 22 constants. Opened at 24 on 2026-12-08; two were struck in the same change, both
+# 21 constants. Opened at 24 on 2026-12-08. Two were struck in the change that wrote it, both
 # superseded leftovers whose comments described a mechanism that is no longer there:
 # dcc.py's `_SI_PREFIX` (the line-number scan it anchored was replaced by the pull parser
 # that tracks the open-element stack, which is exact where the regex was positional) and
 # context.py's `_STEP_SUFFIXES` (the `_READ` table carries every suffix and what it reads).
+# The third was the `rule` entry, `en1993_bolts.py`'s `_PRELOADED`: the rule it states is
+# applied now, by `preloadable_class_for_category`, so the constant is read and gone from
+# here. That is what the `rule` kind is for — a line that names work, not a leftover.
 
 analysis/aluminum.py | _ALUMINUM_SCREEN_SOURCE | source | the completed ADM calculation, beside the two sibling sources the module does name
-analysis/en1993_bolts.py | _PRELOADED | rule | EN 1993-1-8's categories B, C and E require a preloaded bolt, and so a class 8.8 or 10.9 one. Nothing applies it: no function in the module takes both a category and a bolt class, so a category C connection screened with a class 4.6 preload the caller computed elsewhere is not refused
 analysis/fracture.py | _CLAUSE_NEWMAN_RAJU | citation | NASA TM 85793's surface-crack solution. `surface_flaw_stress_intensity` returns a quantity, and the entry that consumes it cites the FAD clause
 analysis/fracture.py | _CLAUSE_REFERENCE_STRESS | citation | BS 7910 Annex P local collapse; the same shape as the line above
 analysis/pressure_vessel.py | _CLAUSE_B313_MITER | citation | B31.3 §304.2.3. `asme_b313_miter_bend_pressure` answers with a pressure and builds no entry to carry it

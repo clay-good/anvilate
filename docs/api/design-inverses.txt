@@ -37,6 +37,9 @@
 #   data_converter.oversampling_ratio_for_bits <-> oversampling_snr_gain — one side uses
 #     20*log10(2) and the other the textbook 6.02 dB per bit. A conversion with a constant
 #     seam in it is not a round trip.
+#   en1993_bolts.preloadable_class_for_category — not an inverse at all: the `_for_` is
+#     "is this class allowed for this category", and it answers with the class it was
+#     given or refuses. There is no forward check to land a margin in.
 #   road_curve.minimum_curve_radius <-> banked_curve_max_speed — AASHTO's R_min = v^2/(g*(e+f))
 #     drops the (1 - e*f) coupling that the sliding-speed relation keeps, so they are two
 #     models of the same curve. At 100 km/h, e = 0.08, f = 0.14 the round trip lands 0.56%
@@ -214,4 +217,5 @@ strain_gauge.gauge_strain_from_resistance
 stress.max_shear_stress_plane
 thermal.heat_exchanger_effectiveness_from_temperatures
 torsion.hollow_shaft_diameter_for_bending_torsion
+en1993_bolts.preloadable_class_for_category
 en1993_resistance.shear_buckling_check_needed

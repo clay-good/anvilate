@@ -95,6 +95,7 @@ __all__ = [
     "punching_shear_resistance",
     "combined_shear_and_tension",
     "preload_force",
+    "preloadable_class_for_category",
     "slip_factor",
     "slip_resistance",
 ]
@@ -587,6 +588,37 @@ def preload_force(*, bolt_class: BoltClass, stress_area: Quantity) -> Quantity:
     return Quantity(magnitude=newtons, unit="N").to("kN")
 
 
+def preloadable_class_for_category(*, category: BoltCategory, bolt_class: BoltClass) -> BoltClass:
+    """The bolt class, refused where the category preloads a bolt that cannot be preloaded.
+
+    Categories B, C and E preload their bolts (EN 1993-1-8 Table 3.2), and only classes 8.8
+    and 10.9 are tightened to a controlled preload. So the pair is a check, and it is the
+    only one in this module that needs both halves of the declaration: every other function
+    sees the category or the class, never the two together.
+
+    That is how it came to be missing. `preload_force` refuses a class that is not
+    preloaded, which covers the caller who asks this module for the preload — and leaves the
+    caller who brings one from elsewhere, from a torque-tension test or a supplier's figure,
+    and hands it to :func:`slip_resistance` for a category C connection built with class 4.6
+    bolts. The number came back, and nothing in it was a slip resistance.
+
+    Returns the class it validated, so it reads inline where the class is chosen.
+    """
+    chosen_category = _member(category, BoltCategory, "category", source=_CATEGORY_SOURCE)
+    chosen_class = _member(bolt_class, BoltClass, "bolt_class", source=_BOLT_SOURCE)
+    if chosen_category.value in _PRELOADED and chosen_class not in _PRELOADABLE_CLASSES:
+        preloadable = " and ".join(one.value for one in _PRELOADABLE_CLASSES)
+        raise _refuse(
+            f"category {chosen_category.value} preloads its bolts, and a class "
+            f"{chosen_class.value} bolt is not preloaded; EN 1993-1-8 gives the controlled "
+            f"preload for classes {preloadable} only. Either declare a preloadable class or "
+            "declare the category that matches the bolts the connection has",
+            subject="bolt_class",
+            source=_BOLT_SOURCE,
+        )
+    return chosen_class
+
+
 def slip_factor(*, friction_class: FrictionClass) -> float:
     """μ from EN 1993-1-8 Table 3.7: 0,5, 0,4, 0,3 and 0,2 for classes A to D.
 
@@ -602,6 +634,7 @@ def slip_factor(*, friction_class: FrictionClass) -> float:
 def slip_resistance(
     *,
     category: BoltCategory,
+    bolt_class: BoltClass,
     preload: Quantity,
     slip_factor_value: float,
     friction_surfaces: int,
@@ -621,8 +654,14 @@ def slip_resistance(
     tension at the category's own limit state — F_t,Ed,ser for B and F_t,Ed for C.
 
     ``slip_factor_value`` is μ, from :func:`slip_factor` or from a test on the surface.
+
+    ``bolt_class`` is required for the same reason the category is: ``preload`` is a force,
+    and a force says nothing about the bolt it came from. A class 4.6 bolt is never
+    tightened to a controlled preload, so a slip resistance computed from one is a number
+    and not a check — see :func:`preloadable_class_for_category`.
     """
     chosen = _member(category, BoltCategory, "category", source=_CATEGORY_SOURCE)
+    preloadable_class_for_category(category=chosen, bolt_class=bolt_class)
     if chosen.value not in ("B", "C"):
         raise _refuse(
             f"category {chosen.value} is not slip-resistant, so it has no slip resistance; "

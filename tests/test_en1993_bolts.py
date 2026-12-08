@@ -23,6 +23,7 @@ from anvilate.analysis.en1993_bolts import (
     category_requirements,
     combined_shear_and_tension,
     preload_force,
+    preloadable_class_for_category,
     punching_shear_resistance,
     shear_factor,
     shear_resistance_per_plane,
@@ -348,6 +349,7 @@ def test_the_slip_resistance_multiplies_its_four_terms():
     preload = preload_force(bolt_class=BoltClass.C8_8, stress_area=Q("245 mm^2"))
     resistance = slip_resistance(
         category=BoltCategory.C_SLIP_RESISTANT_AT_ULTIMATE,
+        bolt_class=BoltClass.C8_8,
         preload=preload,
         slip_factor_value=slip_factor(friction_class=FrictionClass.A),
         friction_surfaces=2,
@@ -373,6 +375,7 @@ def test_every_hole_type_carries_its_own_k_s():
         resistance = (
             slip_resistance(
                 category=BoltCategory.B_SLIP_RESISTANT_AT_SERVICEABILITY,
+                bolt_class=BoltClass.C8_8,
                 preload=preload,
                 slip_factor_value=0.5,
                 friction_surfaces=1,
@@ -394,6 +397,7 @@ def test_an_applied_tension_relieves_four_fifths_of_itself_from_the_preload():
     """Eqs. 3.8 and 3.9: the clamping force is F_p,C − 0,8·F_t,Ed."""
     preload = preload_force(bolt_class=BoltClass.C8_8, stress_area=Q("245 mm^2"))
     common = {
+        "bolt_class": BoltClass.C8_8,
         "preload": preload,
         "slip_factor_value": 0.5,
         "friction_surfaces": 2,
@@ -425,12 +429,83 @@ def test_a_tension_that_undoes_the_whole_preload_refuses():
     with pytest.raises(RefusalError, match="relieves the whole preload"):
         slip_resistance(
             category=BoltCategory.C_SLIP_RESISTANT_AT_ULTIMATE,
+            bolt_class=BoltClass.C8_8,
             preload=preload,
             slip_factor_value=0.5,
             friction_surfaces=2,
             hole=HoleType.NORMAL,
             partial_factor_m3=1.25,
             applied_tension=Q("200 kN"),
+        )
+
+
+def test_a_preloaded_category_refuses_a_bolt_that_is_never_preloaded():
+    """Table 3.2's categories B, C and E preload their bolts; only 8.8 and 10.9 are preloaded.
+
+    The pair is the check, and it is the only one in the module that needs both halves of
+    the declaration — which is how it came to be missing. `preload_force` refuses a class
+    that is not preloaded, so the caller who asks this module for the preload is covered;
+    the caller who brings one from a torque-tension test and declares category C with class
+    4.6 bolts got a resistance back, and nothing in it was a slip resistance.
+    """
+    preloaded = {BoltClass.C8_8, BoltClass.C10_9}
+    needs_preload = {
+        BoltCategory.B_SLIP_RESISTANT_AT_SERVICEABILITY,
+        BoltCategory.C_SLIP_RESISTANT_AT_ULTIMATE,
+        BoltCategory.E_PRELOADED_TENSION,
+    }
+    # Every pair, both ways: the rule is a product of the two enums and nothing is skipped.
+    for category in BoltCategory:
+        for bolt_class in BoltClass:
+            if category in needs_preload and bolt_class not in preloaded:
+                with pytest.raises(RefusalError, match="preloads its bolts") as refused:
+                    preloadable_class_for_category(category=category, bolt_class=bolt_class)
+                assert {remedy.subject for remedy in refused.value.remedies} == {"bolt_class"}
+                continue
+            assert (
+                preloadable_class_for_category(category=category, bolt_class=bolt_class)
+                is bolt_class
+            )
+    # A category that does not preload takes any class, which is the other end of the rule:
+    # the check is not "use a strong bolt", it is "the declaration has to be consistent".
+    assert set(BoltCategory) - needs_preload == {
+        BoltCategory.A_BEARING,
+        BoltCategory.D_NON_PRELOADED_TENSION,
+    }
+    # And the classes that can be preloaded are exactly the ones preload_force will serve.
+    for bolt_class in BoltClass:
+        try:
+            preload_force(bolt_class=bolt_class, stress_area=Q("245 mm^2"))
+        except RefusalError:
+            assert bolt_class not in preloaded
+        else:
+            assert bolt_class in preloaded
+
+
+def test_the_slip_resistance_refuses_a_preload_no_such_bolt_could_carry():
+    """The rule reaches the screen, not just the predicate: a force says nothing about
+    the bolt it came from, so the class is required alongside the category."""
+    common = {
+        "preload": Q("137 kN"),
+        "slip_factor_value": 0.5,
+        "friction_surfaces": 2,
+        "hole": HoleType.NORMAL,
+        "partial_factor_m3": 1.25,
+    }
+    for category in (
+        BoltCategory.B_SLIP_RESISTANT_AT_SERVICEABILITY,
+        BoltCategory.C_SLIP_RESISTANT_AT_ULTIMATE,
+    ):
+        with pytest.raises(RefusalError, match="class 4.6 bolt is not preloaded"):
+            slip_resistance(category=category, bolt_class=BoltClass.C4_6, **common)
+        assert slip_resistance(
+            category=category, bolt_class=BoltClass.C10_9, **common
+        ).to("kN").magnitude == pytest.approx(1.0 * 2 * 0.5 * 137.0 / 1.25, abs=0.01)  # fmt: skip
+    # The class is checked before the slip check, so a category with neither is refused for
+    # the reason a reader would act on first: the bolts, not the missing slip mechanism.
+    with pytest.raises(RefusalError, match="class 4.6 bolt is not preloaded"):
+        slip_resistance(
+            category=BoltCategory.E_PRELOADED_TENSION, bolt_class=BoltClass.C4_6, **common
         )
 
 
@@ -464,6 +539,7 @@ def test_only_the_slip_resistant_categories_have_a_slip_resistance():
         with pytest.raises(RefusalError, match="not slip-resistant"):
             slip_resistance(
                 category=category,
+                bolt_class=BoltClass.C8_8,
                 preload=preload,
                 slip_factor_value=0.5,
                 friction_surfaces=1,
@@ -487,6 +563,7 @@ def test_a_partial_factor_below_one_refuses_everywhere_it_is_taken():
     with pytest.raises(RefusalError, match="at least 1"):
         slip_resistance(
             category=BoltCategory.C_SLIP_RESISTANT_AT_ULTIMATE,
+            bolt_class=BoltClass.C8_8,
             preload=Q("137 kN"),
             slip_factor_value=0.5,
             friction_surfaces=1,
@@ -500,6 +577,7 @@ def test_a_friction_surface_count_that_is_not_a_whole_number_refuses():
     preload = Q("137 kN")
     common = {
         "category": BoltCategory.C_SLIP_RESISTANT_AT_ULTIMATE,
+        "bolt_class": BoltClass.C8_8,
         "preload": preload,
         "slip_factor_value": 0.5,
         "hole": HoleType.NORMAL,
@@ -516,6 +594,7 @@ def test_a_slip_factor_outside_its_range_refuses():
     """μ is a coefficient of friction, not a multiplier."""
     common = {
         "category": BoltCategory.C_SLIP_RESISTANT_AT_ULTIMATE,
+        "bolt_class": BoltClass.C8_8,
         "preload": Q("137 kN"),
         "friction_surfaces": 1,
         "hole": HoleType.NORMAL,
@@ -548,6 +627,7 @@ def test_a_non_finite_input_refuses_rather_than_returning_a_poisoned_resistance(
         with pytest.raises(RefusalError, match="finite"):
             slip_resistance(
                 category=BoltCategory.C_SLIP_RESISTANT_AT_ULTIMATE,
+                bolt_class=BoltClass.C8_8,
                 preload=Q("137 kN"),
                 slip_factor_value=bad,
                 friction_surfaces=1,

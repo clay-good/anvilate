@@ -85,7 +85,7 @@ def the_same_bolt_three_ways() -> dict[str, float]:
     ).to("kN").magnitude  # fmt: skip
     preload = preload_force(bolt_class=preloaded, stress_area=_AREA)
     slip = slip_resistance(
-        category=BoltCategory.C_SLIP_RESISTANT_AT_ULTIMATE, preload=preload,
+        category=BoltCategory.C_SLIP_RESISTANT_AT_ULTIMATE, bolt_class=preloaded, preload=preload,
         slip_factor_value=slip_factor(friction_class=FrictionClass.A),
         friction_surfaces=2, hole=HoleType.NORMAL, partial_factor_m3=_M3,
     ).to("kN").magnitude  # fmt: skip
@@ -109,8 +109,9 @@ def the_surface_is_the_design() -> list[dict[str, float]]:
         rows.append({
             "class": friction_class.value, "mu": mu,
             "resistance_kn": slip_resistance(
-                category=BoltCategory.C_SLIP_RESISTANT_AT_ULTIMATE, preload=preload,
-                slip_factor_value=mu, friction_surfaces=2, hole=HoleType.NORMAL,
+                category=BoltCategory.C_SLIP_RESISTANT_AT_ULTIMATE,
+                bolt_class=BoltClass.C8_8, preload=preload, slip_factor_value=mu,
+                friction_surfaces=2, hole=HoleType.NORMAL,
                 partial_factor_m3=_M3,
             ).to("kN").magnitude,
         })  # fmt: skip
@@ -125,6 +126,7 @@ def the_hole_is_part_of_it() -> list[dict[str, float]]:
             "hole": hole.value,
             "resistance_kn": slip_resistance(
                 category=BoltCategory.C_SLIP_RESISTANT_AT_ULTIMATE,
+                bolt_class=BoltClass.C8_8,
                 preload=preload,
                 slip_factor_value=0.5,
                 friction_surfaces=2,
@@ -146,7 +148,8 @@ def tension_eats_the_clamp() -> list[dict[str, float]]:
         rows.append({
             "tension_kn": tension_kn,
             "resistance_kn": slip_resistance(
-                category=BoltCategory.C_SLIP_RESISTANT_AT_ULTIMATE, preload=preload,
+                category=BoltCategory.C_SLIP_RESISTANT_AT_ULTIMATE,
+                bolt_class=BoltClass.C8_8, preload=preload,
                 slip_factor_value=0.5, friction_surfaces=2, hole=HoleType.NORMAL,
                 partial_factor_m3=_M3,
                 applied_tension=Quantity(magnitude=tension_kn, unit="kN"),

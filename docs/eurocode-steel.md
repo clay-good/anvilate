@@ -129,8 +129,19 @@ showed:
 | f_ub/f_u denominator | — | prints 360, computes with 510 | 510, which is S355's f_u |
 | k_1 for an inner bolt | 1.4·e₂/d₀ − 1.7 | 2.8·e₂/d₀ − 1.7 | **refuses** — they differ by 5x |
 
+**The category and the bolt class are one declaration.** Categories B, C and E preload
+their bolts (Table 3.2), and only classes 8.8 and 10.9 are tightened to a controlled
+preload — so the pair is a check, and `preloadable_class_for_category` is the only function
+here that needs both halves. It was the gap this pack had: `preload_force` refuses a class
+that is not preloaded, which covers the caller who asks for the preload, and left the one
+who brings a figure from a torque-tension test or a supplier and declares category C with
+class 4.6 bolts. A resistance came back, and nothing in it was a slip resistance.
+`slip_resistance` now takes the class alongside the category for that reason: the preload
+is a force, and a force says nothing about the bolt it came from.
+
 **Where it refuses** otherwise: a preload on any class but 8.8 and 10.9, a slip resistance
-for a category that has no slip check, and a tension that relieves the entire clamp. The
+for a category that has no slip check, a preloaded category declared with a bolt that is
+never preloaded, and a tension that relieves the entire clamp. The
 group-of-fasteners rule and the long-joint reduction are not carried — they are properties
 of a joint layout this module does not model.
 

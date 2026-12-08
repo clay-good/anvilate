@@ -218,7 +218,7 @@ Two corollaries worth internalizing:
 **A public analysis function refuses a NaN or an infinity rather than answering one, and
 the gate holds that over most of the surface — not all of it.** It is held by
 `test_no_analysis_function_answers_a_non_finite_input_with_a_number_or_a_crash`, which binds
-1,608 of the library's 1,910 public functions and substitutes each poison value one
+1,609 of the library's 1,911 public functions and substitutes each poison value one
 parameter at a time. The remaining 302 are not exempt — they are unreached, which is a
 different thing, and the share is itself gated by
 `test_the_probe_population_covers_the_share_of_the_surface_it_claims_to`. It has to be:
@@ -1271,3 +1271,26 @@ inverse stays stricter than its forward functions — it refuses a negative torq
 reading its magnitude — on the grounds that a refusal is a missing answer and not a wrong one.
 The dead function's other half, a refusal of a **zero** torque, is not landed: a load case
 that does not twist the shaft has a peak shear stress of zero, and that is true.
+
+### The rule that was written down and applied nowhere
+
+The dead-constant ledger's `rule` kind had one entry, and it left the list the way that kind
+is meant to: by having its rule applied, not its constant deleted.
+
+`en1993_bolts._PRELOADED = ("B", "C", "E")` says which EN 1993-1-8 categories preload their
+bolts, and so need a class 8.8 or 10.9 one. Nothing read it. The reason it stayed missing is
+worth more than the fix: it is the **only** rule in that module needing both halves of the
+declaration, and no function had both. `preload_force` sees the class and not the category;
+`slip_resistance` saw the category and a `preload` in newtons. So the module did refuse a
+preload for a class 4.6 bolt — to the caller who asked it for the preload. The caller who
+brought a figure from a torque-tension test or a supplier's data, declared category C, and
+asked for a slip resistance got one. A force says nothing about the bolt it came from.
+
+`preloadable_class_for_category` is that check, and `slip_resistance` now takes the bolt
+class for the same reason it already required the category. The test walks the **product** of
+the two enums — all five categories against all seven classes — rather than the pairs that
+occur to a reader, and closes the loop against the other end of the rule by checking that the
+classes `preload_force` will serve are exactly the preloadable ones. Six mutations were tried
+on it: dropping E from the rule, allowing 8.8 alone, turning the refusal off, unwiring it from
+`slip_resistance`, widening it to every category, and pointing the remedy at `category`
+instead of `bolt_class`. Each fails.
