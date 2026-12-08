@@ -734,6 +734,107 @@ def _module_cited_manifest() -> set[str]:
     }
 
 
+#: The module-cited baseline, which may only come down. An entry means a public check does
+#: not say where its formula came from in its OWN docstring; the fix is to say, not to add
+#: a line. Nothing enforced that before: a spurious entry was accepted in silence, so the
+#: list that "should shrink, never grow" was a list anybody could grow.
+_MODULE_CITED_CEILING = 1285
+
+
+def test_every_authority_token_credits_something():
+    """`citation-authorities.txt`, read the other way.
+
+    The citation gate matches a token as a SUBSTRING of a docstring, so the list is the
+    gate's whole vocabulary and a token on it that credits nothing is not harmless: it is a
+    word that will satisfy the gate the first time anyone writes it for any reason, with no
+    source named. The file's header says not to add a token to make a failure go away;
+    this is the half that notices.
+
+    Seven tokens were struck when this was written — AWWA, CSA, `EN ISO`, JIS, Mischke,
+    Vesic and `Wen-Yu` — crediting not one symbol between them. Three of them did appear
+    elsewhere in `src/`, which is how they looked alive: two in registries with nothing to
+    do with citation, and `Wen-Yu` in a scope refusal naming a correlation this library
+    does not implement.
+    """
+    import importlib
+    import inspect
+
+    authorities = _citation_authorities()
+    assert len(authorities) >= 180, f"only {len(authorities)} authorities were read"
+    credits: dict[str, int] = dict.fromkeys(authorities, 0)
+    reached = 0
+    for entry in _manifest_surface():
+        module_name, _, symbol = entry.partition(".")
+        try:
+            module = importlib.import_module(f"anvilate.analysis.{module_name}")
+            obj = getattr(module, symbol)
+        except (ImportError, AttributeError):
+            continue
+        reached += 1
+        text = f"{inspect.getdoc(obj) or ''}\n{inspect.getdoc(module) or ''}"
+        for token in authorities:
+            if token in text:
+                credits[token] += 1
+    assert reached >= 1500, f"only {reached} symbols were reached, so a token looks dead"
+    dead = sorted(token for token, count in credits.items() if not count)
+    assert not dead, (
+        f"{len(dead)} citation authorities credit no symbol at all: {dead}. Each is a word "
+        "that will satisfy the citation gate the first time it is written for any reason. "
+        "Strike it — or, if the source really is cited, find out why the token does not "
+        "match the docstring that cites it (a spelling, an accent, a line break)"
+    )
+
+
+def test_the_module_cited_baseline_is_real_debt_and_only_comes_down():
+    """`module-cited-symbols.txt`, read the other way.
+
+    The file says it "should shrink, never grow", and nothing held it to that: appending a
+    line was accepted in silence, so a new public check with no citation of its own could
+    be waved through by listing it. Two directions close that. Every entry must still BE
+    debt — a symbol on the analysis surface whose own docstring names no source — and the
+    count may only come down.
+    """
+    import importlib
+    import inspect
+
+    listed = _module_cited_manifest()
+    surface = set(_manifest_surface())
+    authorities = _citation_authorities()
+    assert len(listed) >= 900, f"only {len(listed)} entries were read"
+
+    missing = sorted(listed - surface)
+    assert not missing, (
+        f"{len(missing)} entries of docs/api/module-cited-symbols.txt are not on the public "
+        f"analysis surface at all: {missing[:8]}. A line for a symbol that does not exist "
+        "exempts nothing and hides that the baseline has moved"
+    )
+    own_cited = []
+    for entry in sorted(listed):
+        module_name, _, symbol = entry.partition(".")
+        try:
+            obj = getattr(importlib.import_module(f"anvilate.analysis.{module_name}"), symbol)
+        except (ImportError, AttributeError):
+            continue
+        own = inspect.getdoc(obj) or ""
+        hits = [token for token in authorities if token in own]
+        # The eponym rule, the same way the citation gate applies it. Without it this gate
+        # read `Stokes' creeping-flow limit` and `the Johnson noise voltage` as citations
+        # and told me to strike five entries that are not paid at all: an eponym naming a
+        # QUANTITY is not a source, which is the whole subject of the section below.
+        if hits and not (len(hits) == 1 and _only_names_a_quantity(hits[0], own)):
+            own_cited.append(entry)
+    assert not own_cited, (
+        f"{len(own_cited)} entries now name their source in their OWN docstring and are no "
+        f"longer module-cited: {own_cited[:8]}. Strike them and lower the ceiling — that is "
+        "the debt being paid, and a list that keeps paid entries cannot be read as a debt"
+    )
+    assert len(listed) <= _MODULE_CITED_CEILING, (
+        f"{len(listed)} module-cited symbols, over the {_MODULE_CITED_CEILING} this held "
+        "before. The baseline only comes down: a new public check that does not say where "
+        "its formula came from is a docstring to write, not a line to add here"
+    )
+
+
 # --- An eponym is a person and a quantity, and the gate cannot tell them apart ---------
 #
 # `Young` was struck from citation-authorities.txt after it shipped: it matched "Young's

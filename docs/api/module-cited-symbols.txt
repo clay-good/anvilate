@@ -56,11 +56,6 @@ atomic_spectra.bohr_energy_level
 atomic_spectra.bohr_orbit_radius
 atomic_spectra.moseley_k_alpha_wavelength
 atomic_spectra.rydberg_transition_wavelength
-axial.axial_elongation
-axial.axial_stiffness
-axial.axial_stress
-axial.circular_area
-axial.required_axial_area
 ball_screw.ball_screw_back_drive_torque
 ball_screw.ball_screw_drive_torque
 battery_peukert.peukert_effective_capacity
@@ -129,16 +124,6 @@ belt.crossed_belt_length
 belt.crossed_belt_wrap_angle
 belt.vee_belt_effective_friction
 boiling.film_boiling_total_coefficient
-boundary_layer.boundary_layer_shape_factor
-boundary_layer.laminar_boundary_layer_thickness
-boundary_layer.laminar_displacement_thickness
-boundary_layer.laminar_momentum_thickness
-boundary_layer.laminar_plate_drag_coefficient
-boundary_layer.laminar_skin_friction_coefficient
-boundary_layer.turbulent_boundary_layer_thickness
-boundary_layer.turbulent_momentum_thickness
-boundary_layer.turbulent_plate_drag_coefficient
-boundary_layer.turbulent_skin_friction_coefficient
 brake.band_brake_max_lining_pressure
 brake.band_brake_tight_tension_for_torque
 brake.band_brake_torque
@@ -178,7 +163,6 @@ casting_gating.gating_fill_time
 centrifugal_casting.centrifugal_g_factor
 centrifugal_casting.centrifugal_speed_for_g_factor
 centrifugal_casting.centrifugal_wall_pressure
-centrifuge.centrifuge_settling_time
 chain.chain_length_in_pitches
 chain.chain_speed
 chain.chain_working_tension
@@ -1100,7 +1084,6 @@ stress.CombinedNormalStress
 stress.combine_axial_bending
 stress.elliptical_hole_stress_concentration
 stress.principal_angle_plane
-stress.principal_stresses_3d
 stress.principal_stresses_plane
 stress.strength_scorecard
 stress.yield_safety_factor
@@ -1167,9 +1150,7 @@ thermal.shrink_fit_assembly_temperature
 thermal.temperature_rise
 thermal.thermal_diffusivity
 thermal.view_factor_reciprocity
-thermal_noise.johnson_noise_current
 thermal_noise.johnson_noise_power
-thermal_noise.johnson_noise_voltage
 thermoelectric.peltier_cooling_rate
 thermoelectric.seebeck_voltage
 thermoelectric.thermoelectric_figure_of_merit
@@ -1210,7 +1191,6 @@ transmission_line.reflection_coefficient_from_vswr
 transmission_line.return_loss
 transmission_line.voltage_standing_wave_ratio
 turbomachinery.blade_tip_speed
-turbomachinery.flow_coefficient
 turbomachinery.impeller_outlet_swirl_velocity
 turbomachinery.stage_loading_coefficient
 ultrasonic_testing.near_field_length

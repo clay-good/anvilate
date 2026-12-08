@@ -9,6 +9,18 @@
 # make a gate failure go away: the failure means a function does not say where its
 # formula comes from, and the fix is to say.
 #
+# A token that credits NOTHING is not harmless. The gate matches a token as a substring of
+# a docstring, so an uncredited token is a word that will satisfy it the first time anyone
+# writes that word for any reason, with no source actually named. The gate in
+# tests/test_contract.py therefore reads this file both ways: a source nothing cites fails
+# here. Seven tokens were struck when it was added -- AWWA, CSA, `EN ISO`, JIS, Mischke,
+# Vesic and `Wen-Yu`, which credited not one symbol between them. Three of the seven did
+# appear in src/, which is how they looked alive: AWWA and JIS in registries that have
+# nothing to do with citation (standards effectivity, QIF unit names), and `Wen-Yu` in a
+# scope refusal naming the correlation this library does NOT implement. The accented
+# `Vesić` credits the bearing-capacity factors; the unaccented spelling beside it credited
+# nothing.
+#
 # `Young` was removed for exactly this reason after it shipped: it matched "Young's
 # modulus" and falsely credited three elastic-wave functions. Roark & Young's handbook is
 # covered by the `Roark` token, so nothing was lost.
@@ -87,18 +99,14 @@ ASHRAE
 ASME
 ASTM
 AWS
-AWWA
-CSA
 DIN
 Eurocode
 EN 199
-EN ISO
 ETAG 001
 IEC 6
 IEEE
 IES
 ISO
-JIS
 NDS
 NEC
 NEMA
@@ -160,7 +168,6 @@ Crane TP
 Cengel
 Incropera
 Machinery's Handbook
-Mischke
 Peterson
 Roark
 Shigley
@@ -219,9 +226,7 @@ Stokes
 Terzaghi
 Tresca
 Vesić
-Vesic
 Wahl
-Wen-Yu
 Whitaker
 Wien
 Ylinen

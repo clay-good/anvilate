@@ -68,7 +68,17 @@ def _ledger(text: str) -> dict[tuple[str, str], str]:
         if not line.strip():
             current = None
             continue
-        if not line.startswith(" ") and "|" in line:
+        if not line.startswith(" "):
+            # A top-level line is an entry, and one this cannot read is REFUSED rather than
+            # fed to the branch below. It used to fall through: a key line written without
+            # its separator became part of the PREVIOUS entry's reason, so the ledger read
+            # the same sixteen entries with one of them wearing somebody else's reason, and
+            # the reason floor was easier to meet for it. Measured: 102 characters of a
+            # malformed entry landed on its neighbour and both halves of the gate passed.
+            assert "|" in line, (
+                f"a ledger entry this cannot read: {line!r}. An entry is "
+                "`module | argument` with its reason indented beneath"
+            )
             module, argument = (field.strip() for field in line.split("|", 1))
             current = entries.setdefault((module, argument), [])
             continue

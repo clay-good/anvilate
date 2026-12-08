@@ -48,14 +48,25 @@ def _ledger() -> dict[tuple[str, str], str]:
     entries: dict[tuple[str, str], str] = {}
     key: tuple[str, str] | None = None
     for line in _LEDGER.read_text(encoding="utf-8").splitlines():
+        # The section heading goes FIRST. It used to sit after the comment branch, where
+        # `##` had already matched `#`, so the reset never ran and a reason written under a
+        # new heading would have attached to the entry above it, across the boundary.
+        if line.startswith("##"):
+            key = None
+            continue
         if line.startswith("#") or not line.strip():
             continue
         if line.startswith("    "):
             assert key is not None, f"an indented reason before any entry: {line!r}"
             entries[key] = f"{entries[key]} {line.strip()}".strip()
-        elif line.startswith("##"):
-            key = None
         else:
+            # Refused rather than read as `(the whole line, "")`: an entry written without
+            # its separator is a line nobody can act on, and the stale half of the gate
+            # would report it as a coupling that no longer exists rather than as a typo.
+            assert "|" in line, (
+                f"a ledger entry this cannot read: {line!r}. An entry is "
+                "`subject | lever or check` with its reason indented beneath"
+            )
             left, _, right = line.partition("|")
             key = (left.strip(), right.strip())
             entries[key] = ""

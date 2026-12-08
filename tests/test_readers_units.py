@@ -209,6 +209,14 @@ def _unconverted() -> dict[str, str]:
             assert key is not None, f"a reason before any dimension: {line!r}"
             listed[key] = f"{listed[key]} {line.strip()}".strip()
         else:
+            # A key is a pint dimensionality, so it carries a bracketed base dimension.
+            # Refused rather than read as a key: a mistyped heading would otherwise be
+            # reported by the gate below as an exemption that no longer exempts anything,
+            # which sends a reader looking for a mapping instead of at the typo.
+            assert "[" in line, (
+                f"a ledger entry this cannot read: {line!r}. An entry is a dimensionality "
+                "such as `[mass] / [length] ** 3`, with its reason indented beneath"
+            )
             key = line.strip()
             listed[key] = ""
     return listed

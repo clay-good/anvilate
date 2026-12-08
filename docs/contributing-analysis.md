@@ -1732,3 +1732,51 @@ Five published schemas embed `RepairHint` — the scorecard, the evidence bundle
 card, the CLI output and the step-interface candidates — so all five versions move and all
 five are frozen under their new numbers. A version nobody froze is a version a client
 cannot pin, which is the half of the contract gate that a regenerate cannot satisfy.
+
+## Twenty-nine ledgers, and the three nobody read backwards
+
+A ledger here is a file under `docs/api/` that records debt or a decision, read by a test
+both ways: an unlisted case fails, and a listed case that is no longer debt fails too.
+There are 29 of them. The question nobody had asked was whether each is really read in
+both directions, and the only sound way to ask it is to **append one spurious entry to each
+and run the tests that name it.** A word-matching probe over the test sources said ten were
+one-directional; the mutation said three, and the probe had been wrong in both directions —
+it missed gates that load their tool by path and gates that live in `conftest.py`.
+
+Twenty-six caught the spurious entry. The three that did not:
+
+**`citation-authorities.txt` took a new token in silence**, and the citation gate matches a
+token as a SUBSTRING of a docstring. So an uncredited token is not dead weight, it is a word
+that will satisfy the gate the first time anybody writes it for any reason, with no source
+named. Reading the file the other way — every token must credit at least one symbol — struck
+**seven**: AWWA, CSA, `EN ISO`, JIS, Mischke, Vesic and `Wen-Yu`, crediting not one symbol
+between them. Three of the seven appeared elsewhere in `src/`, which is how they looked
+alive: AWWA and JIS in registries with nothing to do with citation, and `Wen-Yu` in a scope
+refusal naming the correlation this library does *not* implement. The unaccented `Vesic` sat
+beside the accented `Vesić` that does the crediting.
+
+**`module-cited-symbols.txt` took a new line in silence**, and its own header says it
+"should shrink, never grow" — so a new public check with no citation of its own could be
+waved through by listing it. Two directions close it: every entry must still BE debt, and
+the count may only come down. The first direction found **twenty entries that are no longer
+debt** — `axial.*` and `boundary_layer.*` now carry their own `Source:` line and were never
+struck off.
+
+That gate needed a second draft. Its first read `Stokes' creeping-flow limit` and `the
+Johnson noise voltage` as citations and told me to strike five entries that are not paid at
+all. The repo already owns that distinction — `_only_names_a_quantity`, written for the
+eponym gate — and the new gate has to apply it the same way. An eponym is a person and a
+quantity, and a gate that cannot tell them apart will cheerfully pay debt that is still owed.
+
+**`split-sign-decisions.txt` looked safe and was not.** Its parser read a top-level line
+only when a `|` was in it and let every other one fall through to the reason branch, so a key
+written without its separator became 102 characters of the PREVIOUS entry's reason. Sixteen
+entries in, sixteen out, both halves of the gate green, and one entry wearing somebody else's
+reason — which also clears the 160-character floor on its behalf. Two more parsers of the
+same shape are now strict, and one of them had a reset that could not run: `coupled-repairs`
+tested `line.startswith("##")` after it had already skipped every line starting with `#`, so
+a reason written under a new section heading would have attached to the entry above it.
+
+`tests/test_ledger_parsers.py` holds the property rather than the three cases: a line the
+parser cannot read is refused, appending an entry changes nothing already parsed, and a
+section heading ends the entry above it. The next ledger written in this shape starts gated.
