@@ -140,6 +140,23 @@ def _require(value: Quantity, expected: str, name: str) -> None:
     require_finite(value, name=name)
 
 
+def _require_positive(value: Quantity, name: str) -> None:
+    """A material property has no sign convention, and zero is not a material.
+
+    A negative modulus or strength is not a softer material: it carries straight through
+    the formula and comes back as a negative critical load, a negative margin, or — where
+    the property is squared or rooted — the *same* answer as the positive value, with the
+    sign silently gone. Keyed on the parameter name so a new call site inherits it,
+    following the fix torsion.py and beam.py took for their geometry operands.
+    """
+    if value.magnitude <= 0:
+        raise _fracture_refusal(
+            f"{name} is a material property and must be positive; got {value}",
+            subject=name,
+            source=_fracture_input_source(name),
+        )
+
+
 def stress_intensity_factor(
     *, remote_stress: Quantity, crack_length: Quantity, geometry_factor: float = 1.0
 ) -> Quantity:
@@ -189,6 +206,7 @@ def critical_crack_length(
     """
     require_finite(geometry_factor, name="geometry_factor")
     _require(fracture_toughness, "[pressure] * [length]**0.5", "fracture_toughness")
+    _require_positive(fracture_toughness, "fracture_toughness")
     _require(remote_stress, "[pressure]", "remote_stress")
     if geometry_factor <= 0:
         raise _fracture_refusal(
@@ -224,6 +242,7 @@ def critical_fracture_stress(
     """
     require_finite(geometry_factor, name="geometry_factor")
     _require(fracture_toughness, "[pressure] * [length]**0.5", "fracture_toughness")
+    _require_positive(fracture_toughness, "fracture_toughness")
     _require(crack_length, "[length]", "crack_length")
     if geometry_factor <= 0:
         raise _fracture_refusal(

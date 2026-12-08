@@ -155,6 +155,23 @@ def _require(value: Quantity, expected: str, name: str) -> None:
     require_finite(value, name=name)
 
 
+def _require_positive(value: Quantity, name: str) -> None:
+    """A material property has no sign convention, and zero is not a material.
+
+    A negative modulus or strength is not a softer material: it carries straight through
+    the formula and comes back as a negative critical load, a negative margin, or — where
+    the property is squared or rooted — the *same* answer as the positive value, with the
+    sign silently gone. Keyed on the parameter name so a new call site inherits it,
+    following the fix torsion.py and beam.py took for their geometry operands.
+    """
+    if value.magnitude <= 0:
+        raise _column_refusal(
+            f"{name} is a material property and must be positive; got {value}",
+            subject=name,
+            source=_column_input_source(name),
+        )
+
+
 def euler_buckling_load(
     *,
     elastic_modulus: Quantity,
@@ -173,6 +190,7 @@ def euler_buckling_load(
     """
     require_finite(effective_length_factor, name="effective_length_factor")
     _require(elastic_modulus, "[pressure]", "elastic_modulus")
+    _require_positive(elastic_modulus, "elastic_modulus")
     _require(second_moment, "[length]**4", "second_moment")
     if second_moment.magnitude <= 0:
         raise _column_refusal(
@@ -327,6 +345,7 @@ def euler_critical_stress(*, elastic_modulus: Quantity, slenderness_ratio: float
     """
     require_finite(slenderness_ratio, name="slenderness_ratio")
     _require(elastic_modulus, "[pressure]", "elastic_modulus")
+    _require_positive(elastic_modulus, "elastic_modulus")
     if slenderness_ratio <= 0:
         raise _column_refusal(
             f"slenderness_ratio must be positive; got {slenderness_ratio}",
@@ -829,6 +848,7 @@ def transition_slenderness(*, yield_strength: Quantity, elastic_modulus: Quantit
     """
     _require(yield_strength, "[pressure]", "yield_strength")
     _require(elastic_modulus, "[pressure]", "elastic_modulus")
+    _require_positive(elastic_modulus, "elastic_modulus")
     sy = yield_strength.to("MPa").magnitude
     e = elastic_modulus.to("MPa").magnitude
     if sy <= 0:
@@ -983,7 +1003,9 @@ def perry_robertson_stress(
     require_finite(slenderness_ratio, name="slenderness_ratio")
     require_finite(imperfection_factor, name="imperfection_factor")
     _require(yield_strength, "[pressure]", "yield_strength")
+    _require_positive(yield_strength, "yield_strength")
     _require(elastic_modulus, "[pressure]", "elastic_modulus")
+    _require_positive(elastic_modulus, "elastic_modulus")
     if slenderness_ratio <= 0:
         raise _column_refusal(
             f"slenderness_ratio must be positive; got {slenderness_ratio}",

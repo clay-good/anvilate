@@ -205,6 +205,23 @@ def _require(value: Quantity, expected: str, name: str) -> None:
     require_finite(value, name=name)
 
 
+def _require_positive(value: Quantity, name: str) -> None:
+    """A material property has no sign convention, and zero is not a material.
+
+    A negative modulus or strength is not a softer material: it carries straight through
+    the formula and comes back as a negative critical load, a negative margin, or — where
+    the property is squared or rooted — the *same* answer as the positive value, with the
+    sign silently gone. Keyed on the parameter name so a new call site inherits it,
+    following the fix torsion.py and beam.py took for their geometry operands.
+    """
+    if value.magnitude <= 0:
+        raise _pressure_vessel_refusal(
+            f"{name} is a material property and must be positive; got {value}",
+            subject=name,
+            source=_pressure_vessel_input_source(name),
+        )
+
+
 def _as_quantity(pint_value, unit: str) -> Quantity:
     converted = pint_value.to(unit)
     return Quantity(magnitude=float(converted.magnitude), unit=unit)
@@ -1954,6 +1971,7 @@ def cylinder_external_pressure_buckling(
     """
     require_finite(poisson, name="poisson")
     _require(elastic_modulus, "[pressure]", "elastic_modulus")
+    _require_positive(elastic_modulus, "elastic_modulus")
     _require(wall_thickness, "[length]", "wall_thickness")
     _require(mean_radius, "[length]", "mean_radius")
     if not 0 <= poisson < 0.5:
@@ -2008,6 +2026,7 @@ def sphere_external_pressure_buckling(
     """
     require_finite(poisson, name="poisson")
     _require(elastic_modulus, "[pressure]", "elastic_modulus")
+    _require_positive(elastic_modulus, "elastic_modulus")
     _require(wall_thickness, "[length]", "wall_thickness")
     _require(mean_radius, "[length]", "mean_radius")
     if not 0 <= poisson < 0.5:
@@ -2060,6 +2079,7 @@ def cylinder_axial_buckling_stress(
     """
     require_finite(poisson, name="poisson")
     _require(elastic_modulus, "[pressure]", "elastic_modulus")
+    _require_positive(elastic_modulus, "elastic_modulus")
     _require(wall_thickness, "[length]", "wall_thickness")
     _require(mean_radius, "[length]", "mean_radius")
     if not 0 <= poisson < 0.5:

@@ -482,6 +482,15 @@ def yield_safety_factor(equivalent_stress: Quantity, yield_strength: Quantity) -
     """
     sigma = _require_stress(equivalent_stress, "equivalent_stress")
     sy = _require_stress(yield_strength, "yield_strength")
+    if sy <= 0:
+        # A strength has no sign convention, and a negative one divides into a negative
+        # factor: a reading of "0.8" and a reading of "-0.8" are both below 1, so the
+        # verdict looks right while the number behind it is not a strength.
+        raise _stress_refusal(
+            f"yield_strength is a material property and must be positive; got {yield_strength}",
+            subject="yield_strength",
+            source=_STRESS_STRENGTH_SOURCE,
+        )
     if sigma == 0:
         raise _stress_refusal(
             "equivalent_stress is zero: there is no safety factor to report, because "

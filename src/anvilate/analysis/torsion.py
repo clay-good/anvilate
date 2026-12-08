@@ -139,20 +139,21 @@ def _require_positive(value: Quantity, name: str) -> None:
         )
 
 
-def _require_torque_magnitude(torque: Quantity) -> None:
-    """A sign-reversed torque is a magnitude here, and the module's inverses say so.
+def _torque_magnitude(torque: Quantity) -> Quantity:
+    """The torque a peak shear stress is computed from, which is its magnitude.
 
-    `shaft_diameter_for_torque` rejects a negative torque outright; the forward functions
-    accepted it and returned a negative stress or a negative twist. A reversing or
-    back-driving torque is a real load, and its magnitude is what the shaft feels.
+    A reversing or back-driving torque is a real load, and what the section feels is its
+    size: every function here that uses this one is named for a PEAK shear stress, and a
+    peak of -18.9 MPa is not a stress. Before this, a negative torque came back as a
+    negative stress, which then divides into a negative safety factor — a verdict that
+    reads as a failure while the number behind it is not a stress at all.
+
+    The twist functions deliberately do NOT use this: a reversed torque twists the shaft
+    the other way, and that sign is the answer, not noise. The module's inverse,
+    `shaft_diameter_for_torque`, is stricter still and refuses a negative torque outright;
+    a refusal is a missing answer rather than a wrong one, so it is left as it stands.
     """
-    if torque.magnitude == 0:
-        raise _torsion_refusal(
-            "torque is zero: there is no torsional stress or twist to report. A load case "
-            "that does not twist the shaft has nothing to evaluate.",
-            subject="torque",
-            source=_SHAFT_LOAD_SOURCE,
-        )
+    return Quantity(magnitude=abs(torque.magnitude), unit=torque.unit)
 
 
 def _as_quantity(pint_value, unit: str) -> Quantity:
@@ -248,6 +249,7 @@ def shaft_torsional_stress(*, torque: Quantity, diameter: Quantity) -> Quantity:
     the peak shear stress as a pressure.
     """
     _require(torque, "[force] * [length]", "torque")
+    torque = _torque_magnitude(torque)
     _require(diameter, "[length]", "diameter")
     _require_positive(diameter, "diameter")
     d = diameter.pint
@@ -603,6 +605,7 @@ def hollow_shaft_torsional_stress(
     ``outer_diameter``. Returns the peak shear stress as a pressure.
     """
     _require(torque, "[force] * [length]", "torque")
+    torque = _torque_magnitude(torque)
     j = polar_second_moment_hollow(
         outer_diameter=outer_diameter, inner_diameter=inner_diameter
     ).pint
@@ -747,6 +750,7 @@ def rectangular_tube_torsional_stress(
     shear stress as a pressure; every quantity is dimension-checked.
     """
     _require(torque, "[force] * [length]", "torque")
+    torque = _torque_magnitude(torque)
     area = rectangular_tube_enclosed_area(
         width=width, height=height, wall_thickness=wall_thickness
     ).pint
@@ -899,6 +903,7 @@ def thin_open_strip_torsional_stress(
     the shear stress as a pressure; every quantity is dimension-checked.
     """
     _require(torque, "[force] * [length]", "torque")
+    torque = _torque_magnitude(torque)
     b, t = _thin_open_strip_dims(width, thickness)
     j = Quantity(magnitude=b * t**3 / 3, unit="mm**4").pint
     stress = torque.pint * thickness.pint / j
@@ -1023,6 +1028,7 @@ def rectangular_bar_torsional_stress(
     peak shear stress in MPa.
     """
     _require(torque, "[force] * [length]", "torque")
+    torque = _torque_magnitude(torque)
     a_mm, b_mm = _rectangular_bar_sides(width, thickness)
     a = a_mm / 1000.0  # m
     b = b_mm / 1000.0
@@ -1065,6 +1071,7 @@ def elliptical_bar_torsional_stress(
     shear stress in MPa.
     """
     _require(torque, "[force] * [length]", "torque")
+    torque = _torque_magnitude(torque)
     a, b = _elliptical_axes(semi_major_axis, semi_minor_axis)
     t = torque.to("N*mm").magnitude
     return Quantity(magnitude=2.0 * t / (pi * a * b**2), unit="MPa")
@@ -1130,6 +1137,7 @@ def triangular_bar_torsional_stress(*, torque: Quantity, side_length: Quantity) 
     stress in MPa.
     """
     _require(torque, "[force] * [length]", "torque")
+    torque = _torque_magnitude(torque)
     s = _triangle_side(side_length)
     t = torque.to("N*mm").magnitude
     return Quantity(magnitude=20.0 * t / s**3, unit="MPa")
@@ -1184,6 +1192,7 @@ def thin_closed_tube_torsional_stress(
     wall shear stress in MPa.
     """
     _require(torque, "[force] * [length]", "torque")
+    torque = _torque_magnitude(torque)
     _require(enclosed_area, "[length]**2", "enclosed_area")
     _require(wall_thickness, "[length]", "wall_thickness")
     am = enclosed_area.to("mm**2").magnitude

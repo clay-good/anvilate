@@ -1205,3 +1205,69 @@ sources whose answer is known: a planted constant nothing touches is found, and 
 read — in the module, by an import, under an alias, and through the module object — are not.
 Both ends were then proved on the real tree, by adding a leftover and by reading a listed
 constant inside an existing function.
+
+## A property is not a load
+
+A load has a sign, and often a meaning for it: a compressive axial force, a reversed torque,
+an attractive charge. A **property** does not. So `negate one argument and see what happens`
+is two questions, not one, and the second has a right answer independent of the subject: a
+negative modulus is not a softer material.
+
+Negating one argument at a time across every public analysis function the guard-sweep harness
+can reach — 3,111 arguments — sorts into four answers: 2,817 refused, **127 negated**, 107
+changed some other way, and 59 came back unchanged. The 127 are not all wrong. `coulomb_force`
+with one charge negated is an attractive force and the sign is the answer;
+`buck_output_voltage` and `capacitor_charge` are the same. That is the measurement, and it is
+left as one: deciding per function whether an answer should carry a load's sign is design, not
+a defect.
+
+**Inside it is a class with no judgment in it.** Nineteen arguments that name a material
+property took a negative value, and what came back was worse than a sign error:
+
+| function | property | answer |
+| --- | --- | --- |
+| `critical_crack_length` | `fracture_toughness` = −50 MPa·√m | **19.8944 mm**, exactly what +50 gives |
+| `cylinder_axial_buckling_stress` | `elastic_modulus` = −200 GPa | −1210 MPa critical stress |
+| `euler_buckling_load` | `elastic_modulus` < 0 | a negative critical load |
+| `yield_safety_factor` | `yield_strength` < 0 | a negative factor, which reads as a failure |
+| `sutherland_viscosity` | `reference_viscosity` < 0 | a negative viscosity at temperature |
+
+The first row is the one to look at. K is squared in the formula, so the sign does not survive
+to the answer: the function does not return something odd, it returns **the right number from
+the wrong input**, and nothing downstream can tell. A zero property is the same class — a zero
+modulus gave a critical stress of exactly 0 MPa, and a zero toughness a crack length of 0 mm.
+
+Seventeen of the nineteen are fixed here, each module gaining the `_require_positive` its
+geometry operands already had (torsion.py and beam.py took this fix for a zero diameter first).
+The two that stay are `hall_voltage` and `hall_carrier_density`: their argument is a
+`flux_density`, which matched a name pattern and is a field with a direction.
+
+[`tests/test_property_sign_sweep.py`](../tests/test_property_sign_sweep.py) holds the class
+from now on, through the same harness: every property-like argument it reaches must refuse a
+negative **and** a zero, with a remedy naming that argument. It found that far more functions
+already guarded their properties than the sweep first reported — the first draft demanded a
+remedy whose subject *is* the argument, and this package's convention is a subject that lists
+several (`"force, diameter, thickness, and elastic_modulus"`), so the gate looks for the
+argument as a word inside it. Reverting the seventeen fixes brings back 35 accepted values,
+which is how the gate was proved rather than by its green result.
+
+### One sign, two right answers
+
+The dead-constant sweep ([above](#a-constant-nobody-reads)) turned up
+`torsion._require_torque_magnitude`, a function whose docstring states a real defect —
+"`shaft_diameter_for_torque` rejects a negative torque outright; the forward functions
+accepted it and returned a negative stress or a negative twist" — and which nothing ever
+called. It was right about the defect and would have been wrong to apply as written, because
+it is keyed on `torque` and torsion answers two different questions with it:
+
+- A **peak shear stress** is a magnitude. A peak of −18.9 MPa is not a stress, and it divides
+  into a negative safety factor that reads as a failure while the number behind it is not a
+  stress at all. All eight stress functions now take the magnitude.
+- A **twist angle** is signed. A reversed torque twists the shaft the other way, and that is
+  the answer, not noise. The twist functions are left alone.
+
+`shaft_von_mises_stress` was already sign-free, because it squares the torque. The module's
+inverse stays stricter than its forward functions — it refuses a negative torque rather than
+reading its magnitude — on the grounds that a refusal is a missing answer and not a wrong one.
+The dead function's other half, a refusal of a **zero** torque, is not landed: a load case
+that does not twist the shaft has a peak shear stress of zero, and that is true.

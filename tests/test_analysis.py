@@ -2877,7 +2877,7 @@ def test_every_spring_refusal_site_is_structured():
         if isinstance(node.exc.func, ast.Name) and node.exc.func.id == "ValueError":
             unstructured.append(node.exc)
 
-    assert len(structured) == 37
+    assert len(structured) == 38
     assert unstructured == []
     for call in structured:
         assert {"subject", "source"} <= {keyword.arg for keyword in call.keywords}, call.lineno
@@ -15996,7 +15996,7 @@ def test_elastic_response_refusals_carry_structured_remedies(
     (
         ("elastic_constants", "_elastic_constants_refusal", 10),
         ("axial", "_axial_refusal", 12),
-        ("stress", "_stress_refusal", 10),
+        ("stress", "_stress_refusal", 11),
     ),
 )
 def test_every_elastic_response_refusal_site_is_structured(module_name, helper_name, site_count):
@@ -27339,7 +27339,7 @@ def test_masonry_and_prestress_refusals_carry_structured_remedies(
     ("module_name", "helper_name", "site_count"),
     (
         ("masonry", "_masonry_refusal", 11),
-        ("prestressed_concrete", "_prestress_refusal", 10),
+        ("prestressed_concrete", "_prestress_refusal", 11),
     ),
 )
 def test_every_masonry_and_prestress_refusal_site_is_structured(
@@ -45685,7 +45685,7 @@ def test_every_torsion_refusal_site_is_structured():
         if isinstance(node.exc.func, ast.Name) and node.exc.func.id == "ValueError":
             unstructured.append(node.exc)
 
-    assert len(structured) == 43
+    assert len(structured) == 42
     assert unstructured == []
     for call in structured:
         assert {"subject", "source"} <= {keyword.arg for keyword in call.keywords}, call.lineno

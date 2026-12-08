@@ -76,6 +76,7 @@ def sutherland_viscosity(
     """
     _check(temperature, "[temperature]", "temperature")
     _check(reference_viscosity, "[pressure] * [time]", "reference_viscosity")
+    _require_positive(reference_viscosity, "reference_viscosity")
     _check(reference_temperature, "[temperature]", "reference_temperature")
     _check(sutherland_constant, "[temperature]", "sutherland_constant")
     t = temperature.to("K").magnitude
@@ -117,6 +118,7 @@ def sutherland_thermal_conductivity(
     """
     _check(temperature, "[temperature]", "temperature")
     _check(reference_conductivity, "[power] / [length] / [temperature]", "reference_conductivity")
+    _require_positive(reference_conductivity, "reference_conductivity")
     _check(reference_temperature, "[temperature]", "reference_temperature")
     _check(sutherland_constant, "[temperature]", "sutherland_constant")
     t = temperature.to("K").magnitude
@@ -198,3 +200,20 @@ def _check(value: Quantity, expected: str, name: str) -> None:
     # has called this since it was written and this one, in a hundred and sixty-four, did
     # not — the same helper in two generations.
     require_finite(value, name=name)
+
+
+def _require_positive(value: Quantity, name: str) -> None:
+    """A material property has no sign convention, and zero is not a material.
+
+    A negative modulus or strength is not a softer material: it carries straight through
+    the formula and comes back as a negative critical load, a negative margin, or — where
+    the property is squared or rooted — the *same* answer as the positive value, with the
+    sign silently gone. Keyed on the parameter name so a new call site inherits it,
+    following the fix torsion.py and beam.py took for their geometry operands.
+    """
+    if value.magnitude <= 0:
+        raise _gas_transport_refusal(
+            f"{name} is a material property and must be positive; got {value}",
+            subject=name,
+            source=_gas_transport_input_source(name),
+        )

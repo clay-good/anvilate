@@ -88,7 +88,7 @@ def _listed() -> dict[tuple[str, str], str]:
         if not stripped or stripped.startswith("#"):
             continue
         where, name, kind, _what = (field.strip() for field in stripped.split("|", 3))
-        out[(where.split(":")[0], name)] = kind
+        out[(where, name)] = kind
     return out
 
 
@@ -119,17 +119,33 @@ def test_every_constant_nothing_reads_is_on_the_ledger_and_every_line_is_still_d
 
 
 def test_the_ledger_lines_point_at_the_constant_they_name():
-    """A line nothing can act on is worse than no line: the line number has to be right."""
+    """A line nothing can act on is worse than no line: the module has to assign that name.
+
+    Found in the syntax tree rather than at a pinned line. The first draft of this ledger
+    carried `module.py:line`, and the very change that wrote it inserted a helper above
+    three of the entries and invalidated them — a line-keyed census is stale as soon as
+    anything is added above it.
+    """
     for line in _LEDGER.read_text(encoding="utf-8").splitlines():
         stripped = line.strip()
         if not stripped or stripped.startswith("#"):
             continue
-        where, name, _kind, what = (field.strip() for field in stripped.split("|", 3))
-        module, _, number = where.partition(":")
-        source = (_REPO / "src" / "anvilate" / module).read_text(encoding="utf-8").splitlines()
-        assert source[int(number) - 1].startswith(f"{name} ="), (
-            f"{where} is not where {name} is assigned"
-        )
+        module, name, _kind, what = (field.strip() for field in stripped.split("|", 3))
+        path = _REPO / "src" / "anvilate" / module
+        assert path.is_file(), f"{module} is listed and does not exist"
+        assigned = {
+            target.id
+            for node in ast.parse(path.read_text(encoding="utf-8")).body
+            for target in (
+                node.targets
+                if isinstance(node, ast.Assign)
+                else [node.target]
+                if isinstance(node, ast.AnnAssign)
+                else []
+            )
+            if isinstance(target, ast.Name)
+        }
+        assert name in assigned, f"{module} does not assign {name} at module level"
         assert what, f"{name} is listed without saying what it was for"
 
 

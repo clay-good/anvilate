@@ -7,7 +7,11 @@
 # text sits beside the live ones, reads as though it were in force, and is not. Ruff does
 # not see it: F841 is local scope, and a module-level name is never "unused" to it.
 #
-# WHAT A LINE IS. `module.py:line | NAME | kind | what it was for`. The kinds:
+# WHAT A LINE IS. `module.py | NAME | kind | what it was for`. No line number: the gate
+# finds the assignment in the module's syntax tree, because a line-keyed ledger goes stale
+# on the next insertion above it — this one did, in the change that first wrote it.
+#
+# The kinds:
 #
 #   source    a refusal `source=` string nothing names. Its module refuses that input
 #             under another source, or does not refuse it yet.
@@ -28,25 +32,25 @@
 # that tracks the open-element stack, which is exact where the regex was positional) and
 # context.py's `_STEP_SUFFIXES` (the `_READ` table carries every suffix and what it reads).
 
-analysis/aluminum.py:53 | _ALUMINUM_SCREEN_SOURCE | source | the completed ADM calculation, beside the two sibling sources the module does name
-analysis/en1993_bolts.py:234 | _PRELOADED | rule | EN 1993-1-8's categories B, C and E require a preloaded bolt, and so a class 8.8 or 10.9 one. Nothing applies it: no function in the module takes both a category and a bolt class, so a category C connection screened with a class 4.6 preload the caller computed elsewhere is not refused
-analysis/fracture.py:646 | _CLAUSE_NEWMAN_RAJU | citation | NASA TM 85793's surface-crack solution. `surface_flaw_stress_intensity` returns a quantity, and the entry that consumes it cites the FAD clause
-analysis/fracture.py:648 | _CLAUSE_REFERENCE_STRESS | citation | BS 7910 Annex P local collapse; the same shape as the line above
-analysis/pressure_vessel.py:903 | _CLAUSE_B313_MITER | citation | B31.3 §304.2.3. `asme_b313_miter_bend_pressure` answers with a pressure and builds no entry to carry it
-assembly.py:52 | _GEOMETRY_SOURCE | source | the part's CAD geometry and spec, beside two sibling sources the module does name
-cli.py:3800 | _VIEWS | table | a fourth copy of the view names; geometry.py declares them as a Literal in four places and the sheet reads them from there
-drivetrain.py:1348 | _CURVE_CITATION | citation | the superposed elastic curve `solve_shaft_curve` evaluates, which answers with a ShaftCurve rather than a cited entry
-export/fcf.py:47 | _DRAWING_LAYOUT_SOURCE | source | the sheet layout the frame is placed on
-export/qif.py:87 | _QIF_DOCUMENT_SOURCE | source | the QIF Results document as written by the exporter
-geometry.py:47 | _SPEC_SOURCE | source | the audited spec and its export authorization
-keepouts.py:48 | _NEIGHBOUR_SOURCE | source | the neighbouring parts and their clearances
-keepouts.py:49 | _BUILT_PART_SOURCE | source | the part's built geometry
-keepouts.py:50 | _EXPORT_GATE_SOURCE | source | the authorization authorize_export issued; the module names only _KEEPOUT_DECLARATION_SOURCE
-loads.py:35 | _SEISMIC_SOURCE | source | the site's seismic parameters
-loads.py:36 | _CAPACITY_SOURCE | source | the member capacity and required factor; the module names the load-case and combination sources
-mcp.py:69 | _REQUEST_SOURCE | source | the client's JSON-RPC request as sent over stdio
-product_screening.py:1749 | _FRAME_SPLIT_SOURCE | source | the declared frame and the reactions its solve produced
-specbench.py:37 | _MATERIALS_SOURCE | source | the bundled materials database's names
-standards/pipe.py:36 | _SIZE_SOURCE | source | the line list's nominal size and schedule
-standards/profiles.py:37 | _DESIGNATION_SOURCE | source | the member schedule's designation
-standards/profiles.py:38 | _AISC_SOURCE | source | the pinned AISC Shapes Database workbook
+analysis/aluminum.py | _ALUMINUM_SCREEN_SOURCE | source | the completed ADM calculation, beside the two sibling sources the module does name
+analysis/en1993_bolts.py | _PRELOADED | rule | EN 1993-1-8's categories B, C and E require a preloaded bolt, and so a class 8.8 or 10.9 one. Nothing applies it: no function in the module takes both a category and a bolt class, so a category C connection screened with a class 4.6 preload the caller computed elsewhere is not refused
+analysis/fracture.py | _CLAUSE_NEWMAN_RAJU | citation | NASA TM 85793's surface-crack solution. `surface_flaw_stress_intensity` returns a quantity, and the entry that consumes it cites the FAD clause
+analysis/fracture.py | _CLAUSE_REFERENCE_STRESS | citation | BS 7910 Annex P local collapse; the same shape as the line above
+analysis/pressure_vessel.py | _CLAUSE_B313_MITER | citation | B31.3 §304.2.3. `asme_b313_miter_bend_pressure` answers with a pressure and builds no entry to carry it
+assembly.py | _GEOMETRY_SOURCE | source | the part's CAD geometry and spec, beside two sibling sources the module does name
+cli.py | _VIEWS | table | a fourth copy of the view names; geometry.py declares them as a Literal in four places and the sheet reads them from there
+drivetrain.py | _CURVE_CITATION | citation | the superposed elastic curve `solve_shaft_curve` evaluates, which answers with a ShaftCurve rather than a cited entry
+export/fcf.py | _DRAWING_LAYOUT_SOURCE | source | the sheet layout the frame is placed on
+export/qif.py | _QIF_DOCUMENT_SOURCE | source | the QIF Results document as written by the exporter
+geometry.py | _SPEC_SOURCE | source | the audited spec and its export authorization
+keepouts.py | _NEIGHBOUR_SOURCE | source | the neighbouring parts and their clearances
+keepouts.py | _BUILT_PART_SOURCE | source | the part's built geometry
+keepouts.py | _EXPORT_GATE_SOURCE | source | the authorization authorize_export issued; the module names only _KEEPOUT_DECLARATION_SOURCE
+loads.py | _SEISMIC_SOURCE | source | the site's seismic parameters
+loads.py | _CAPACITY_SOURCE | source | the member capacity and required factor; the module names the load-case and combination sources
+mcp.py | _REQUEST_SOURCE | source | the client's JSON-RPC request as sent over stdio
+product_screening.py | _FRAME_SPLIT_SOURCE | source | the declared frame and the reactions its solve produced
+specbench.py | _MATERIALS_SOURCE | source | the bundled materials database's names
+standards/pipe.py | _SIZE_SOURCE | source | the line list's nominal size and schedule
+standards/profiles.py | _DESIGNATION_SOURCE | source | the member schedule's designation
+standards/profiles.py | _AISC_SOURCE | source | the pinned AISC Shapes Database workbook

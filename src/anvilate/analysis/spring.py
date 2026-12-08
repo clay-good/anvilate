@@ -106,6 +106,23 @@ def _require(value: Quantity, expected: str, name: str) -> None:
     require_finite(value, name=name)
 
 
+def _require_positive(value: Quantity, name: str) -> None:
+    """A material property has no sign convention, and zero is not a material.
+
+    A negative modulus or strength is not a softer material: it carries straight through
+    the formula and comes back as a negative critical load, a negative margin, or — where
+    the property is squared or rooted — the *same* answer as the positive value, with the
+    sign silently gone. Keyed on the parameter name so a new call site inherits it,
+    following the fix torsion.py and beam.py took for their geometry operands.
+    """
+    if value.magnitude <= 0:
+        raise _spring_refusal(
+            f"{name} is a material property and must be positive; got {value}",
+            subject=name,
+            source=_spring_input_source(name),
+        )
+
+
 def spring_index(*, mean_coil_diameter: Quantity, wire_diameter: Quantity) -> float:
     """The spring index C = D/d (mean coil diameter over wire diameter).
 
@@ -611,6 +628,7 @@ def leaf_spring_rate(
     ``length`` L as in :func:`leaf_spring_stress`. Returns the rate in N/mm.
     """
     _require(elastic_modulus, "[pressure]", "elastic_modulus")
+    _require_positive(elastic_modulus, "elastic_modulus")
     ell, nb, t = _leaf_geometry(length, num_leaves, leaf_width, leaf_thickness)
     e = elastic_modulus.to("MPa").magnitude
     return Quantity(magnitude=e * nb * t**3 / (6.0 * ell**3), unit="N/mm")
@@ -797,6 +815,7 @@ def spiral_spring_rate(
     b, t = _spiral_strip(width, thickness)
     _require(developed_length, "[length]", "developed_length")
     _require(elastic_modulus, "[pressure]", "elastic_modulus")
+    _require_positive(elastic_modulus, "elastic_modulus")
     length = developed_length.to("mm").magnitude
     e = elastic_modulus.to("MPa").magnitude
     if length <= 0:

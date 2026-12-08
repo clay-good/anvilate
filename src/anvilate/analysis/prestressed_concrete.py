@@ -209,6 +209,7 @@ def prestress_cracking_moment(
     _check(tendon_eccentricity, "[length]", "tendon_eccentricity")
     _check(section_modulus, "[length]**3", "section_modulus")
     _check(modulus_of_rupture, "[pressure]", "modulus_of_rupture")
+    _require_positive(modulus_of_rupture, "modulus_of_rupture")
     a = area.to("m**2").magnitude
     if a <= 0:
         raise _prestress_refusal(
@@ -247,3 +248,20 @@ def _check(value: Quantity, expected: str, name: str) -> None:
     # has called this since it was written and this one, in a hundred and sixty-four, did
     # not — the same helper in two generations.
     require_finite(value, name=name)
+
+
+def _require_positive(value: Quantity, name: str) -> None:
+    """A material property has no sign convention, and zero is not a material.
+
+    A negative modulus or strength is not a softer material: it carries straight through
+    the formula and comes back as a negative critical load, a negative margin, or — where
+    the property is squared or rooted — the *same* answer as the positive value, with the
+    sign silently gone. Keyed on the parameter name so a new call site inherits it,
+    following the fix torsion.py and beam.py took for their geometry operands.
+    """
+    if value.magnitude <= 0:
+        raise _prestress_refusal(
+            f"{name} is a material property and must be positive; got {value}",
+            subject=name,
+            source=_prestress_input_source(name),
+        )
