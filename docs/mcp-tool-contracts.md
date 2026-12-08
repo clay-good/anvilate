@@ -252,7 +252,7 @@ content reach the same verdict.
 
 `run_validation` answers with a scorecard — see [screening a spec](spec-screening.md) for
 what a Design Spec can and cannot be screened on — and with `next`, the ordered steps the
-card calls for ([next-steps 1.0.0](api/schemas/next-steps.schema.json)). Each step names a
+card calls for ([next-steps 1.1.0](api/schemas/next-steps.schema.json)). Each step names a
 tool, what to pass it beside the subject, and why, by one precedence: failed checks whose
 inverse solved a value (re-validate at it), other failures (move the named parameter), tiers
 the document demands that did not run (`build_part`, `run_fea_validation`), each
@@ -277,6 +277,16 @@ states the furthest stage reached (`described`, `screened`, `simulated`, `optimi
 same pair for a combination, re-checking with `build_combination` itself and ending at
 `export_artifact` with `step`; a stage the document does not
 call for (no FEA demanded, no study declared) is *not applicable*, never reached.
+
+**A step's arguments are either the tool's own or an edit no tool takes.** Four names --
+`set`, `to`, `change`, `declare` -- are the edit to make to the document before calling the
+tool again, and a test holds them against every published tool's `inputSchema` so one can
+never collide with a real argument name. Every other key is an argument of the tool the
+step names, passed as it stands, and a test passes each one through the server's own
+argument validation. It had to be written because the only step whose arguments were
+literally passable was the only one that could not be passed: the draft export read
+`draft: "true"`, a string, and the server refused its own step with `-32602
+export_artifact.draft must be a JSON boolean; got str`.
 
 **The results that carry no card say what to do next too.** `build_part` answers with a
 B-Rep summary and no scorecard, and its one step is `run_validation`: a solid that exists

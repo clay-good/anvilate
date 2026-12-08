@@ -8,7 +8,7 @@ Depends on `add-product-structure` for the worked product. The `simulated` and
 
 - [x] 1.1 `next` on every workflow result, derived from the card by the precedence rule;
       a test walks every rule against the live tool catalog
-      (`anvilate.journey`, next-steps 1.0.0, on `run_validation`, `build_combination`, a
+      (`anvilate.journey`, next-steps 1.1.0, on `run_validation`, `build_combination`, a
       **product** result — whose card is every item's checks and the whole product's as
       one — and a **refused** call over the wire, for EVERY published tool and not only
       the five a card-derived step may name: the error builder turns the refusal's own

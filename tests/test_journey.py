@@ -12,7 +12,13 @@ from pathlib import Path
 
 import pytest
 
-from anvilate.journey import NEXT_STEP_TOOLS, NextStep, NextSteps, next_steps
+from anvilate.journey import (
+    ADVISORY_ARGUMENTS,
+    NEXT_STEP_TOOLS,
+    NextStep,
+    NextSteps,
+    next_steps,
+)
 from anvilate.refusal import RefusalError
 from anvilate.scorecard import (
     CheckStatus,
@@ -84,7 +90,8 @@ def test_nothing_holding_it_back_exports_and_the_list_is_never_empty():
     assert step.reason.startswith("every check has a verdict")
     (draft,) = next_steps(Scorecard(entries=(_passing(), _unrun("constraint max_mass"))))
     assert draft.tool == "export_artifact" and "as a draft" in draft.reason
-    assert dict(draft.arguments) == {"format": "review_package", "draft": "true"}
+    # `True`, not `"true"`: this argument is passed to the tool as it stands.
+    assert dict(draft.arguments) == {"format": "review_package", "draft": True}
     assert next_steps(Scorecard())  # an empty card still has a step
 
 
@@ -407,3 +414,76 @@ def test_a_draft_package_carries_what_forced_the_draft(monkeypatch, tmp_path):
     whole = _export_artifact({"subject": _screened("padeye.spec.yaml"),
                               "format": "review_package"})  # fmt: skip
     assert whole["draft"] is False and "next" not in whole
+
+
+def _every_step_shape() -> list[NextStep]:
+    """One of every step any derivation in the module can produce."""
+    from anvilate.journey import steps_after_build, steps_after_refusal
+
+    held = Scorecard(entries=(_passing(), _unrun("constraint max_mass", "constraint.max_mass")))
+    return [
+        *next_steps(Scorecard(entries=(_failing("upright bending", value=7.4),))),
+        *next_steps(Scorecard(entries=(_failing("bolt bearing", value=None),))),
+        *next_steps(Scorecard(entries=(_passing(), _unrun("T3 FEA")))),
+        *next_steps(held),
+        *next_steps(Scorecard(entries=(_passing(),))),
+        # Unevaluated, and nothing declared can mend it: the draft package.
+        *next_steps(Scorecard(entries=(_passing(), _unrun("constraint max_mass")))),
+        *next_steps(
+            Scorecard(entries=(_passing(),)), tool="build_combination", export_format="step"
+        ),  # fmt: skip
+        *next_steps(held, tool="build_combination", export_format="step"),
+        *steps_after_build(),
+        *steps_after_refusal("describe_part", ("declare `element_type`",)),
+    ]
+
+
+def test_a_steps_arguments_are_either_the_tools_own_or_an_edit_no_tool_takes():
+    """The typed steps exist so an agent never has to parse the message. So the arguments
+    a step carries have to be ones the tool it names will actually accept.
+
+    They were not. `export_artifact(format=review_package, draft=true)` is the one step
+    whose arguments are literally passable, and the value was the STRING "true" because
+    the field held strings: passed as it stands, over the wire, the server refused its own
+    step with `-32602 export_artifact.draft must be a JSON boolean; got str`.
+
+    This holds both halves at once. A key a tool publishes must carry a value that tool's
+    own argument validation accepts; every other key must be one of the four advisory
+    names, which are the edit to make to the document and which no tool publishes -- so
+    the two cannot be confused, however a reader guesses.
+    """
+    from anvilate.mcp import _argument_issues, tool_catalog
+
+    published = {tool.name: tool for tool in tool_catalog()}
+    for name, tool in published.items():
+        taken = set(tool.input_schema.get("properties", {}))
+        assert not (taken & ADVISORY_ARGUMENTS), (name, taken & ADVISORY_ARGUMENTS)
+    seen: set[str] = set()
+    for step in _every_step_shape():
+        tool = published[step.tool]
+        literal = {k: v for k, v in step.arguments.items() if k not in ADVISORY_ARGUMENTS}
+        advisory = set(step.arguments) - set(literal)
+        seen |= set(step.arguments)
+        assert not (literal and advisory), f"{step} mixes an edit with real arguments"
+        if not literal:
+            continue
+        required = {
+            key: _required_value(schema)
+            for key, schema in tool.input_schema.get("properties", {}).items()
+            if key in tool.input_schema.get("required", ()) and key not in literal
+        }
+        issues = [
+            issue
+            for issue in _argument_issues(tool, {**required, **literal})
+            if not issue.startswith(tuple(f"{step.tool}.{key}" for key in required))
+        ]
+        assert not issues, f"{step} would be refused: {issues}"
+    assert ADVISORY_ARGUMENTS <= seen, ADVISORY_ARGUMENTS - seen
+    assert "format" in seen and "draft" in seen
+
+
+def _required_value(schema: dict) -> object:
+    """A stand-in for an argument the step does not speak to, so the step's own keys are
+    what the validation is reading."""
+    kinds = {"object": {}, "array": [], "string": "x", "boolean": True, "number": 1, "integer": 1}
+    return kinds.get(schema.get("type"), {})

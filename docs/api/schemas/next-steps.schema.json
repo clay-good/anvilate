@@ -2,7 +2,7 @@
   "$defs": {
     "NextStep": {
       "additionalProperties": false,
-      "description": "One step: the tool to call, what to pass it beyond the subject, and why.",
+      "description": "One step: the tool to call, what to pass it beyond the subject, and why.\n\n``arguments`` is either the tool's own arguments, passed as they stand, or the edit to\nmake to the document first, under one of :data:`ADVISORY_ARGUMENTS`. The distinction is\nload-bearing, so the values are JSON values and not only strings: the export step used\nto read ``draft=\"true\"``, and an agent that passed the step's arguments to the tool\nthey name -- the one thing the typed steps exist for -- was refused with\n``-32602 export_artifact.draft must be a JSON boolean; got str``. The only step whose\narguments were literally passable was the only one that could not be passed.",
       "properties": {
         "arguments": {
           "additionalProperties": true,
@@ -26,7 +26,7 @@
       "type": "object"
     }
   },
-  "$id": "urn:anvilate:schema:next-steps:1.0.0",
+  "$id": "urn:anvilate:schema:next-steps:1.1.0",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
   "description": "Anvilate next steps: the ordered steps a workflow result calls for, each naming the tool to call, what to pass it beside the subject, and why, derived from the result alone by a fixed precedence (a refusal's remedies, failed checks with a solved repair, other failures, tiers demanded and not run, missing declarations, then export). Generated from anvilate.journey.NextSteps.",
@@ -45,5 +45,5 @@
   ],
   "title": "NextSteps",
   "type": "object",
-  "x-anvilate-version": "1.0.0"
+  "x-anvilate-version": "1.1.0"
 }

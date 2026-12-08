@@ -984,6 +984,7 @@ journey.write_review_package
 journey.package_standing
 journey.steps_after_refusal
 journey.steps_after_build
+journey.ADVISORY_ARGUMENTS
 capabilities.Capability
 capabilities.CAPABILITIES
 capabilities.capability

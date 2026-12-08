@@ -53,6 +53,7 @@ __all__ = [
     "next_steps",
     "steps_after_refusal",
     "steps_after_build",
+    "ADVISORY_ARGUMENTS",
 ]
 
 #: Every tool a step may name. A test holds each against the server's published catalog.
@@ -77,13 +78,29 @@ class _JourneyInputError(RefusalError, ValueError):
     """A next-step input that cannot be used without correction."""
 
 
+#: The argument names a step uses for an EDIT the caller makes to the document, which no
+#: tool takes as an argument of its own. Every other key a step carries is a real argument
+#: of the tool it names, passed as it stands. The two can never be confused, because a test
+#: holds these names against every published tool's input schema and fails if one collides.
+ADVISORY_ARGUMENTS = frozenset({"set", "to", "change", "declare"})
+
+
 class NextStep(StatableModel):
-    """One step: the tool to call, what to pass it beyond the subject, and why."""
+    """One step: the tool to call, what to pass it beyond the subject, and why.
+
+    ``arguments`` is either the tool's own arguments, passed as they stand, or the edit to
+    make to the document first, under one of :data:`ADVISORY_ARGUMENTS`. The distinction is
+    load-bearing, so the values are JSON values and not only strings: the export step used
+    to read ``draft="true"``, and an agent that passed the step's arguments to the tool
+    they name -- the one thing the typed steps exist for -- was refused with
+    ``-32602 export_artifact.draft must be a JSON boolean; got str``. The only step whose
+    arguments were literally passable was the only one that could not be passed.
+    """
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     tool: Named
-    arguments: FrozenMap[str, str] = Field(default_factory=lambda: EMPTY_MAP)
+    arguments: FrozenMap[str, str | bool] = Field(default_factory=lambda: EMPTY_MAP)
     reason: Named
 
     def __str__(self) -> str:
@@ -233,9 +250,9 @@ def next_steps(
         reason = ("every check has a verdict; write the review package" if not silent
                   else f"nothing here can supply what {', '.join(silent)} need; write the "
                        "review package as a draft, those checks marked not evaluated")  # fmt: skip
-        arguments = {"format": export_format}
+        arguments: dict[str, str | bool] = {"format": export_format}
         if silent and export_format == "review_package":
-            arguments["draft"] = "true"
+            arguments["draft"] = True
         steps.append(NextStep(tool="export_artifact", arguments=arguments, reason=reason))
     return tuple(steps)
 
