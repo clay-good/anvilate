@@ -1510,3 +1510,47 @@ exactly where the cap was hiding. Five mutations prove the gate: each of the two
 back, two solves made 5% short — the one case the existing value sweep already covered, so
 that the new gate is known to subsume it rather than assumed to — and the all-together
 fallback switched off.
+
+## One card, two values for one field
+
+The round trip above asks whether each hint lands its own check when it is **the only edit
+made**. That is not the question a caller asks. An agent holding a failing card applies the
+repairs it was given, and `repair_hints()` is one hint per *check* — so a 10 mm cover plate
+failing bending and flatness at once hands back 28.6 mm and 13.2 mm of the same
+`thickness`. Whichever the caller writes last, the other check is still failing, and every
+test on both values passes, because each value is a correct solve of its own check.
+
+Grouping the corpus's hints by `(element, parameter)` found ten pairs doing it: the lifting
+lug, the bolted splice, the gear mesh, the transmission shaft, the guardrail, the shaft key,
+the ventilation zone and the cover plate. It is the same lens as the sign census two
+sections up — a page the library already produces, asked a *second* question by joining it
+with itself.
+
+The resolution is `Scorecard.governing_repairs()`: one repair per parameter, the largest
+value where the direction is to increase and the smallest where it is to decrease. A
+directional hint governs over a solved one on the same parameter, because it is the
+statement that no single value reaches the margin and a value beside it would contradict
+that. 32 multi-lever cards over 13 element types then clear every failing check whose lever
+the set carried a value for.
+
+Two survive it, and both are real couplings rather than wrong solves:
+
+- **Pulled both ways.** A compression spring's `solid-height clearance` wants a longer
+  `free_length` and its `lateral buckling` a shorter one. The spring's own hint already said
+  so in words — "against which the clearance check pulls the other way" — and nothing on the
+  card carried it. There is no governing value, so the parameter is named as contested and
+  no hint for it is returned: the pair is reported apart from the repairs for the same reason
+  `completeness()` reports its two counts apart.
+- **A repair the other repair undoes.** A lighting installation solves
+  `input_watts_per_luminaire` down to 5.87 W, which lands the margin exactly — at the
+  declared count of 20 luminaires. The illuminance check on the same card asks for 114 of
+  them, and the density is count × watts ÷ area, so applying both leaves 1.05 against a
+  required 6. Making one check's lever depend on another check's repair is a design change,
+  not a fix.
+
+Both are in [`docs/api/coupled-repairs.txt`](api/coupled-repairs.txt), which the gate reads
+both ways: an unlisted coupling fails, and so does a listed one that no longer couples. Each
+reason has to name the two checks by the names that appear on the card, because a coupling
+between two checks explained in terms of one explains nothing. Six mutations prove it,
+including the governing pick swapped for the first hint, `max` swapped for `min`, and a
+contested parameter handed a value anyway.

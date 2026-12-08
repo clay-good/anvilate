@@ -1072,8 +1072,55 @@ class Scorecard(ItemCollection, StatableModel):
         return (len(self.not_evaluated()), len(self.out_of_depth()))
 
     def repair_hints(self) -> tuple[RepairHint, ...]:
-        """The repair hints carried by failing checks — the actionable feedback."""
+        """The repair hints carried by failing checks — the actionable feedback.
+
+        One hint PER CHECK. Two checks on one element can name the same parameter with
+        different values, and this hands the caller both: see :meth:`governing_repairs`
+        for the set to apply.
+        """
         return tuple(e.repair_hint for e in self.entries if e.repair_hint is not None)
+
+    def governing_repairs(self) -> tuple[tuple[RepairHint, ...], tuple[str, ...]]:
+        """``(one repair per parameter, the parameters this card pulls both ways)``.
+
+        :meth:`repair_hints` is per CHECK, and a caller who applies it entry by entry can
+        undo its own repair. A cover plate 10 mm thick failed bending and flatness at once
+        and asked for 28.6 mm and 13.2 mm of the SAME ``thickness``; whichever the caller
+        wrote last, the other check was still failing. The lifting lug, the bolted splice,
+        the gear mesh, the shaft, the guardrail and the ventilation zone all do it. The
+        governing value is the one that satisfies both: the largest where the direction is
+        to increase, the smallest where it is to decrease.
+
+        A directional hint on a parameter governs over any solved one on it. It is the
+        statement that no single value reaches the margin, which a value beside it would
+        contradict.
+
+        A parameter two checks pull in OPPOSITE directions has no governing value, and
+        inventing one would be the wrong answer this library refuses to give. Its name goes
+        in the second tuple and no hint for it goes in the first. A compression spring is
+        the case: ``solid-height clearance`` wants a longer ``free_length`` and ``lateral
+        buckling`` a shorter one, and the spring's own provenance says so in words --
+        "against which the clearance check pulls the other way". Reported together and
+        never collapsed, for the reason :meth:`completeness` is: the repairs a caller can
+        act on and the conflict they must resolve are different facts.
+        """
+        grouped: dict[str, list[RepairHint]] = {}
+        for entry in self.entries:
+            if entry.repair_hint is not None:
+                grouped.setdefault(entry.repair_hint.parameter, []).append(entry.repair_hint)
+        governing: list[RepairHint] = []
+        contested: list[str] = []
+        for parameter, hints in grouped.items():
+            if len({hint.direction for hint in hints}) > 1:
+                contested.append(parameter)
+                continue
+            directional = [hint for hint in hints if hint.corrective_value is None]
+            if directional:
+                governing.append(directional[0])
+                continue
+            pick = max if hints[0].direction is Direction.INCREASE else min
+            governing.append(pick(hints, key=lambda hint: hint.corrective_value))
+        return (tuple(governing), tuple(contested))
 
     def governing(self) -> ScorecardEntry | None:
         """The check running closest to (or furthest past) its limit.

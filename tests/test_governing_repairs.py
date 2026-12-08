@@ -1,0 +1,246 @@
+"""A card's repairs, applied as a set rather than one at a time.
+
+`tests/test_repair_round_trip.py` asks whether each solved hint lands its OWN check when it
+is the only edit made, and 107 of them do. That is not the question a caller asks. An agent
+holding a failing card applies the repairs it was given, and `Scorecard.repair_hints()` is
+one hint per CHECK -- so a cover plate 10 mm thick, failing bending and flatness at once,
+hands back 28.6 mm and 13.2 mm of the same `thickness`. Whichever the caller writes last,
+the other check is still failing. Ten element/parameter pairs in the corpus do it: the
+lifting lug, the bolted splice, the gear mesh, the shaft, the guardrail, the ventilation
+zone, the shaft key and the cover plate.
+
+`Scorecard.governing_repairs()` is the set to apply, and this is its gate: for every card
+in the corpus that offers two levers, apply the governing repairs and ask the same question
+the round trip asks -- does each failing check whose lever got a value clear? 32 cards over
+13 element types, 46 repairs. Two do not, and `docs/api/coupled-repairs.txt` says why: a
+compression spring pulls one `free_length` both ways, and a lighting installation's
+power-density solve holds fixed the very luminaire count the illuminance repair moves.
+"""
+
+from __future__ import annotations
+
+import inspect
+import re
+import sys
+from pathlib import Path
+
+import pytest
+
+_REPO = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(_REPO / "tests"))
+
+_LEDGER = _REPO / "docs" / "api" / "coupled-repairs.txt"
+
+#: The required factors the sweep screens at, as the round trip does.
+_REQUIRED = (3.0, 6.0, 20.0)
+
+#: Floors, so the sweep cannot agree with itself by reaching nothing.
+_CARDS = 32
+_ELEMENTS = 13
+_REPAIRS = 46
+
+#: Every ledger entry's reason has to be a reason.
+_REASON_FLOOR = 240
+
+
+def _ledger() -> dict[tuple[str, str], str]:
+    """``(subject, lever or check) -> reason``, read from the committed page."""
+    entries: dict[tuple[str, str], str] = {}
+    key: tuple[str, str] | None = None
+    for line in _LEDGER.read_text(encoding="utf-8").splitlines():
+        if line.startswith("#") or not line.strip():
+            continue
+        if line.startswith("    "):
+            assert key is not None, f"an indented reason before any entry: {line!r}"
+            entries[key] = f"{entries[key]} {line.strip()}".strip()
+        elif line.startswith("##"):
+            key = None
+        else:
+            left, _, right = line.partition("|")
+            key = (left.strip(), right.strip())
+            entries[key] = ""
+    return entries
+
+
+def _governing_set(card, document, placer):
+    """``(document with every governing repair applied, the levers that got a value)``."""
+    moved = document
+    placed: dict[str, object] = {}
+    for hint in card.governing_repairs()[0]:
+        if hint.corrective_value is None:
+            continue
+        stepped = placer(moved, hint.parameter, hint.corrective_value, hint.unit)
+        if stepped is not None:
+            moved = stepped
+            placed[hint.parameter] = hint
+    return moved, placed
+
+
+def test_a_cards_governing_repairs_clear_every_check_they_carry_a_value_for() -> None:
+    from anvilate.scorecard import CheckStatus
+    from anvilate.screening import element_registry
+    from test_element_zero_sweep import _corpus
+    from test_repair_round_trip import _with
+
+    ledger = _ledger()
+    registry = element_registry()
+    cards = 0
+    repairs = 0
+    elements: set[str] = set()
+    contested: set[tuple[str, str]] = set()
+    unresolved: set[tuple[str, str]] = set()
+    detail: list[str] = []
+    for _label, element_type, document in _corpus():
+        model, screen = registry[element_type]
+        if "required_safety_factor" not in inspect.signature(screen).parameters:
+            continue
+        for required in _REQUIRED:
+            keywords = {"required_safety_factor": required}
+            try:
+                card = screen(model.model_validate(document), **keywords)
+            except (ValueError, LookupError):
+                continue
+            hinted = [e for e in card.entries if e.repair_hint is not None]
+            if len(hinted) < 2:
+                continue
+            for parameter in card.governing_repairs()[1]:
+                contested.add((element_type, parameter))
+            moved, placed = _governing_set(card, document, _with)
+            if not placed:
+                continue
+            cards += 1
+            elements.add(element_type)
+            try:
+                again = screen(model.model_validate(moved), **keywords)
+            except (ValueError, LookupError) as refusal:
+                unresolved.add((element_type, "the element refuses the governing set"))
+                detail.append(f"{element_type} at {required:g}: {refusal}")
+                continue
+            repairs += len(placed)
+            by_name = {e.name: e for e in again.entries}
+            for entry in hinted:
+                if entry.status is not CheckStatus.FAIL:
+                    continue
+                if entry.repair_hint.parameter not in placed:
+                    continue  # contested, or its governing hint is directional
+                after = by_name.get(entry.name)
+                if after is None or after.status is not CheckStatus.FAIL:
+                    continue
+                unresolved.add((element_type, entry.name))
+                detail.append(
+                    f"{element_type} / {entry.name} at {required:g}: "
+                    f"{entry.safety_factor:.3g} became {after.safety_factor:.3g}"
+                )
+
+    listed = set(ledger)
+    assert contested | unresolved == listed, (
+        "the ledger of couplings disagrees with the sweep.\n  measured but unlisted: "
+        f"{sorted((contested | unresolved) - listed)}\n  listed but no longer coupled: "
+        f"{sorted(listed - (contested | unresolved))}\n  measured: {sorted(detail)}\n"
+        "A card's repairs are what a caller applies. An unlisted coupling is a set of "
+        "repairs that undo each other with nothing written down; a listed one that no "
+        "longer couples is a reason that has outlived its defect -- take the line out"
+    )
+    assert cards >= _CARDS, f"only {cards} multi-lever cards were reached, under {_CARDS}"
+    assert len(elements) >= _ELEMENTS, f"only {len(elements)} element types were reached"
+    assert repairs >= _REPAIRS, f"only {repairs} governing repairs were applied"
+
+
+def test_every_coupling_in_the_ledger_names_both_checks_it_is_between() -> None:
+    """A coupling is between two checks, and a reason that names one explains nothing."""
+    ledger = _ledger()
+    assert ledger, "the ledger is empty; so is the claim this gate makes"
+    for (subject, lever), reason in sorted(ledger.items()):
+        assert len(reason) >= _REASON_FLOOR, (
+            f"{subject} | {lever}: the reason is {len(reason)} characters, under the "
+            f"{_REASON_FLOOR} this page holds. A coupling needs the two checks, the "
+            "quantity they share and what applying both leaves behind"
+        )
+        quoted = re.findall(r"`([^`]+)`", reason)
+        named = [one for one in quoted if " " in one or "-" in one]
+        assert len(named) >= 2, (
+            f"{subject} | {lever}: the reason quotes {quoted}, which does not name two "
+            "checks. Say which two pull against each other, by the names on the card"
+        )
+
+
+def test_governing_repairs_takes_the_value_that_satisfies_both() -> None:
+    """The rule, on a card built here: largest to increase, smallest to decrease."""
+    from anvilate.scorecard import CheckStatus, Direction, RepairHint, Scorecard, ScorecardEntry
+
+    def entry(name: str, hint: RepairHint) -> ScorecardEntry:
+        return ScorecardEntry.from_safety_factor(name, computed=1.0, required=2.0, repair_hint=hint)
+
+    bigger = RepairHint.solved("thickness", direction=Direction.INCREASE, value=28.0, unit="mm")
+    smaller = RepairHint.solved("thickness", direction=Direction.INCREASE, value=13.0, unit="mm")
+    card = Scorecard(entries=(entry("bending", bigger), entry("flatness", smaller)))
+    assert card.entries[0].status is CheckStatus.FAIL
+    governing, contested = card.governing_repairs()
+    assert [h.corrective_value for h in governing] == [bigger.corrective_value]
+    assert contested == ()
+
+    # Downward, the smallest value is the one that satisfies both.
+    low = RepairHint.solved("stress", direction=Direction.DECREASE, value=4.0, unit="MPa")
+    high = RepairHint.solved("stress", direction=Direction.DECREASE, value=9.0, unit="MPa")
+    down = Scorecard(entries=(entry("a", high), entry("b", low)))
+    assert [h.corrective_value for h in down.governing_repairs()[0]] == [low.corrective_value]
+
+    # A directional hint governs over a solved one: it says no single value reaches.
+    vague = RepairHint.directional("thickness", direction=Direction.INCREASE)
+    mixed = Scorecard(entries=(entry("a", bigger), entry("b", vague)))
+    assert mixed.governing_repairs()[0] == (vague,)
+
+    # Opposite directions have no governing value, and none is invented.
+    shorter = RepairHint.solved("free_length", direction=Direction.DECREASE, value=90.0, unit="mm")
+    longer = RepairHint.solved("free_length", direction=Direction.INCREASE, value=310.0, unit="mm")
+    spring = Scorecard(entries=(entry("buckling", shorter), entry("clearance", longer)))
+    assert spring.governing_repairs() == ((), ("free_length",))
+
+    # One lever each passes straight through, in the card's own reading order.
+    other = RepairHint.solved("width", direction=Direction.INCREASE, value=50.0, unit="mm")
+    plain = Scorecard(entries=(entry("a", bigger), entry("b", other)))
+    assert plain.governing_repairs() == ((bigger, other), ())
+
+
+def test_the_spring_is_the_contested_case_the_ledger_names() -> None:
+    """The real card behind the ledger's first entry, so the rule is not only synthetic."""
+    from anvilate.packs.machinery import HelicalCompressionSpring, screen_compression_spring
+
+    spring = HelicalCompressionSpring.model_validate(
+        {
+            "wire_diameter": {"magnitude": 3.0, "unit": "mm"},
+            "mean_coil_diameter": {"magnitude": 24.0, "unit": "mm"},
+            "free_length": {"magnitude": 200.0, "unit": "mm"},
+            "active_coils": 20.0,
+            "total_coils": 22.0,
+            "operating_force": {"magnitude": 120.0, "unit": "N"},
+            "allowable_shear_stress": {"magnitude": 700.0, "unit": "MPa"},
+            "shear_modulus": {"magnitude": 79.3, "unit": "GPa"},
+            "elastic_modulus": {"magnitude": 207.0, "unit": "GPa"},
+            "end_condition_constant": 0.5,
+        }
+    )
+    card = screen_compression_spring(spring, required_safety_factor=6.0)
+    pulls = {e.repair_hint.direction for e in card.entries if e.repair_hint is not None}
+    assert len(pulls) == 2, "the spring no longer pulls its free length both ways"
+    governing, contested = card.governing_repairs()
+    assert contested == ("free_length",)
+    assert all(hint.parameter != "free_length" for hint in governing)
+
+
+def test_a_card_with_no_repairs_has_no_governing_repairs() -> None:
+    from anvilate.scorecard import Scorecard, ScorecardEntry
+
+    passing = Scorecard(
+        entries=(ScorecardEntry.from_safety_factor("bending", computed=3.0, required=2.0),)
+    )
+    assert passing.repair_hints() == ()
+    assert passing.governing_repairs() == ((), ())
+
+
+@pytest.mark.parametrize("page", [_LEDGER])
+def test_the_ledger_is_committed_and_names_its_gate(page: Path) -> None:
+    text = page.read_text(encoding="utf-8")
+    assert "tests/test_governing_repairs.py" in text
+    assert f"{_CARDS} multi-lever cards" in text
+    assert f"{_ELEMENTS} element types" in text

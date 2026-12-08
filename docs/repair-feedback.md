@@ -286,6 +286,40 @@ if shift is not None:
 It returns `None` when the same check still governs or when neither card carries a
 safety-factor check — a quiet no-news, not a false alarm.
 
+## Applying a whole card
+
+`repair_hints()` is one hint **per check**, and two checks on one element can name the same
+parameter with different values. A 10 mm cover plate failing bending and flatness at once
+asks for 28.6 mm and 13.2 mm of the same `thickness`; a caller who writes them in order
+keeps whichever came last and leaves the other check failing. Ten element/parameter pairs
+in the corpus do it — the lifting lug, the bolted splice, the gear mesh, the transmission
+shaft, the guardrail, the shaft key, the ventilation zone and the cover plate.
+
+`governing_repairs()` is the set to apply:
+
+```python
+repairs, contested = card.governing_repairs()
+for hint in repairs:
+    print(hint)        # increase thickness to 28.65 mm   <- the value that satisfies both
+print(contested)       # ('free_length',)                 <- no value satisfies both
+```
+
+One repair per parameter: the largest value where the direction is to increase, the
+smallest where it is to decrease. A directional hint on a parameter governs over a solved
+one, because it is the statement that *no* single value reaches the margin and a value
+beside it would contradict that.
+
+A parameter two checks pull in opposite directions has no governing value, and the second
+tuple names it rather than inventing one. A compression spring is the case: `solid-height
+clearance` wants a longer `free_length` and `lateral buckling` a shorter one. The two are
+reported apart for the reason `completeness()` reports its two counts apart — the repairs a
+caller can act on and the conflict they have to resolve are different facts.
+
+32 multi-lever cards across 13 element types clear every check whose lever the governing
+set carried a value for. [`docs/api/coupled-repairs.txt`](api/coupled-repairs.txt) holds the
+two that survive it, each with the coupling written out, and the gate refuses an unlisted
+one as well as a listed one that no longer couples.
+
 ## In a report
 
 `CalculationReport` renders all three: an over-margin check shows its band and

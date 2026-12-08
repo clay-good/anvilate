@@ -1,0 +1,31 @@
+# Where a card's repairs do not compose, and why. The gate is tests/test_governing_repairs.py.
+#
+# `Scorecard.repair_hints()` is one hint PER CHECK, and two checks on one element can name
+# the same parameter with different values. `Scorecard.governing_repairs()` collapses those
+# to the value that satisfies both -- the largest where the direction is to increase, the
+# smallest where it is to decrease -- and 32 multi-lever cards across 13 element types then
+# clear every failing check whose lever it carried a value for.
+#
+# These are the cases that survive it. Each is a real coupling between two checks of one
+# element, not a solve that is wrong on its own: every value below lands its own check at
+# the margin when it is the only edit made.
+
+## Pulled both ways: no governing value exists
+
+helical_compression_spring | free_length
+    `solid-height clearance` wants a LONGER free length (solid height plus the required
+    multiple of the travel) and `lateral buckling` a SHORTER one (the critical deflection
+    falls as the free length grows). The spring's own hint says it in words -- "against
+    which the clearance check pulls the other way". There is no value that satisfies both,
+    so `governing_repairs()` names the parameter as contested and gives no hint for it.
+    The resolution is a different coil geometry, which is a design change and not a repair.
+
+## A repair the other repair undoes
+
+lighting_installation | lighting power density
+    `lighting power density` solves `input_watts_per_luminaire` down to 5.87 W, which lands
+    the margin exactly -- at the DECLARED count of 20 luminaires. `task illuminance` on the
+    same card asks for 114 of them, and the density is count × watts ÷ floor area, so
+    applying both leaves 1.05 against a required 6. The solve is correct and held the count
+    fixed while the other repair moved it. Making it a joint solve would make one check's
+    lever depend on another check's repair, which is the owner's call and not a fix.
