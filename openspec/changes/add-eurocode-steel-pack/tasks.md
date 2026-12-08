@@ -138,7 +138,16 @@ Depends on `add-standards-effectivity` (design basis and edition) and
       imperfection factor to the two decimals its own table publishes, so the curve
       constants are pinned by value separately. Found by mutating the table and watching
       every worked row go on passing.)
-- [ ] 4.2 Shared limit states registered once with both code implementations
+- [x] 4.2 Shared limit states registered once with both code implementations
+      (as a `phenomenon` on each entry, not as one entry with two implementations: the two
+      codes are different methods, so merging them would be the duplicate-implementation
+      case `LimitState.implementation` exists to refuse. `phenomena()` reads the pairings
+      out — five are answered in both codes — and `one_sided()` reads the other half off
+      the registry, every entry that names no phenomenon, so the gap cannot be misdeclared.
+      `docs/api/shared-limit-states.txt`, written by `tools/audit/limit_states.py` and held
+      exact, is the page; the gates refuse a phenomenon only one entry names and one whose
+      entries are all from a single screen. The asymmetry it exposes is pinned by name:
+      this pack screens lateral-torsional buckling and the AISC beam screen does not)
 - [ ] 4.3 Sample specs: a base plate, a gusset and a beam under a Eurocode design basis
       (the **beam's screen** is built: `packs.eurocode.screen_eurocode_beam`, the
       `eurocode_beam` element, with class, shear, bending and the general lateral-torsional

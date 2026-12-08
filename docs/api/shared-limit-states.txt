@@ -1,0 +1,67 @@
+# Which codes this library answers each shared failure in, and where only one does.
+# Written by tools/audit/limit_states.py; the gate is in tests/test_limit_states.py.
+#
+# A design code is a method, not a failure. AISC 360 and EN 1993-1-1 both answer 'a flexural
+# member reaching its bending resistance', by different equations with different partial
+# factors, so they are two entries in the registry and must stay two. Each names the
+# phenomenon, and these are those names read out.
+#
+# 5 shared phenomena; 21 limit states of steel, eurocode that only one code here answers.
+
+## Answered in more than one code
+
+compressed_wall_local_buckling
+      eurocode.beam_section_class  —  a rolled beam's compressed part buckling locally before the section reaches the moment its modulus promises
+      eurocode.column_section_class  —  a column's compressed plate buckling locally before the cross-section reaches the squash load
+      eurocode.hollow_section_class  —  a hollow section's compressed wall buckling locally before the section reaches the moment its modulus promises
+      steel.hollow_beam_wall_local_buckling  —  the wall of a round tube or box beam buckling locally before the section yields
+      steel.hollow_wall_slender_in_compression  —  the wall of a hollow compression member buckling before the member does
+
+compression_and_bending_interaction
+      eurocode.beam_column_interaction_major  —  a beam-column failing the combined axial-and-bending interaction about its major (y-y) axis
+      eurocode.beam_column_interaction_minor  —  a beam-column failing the combined axial-and-bending interaction about its minor (z-z) axis
+      steel.beam_column_interaction  —  a member failing under axial load and bending together (AISC §H1.1)
+
+compression_member_flexural_buckling
+      eurocode.column_major_axis_buckling  —  a column buckling in flexure about its major (y-y) axis
+      eurocode.column_minor_axis_buckling  —  a column buckling in flexure about its minor (z-z) axis
+      steel.column_flexural_buckling  —  a compression member buckling in flexure on the AISC §E3 column curve
+
+member_bending_resistance
+      eurocode.beam_bending  —  a rolled beam's cross-section reaching its bending resistance, reduced for shear
+      eurocode.hollow_bending  —  a hollow section's cross-section reaching its bending resistance
+      steel.beam_bending  —  a beam yielding in bending
+
+member_shear_yielding
+      eurocode.beam_shear  —  a rolled beam's web yielding in shear under the design shear
+      eurocode.hollow_shear  —  a hollow section's walls yielding in shear under the design shear
+      steel.beam_shear  —  a beam web yielding in shear
+
+## Answered in one code only
+#
+# A statement about this library, never about the codes: EN 1993-1-1 and AISC 360
+# both have a lateral-torsional buckling clause, and only one of them is screened
+# here. A line leaves this list by being answered in the other code, never by being
+# given a phenomenon nothing else names — the registry refuses that.
+
+eurocode.beam_lateral_torsional_buckling  —  a rolled beam's compression flange buckling sideways, with the section twisting
+eurocode.column_compression  —  a column's cross-section yielding under the design axial force
+steel.base_plate_bearing  —  concrete under a column base plate crushing, at AISC §J8's unconfined 0.85·f′c
+steel.base_plate_bending  —  a column base plate yielding in cantilever bending beyond the column
+steel.beam_column_tension_interaction  —  a member failing under net tension and bending together (AISC §H1.2)
+steel.beam_deflection  —  a beam deflecting past its serviceability limit
+steel.beam_resonance  —  a beam's fundamental frequency falling near an excitation
+steel.block_shear  —  a connection tearing out along a combined shear and tension path
+steel.bolt_combined  —  a bolt failing under tension and shear together
+steel.bolt_hole_bearing  —  a connected plate deforming in bearing at its bolt holes
+steel.bolt_shear  —  a bolt shearing across its shank
+steel.bolt_tear_out  —  a bolt tearing out through the plate edge beyond its hole
+steel.bolt_tension  —  a bolt failing in tension
+steel.connection_shear_rupture  —  a connection element rupturing in shear on its net section
+steel.connection_shear_yielding  —  a connection element yielding in shear on its gross section
+steel.fillet_weld_shear  —  a fillet weld rupturing in shear through its throat
+steel.lug_net_tension  —  a lifting lug yielding in tension across the net section beside its pin hole
+steel.lug_pin_bearing  —  a lifting lug yielding in bearing against its pin
+steel.open_beam_twist  —  an open-section beam rotating under a load that misses its shear centre
+steel.tension_gross_yielding  —  a tension member yielding along its gross section
+steel.tension_net_rupture  —  a tension member rupturing across its net section

@@ -374,6 +374,13 @@ yields at 335 MPa, not 355. The beam screen takes `grade="S355"` instead of a ra
 `yield_strength` and reads f_y at the profile's own flange thickness; the card says which grade
 and thickness it read.
 
+Where this pack and the AISC one answer the same failure, the pairing is recorded in the
+limit-state registry and read out in
+[`docs/api/shared-limit-states.txt`](api/shared-limit-states.txt): five phenomena are
+answered in both, and the rest are screened in one code only — including this pack's
+lateral-torsional buckling, which the AISC beam screen has no entry for. The page is read
+off the registry, so it is the coverage claim rather than a description of one.
+
 Not implemented: §6.3.3's Method 1 (Annex A), the beam screen on sections other than IPE, HEA,
 HEB and HEM, and screens for anything but a beam. The beam's entries cite
 EN 1993-1-1:2005, so a design basis can be compared against that edition. The screen does not

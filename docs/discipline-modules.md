@@ -147,6 +147,33 @@ and three gates key on it:
 | Registry | An id is registered twice (naming both implementations), a check is bound to two ids, or two screens share an id without naming the one implementation they call. |
 | Composition (`tests/test_limit_states.py`) | A screen evaluating a shared limit state does not call its named implementation. The check reads the screen's own call graph and the symbol's identity, so a same-named local function does not count. |
 | Emission (`tests/conftest.py`) | A module check the suite built resolves to no registered limit state. On a full run, it also fails when a registered check was never emitted. |
+| Pairing (`tests/test_limit_states.py`) | A phenomenon only one limit state names, or one whose limit states all come from a single screen — neither is two codes answering one failure — or a stale [`docs/api/shared-limit-states.txt`](api/shared-limit-states.txt). |
+
+### Two codes answering one failure
+
+A design code is a method, not a failure. AISC §F2 and EN 1993-1-1 §6.2.5 both answer *a
+flexural member reaching its bending resistance*, by different equations with different
+partial factors — so they are two limit states by the rule above, and they have to stay
+two: one entry naming both screens would be one entry with two implementations, which is
+what `implementation` exists to refuse.
+
+The pairing is recorded beside that rule instead. Each entry may name the code-independent
+`phenomenon` it answers, and `DEFAULT_LIMIT_STATES.phenomena()` reads them out:
+
+```python
+from anvilate.limit_states import DEFAULT_LIMIT_STATES as registry
+
+registry.phenomena()["member_bending_resistance"]
+# ('eurocode.beam_bending', 'eurocode.hollow_bending', 'steel.beam_bending')
+registry.one_sided("steel.", "eurocode.")   # the gap: screened in one code, not the other
+```
+
+Both halves are the answer, and the second is the one a reader comparing packs is after.
+`one_sided` is not declared anywhere — it is every limit state that names no phenomenon —
+so the map cannot claim coverage the registry does not hold. It is a statement about this
+library and never about the codes: both have a lateral-torsional buckling clause, and only
+the Eurocode beam screen implements one. [`docs/api/shared-limit-states.txt`](api/shared-limit-states.txt)
+is the page, written by `tools/audit/limit_states.py` and held exact.
 
 ## Third-party modules
 

@@ -145,3 +145,113 @@ def test_the_modules_page_counts_what_the_registry_holds():
     assert found is not None, "the modules page no longer states the registry's size"
     checks = sum(len(state.evaluated_by) for state in DEFAULT_LIMIT_STATES)
     assert (int(found.group(1)), int(found.group(2))) == (len(DEFAULT_LIMIT_STATES), checks)
+
+
+def _phenomenon(identifier: str, phenomenon: str, *checks: tuple[str, str]):
+    return LimitState(
+        id=identifier,
+        description="a limit state under test",
+        evaluated_by=tuple(ScreenCheck(screen=s, check=c) for s, c in checks),
+        phenomenon=phenomenon,
+    )
+
+
+def test_every_shared_phenomenon_is_answered_in_more_than_one_code():
+    """The point of the field: a phenomenon is a *cross-code* pairing, not a grouping.
+
+    Two limit states of one code — the Eurocode column's major and minor axis buckling —
+    are that code's own split of a failure. Grouping those alone would read as cross-code
+    coverage, so every phenomenon is held to spanning two namespaces.
+    """
+    phenomena = DEFAULT_LIMIT_STATES.phenomena()
+    assert phenomena, "no phenomenon is recorded; the cross-code map is empty"
+    for phenomenon, ids in phenomena.items():
+        codes = {identifier.split(".", 1)[0] for identifier in ids}
+        assert len(codes) > 1, f"{phenomenon} is answered only in {codes}"
+
+
+def test_the_two_halves_of_the_map_partition_the_code_limit_states():
+    """A limit state is either paired or one-sided, and nothing is both or neither."""
+    codes = ("steel.", "eurocode.")
+    paired = {
+        identifier
+        for ids in DEFAULT_LIMIT_STATES.phenomena().values()
+        for identifier in ids
+        if identifier.startswith(codes)
+    }
+    one_sided = set(DEFAULT_LIMIT_STATES.one_sided(*codes))
+    everything = {s.id for s in DEFAULT_LIMIT_STATES if s.id.startswith(codes)}
+    assert paired | one_sided == everything
+    assert not paired & one_sided
+
+
+def test_lateral_torsional_buckling_is_screened_in_one_code_only():
+    """The gap the map exists to show, pinned by name so it cannot quietly persist.
+
+    Both codes have a lateral-torsional buckling clause; only the Eurocode beam screen
+    implements one, so the AISC beam screen's card has no entry to pair it with. The day
+    `structural.screen_beam_member` grows one, this test fails and the pairing is recorded
+    — which is the direction a line leaves the one-sided list in.
+    """
+    one_sided = DEFAULT_LIMIT_STATES.one_sided("steel.", "eurocode.")
+    assert "eurocode.beam_lateral_torsional_buckling" in one_sided
+    beam = DEFAULT_LIMIT_STATES.phenomena().get("member_bending_resistance", ())
+    assert "steel.beam_bending" in beam  # the AISC beam screen IS paired, on bending
+    aisc_checks = {
+        binding.check
+        for state in DEFAULT_LIMIT_STATES
+        for binding in state.evaluated_by
+        if binding.screen == "structural.screen_beam_member"
+    }
+    assert not any("lateral" in check or "torsional" in check for check in aisc_checks)
+
+
+def test_a_phenomenon_only_one_limit_state_names_is_refused():
+    """One code's answer to a failure is not a shared phenomenon; it is the gap."""
+    with pytest.raises(ValueError, match="is named only by"):
+        LimitStateRegistry(
+            limit_states=(_phenomenon("a.one", "a_failure", ("m.screen_x", "bending")),)
+        )
+
+
+def test_a_phenomenon_naming_two_limit_states_of_one_screen_is_refused():
+    """A screen's own split of a failure — major and minor axis — is not two codes."""
+    with pytest.raises(ValueError, match="not two codes answering it"):
+        LimitStateRegistry(
+            limit_states=(
+                _phenomenon("a.major", "a_failure", ("m.screen_x", "major buckling")),
+                _phenomenon("a.minor", "a_failure", ("m.screen_x", "minor buckling")),
+            )
+        )
+
+
+def test_the_shared_limit_state_page_is_what_its_writer_writes():
+    """The exact gate: the page is read off the registry, so it cannot drift from it."""
+    import subprocess
+    import sys
+
+    repo = Path(__file__).parents[1]
+    done = subprocess.run(
+        [sys.executable, "tools/audit/limit_states.py", "--check"],
+        cwd=repo,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert done.returncode == 0, done.stdout + done.stderr
+    page = (repo / "docs" / "api" / "shared-limit-states.txt").read_text()
+    # Both halves are there, and neither is empty — an empty half is a map that says
+    # nothing while passing an exactness check against its own emptiness.
+    assert "## Answered in more than one code" in page
+    assert "## Answered in one code only" in page
+    assert "member_bending_resistance" in page
+    assert "eurocode.beam_lateral_torsional_buckling" in page
+
+    # The Eurocode page quotes the number of paired phenomena in prose, where nothing
+    # recomputes it. Here is where it is recomputed.
+    words = {3: "three", 4: "four", 5: "five", 6: "six", 7: "seven", 8: "eight"}
+    count = len(DEFAULT_LIMIT_STATES.phenomena())
+    stated = (repo / "docs" / "eurocode-steel.md").read_text()
+    assert f"{words[count]} phenomena are\nanswered in both" in stated, (
+        f"docs/eurocode-steel.md does not say {words[count]} phenomena are paired"
+    )

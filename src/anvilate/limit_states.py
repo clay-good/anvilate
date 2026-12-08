@@ -84,6 +84,16 @@ class LimitState(StatableModel):
     #: screens computing one thing are two implementations of it by construction. ``None``
     #: means the single evaluating screen is itself the implementation.
     implementation: Named | None = None
+    #: The code-independent phenomenon this limit state is one code's answer to, where more
+    #: than one code answers it. A design code is a *method*, not a failure: AISC §F2 and
+    #: EN 1993-1-1 §6.2.5 both answer "a flexural member reaching its bending resistance",
+    #: by different equations with different partial factors, so they are two limit states
+    #: by this registry's own rule and must stay two — merging them would mean one entry
+    #: with two implementations, which is the thing `implementation` exists to refuse.
+    #: Naming the phenomenon records the pairing *beside* that rule rather than against it,
+    #: which is what makes the cross-code question answerable: which codes does this library
+    #: answer a given phenomenon in, and where does only one of them answer it at all.
+    phenomenon: Named | None = None
 
     @model_validator(mode="after")
     def _one_implementation(self) -> LimitState:
@@ -147,7 +157,65 @@ class LimitStateRegistry(ItemCollection, StatableModel):
                         source=_REGISTRY_SOURCE,
                     )
                 claimed[key] = state.id
+        named: dict[str, list[LimitState]] = {}
+        for state in self.limit_states:
+            if state.phenomenon is not None:
+                named.setdefault(state.phenomenon, []).append(state)
+        for phenomenon, states in sorted(named.items()):
+            # A phenomenon one entry names is not a shared one, and recording it as though
+            # it were would report cross-code coverage this library does not have. The
+            # one-sided case is the interesting one and it is read off the registry — every
+            # limit state that names NO phenomenon — rather than declared here, so it
+            # cannot be declared wrongly.
+            if len(states) < 2:
+                raise _limit_state_refusal(
+                    f"phenomenon '{phenomenon}' is named only by '{states[0].id}'; a "
+                    "phenomenon records which codes answer one failure, so one code's "
+                    "answer to it is not a shared phenomenon. Leave it unnamed",
+                    subject="phenomenon",
+                    source=_REGISTRY_SOURCE,
+                )
+            screens = {binding.screen for state in states for binding in state.evaluated_by}
+            if len(screens) < 2:
+                raise _limit_state_refusal(
+                    f"phenomenon '{phenomenon}' is named by {sorted(s.id for s in states)}, "
+                    f"all evaluated by {sorted(screens)}; two limit states of one screen are "
+                    "that screen's own split of a failure, not two codes answering it",
+                    subject="phenomenon",
+                    source=_REGISTRY_SOURCE,
+                )
         return self
+
+    def phenomena(self) -> dict[str, tuple[str, ...]]:
+        """Each shared phenomenon and the limit states that answer it, ids sorted.
+
+        The cross-code map: ``member_bending_resistance`` lists the AISC entry and the two
+        Eurocode ones. What it does *not* list is as much of the answer — a limit state
+        naming no phenomenon is one only a single code here answers, and
+        :meth:`one_sided` is that half.
+        """
+        out: dict[str, list[str]] = {}
+        for state in self.limit_states:
+            if state.phenomenon is not None:
+                out.setdefault(state.phenomenon, []).append(state.id)
+        return {name: tuple(sorted(ids)) for name, ids in sorted(out.items())}
+
+    def one_sided(self, *prefixes: str) -> tuple[str, ...]:
+        """The ids under ``prefixes`` that name no shared phenomenon, sorted.
+
+        Called with the code namespaces a reader is comparing (``"steel."``,
+        ``"eurocode."``), this is the coverage gap: a failure one of them screens and the
+        other does not. It is a statement about this library, never about the codes — EN
+        1993-1-1 and AISC 360 both have a lateral-torsional buckling clause, and only one
+        of them is implemented here.
+        """
+        return tuple(
+            sorted(
+                state.id
+                for state in self.limit_states
+                if state.phenomenon is None and state.id.startswith(prefixes)
+            )
+        )
 
     def identify(self, screen: str, entry_name: str) -> LimitState | None:
         """The limit state an entry ``screen`` emitted as ``entry_name`` evaluates.
@@ -182,12 +250,14 @@ def _state(
     description: str,
     *checks: tuple[str, str],
     implementation: str | None = None,
+    phenomenon: str | None = None,
 ) -> LimitState:
     return LimitState(
         id=identifier,
         description=description,
         evaluated_by=tuple(ScreenCheck(screen=screen, check=check) for screen, check in checks),
         implementation=implementation,
+        phenomenon=phenomenon,
     )
 
 
@@ -390,6 +460,7 @@ DEFAULT_LIMIT_STATES = LimitStateRegistry(
             (_COLUMN, "buckling (AISC E3 inelastic)"),
             ("structural.screen_beam_column", "axial capacity"),
             implementation="analysis.aisc_flexural_buckling_stress",
+            phenomenon="compression_member_flexural_buckling",
         ),
         _state(
             "steel.hollow_wall_slender_in_compression",
@@ -397,11 +468,13 @@ DEFAULT_LIMIT_STATES = LimitStateRegistry(
             (_COLUMN, "wall slenderness"),
             ("structural.screen_beam_column", "wall slenderness"),
             implementation="packs.structural._wall_slenderness_entries",
+            phenomenon="compressed_wall_local_buckling",
         ),
         _state(
             "steel.beam_column_interaction",
             "a member failing under axial load and bending together (AISC §H1.1)",
             ("structural.screen_beam_column", "interaction"),
+            phenomenon="compression_and_bending_interaction",
         ),
         _state(
             "steel.beam_column_tension_interaction",
@@ -438,11 +511,13 @@ DEFAULT_LIMIT_STATES = LimitStateRegistry(
             "steel.beam_bending",
             "a beam yielding in bending",
             (_BEAM, "bending"),
+            phenomenon="member_bending_resistance",
         ),
         _state(
             "steel.hollow_beam_wall_local_buckling",
             "the wall of a round tube or box beam buckling locally before the section yields",
             (_BEAM, "wall local buckling"),
+            phenomenon="compressed_wall_local_buckling",
         ),
         _state(
             "steel.open_beam_twist",
@@ -453,6 +528,7 @@ DEFAULT_LIMIT_STATES = LimitStateRegistry(
             "steel.beam_shear",
             "a beam web yielding in shear",
             (_BEAM, "shear"),
+            phenomenon="member_shear_yielding",
         ),
         _state(
             "steel.beam_deflection",
@@ -617,16 +693,19 @@ DEFAULT_LIMIT_STATES = LimitStateRegistry(
             "a rolled beam's compressed part buckling locally before the section reaches "
             "the moment its modulus promises",
             (_EUROCODE_BEAM, "section class"),
+            phenomenon="compressed_wall_local_buckling",
         ),
         _state(
             "eurocode.beam_shear",
             "a rolled beam's web yielding in shear under the design shear",
             (_EUROCODE_BEAM, "shear"),
+            phenomenon="member_shear_yielding",
         ),
         _state(
             "eurocode.beam_bending",
             "a rolled beam's cross-section reaching its bending resistance, reduced for shear",
             (_EUROCODE_BEAM, "bending"),
+            phenomenon="member_bending_resistance",
         ),
         _state(
             "eurocode.beam_lateral_torsional_buckling",
@@ -638,22 +717,26 @@ DEFAULT_LIMIT_STATES = LimitStateRegistry(
             "a hollow section's compressed wall buckling locally before the section reaches "
             "the moment its modulus promises",
             (_EUROCODE_HOLLOW, "section class"),
+            phenomenon="compressed_wall_local_buckling",
         ),
         _state(
             "eurocode.hollow_shear",
             "a hollow section's walls yielding in shear under the design shear",
             (_EUROCODE_HOLLOW, "shear"),
+            phenomenon="member_shear_yielding",
         ),
         _state(
             "eurocode.hollow_bending",
             "a hollow section's cross-section reaching its bending resistance",
             (_EUROCODE_HOLLOW, "bending"),
+            phenomenon="member_bending_resistance",
         ),
         _state(
             "eurocode.column_section_class",
             "a column's compressed plate buckling locally before the cross-section reaches "
             "the squash load",
             (_EUROCODE_COLUMN, "section class"),
+            phenomenon="compressed_wall_local_buckling",
         ),
         _state(
             "eurocode.column_compression",
@@ -664,23 +747,27 @@ DEFAULT_LIMIT_STATES = LimitStateRegistry(
             "eurocode.column_major_axis_buckling",
             "a column buckling in flexure about its major (y-y) axis",
             (_EUROCODE_COLUMN, "major-axis (y-y) buckling"),
+            phenomenon="compression_member_flexural_buckling",
         ),
         _state(
             "eurocode.column_minor_axis_buckling",
             "a column buckling in flexure about its minor (z-z) axis",
             (_EUROCODE_COLUMN, "minor-axis (z-z) buckling"),
+            phenomenon="compression_member_flexural_buckling",
         ),
         _state(
             "eurocode.beam_column_interaction_major",
             "a beam-column failing the combined axial-and-bending interaction about its major "
             "(y-y) axis",
             (_EUROCODE_COLUMN, "beam-column Eq 6.61 (major (y-y))"),
+            phenomenon="compression_and_bending_interaction",
         ),
         _state(
             "eurocode.beam_column_interaction_minor",
             "a beam-column failing the combined axial-and-bending interaction about its minor "
             "(z-z) axis",
             (_EUROCODE_COLUMN, "beam-column Eq 6.62 (minor (z-z))"),
+            phenomenon="compression_and_bending_interaction",
         ),
         # 29 CFR 1910 Subpart D's criteria, each a limit state in the ordinary sense: a
         # way the thing stops doing its job. The guardrail's are strength and
