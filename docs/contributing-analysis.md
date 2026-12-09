@@ -2012,3 +2012,28 @@ so the series is gated at 3.2 mm, where series I says 4 and series II says 3.5. 
 coarser than the table drops the clause rather than clamping to its last row: a mesh needing
 60 mm is not repaired by the 50 mm that is the table's end.
 
+## Which levers are bought, not machined
+
+The gear-module fix generalises: a hint on a lever that comes from a catalogue should name
+what the catalogue lists. The census is small -- every `RepairHint.solved` parameter in the
+library against the bundled tables -- and it found two more candidates and ruled both out.
+
+`dynamic_load_rating` and `static_load_rating` on the bearing screen look like the same
+shape, and are not reachable: `bearings.yaml` carries ISO 15 boundary dimensions and says in
+its header that load ratings are manufacturer-specific and deliberately omitted. There is no
+bundled rating to name a bearing from.
+
+`bolt_diameter` was reachable, through the ISO 261 table, with two conditions the module
+case did not have. The check carries an AISC clause, so the catalogue is only known to apply
+when the declared diameter is itself a listed coarse size -- 12.7 mm is a half-inch bolt
+declared in millimetres and gets no clause. And the tension check gets none either: both
+bolt checks model a plain bar of the declared diameter, which is right for a shear plane
+through the shank, while an M12's thread stress area is 84.3 mm² against a 12 mm bar's
+113 mm², so a reader who bought the named thread and re-declared its nominal diameter
+against tension would be 34% optimistic.
+
+One mutation survived: reading fine threads as well as coarse. Every fine size in the
+bundled table shares a diameter with a coarse one and a tie breaks on the designation, so
+the filter cannot be observed today. The premise is pinned instead -- add a fine-only
+diameter and the test says to gate the filter directly.
+

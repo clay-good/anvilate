@@ -97,6 +97,7 @@ from ..standards import (
     PipeDimensions,
     default_materials_db,
     default_pipe_schedule_table,
+    default_thread_table,
     resolve_profile,
 )
 from ..units import Quantity, decimals_distinguishing, spoken
@@ -2166,6 +2167,30 @@ def screen_bolted_connection(
     )
 
 
+def _next_coarse_thread(solved_mm: float, declared: Quantity) -> str:
+    """What ISO 261 lists at or above a solved bolt diameter, as a provenance clause.
+
+    A bolt is bought, not turned: 11.3 mm is a shank nobody stocks. The solved value stays
+    the hint's value -- it is the least diameter that clears the check -- and the next listed
+    thread is reported beside it.
+
+    Only when the DECLARED diameter is itself a listed coarse size. That is how the screen
+    knows which catalogue the caller is working from: this check carries an AISC clause and
+    a connection detailed in inches would be answered with an M-size nobody on that drawing
+    can buy, and no inch thread table is bundled to answer it with. A 12.7 mm bolt is a
+    half-inch bolt that happens to be declared in millimetres, and it gets no clause.
+    """
+    table = default_thread_table()
+    coarse = sorted((float(size[1:]), size) for size in table.sizes() if "x" not in size)
+    held = declared.to("mm").magnitude
+    if not any(abs(held - diameter) < 1e-9 for diameter, _ in coarse):
+        return ""
+    for diameter, size in coarse:
+        if diameter >= solved_mm:
+            return f"; ISO 261 lists {size} next"
+    return ""
+
+
 def _bolted_hints(
     entries: list[ScorecardEntry], connection: BoltedConnection, required: float
 ) -> list[ScorecardEntry]:
@@ -2220,7 +2245,19 @@ def _bolted_hints(
                     direction=Direction.INCREASE,
                     value=wanted,
                     unit="mm",
-                    provenance="bolt stress, which goes as 1/d²",
+                    provenance="bolt stress, which goes as 1/d²"
+                    + (
+                        # The shear check only. Both checks model the bolt as a plain bar
+                        # of the declared shank diameter, and that is right for a shear
+                        # plane through the shank -- but an M12's thread stress area is
+                        # 84.3 mm² against the 113 mm² of a 12 mm bar, so a reader who
+                        # bought the M12 this clause named and re-declared 12 mm against
+                        # the TENSION check would be 34% optimistic. The thread the
+                        # standard lists is not the bar the tension check assumes.
+                        _next_coarse_thread(wanted, connection.bolt_diameter)
+                        if entry.name.endswith("bolt shear")
+                        else ""
+                    ),
                 )
         elif entry.name.endswith("plate bearing"):
             hint = RepairHint.solved(

@@ -3057,3 +3057,80 @@ def test_only_a_hollow_compression_member_gets_a_wall_slenderness_entry():
         assert names["TUBE 126x2"]["leg wall slenderness"] is CheckStatus.PASS
         assert names["TUBE 130x2"]["leg wall slenderness"] is CheckStatus.NOT_EVALUATED
         assert "leg wall slenderness" not in names["IPE 200"]
+
+
+def test_the_bolt_shear_hint_names_the_thread_the_standard_lists() -> None:
+    """26.4 mm is not a bolt anyone buys.
+
+    The solved value stays the hint's value -- it is the least diameter that clears -- and
+    the next coarse thread in the bundled ISO 261 table is reported beside it. Only when the
+    DECLARED diameter is a listed size: that is how the screen knows which catalogue the
+    caller is in, and this check carries an AISC clause, so a connection detailed in inches
+    must not be answered with an M-size.
+    """
+    from anvilate.packs.structural import _next_coarse_thread
+    from anvilate.standards import default_thread_table
+
+    sizes = {float(s[1:]): s for s in default_thread_table().sizes() if "x" not in s}
+
+    def splice(diameter: str = "12 mm", **extra):
+        return BoltedConnection(
+            name="splice",
+            bolt_diameter=_q(diameter),
+            plate_thickness=_q("8 mm"),
+            load=_q("40 kN"),
+            bolt_material="ASTM-A36",
+            plate_material="ASTM-A36",
+            shear_planes=1,
+            edge_distance=_q("20 mm"),
+            **extra,
+        )
+
+    card = screen_bolted_connection(splice(), required_safety_factor=2.0)
+    shear = {e.name: e for e in card.entries}["splice bolt shear"]
+    hint = shear.repair_hint
+    assert hint is not None and hint.corrective_value is not None
+    named = hint.provenance.split("; ISO 261 lists ")[1].removesuffix(" next")
+    assert named in sizes.values()
+    diameter = float(named[1:])
+    assert diameter >= hint.corrective_value
+    # And the least listed one: naming a coarser thread than the check needs is naming a
+    # value that is not the one to act on.
+    assert not [d for d in sizes if hint.corrective_value <= d < diameter]
+
+    # An inch bolt gets no clause: no inch thread table is bundled, and 12.7 mm is a
+    # half-inch bolt that happens to be declared in millimetres.
+    inch = screen_bolted_connection(splice(diameter="0.5 in"), required_safety_factor=2.0)
+    assert (
+        "ISO 261"
+        not in {e.name: e for e in inch.entries}["splice bolt shear"].repair_hint.provenance
+    )
+
+    # And the tension check gets none either. Both checks model the bolt as a plain bar of
+    # the declared diameter, which is right for a shear plane through the shank; an M12's
+    # thread stress area is 84.3 mm² against a 12 mm bar's 113 mm², so a reader who bought
+    # the thread and re-declared its nominal diameter here would be 34% optimistic.
+    pulled = screen_bolted_connection(splice(tension=_q("30 kN")), required_safety_factor=2.0)
+    by_name = {e.name: e for e in pulled.entries}
+    assert by_name["splice bolt tension"].repair_hint.parameter == "bolt_diameter"
+    assert "ISO 261" not in by_name["splice bolt tension"].repair_hint.provenance
+    assert "ISO 261" in by_name["splice bolt shear"].repair_hint.provenance
+
+    # The table ends at M30, and a solve past it drops the clause rather than naming the
+    # last row: a connection needing 40 mm is not repaired by an M30.
+    assert _next_coarse_thread(29.0, _q("24 mm")) == "; ISO 261 lists M30 next"
+    assert _next_coarse_thread(40.0, _q("24 mm")) == ""
+
+    # The clause reads coarse threads only, and today that cannot be observed: every fine
+    # size in the bundled table shares a diameter with a coarse one, and a tie breaks on the
+    # designation, where "M27" sorts before "M27x2". So the premise is pinned instead. Add a
+    # fine-only diameter -- M18x1.5, say, where the coarse table jumps 16 to 20 -- and a
+    # caller who declared a coarse bolt would be answered with a fine thread, which is a
+    # different product; this failing is the signal to gate the filter directly.
+    fine_only = {
+        float(size[1:].split("x")[0]) for size in default_thread_table().sizes() if "x" in size
+    } - {float(size[1:]) for size in default_thread_table().sizes() if "x" not in size}
+    assert not fine_only, (
+        f"{sorted(fine_only)} mm are fine-only diameters now, so the coarse filter in "
+        "`_next_coarse_thread` has become observable and needs a gate of its own"
+    )

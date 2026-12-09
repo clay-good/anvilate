@@ -192,6 +192,27 @@ owes the reader:
 | `screen_rolling_bearing` | rating life / static capacity | `dynamic_load_rating` ↑ / `static_load_rating` ↑ | solved — the catalogue rating, because a bearing is selected and not machined |
 | `screen_gear_mesh` | bending / pitting / contact ratio / undercut | `module` ↑ / `pressure_angle` ↓ / `pinion_teeth` ↑ | solved twice at two different powers, **directional** on the angle, and a whole count |
 
+### A value, and the one you can buy
+
+Two of the solved levers are not continuous. A module and a bolt diameter are bought, and
+3.71 mm and 26.4 mm are neither of them a thing a supplier lists. The hint keeps the solved
+value -- it is the least one that clears the check, and it is what the arithmetic says -- and
+names what the standard lists beside it:
+
+| lever | hint | and the catalogue |
+| --- | --- | --- |
+| `module` | `increase module to 3.711 mm` | `ISO 54:1996 series I lists 4 mm next` |
+| `bolt_diameter` | `increase bolt_diameter to 26.43 mm` | `ISO 261 lists M27 next` |
+
+The screen reports rather than substitutes, because it cannot know the catalogue applies:
+ISO 54 excepts the automotive field, a shop does cut a special module, and a bolted
+connection detailed in inches must not be answered with an M-size. The bolt clause is
+offered only where the *declared* diameter is itself a listed coarse thread -- that is how
+the screen knows which catalogue the reader is in -- and only on the shear check, since both
+bolt checks model a plain bar of the declared diameter and an M12's thread stress area is
+84.3 mm² against a 12 mm bar's 113 mm². Past the end of either table the clause is dropped,
+not clamped to the last row.
+
 The check rates the wall a pipe can be *relied* on to have: the ordered wall less the
 mill under-tolerance and the corrosion allowance. So the inverse's answer is not the
 hint. `asme_b313_pipe_wall_thickness` gives the pressure-design wall the service
