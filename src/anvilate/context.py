@@ -1143,9 +1143,24 @@ def _dxf_facts(path: Path, unit: str | None) -> dict[str, Any]:
         ) from failure
     try:
         document = ezdxf.readfile(str(path))
-    except (OSError, ezdxf.DXFError, ValueError) as failure:
+    # `StopIteration` beside the three that read as a bad file: ezdxf scans the header for
+    # the version it has to decode by, with a bare `next(tagger)`, and a file whose header
+    # stops before that tag -- an interrupted export, a `.dxf` that is really something else
+    # -- ends that scan by raising it out of `readfile`. It is neither a `DXFError` nor a
+    # `ValueError`, so it travelled all the way out: `read_cad_file` answered an ordinary
+    # malformed drawing with "raised StopIteration ... a defect in anvilate", which is what
+    # the MCP server says for a fault that is the library's own. An EMPTY file does raise
+    # `DXFError` and was refused properly, which is why only a half-written one showed this.
+    except (OSError, ezdxf.DXFError, ValueError, StopIteration) as failure:
+        # `str(StopIteration())` is empty, so the sentence would have ended at a dangling
+        # colon and told the reader nothing. Its cause is known exactly, so it is named.
+        reason = str(failure) or (
+            "its header ends before the version tag the reader decodes by"
+            if isinstance(failure, StopIteration)
+            else f"the reader stopped with {type(failure).__name__} and no message"
+        )
         raise _refuse(
-            f"{path.name} is not a DXF file this reader can open: {failure}",
+            f"{path.name} is not a DXF file this reader can open: {reason}",
             action="replace",
             subject="path",
             source="a DXF file saved from the CAD tool, R12 or later",

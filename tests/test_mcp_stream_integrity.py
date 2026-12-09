@@ -171,3 +171,110 @@ def test_nothing_reaches_either_stream_for_a_missing_file(tmp_path):
     for line in served.stdout.splitlines():
         if line.strip():
             json.loads(line)
+
+
+#: A plausible head for each format the tool reads, then something its parser cannot take.
+#: `read_cad_file` must answer every one of them as a bad FILE (-32602, naming `source`),
+#: never as a fault of the library's own (-32603), and never by taking the session down.
+_MALFORMED = {
+    "truncated.step": "ISO-10303-21;\nHEADER;\n",
+    "half-header.dxf": "0\nSECTION\n2\nHEADER\n9\n$ACADVER\n1\nAC1027\n0\nGARBAGE\n",
+    "stops-at-a-tag.dxf": "0\nSECTION\n",
+    "no-triangles.stl": "solid x\n  facet normal 0 0 1\n    outer loop\n      vertex nope\n",
+    "not-a-package.3mf": "PK\x03\x04 not really a zip at all",
+    "empty.step": "",
+    "empty.dxf": "",
+    "empty.stl": "",
+    "empty.3mf": "",
+}
+
+#: JSON-RPC's own codes: the first is "your call was wrong", the second "the server broke".
+_INVALID_PARAMS = -32602
+_INTERNAL_ERROR = -32603
+
+
+@pytest.fixture(scope="module")
+def _every_format(tmp_path_factory) -> dict:
+    """One session that reads every malformed file in turn, then asks for the tool list."""
+    folder = tmp_path_factory.mktemp("formats")
+    for name, body in _MALFORMED.items():
+        (folder / name).write_text(body, encoding="utf-8")
+    order = list(_MALFORMED)
+    messages = [
+        {
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "initialize",
+            "params": {
+                "protocolVersion": "2026-07-28",
+                "capabilities": {},
+                "clientInfo": {"name": "a declared client", "version": "1"},
+            },
+        }
+    ]
+    for number, name in enumerate(order, start=2):
+        messages.append(
+            {
+                "jsonrpc": "2.0",
+                "id": number,
+                "method": "tools/call",
+                "params": {"name": "read_cad_file", "arguments": {"source": name}},
+            }
+        )
+    messages.append({"jsonrpc": "2.0", "id": 99, "method": "tools/list", "params": {}})
+    served = _serve(folder, messages)
+    replies = {
+        message["id"]: message
+        for message in (json.loads(line) for line in served.stdout.splitlines() if line.strip())
+        if "id" in message
+    }
+    return {"served": served, "order": order, "replies": replies}
+
+
+def test_no_malformed_cad_file_is_answered_as_a_defect_in_the_library(_every_format):
+    """A half-written DXF came back as `-32603 ... raised StopIteration`.
+
+    ezdxf scans the header for the version it decodes by with a bare `next(tagger)`, and a
+    file whose header stops before that tag ends the scan by raising `StopIteration` out of
+    `readfile`. It is neither a `DXFError` nor a `ValueError`, so it passed the handler and
+    reached the server, which reported it as the library's own fault -- for an interrupted
+    export. An EMPTY file raises `DXFError` and was refused properly all along, which is why
+    only a half-written one showed it.
+    """
+    replies, order = _every_format["replies"], _every_format["order"]
+    wrong = []
+    for number, name in enumerate(order, start=2):
+        reply = replies.get(number)
+        if reply is None:
+            wrong.append(f"{name}: no reply at all")
+            continue
+        error = reply.get("error") or {}
+        if error.get("code") == _INTERNAL_ERROR:
+            wrong.append(f"{name}: {error.get('message')}")
+    assert not wrong, "a malformed file is a bad file, not a defect:\n" + "\n".join(wrong)
+
+
+def test_every_malformed_cad_file_is_refused_naming_the_argument(_every_format):
+    replies, order = _every_format["replies"], _every_format["order"]
+    for number, name in enumerate(order, start=2):
+        reply = replies[number]
+        error = reply.get("error") or {}
+        assert error.get("code") == _INVALID_PARAMS, f"{name}: {json.dumps(reply)[:160]}"
+        assert "source" in str(error.get("message")), f"{name}: {error.get('message')}"
+
+
+def test_a_refusal_never_ends_at_a_dangling_colon(_every_format):
+    """`str(StopIteration())` is empty, so the first fix read `... can open: ` and stopped."""
+    replies, order = _every_format["replies"], _every_format["order"]
+    for number, name in enumerate(order, start=2):
+        message = str((replies[number].get("error") or {}).get("message", "")).rstrip()
+        assert not message.endswith(":"), f"{name}: {message!r}"
+        assert ": \n" not in message and not message.endswith(": "), f"{name}: {message!r}"
+
+
+def test_the_session_reads_every_broken_file_and_still_answers(_every_format):
+    """Nine malformed files in one session, and the tool list after them."""
+    served, replies = _every_format["served"], _every_format["replies"]
+    assert served.returncode == 0
+    assert "\x1b[" not in served.stdout
+    assert replies[99].get("result", {}).get("tools"), "tools/list did not answer"

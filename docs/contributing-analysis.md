@@ -2257,6 +2257,38 @@ Four of this gate's own drafts were wrong, and every one failed toward passing:
   everything, and the kind-coverage floor read its expected set back out of the ladder it was
   checking — a census regenerating its own answer. The kinds are written out now.
 
+## A half-written drawing, reported as our own bug
+
+The same sweep, widened. Having fixed the stream, the obvious next question was whether the
+other formats behaved: the tool reads STEP, DXF, STL and 3MF, each through a different
+reader. Nine malformed files -- a truncated head for each format, and each format empty --
+went through the real stdio transport in one session. Eight were refused properly, naming
+`source`. One was not:
+
+```text
+half-header.dxf   -32603  read_cad_file raised StopIteration: .
+                          That is a defect in anvilate rather than ...
+```
+
+`-32603` is JSON-RPC for "the server broke", and that sentence is the library's own words for
+a fault that is its own. For a half-written drawing. ezdxf scans the header for the version
+it has to decode by, with a bare `next(tagger)`, and a file whose header stops before that
+tag ends the scan by raising `StopIteration` out of `readfile`. It is neither a `DXFError`
+nor a `ValueError`, so it passed a handler that catches both and travelled all the way out.
+
+An **empty** DXF raises `DXFError` and was refused correctly all along, which is why this
+needed a file that is malformed rather than absent -- the shape a real interrupted export
+has.
+
+`StopIteration` now sits beside the other three. Two things are worth noting about the
+repair. The first draft left the message ending at a dangling colon, because
+`str(StopIteration())` is empty and the sentence interpolated it; the cause is known exactly,
+so it is named instead ("its header ends before the version tag the reader decodes by"), with
+a generic fallback for any other empty-message failure. And the gate asserts the whole
+population, not the one file: every malformed CAD file must come back as `-32602` naming the
+argument, never `-32603`, with no message ending at a colon, and the session must answer a
+`tools/list` after all nine. A reader that starts leaking some other exception trips it.
+
 ## The kernel writes where the protocol speaks
 
 The CAD kernel writes its parser diagnostics through OCCT's process-global printers, which

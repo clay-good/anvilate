@@ -581,7 +581,7 @@ _step_facts: reading STEP needs the geometry kernel; {install_remedy('geometry')
 _step_facts: <built elsewhere>
 _step_facts: {path.name} holds no solid: it has {len(compound.faces())} faces and {len(compound.edges())} edges, which is a surface or wireframe model
 _dxf_facts: reading DXF needs the optional dependency; {install_remedy('export')}
-_dxf_facts: {path.name} is not a DXF file this reader can open: {failure}
+_dxf_facts: {path.name} is not a DXF file this reader can open: {reason}
 _dxf_facts: {path.name} declares no drawing unit, and a drawing in inches read as millimetres is wrong by 25.4; state the unit it was drawn in
 _dxf_facts: {path.name} declares its unit as {written}, and the call states {unit}
 _dxf_unit: {path.name} declares its unit as {named or f'$INSUNITS {code}'}, which this reader has no size for; export the drawing in mm or inches
