@@ -31,7 +31,7 @@ from pathlib import Path
 
 import yaml
 
-from anvilate.screening import screen_spec
+from anvilate.screening import element_registry, screen_spec
 from anvilate.spec.validate import SpecValidationError, parse_spec
 from test_element_sign_sweep import _DIRECTION_FREE
 
@@ -39,8 +39,15 @@ _REPO = Path(__file__).resolve().parents[1]
 
 
 def _documents() -> list[Path]:
-    examples = _REPO / "examples"
-    return sorted(examples.glob("*.spec.yaml")) + sorted(examples.glob("parts/*.spec.yaml"))
+    """Every shipped spec document, wherever it sits.
+
+    Two explicit globs -- `*.spec.yaml` and `parts/*.spec.yaml` -- reached 34 of the 36 and
+    silently skipped `context/plate_from_drawing.spec.yaml` and
+    `third_party_module/hanger_rod.spec.yaml`, which are exactly the two that exercise
+    something the others do not. A directory list is a claim about the tree; `rglob` is the
+    tree.
+    """
+    return sorted((_REPO / "examples").rglob("*.spec.yaml"))
 
 
 def _corruptions(value: object):
@@ -93,21 +100,34 @@ def _names_the_field(field: str, said: str) -> bool:
     return field in said
 
 
-def _excused(*, states_a_safety_factor: bool, element_field: str) -> bool:
+def _excused(*, states_a_safety_factor: bool, element_field: str, registered: bool = True) -> bool:
     """Whether a decline that does not name the field is accounted for anyway.
 
-    Both decisions live in functions because the SWEEP cannot exercise either: the library
+    These decisions live in a function because the SWEEP cannot exercise them: the library
     names the field everywhere, so the reporting branches never run, and disabling each of
-    them passed every test -- two surviving mutations of the same shape as a gate whose
-    threshold no input touches. `test_the_two_excuses_are_pressed_from_both_sides` supplies
-    the cases the library does not.
+    them passed every test -- surviving mutations of the same shape as a gate whose threshold
+    no input touches. `test_the_excuses_are_pressed_from_both_sides` supplies the cases the
+    library does not.
+
+    Three excuses, each read off the DOCUMENT or the registry and never off the decline's
+    wording, so none can absorb a decline that happened for a different reason:
+
+    - `registered`: `third_party_module/hanger_rod.spec.yaml` declares `element_type:
+      hanger_rod`, which a third-party module registers and a plain run does not have. The
+      screen declines naming the element type and listing the 53 it does have, which is the
+      right answer and says nothing about any field.
+    - `states_a_safety_factor`: five documents state no `constraints.min_safety_factor`, so
+      every screen of them declines on that ground before it reads a parameter.
+    - `_DIRECTION_FREE`: a field whose sign carries no information, declared with its cause.
     """
+    if not registered:
+        return True
     if not states_a_safety_factor:
         return True
     return element_field in _DIRECTION_FREE
 
 
-def test_the_two_excuses_are_pressed_from_both_sides():
+def test_the_excuses_are_pressed_from_both_sides():
     assert _names_the_field("width", "width must not be negative; got -301 mm")
     assert not _names_the_field("width", "the screen is judged against a safety factor")
     # A document stating no minimum safety factor declines before it reads a parameter.
@@ -118,6 +138,13 @@ def test_the_two_excuses_are_pressed_from_both_sides():
     # And a field that is neither is not excused.
     assert not _excused(states_a_safety_factor=True, element_field="base_plate.width")
     assert not _excused(states_a_safety_factor=True, element_field="base_plate.not_a_field")
+    # An element type no loaded module has registered declines before it reads a field.
+    assert _excused(
+        states_a_safety_factor=True, element_field="hanger_rod.diameter", registered=False
+    )
+    assert not _excused(
+        states_a_safety_factor=True, element_field="hanger_rod.diameter", registered=True
+    )
 
 
 def test_a_declined_entry_says_something_under_detail():
@@ -135,7 +162,10 @@ def test_a_declined_entry_says_something_under_detail():
 
 def test_every_shipped_document_names_the_field_a_reader_broke():
     documents = _documents()
-    assert len(documents) >= 30, f"only {len(documents)} shipped spec documents found"
+    assert len(documents) >= 36, f"only {len(documents)} shipped spec documents found"
+    # Named, because the two a directory list missed are the interesting ones.
+    found = {path.name for path in documents}
+    assert {"plate_from_drawing.spec.yaml", "hanger_rod.spec.yaml"} <= found
 
     tried = 0
     kinds: set[str] = set()
@@ -170,6 +200,7 @@ def test_every_shipped_document_names_the_field_a_reader_broke():
                 if _excused(
                     states_a_safety_factor=_states_a_safety_factor(document),
                     element_field=f"{element}.{field}",
+                    registered=element in element_registry(),
                 ):
                     continue
                 if not _names_the_field(field, " ".join(_said(e) for e in declined)):

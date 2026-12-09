@@ -1832,14 +1832,20 @@ def build_combination(combination: Combination) -> BuiltCombination:
     from .geometry import GeometryError, build_spec
     from .patterns import pattern_for
     from .screening import screen_spec
-    from .spec import SpecValidationError, parse_spec
+    from .spec import SpecValidationError, UnsupportedSchemaVersion, parse_spec
 
     built_parts: dict[str, tuple[Any, Any]] = {}
     for part in combination.parts:
         try:
             spec = parse_spec(dict(part.spec))
             built_parts[part.id] = (spec, build_spec(spec))
-        except (SpecValidationError, GeometryError) as failure:
+        # `UnsupportedSchemaVersion` beside `SpecValidationError`: both come out of this
+        # same `parse_spec` and both are the user's document being wrong. Only one was
+        # translated, so a part whose spec wrote `anvilate_spec: 1.3.0` unquoted reached the
+        # CLI as "internal error: UnsupportedSchemaVersion" and exit 5 -- the code reserved
+        # for a bug in this library -- for a mistake that gets exit 3 and the field's name
+        # when the same spec is read on its own.
+        except (SpecValidationError, UnsupportedSchemaVersion, GeometryError) as failure:
             raise _refuse(
                 f"part '{part.id}' cannot be built: {failure}", subject="parts[].spec"
             ) from failure

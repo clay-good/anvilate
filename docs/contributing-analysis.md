@@ -2257,6 +2257,47 @@ Four of this gate's own drafts were wrong, and every one failed toward passing:
   everything, and the kind-coverage floor read its expected set back out of the ladder it was
   checking — a census regenerating its own answer. The kinds are written out now.
 
+## Two refusals out of one door, and only one of them translated
+
+A product definition and a combination part each carry a whole DesignSpec. `parse_spec`
+refuses a bad one in two ways — `SpecValidationError` for a field, `UnsupportedSchemaVersion`
+for the document's own version — and both are the user's document being wrong. Both host
+documents caught the first and let the second through.
+
+So the same mistake got two different answers depending on where the spec sat:
+
+| `anvilate_spec: 12345` | Message | Exit |
+| --- | --- | --- |
+| a spec on its own | `anvilate_spec must be a quoted version string; got 12345. Unquoted, YAML reads 1.10 as 1.1…` | 3, a bad document |
+| the same spec inside a product | `internal error: UnsupportedSchemaVersion: …` | 5, "an unexpected internal error" |
+
+Exit 3 tells a user to fix their file; exit 5 tells them anvilate is broken. Unquoting a
+version is one of the two or three commonest things to get wrong in YAML — the sibling
+comment in `load_spec_yaml` records a tab in the indentation arriving as a stack trace for
+the same reason. Both doors now say `'cart-frame/deck' cannot be built: anvilate_spec must be
+a quoted version string`, with exit 3, naming the node and the field.
+
+`tests/test_embedded_spec_doors.py` takes the two refusal kinds from `parse_spec` itself
+rather than listing them, so a third would join the sweep instead of slipping past, and
+checks the exit code and that the message names both the part and the field.
+
+**A third site is fixed and not exercised, which is worth stating plainly.** `_interfaces`
+translates the same pair when a variant substitutes a definition carrying a spec, but
+reaching it needs that substitution *and* a mate end naming a hole or feature tag on the
+substituted part — and every mate kind that accepts holes refuses that pairing at its own
+validation first. Four attempts to build such a document were all turned away earlier in the
+pipeline. The translation is kept for symmetry, a mutation of it survives, and the comment
+there says so. A fix nobody exercised is a fix nobody has checked.
+
+While extending the shipped-document sweep for this, its own glob turned out to be too
+narrow: `examples/*.spec.yaml` plus `examples/parts/*.spec.yaml` reached 34 of the 36 and
+skipped `context/plate_from_drawing.spec.yaml` and `third_party_module/hanger_rod.spec.yaml`
+— the two that exercise something the others do not. It is `rglob` now. A directory list is a
+claim about the tree; the tree is the tree. The third-party one brought a third accounted-for
+decline with it: an `element_type` no loaded module has registered declines naming the
+element type and listing the 53 it does have, which is the right answer and says nothing
+about any field.
+
 ## One reader, two branches, two vocabularies
 
 Reading the study document's variable list for the sweep above, the two branches do not

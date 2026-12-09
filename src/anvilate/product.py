@@ -1670,11 +1670,25 @@ def _interfaces(definition: Definition) -> set[str] | None:
     if definition.spec is None:
         return None
     from .geometry import GeometryError, build_spec
-    from .spec import SpecValidationError, parse_spec
+    from .spec import SpecValidationError, UnsupportedSchemaVersion, parse_spec
 
     try:
         built = build_spec(parse_spec(dict(definition.spec)))
-    except (SpecValidationError, GeometryError) as failure:
+    # `UnsupportedSchemaVersion` beside `SpecValidationError`: both come out of the same
+    # `parse_spec` call and both are the user's document being wrong, but only one was
+    # translated. An embedded spec written `anvilate_spec: 1.3.0` unquoted reached the CLI as
+    # "internal error: UnsupportedSchemaVersion" and exit 5, the code reserved for a bug in
+    # this library, for a mistake that gets exit 3 and the field's name when the spec is
+    # read on its own.
+    #
+    # The two doors a user reaches -- the product tree and a combination's part -- are held
+    # to that by tests/test_embedded_spec_doors.py. THIS one is not: reaching it needs a
+    # variant with a `substitutions` entry AND a mate end naming a hole or feature tag on
+    # the substituted definition, and every mate kind that accepts holes refuses this pairing
+    # at its own validation first, so no document the suite can build arrives here. The
+    # translation is kept for symmetry with its sibling and is unexercised; a mutation of
+    # this line survives, and that is a known gap rather than a passing test.
+    except (SpecValidationError, UnsupportedSchemaVersion, GeometryError) as failure:
         raise _refuse(f"'{definition.id}' cannot be built: {failure}",
                       subject="product") from failure  # fmt: skip
     return {feature.tag for feature in built.features}
@@ -2316,7 +2330,7 @@ def _placed_leaves(
         from .combination import _mass
         from .geometry import BuiltGeometry, GeometryError, build_spec
         from .screening import screen_spec
-        from .spec import SpecValidationError, parse_spec
+        from .spec import SpecValidationError, UnsupportedSchemaVersion, parse_spec
 
         definitions = {d.id: d for d in current.definitions}
         order = [i.name for i in current.instances]
@@ -2349,7 +2363,13 @@ def _placed_leaves(
                 try:
                     spec = parse_spec(dict(definition.spec or {}))
                     built: Any = build_spec(spec)
-                except (SpecValidationError, GeometryError) as failure:
+                # See the note on the other `parse_spec` call in this module: the version
+                # refusal is the same kind of document error as the validation one.
+                except (
+                    SpecValidationError,
+                    UnsupportedSchemaVersion,
+                    GeometryError,
+                ) as failure:
                     raise _refuse(f"'{path}' cannot be built: {failure}",
                                   subject="definitions[].spec") from failure  # fmt: skip
                 mass = _mass(spec, built)
