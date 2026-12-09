@@ -1936,3 +1936,36 @@ has keyed its rows on the path all along. The gate is the comparison that was mi
 every shipped table has a pin, and every pin names a table that ships -- and it fails on
 the old one-directory walk, on a walk that does not recurse, and on the bare file name.
 
+## Ten counts mutated, three gated
+
+The last chunk found a page and a function stating one set, with only the page's statement
+held. The obvious follow-up is a sweep: change a number a page states, run the suite, and
+see whether anything notices. Ten of them, picked for naming a set the library can compute.
+
+Three failed, which is the gate working: `45 elements` on the agent-surface page (generated
+from the live surface), `132 checks` on the modules page, and the README's public-symbol
+count. Four were false positives my own grep produced and the reading caught -- *ISO* `286
+tables` across a line break, *S*`460 rules`, NDS *Chapter* `12 tables`, and a `"12 checks, 2
+tests"` that is an illustration, not a census. A count-phrase detector finds a standard's
+number and a chapter's number as readily as a count.
+
+That leaves three real ones, on three pages.
+
+**The shipped industry profiles, said twice and held by neither.** `citations.md` and the
+README each say six. `bundled_profiles()` returns seven, because `GENERAL` is built into the
+library rather than shipped as a file, so the gate subtracts it and holds both sentences to
+the files.
+
+**A floor restated as a figure.** `tests/test_governing_repairs.py` carries `_CARDS = 32`,
+`_ELEMENTS = 13`, `_REPAIRS = 46`, asserted as `>=` with the comment *floors, so the sweep
+cannot agree with itself by reaching nothing* -- and those same numbers are written as exact
+values in three pieces of prose: the module's docstring, the ledger header, and
+`docs/repair-feedback.md`. A floor is the right assertion for "the sweep still reaches
+something"; it is the wrong one under a sentence that asserts a value. The sweep could reach
+35 cards and all three would go on saying 32 with every gate green. The floors stay, and an
+equality now sits beside them whose message names all four places to update. The page's own
+sentence, which had no gate at all, is read against the measured pair.
+
+The measured figures are 32, 13 and 46 today, so nothing was stale -- this chunk closed the
+way they could go stale without anything failing.
+

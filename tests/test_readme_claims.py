@@ -668,6 +668,16 @@ def test_the_pages_that_count_something_count_the_real_thing():
     assert words[claimed.group(2)] == len(materials)
     assert words[claimed.group(1)] == minima
 
+    # The shipped profiles, said twice in prose and held by neither. Ten counts on these
+    # pages were mutated to find out which are gated; `45 elements`, `132 checks` and the
+    # public-symbol count failed, and these two did not. GENERAL is built into the library
+    # rather than shipped as a file, so the number a reader is given is the files.
+    from anvilate.industry import bundled_profiles
+
+    shipped = len([p for p in bundled_profiles() if p.urn.rpartition(":")[2] != "general"])
+    assert words[_claimed(r"the ([\w-]+) industry profiles", page="docs/citations.md")] == shipped
+    assert words[_claimed(r"([\w-]+) profiles ship read from public documents")] == shipped
+
 
 def test_every_file_and_symbol_the_readme_names_still_exists():
     """The front page backticks fifty-nine example filenames and a handful of spec fields, and

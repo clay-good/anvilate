@@ -34,10 +34,17 @@ _LEDGER = _REPO / "docs" / "api" / "coupled-repairs.txt"
 #: The required factors the sweep screens at, as the round trip does.
 _REQUIRED = (3.0, 6.0, 20.0)
 
-#: Floors, so the sweep cannot agree with itself by reaching nothing.
+#: What the sweep reaches. A floor, so it cannot agree with itself by reaching nothing --
+#: and then an equality, because three pieces of prose state these as exact figures (this
+#: docstring, the ledger's header, and docs/repair-feedback.md). A floor that tolerates
+#: growth under a sentence that asserts a value is a sentence nothing holds: the sweep could
+#: reach 35 cards and all three would go on saying 32, with every gate green.
 _CARDS = 32
 _ELEMENTS = 13
 _REPAIRS = 46
+
+#: The page that states the figures outside the ledger.
+_PAGE = _REPO / "docs" / "repair-feedback.md"
 
 #: Every ledger entry's reason has to be a reason.
 _REASON_FLOOR = 240
@@ -155,6 +162,17 @@ def test_a_cards_governing_repairs_clear_every_check_they_carry_a_value_for() ->
     assert cards >= _CARDS, f"only {cards} multi-lever cards were reached, under {_CARDS}"
     assert len(elements) >= _ELEMENTS, f"only {len(elements)} element types were reached"
     assert repairs >= _REPAIRS, f"only {repairs} governing repairs were applied"
+    assert (cards, len(elements), repairs) == (_CARDS, _ELEMENTS, _REPAIRS), (
+        f"the sweep now reaches {cards} cards over {len(elements)} element types with "
+        f"{repairs} repairs, and the figures written down are {_CARDS}, {_ELEMENTS} and "
+        f"{_REPAIRS}. Update the constants above, this module's docstring, the header of "
+        f"{_LEDGER.name}, and the sentence in {_PAGE.name}: each states a value, so a floor "
+        "is not enough to keep them true"
+    )
+    page = _PAGE.read_text(encoding="utf-8")
+    assert f"{cards} multi-lever cards across {len(elements)} element types" in page, (
+        f"{_PAGE.name} states a different pair of figures from the sweep's"
+    )
 
 
 def test_every_coupling_in_the_ledger_names_both_checks_it_is_between() -> None:
