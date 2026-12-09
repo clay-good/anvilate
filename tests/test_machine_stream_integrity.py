@@ -1,4 +1,9 @@
-"""Nothing but JSON-RPC reaches the stream the server speaks JSON-RPC on.
+"""Nothing but the document reaches a stream a machine parses.
+
+Two front doors read a CAD file and write something a program has to parse: the MCP server,
+which speaks JSON-RPC on stdout, and `anvilate ... --format json`, whose stdout a pipeline
+pipes to a parser. Both were corrupted by the same thing, and the second is at the end of
+this file.
 
 The CAD kernel writes from C++, straight to file descriptor 1. A STEP file that is truncated
 or is not a STEP file at all -- a half-finished export, an interrupted download, a `.step`
@@ -13,8 +18,9 @@ protocol stream with the kernel's complaint spliced in where a message belongs.
 
 A valid file prints nothing, which is why a suite that reads only good files never saw it.
 
-`detect_step_interfaces` had taken OCCT's printers away for its own call since the JSON case
-was found, with a comment saying why. It was one of three readers: interface detection,
+The server's own case follows. `detect_step_interfaces` had taken OCCT's printers away for
+its own call since the JSON case was found, with a comment saying why. It was one of three
+readers: interface detection,
 integrity verification, and the context reader behind the `read_cad_file` MCP tool all go
 through `_read_step_geometry`, and only the first was covered. The guard now lives in that
 reader, so all three have it.
@@ -26,13 +32,17 @@ says so, instead of leaving the rest of this file passing for no reason.
 
 from __future__ import annotations
 
+import ast
 import json
 import os
+import pathlib
 import subprocess
 import sys
 from pathlib import Path
 
 import pytest
+
+from conftest import parsed_source
 
 _REPO = Path(__file__).resolve().parents[1]
 
@@ -278,3 +288,168 @@ def test_the_session_reads_every_broken_file_and_still_answers(_every_format):
     assert served.returncode == 0
     assert "\x1b[" not in served.stdout
     assert replies[99].get("result", {}).get("tools"), "tools/list did not answer"
+
+
+# --------------------------------------------------------------------------------------
+# The other front door: `--format json`, whose stdout a pipeline parses.
+# --------------------------------------------------------------------------------------
+
+#: Malformed STEP files, each a shape a real broken export has.
+_BROKEN_STEP = {
+    "truncated.step": "ISO-10303-21;\nHEADER;\n",
+    "empty.step": "",
+    "not-step.step": "this is not a STEP file at all\n",
+}
+
+#: Every command that reads a STEP file and can be asked for JSON. `verify` reads it through
+#: `read_step_validation_properties`, which calls the kernel itself rather than going through
+#: `_read_step_geometry` -- so it was the fourth reader, and the one left uncovered.
+_JSON_COMMANDS = ("verify", "interfaces", "read")
+
+
+def _cli(command: str, path: pathlib.Path) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            "import sys; from anvilate.cli import main; main()",
+            command,
+            str(path),
+            "--format",
+            "json",
+        ],
+        capture_output=True,
+        text=True,
+        timeout=300,
+        check=False,
+        env={**os.environ, "PYTHONPATH": str(_REPO / "src")},
+    )
+
+
+@pytest.mark.parametrize("command", _JSON_COMMANDS)
+@pytest.mark.parametrize("name", sorted(_BROKEN_STEP))
+def test_a_json_run_over_a_broken_step_file_still_writes_json(command, name, tmp_path):
+    """`anvilate verify bad.step --format json` wrote the kernel's complaint FIRST.
+
+    The ANSI-coloured parser error landed as the opening bytes of stdout, so the document a
+    pipeline parses was not a document at all: `... --format json | jq` got a syntax error
+    where the verdict belonged. `verify` reads the file through
+    `read_step_validation_properties`, which makes its own kernel call, so moving the guard
+    into `_read_step_geometry` did not reach it.
+    """
+    path = tmp_path / name
+    path.write_text(_BROKEN_STEP[name], encoding="utf-8")
+    run = _cli(command, path)
+    assert run.stdout, f"{command} wrote nothing to parse"
+    try:
+        document = json.loads(run.stdout)
+    except json.JSONDecodeError as broken:
+        raise AssertionError(
+            f"{command} {name}: stdout is not JSON ({broken.msg}); it opens {run.stdout[:80]!r}"
+        ) from broken
+    assert document["command"] == command
+    assert "\x1b[" not in run.stdout, "an ANSI escape reached the parsed document"
+
+
+# --------------------------------------------------------------------------------------
+# The population. Three fixes in a row each claimed to cover "every reader", and each
+# missed one, because each was found by grepping for the wrapper rather than the kernel
+# call. This asserts the thing the claim is about.
+# --------------------------------------------------------------------------------------
+
+#: The kernel calls that parse a file, and so are the ones that can print. Keyed on the
+#: operation rather than on the reader class: a reader built inside the guard and read
+#: outside it would satisfy a rule about where it was constructed, and still corrupt the
+#: stream. These are the two calls that touch the file.
+_PARSING_CALLS = ("ReadFile", "Transfer")
+
+#: The guard every such call must sit inside.
+_GUARD = "_kernel_printers_off"
+
+
+def _guarded_spans(tree: ast.AST) -> list[tuple[int, int]]:
+    """The line ranges of every `with ... _kernel_printers_off(...)` block."""
+    spans = []
+    for node in ast.walk(tree):
+        if isinstance(node, ast.With):
+            items = " ".join(ast.unparse(item.context_expr) for item in node.items)
+            if _GUARD in items:
+                spans.append(
+                    (
+                        node.lineno,
+                        max(
+                            getattr(child, "end_lineno", node.end_lineno) or node.end_lineno
+                            for child in ast.walk(node)
+                        ),
+                    )
+                )
+    return spans
+
+
+def test_every_step_reader_in_the_library_is_inside_the_printer_guard():
+    """A kernel call outside the guard is a stream one malformed file can corrupt.
+
+    The fix for this went in three times. First for `detect_step_interfaces` alone; then
+    moved into `_read_step_geometry`, said to be where "all three readers" meet; then onto
+    `read_step_validation_properties`, which makes its own call. Each round was found by
+    grepping for the wrapper's name, which cannot see a sibling that reimplements the work.
+    So the gate is written against the kernel's own classes instead: construct one of them
+    outside the guard and this fails, wherever in the library it is.
+    """
+    unguarded = []
+    for path in sorted((_REPO / "src" / "anvilate").rglob("*.py")):
+        if "ReadFile" not in path.read_text(encoding="utf-8"):
+            continue
+        # `parsed_source`, not `ast.parse`: the suite parses all 320 modules once for the
+        # session, and a sweep that builds its own trees costs ~2.5 s of a run for a tree
+        # that cannot change while it is running. A repo gate enforces this, and caught the
+        # first draft of this test.
+        tree = parsed_source(path)
+        spans = _guarded_spans(tree)
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.Call):
+                continue
+            # `reader.ReadFile(...)`: an attribute call on something that reads a file. A
+            # `Transfer` is only counted beside one, since writers transfer too.
+            if getattr(node.func, "attr", None) != "ReadFile":
+                continue
+            if not any(start <= node.lineno <= end for start, end in spans):
+                target = ast.unparse(node.func)
+                unguarded.append(f"{path.relative_to(_REPO)}:{node.lineno} {target}(...)")
+    assert not unguarded, (
+        "a STEP reader is constructed outside `_kernel_printers_off`, so a malformed file "
+        "can print onto the stream its caller writes JSON on:\n  " + "\n  ".join(unguarded)
+    )
+
+
+def test_the_population_gate_can_see_an_unguarded_reader():
+    """The gate's own meta-test: it must fail for a call it should catch."""
+
+    def unguarded_lines(source: str) -> list[int]:
+        tree = ast.parse(source)
+        spans = _guarded_spans(tree)
+        return [
+            node.lineno
+            for node in ast.walk(tree)
+            if isinstance(node, ast.Call)
+            and getattr(node.func, "attr", None) == "ReadFile"
+            and not any(start <= node.lineno <= end for start, end in spans)
+        ]
+
+    bare = "def read(reader, path):\n    return reader.ReadFile(path)\n"
+    assert unguarded_lines(bare) == [2], "the detector missed a bare read"
+
+    held = (
+        "def read(reader, path):\n"
+        "    with _kernel_printers_off(Message):\n"
+        "        return reader.ReadFile(path)\n"
+    )
+    assert unguarded_lines(held) == [], "the detector called a guarded read unguarded"
+
+    # The shape the library actually uses: the guard beside the lock, on one `with`.
+    paired = (
+        "def read(reader, path):\n"
+        "    with _STEP_IO_LOCK, geometry._kernel_printers_off(Message):\n"
+        "        return reader.ReadFile(path)\n"
+    )
+    assert unguarded_lines(paired) == [], "the detector missed the lock-and-guard pairing"

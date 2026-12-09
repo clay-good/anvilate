@@ -2257,6 +2257,45 @@ Four of this gate's own drafts were wrong, and every one failed toward passing:
   everything, and the kind-coverage floor read its expected set back out of the ladder it was
   checking — a census regenerating its own answer. The kinds are written out now.
 
+## Four readers, and three fixes that each claimed to cover them all
+
+The fix below says all three readers of a STEP file come through `_read_step_geometry`. That
+was wrong twice over, and the way it was wrong is the useful part.
+
+`read_step_validation_properties` makes its own kernel call, so moving the guard into
+`_read_step_geometry` never reached it, and the corruption survived on the command most
+likely to be piped into something:
+
+```text
+$ anvilate verify truncated.step --format json | jq .
+parse error: Invalid numeric literal at line 1, column 1
+```
+
+The ANSI-coloured parser error arrives as the **opening bytes of stdout**, so the document a
+pipeline parses is not a document.
+
+Then, having written down "grep for the operation, not the wrapper", doing that found two
+more: `_assembly_solids`, reached from a product definition whose `reference.file` names a
+STEP assembly — a live route to the JSON-RPC stream, measured at 133 bytes on descriptor 1 —
+and the read-back inside `_write_assembly`, which parses a file the library has just written
+and so prints only when the write went wrong, onto the descriptor carrying the message that
+reports it.
+
+Four calls parse a STEP file. The guard is on all four.
+
+**The gate is the point, not the fix.** Three rounds of this each ended with a claim about a
+population, and each claim was wrong, because each was assembled by grepping for the
+wrapper's name — which cannot see a sibling that reimplements the work. So the gate is
+written against the operation: every `ReadFile` call anywhere under `src/anvilate` must sit
+inside a `_kernel_printers_off` block, or the test names the file and line.
+
+Two details in it are deliberate. It keys on the **call**, not on the reader class: a reader
+constructed inside the guard and read outside it would satisfy a rule about where it was
+built and still corrupt the stream — and the first draft, which did key on the class, passed
+the `combination.py` site where only the read had been wrapped. And it has a meta-test that
+feeds it a bare read, a guarded read, and the lock-and-guard pairing the library actually
+writes, because a detector nobody has watched fail is not evidence.
+
 ## A half-written drawing, reported as our own bug
 
 The same sweep, widened. Having fixed the stream, the obvious next question was whether the

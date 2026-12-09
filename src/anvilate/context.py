@@ -2119,6 +2119,7 @@ def _assembly_solids(source: Path) -> tuple[list[tuple[str, str, Any]], list[str
     """Every solid of the STEP assembly at ``source``: its unique path, product, placed shape."""
     from build123d import Shape
     from OCP.IFSelect import IFSelect_ReturnStatus  # type: ignore[import-untyped]
+    from OCP.Message import Message  # type: ignore[import-untyped]
     from OCP.STEPCAFControl import STEPCAFControl_Reader  # type: ignore[import-untyped]
     from OCP.TCollection import TCollection_ExtendedString  # type: ignore[import-untyped]
     from OCP.TDataStd import TDataStd_Name  # type: ignore[import-untyped]
@@ -2141,7 +2142,10 @@ def _assembly_solids(source: Path) -> tuple[list[tuple[str, str, Any]], list[str
         raise _refuse(f"{source.name} is {size / 1e6:.0f} MB, past the "
                       f"{MAX_BYTES['step'] / 1e6:.0f} MB a STEP read accepts", action="replace",
                       subject="path", source="a smaller export of the assembly")  # fmt: skip
-    with geometry._STEP_IO_LOCK:
+    # The printers go with the lock: this reader is reached from a product definition whose
+    # `reference.file` names a STEP assembly, so a malformed one printed 133 bytes of the
+    # kernel's complaint onto the descriptor the MCP server speaks JSON-RPC on.
+    with geometry._STEP_IO_LOCK, geometry._kernel_printers_off(Message):
         document = TDocStd_Document(TCollection_ExtendedString("XmlOcaf"))
         application = XCAFApp_Application.GetApplication_s()
         application.NewDocument(TCollection_ExtendedString("MDTV-XCAF"), document)

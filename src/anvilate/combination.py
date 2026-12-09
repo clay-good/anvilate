@@ -2321,9 +2321,13 @@ def _write_assembly(
         reader = STEPCAFControl_Reader()
         reader.SetNameMode(True)
         check = new_document()
-        if reader.ReadFile(
-            str(staging)
-        ) != IFSelect_ReturnStatus.IFSelect_RetDone or not reader.Transfer(check):
+        # The read-back of what was just written: it prints only when the WRITE went wrong,
+        # and then onto the protocol descriptor, where it would corrupt the very message
+        # that reports the failure.
+        with geometry._kernel_printers_off(Message):
+            read_back = reader.ReadFile(str(staging)) == IFSelect_ReturnStatus.IFSelect_RetDone
+            read_back = read_back and reader.Transfer(check)
+        if not read_back:
             raise _refuse(
                 "the written assembly does not read back", subject="path", action="report"
             )

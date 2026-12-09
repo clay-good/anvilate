@@ -3105,6 +3105,7 @@ def read_step_validation_properties(path: Path) -> StepValidationProperties:
     """Read the 3 CAx-IF part-level validation properties from one STEP part."""
     try:
         from OCP.IFSelect import IFSelect_ReturnStatus  # type: ignore[import-untyped]
+        from OCP.Message import Message  # type: ignore[import-untyped]
         from OCP.STEPCAFControl import STEPCAFControl_Reader  # type: ignore[import-untyped]
         from OCP.TCollection import TCollection_ExtendedString  # type: ignore[import-untyped]
         from OCP.TDF import TDF_LabelSequence  # type: ignore[import-untyped]
@@ -3122,7 +3123,11 @@ def read_step_validation_properties(path: Path) -> StepValidationProperties:
             subject="the geometry runtime for STEP validation-property reading",
         ) from failure
 
-    with _STEP_IO_LOCK:
+    # The fourth reader of a STEP file, and the one that reads it with its own kernel call
+    # rather than through `_read_step_geometry`, where the printer guard lives. Without the
+    # guard here, `anvilate verify bad.step --format json` wrote the kernel's ANSI-coloured
+    # complaint as the FIRST bytes of stdout, so the document a pipeline parses was not JSON.
+    with _STEP_IO_LOCK, _kernel_printers_off(Message):
         reader = STEPCAFControl_Reader()
         reader.SetPropsMode(True)
         if reader.ReadFile(str(path)) != IFSelect_ReturnStatus.IFSelect_RetDone:
