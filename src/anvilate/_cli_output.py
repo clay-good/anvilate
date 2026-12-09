@@ -37,10 +37,10 @@ from .scorecard import CheckStatus, Scorecard, ValueSource
 
 __all__: list[str] = []
 
-CLI_OUTPUT_SCHEMA_VERSION = "1.82.0"
+CLI_OUTPUT_SCHEMA_VERSION = "1.83.0"
 CLI_OUTPUT_SCHEMA_ID = f"urn:anvilate:schema:cli-output:{CLI_OUTPUT_SCHEMA_VERSION}"
-SchemaId = Literal["urn:anvilate:schema:cli-output:1.82.0"]
-SchemaVersion = Literal["1.82.0"]
+SchemaId = Literal["urn:anvilate:schema:cli-output:1.83.0"]
+SchemaVersion = Literal["1.83.0"]
 
 
 class _WireModel(RevalidatedModel):
@@ -437,6 +437,11 @@ class CancelledOutput(_WireModel):
     remedy: Named
 
 
+#: Declared here and not imported from `contracts`, which imports this module: the one
+#: copy lives beside the model it types, and a test holds the two to each other.
+DoctorResultVersion = Literal["1.0.0"]
+
+
 class DoctorCheck(_WireModel):
     name: Named
     #: ``not_shipped`` is a capability this release does not build. Nothing the user does
@@ -451,6 +456,10 @@ class DoctorCheck(_WireModel):
 class DoctorOutput(_WireModel):
     schema_: SchemaId = Field(alias="schema")
     schema_version: SchemaVersion
+    #: The doctor report's OWN version. `schema_version` above is the whole CLI output
+    #: contract's, which the other nineteen commands move too, so it cannot answer "did
+    #: what I parse change?". This one moves only when this report does.
+    result_version: DoctorResultVersion
     command: Literal["doctor"]
     status: Literal["pass", "fail"]
     checks: tuple[DoctorCheck, ...]

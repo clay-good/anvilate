@@ -215,6 +215,109 @@ JOURNEY_STATE_SCHEMA_VERSION = "1.0.0"
 PROFILE_LISTING_SCHEMA_VERSION = "1.0.0"
 STUDY_SUMMARY_SCHEMA_VERSION = "1.2.0"
 
+# The three surfaces this library publishes that are not a document schema: the tool
+# catalog an agent reads before it calls anything, the `doctor` report a shell reads to
+# learn what is installed, and the command table `docs/headless-cli.md` states. Each one
+# was carried by a version that moves for other reasons — the catalog's inside the
+# tool-contract references, the doctor result's inside the shared CLI-output version that
+# nineteen other commands also move — so a client could not tell whether the surface it
+# depends on had changed. Each now has its own, and a digest beside it in
+# `tests/surface_versions.json` that fails the suite when the surface moves and the version
+# does not. The versions start at 1.0.0: the surfaces they describe are the ones shipping
+# today, and a first declaration is not a change to them.
+TOOL_CATALOG_VERSION = "1.0.0"
+DOCTOR_RESULT_VERSION = "1.0.0"
+COMMAND_TABLE_VERSION = "1.0.0"
+
+
+def _digest(payload: Any) -> str:
+    """One surface's canonical bytes, as a sha256 over sorted JSON."""
+    from hashlib import sha256
+
+    return sha256(
+        json.dumps(payload, sort_keys=True, ensure_ascii=True, default=str).encode("utf-8")
+    ).hexdigest()
+
+
+def tool_catalog_digest() -> str:
+    """Everything a client reads about the tools, as one digest.
+
+    Taken from each definition rather than from the `tools/list` bytes, which embed the
+    published document schemas: a scorecard version bump would otherwise move the catalog's
+    digest through an embedding, while the catalog itself said the same thing. What is in it
+    is what a client reads and could act on — the name, the title, the description, the
+    input and output schemas as written, whether the tool writes, and the namespaced
+    metadata — so a reworded description moves the catalog version, as it should.
+    """
+    from .mcp import tool_catalog
+
+    return _digest(
+        [
+            {
+                "name": tool.name,
+                "title": tool.title,
+                "description": tool.description,
+                "input_schema": tool.input_schema,
+                "output_schema": tool.output_schema,
+                "writes": tool.writes,
+                "dispatch": tool.dispatch.value,
+                "cost": tool.cost.value,
+                "tiers": [tier.value for tier in tool.tiers],
+                "gates": sorted(gate.value for gate in tool.gates),
+                "backing": tool.backing,
+                "subject": tool.subject,
+            }
+            for tool in tool_catalog()
+        ]
+    )
+
+
+def doctor_result_digest() -> str:
+    """The shape of the `doctor` result, not one machine's answer.
+
+    What `doctor` reports depends on what is installed, so the digest is over the wire
+    model's own schema: the keys, their types and the status vocabulary. A check whose
+    detail differs between two laptops does not move it; a new key, a new status or a
+    renamed field does.
+    """
+    from ._cli_output import DoctorOutput
+
+    return _digest(DoctorOutput.model_json_schema(mode="serialization"))
+
+
+def command_table_digest() -> str:
+    """The commands and their flags, as the table on the headless-CLI page lists them.
+
+    Read from the parser the shell actually builds, so the page cannot drift from it: the
+    command's name, the first line of its help — which is what the table prints — and its
+    long options. `--help` is left out because argparse adds it to every command.
+    """
+    import argparse
+
+    from .cli import _build_parser
+
+    commands = next(
+        action
+        for action in _build_parser()._actions
+        if isinstance(action, argparse._SubParsersAction)
+    )
+    helps = {choice.dest: choice.help for choice in commands._choices_actions}
+    return _digest(
+        [
+            {
+                "command": name,
+                "help": helps[name],
+                "flags": sorted(
+                    option
+                    for action in commands.choices[name]._actions
+                    for option in action.option_strings
+                    if option.startswith("--") and option != "--help"
+                ),
+            }
+            for name in sorted(commands.choices)
+        ]
+    )
+
 
 def _artifact(
     model: type,

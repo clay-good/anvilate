@@ -106,6 +106,32 @@ reappear one function call further away.
 
 `$id` carries the version, so the identifier and the document cannot disagree.
 
+## Three surfaces that are not a document
+
+A document schema is not the only thing a client parses. Three other surfaces are
+contracts too, and each used to be carried by a version that moves for other reasons:
+
+| Surface | Its version | Where a reader finds it |
+| --- | --- | --- |
+| the MCP tool catalog | `TOOL_CATALOG_VERSION` | `tools/list` → `_meta` → `dev.anvilate/catalogVersion` |
+| the `doctor` report | `DOCTOR_RESULT_VERSION` | the `result_version` field of `anvilate doctor --format json` |
+| the command table | `COMMAND_TABLE_VERSION` | stated on `docs/headless-cli.md`, beside the table |
+
+The catalog's version used to live inside the schema references its tools point at, so a
+scorecard bump moved it while the catalog said the same thing — and a reworded description
+moved nothing at all. The doctor report's was `schema_version`, the whole CLI output
+contract's, which the other nineteen commands move too. A client asking "did the thing I
+parse change?" could not get an answer out of either.
+
+Each version is backed by a digest in `tests/surface_versions.json`, version by version as
+the dataset lock records a dataset, and the suite fails when a surface moves while its
+version stands still. Two of the digests are deliberately not taken from the bytes a reader
+receives: the catalog's comes from the tool definitions rather than the `tools/list`
+payload, which embeds the published document schemas, and the doctor report's comes from
+its wire model's schema rather than from one machine's answer, which depends on what is
+installed. The first keeps an unrelated schema bump from moving the catalog's version; the
+second keeps a laptop without the geometry kernel from failing the gate.
+
 ## The pack elements publish their own schemas
 
 `DesignSpec.element_params` is an untyped map, which is what keeps the Spec IR from

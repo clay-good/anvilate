@@ -2222,10 +2222,20 @@ def handle_request(request: Mapping[str, Any]) -> dict[str, Any] | None:
         # it was answered "unknown method".
         return {"jsonrpc": "2.0", "id": request_id, "result": {"resultType": "complete"}}
     if method == "tools/list":
+        from .contracts import TOOL_CATALOG_VERSION
+
         return {
             "jsonrpc": "2.0",
             "id": request_id,
-            "result": {"resultType": "complete", "tools": wire_definitions()},
+            "result": {
+                "resultType": "complete",
+                "tools": wire_definitions(),
+                # The catalog's own version, so a client can tell that the set, a
+                # description or an input schema moved without diffing all of it. It is
+                # not the server's version, which moves with every release, nor a document
+                # schema's, which moves for its own reasons.
+                "_meta": {"dev.anvilate/catalogVersion": TOOL_CATALOG_VERSION},
+            },
         }
     if method in {"tasks/get", "tasks/update", "tasks/cancel"}:
         from ._mcp_tasks import UnknownTask, task_store

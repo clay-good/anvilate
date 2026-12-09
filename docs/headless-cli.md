@@ -1292,3 +1292,12 @@ what will say when to change it back: it asks the index whether the distribution
 fails **either way round** — if `anvilate` is published while the action still installs from
 git, and if the action names PyPI while the index has nothing. A gate that fired in only one
 direction would leave this exact state sitting unnoticed a second time.
+
+## Command table version 1.0.0
+
+The table above is a published contract: a command's name, what its help says it is for,
+and its long flags. This version moves when any of those move, and nothing else moves it —
+`schema_version` in a command's JSON output is the whole CLI output contract's, which the
+other nineteen commands move too. The digest behind this version lives in
+`tests/surface_versions.json`, and the suite fails if the table changes while the version
+stands still.

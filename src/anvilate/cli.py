@@ -1420,6 +1420,7 @@ def _doctor(args: argparse.Namespace, *, out) -> int:
     from importlib.metadata import PackageNotFoundError, version
 
     from .capabilities import capability, install_command, install_remedy, installed
+    from .contracts import DOCTOR_RESULT_VERSION
     from .standards import default_standards_resolver
 
     specs = "https://github.com/clay-good/anvilate/tree/main/openspec/specs"
@@ -1566,7 +1567,14 @@ def _doctor(args: argparse.Namespace, *, out) -> int:
     if args.format == "json":
         print(
             json.dumps(
-                machine_document("doctor", {"status": status, "checks": checks}),
+                machine_document(
+                    "doctor",
+                    {
+                        "result_version": DOCTOR_RESULT_VERSION,
+                        "status": status,
+                        "checks": checks,
+                    },
+                ),
                 indent=2,
                 sort_keys=True,
             ),
