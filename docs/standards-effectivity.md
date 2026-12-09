@@ -193,6 +193,46 @@ citation with no edition. An entry is `renumbered`, `revised`, `terminology` or
 not revised. A clause with no entry gets "no difference is registered", which is a statement
 about the registry and never that the editions agree.
 
+### The other generation, where no publisher compares them
+
+The Eurocode entries are the same mechanism against a harder source. **No publisher issues
+a clause-by-clause comparison of EN 1993-1-1:2005+A1:2014 and EN 1993-1-1:2022**: the
+standard's own foreword lists ten changes and names no clause, and the sub-clause mapping
+below §8.3 exists only inside the paid document. Nine entries are registered anyway, each
+on two legs:
+
+- **The 2022 clause number** comes from the standard's own contents list, in the
+  publisher's free preview. Every summary says so, because that is the leg a reader should
+  check.
+- **The renumbering that moves it** is not arithmetic on a guess: sections 2 *Normative
+  references* and 3 *Terms, definitions and symbols* were inserted, "leading to a
+  renumbering of the following sections by 2", and the contents list then shows each
+  sub-clause under its old title at the new number. §6.2.6 Shear is §8.2.6 Shear.
+
+```text
+EN 1993-1-1:2005 6.2.6 → EN 1993-1-1:2022 8.2.6: revised (now 8.2.6). Shear is 8.2.6 in
+the 2022 contents list. New formulae were introduced to give shear areas for a wider range
+of cross-sections; the source does not say that any shear area this edition gives was
+changed, so what is registered is that the clause was revised and not which A_v moved.
+[Bureau et al., ... ce/papers 5 (2022) 385-393, ..., p. 386]
+```
+
+Three things these entries do **not** do. None is `renumbered`: that kind carries the
+publisher's statement that the text came across unchanged, and nothing free says that about
+any of these clauses, so every row is `revised`. Where a row carries a figure it carries
+the document that printed it, and for the classification limits that document is **prEN
+1993-1-1:2020, the draft** — the entry says so rather than passing a draft number off as
+the standard's. And §6.2.4, the compression resistance of a cross-section, is pinned by the
+pack and registered nowhere, because nothing free says anything about it: it gets the
+registry's own answer, which is that nothing is registered.
+
+Two spellings of one clause are not two answers. AISC names a clause by chapter letter and
+number (§J3.6) and a Eurocode numbers straight through (6.2.6); the registry holds each as
+its own publisher writes it, and a lookup tries both. A citation's standard is joined to its
+edition the way its publisher joins it, too — `AISC 360-16` with a hyphen, `EN
+1993-1-1:2005` with a colon — which the key and the rendering had hardcoded while every
+entry belonged to one publisher.
+
 Pass `evaluate=` (a function from an edition to the check's result) and the comparison
 carries both results beside the clauses and the citation. For §F6 on a slender flange:
 

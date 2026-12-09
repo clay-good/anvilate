@@ -134,9 +134,16 @@ def test_unchanged_is_claimed_only_with_a_page_behind_it():
     ]
     unchanged = [e for e in entries if e.change is EditionChange.UNCHANGED]
     assert {e.clause for e in unchanged} >= {"§D2", "§H1.2", "§J4.2", "§J4.3", "§J8", "§L3"}
+    assert {e.standard for e in unchanged} == {"AISC 360"}
     for entry in entries:
-        assert 1 <= entry.page <= 37, entry
-        assert entry.summary.strip() and _COMPARISON in entry.source
+        assert entry.summary.strip()
+        # Scoped to the standard it is about. These two lines held every entry to AISC's
+        # 37-page comparison document while every entry was AISC's, which is a gate as wide
+        # as one publisher: the first row read off another document would have failed here
+        # for being read off another document.
+        if entry.standard == "AISC 360":
+            assert 1 <= entry.page <= 37, entry
+            assert _COMPARISON in entry.source
 
 
 def _minor_axis(edition: str):  # type: ignore[no-untyped-def]
@@ -175,3 +182,136 @@ def test_a_check_implemented_under_both_editions_reports_both_results():
 def test_an_edition_the_check_does_not_implement_is_refused():
     with pytest.raises(ValueError, match="edition must be one of"):
         _minor_axis("10")
+
+
+def _cited_en_1993_1_1_citations() -> set[str]:
+    """Every EN 1993-1-1:2005 citation the Eurocode pack pins, as the pack spells it.
+
+    Read from the module's own constants rather than from its text: the pack builds each
+    one as an f-string over a shared designation, so no source line holds the citation a
+    scorecard entry actually carries.
+    """
+    from anvilate.packs import eurocode
+
+    return {
+        value
+        for value in vars(eurocode).values()
+        if isinstance(value, str) and value.startswith("EN 1993-1-1:2005 ")
+    }
+
+
+def test_the_eurocode_clauses_the_pack_pins_answer_through_their_own_citation_strings():
+    """The pack writes its citations as a Eurocode does -- "EN 1993-1-1:2005 6.2.6", with no
+    section mark -- and the registry's clause grammar wanted a chapter letter, so every one
+    of them was told no difference is registered. That is the registry's answer for a clause
+    it does not hold, and it was an answer about the spelling."""
+    cited = {c.removeprefix("EN 1993-1-1:2005 ") for c in _cited_en_1993_1_1_citations()}
+    answered = {
+        clause
+        for clause in cited
+        if compare_editions(f"EN 1993-1-1:2005 {clause}", "2022").difference is not None
+    }
+    # Pinned both ways. The pack cites a clause in its own compound spelling -- "6.2.5 and
+    # 6.2.8", "6.3.1, Table 6.2" -- and the registry reads the first clause of it, so a
+    # citation reaching the registry is what is asserted here and not a tidy clause list.
+    assert answered == {
+        "5.5.2(6), Table 5.2",
+        "6.2.5 and 6.2.8",
+        "6.2.6",
+        "6.3.1, Table 6.2",
+        "6.3.2.2",
+        "6.3.3, Annex B",
+    }, sorted(answered)
+    # §6.2.4, compression resistance of a cross-section, is the one the pack pins that
+    # nothing free says anything about. It gets the registry's own answer, which is that
+    # nothing is registered -- not that the editions agree.
+    assert cited - answered == {"6.2.4"}, sorted(cited - answered)
+
+
+@pytest.mark.parametrize(
+    "written",
+    ["EN 1993-1-1:2005 6.2.6", "EN 1993-1-1:2005 §6.2.6", "EN 1993-1-1:2005 Section 6.2.6",
+     "EN 1993-1-1:2005 6.2.6 (shear)", "EN 1993-1-1:2005 clause 6.2.6"],
+)  # fmt: skip
+def test_one_eurocode_clause_is_one_answer_however_the_citation_spells_it(written):
+    """Two spellings of one clause must not be two answers, and one of them must not be no
+    answer. The registry holds the clause as its publisher writes it."""
+    difference = compare_editions(written, "2022").difference
+    assert difference is not None, written
+    assert (difference.clause, difference.successor) == ("6.2.6", "8.2.6")
+
+
+def test_a_eurocode_entry_renders_its_own_designation_and_not_a_hyphenated_one():
+    """The key and the rendering were built from a hardcoded hyphen, which is right for
+    AISC 360-16 and wrong for every standard whose edition is a colon suffix."""
+    difference = compare_editions("EN 1993-1-1:2005 6.3.2", "2022").difference
+    assert difference.designation == "EN 1993-1-1:2005"
+    assert difference.key == "EN 1993-1-1:2005 6.3.2"
+    assert str(difference).startswith("EN 1993-1-1:2005 6.3.2 → EN 1993-1-1:2022 8.3.2: revised")
+    assert "EN 1993-1-1-2005" not in str(difference)
+    # And the hyphenated standard is unchanged by the field that made this possible.
+    aisc = compare_editions("AISC 360-16 §J3.6", "22").difference
+    assert aisc.designation == "AISC 360-16" and aisc.separator == "-"
+
+
+def test_every_eurocode_entry_is_revised_and_cites_its_own_document():
+    """No row here is `renumbered`: that kind carries the publisher's statement that the
+    text came across unchanged, and nothing free says so about any of these clauses."""
+    table = default_edition_differences()
+    entries = [table.get(k) for k in table.designations() if k.startswith("EN 1993-1-1")]
+    assert len(entries) == 9
+    for entry in entries:
+        assert entry.change is EditionChange.REVISED, entry.key
+        assert entry.separator == ":"
+        assert (entry.from_edition, entry.to_edition) == ("2005", "2022")
+        assert _COMPARISON not in entry.source
+        assert "contents list" in entry.summary
+        assert entry.source.startswith(("CEN,", "Knobloch,", "Bureau,"))
+        assert "https://" in entry.source
+
+
+def test_a_draft_figure_is_reported_as_the_drafts():
+    """The published 2022 text could not be read from here. Where an entry carries a number
+    it carries the document that printed it, and that document is the 2020 draft."""
+    difference = compare_editions("EN 1993-1-1:2005 5.5.2", "2022").difference
+    assert "prEN 1993-1-1:2020" in difference.summary
+    assert "not the published 2022 text" in difference.summary
+    assert "33/38/42 became 28/34/38" in difference.summary
+
+
+def test_the_sub_clause_of_a_registered_clause_does_not_borrow_its_entry():
+    """6.2.9.1 is cited three times in the library and 6.2.9 is not registered at all;
+    neither may answer from 6.2.5's entry or from each other's.
+
+    6.3.2.2 and 6.3.2.3 are not in this list, and that is the same rule from the other
+    side: they answer because each has a row of its own, written because the pack pins
+    them. Neither borrows 6.3.2's.
+    """
+    for clause in ("6.2.9", "6.2.9.1", "6.2.4", "8.3.2", "6.3.1.1"):
+        comparison = compare_editions(f"EN 1993-1-1:2005 {clause}", "2022")
+        assert comparison.difference is None, clause
+        assert "not that the editions agree" in comparison.statement
+
+
+def test_a_row_key_the_loader_does_not_read_is_not_silently_dropped():
+    """The loader names the keys it reads, so any other one in a row is ignored: a summary
+    under `note:` or a page under `pages:` would be data nobody serves. Only the byte
+    digest notices that, and a digest says the file changed and not what it lost."""
+    from anvilate._models import parse_yaml
+
+    path = _SRC / "standards" / "data" / "edition_differences.yaml"
+    document = parse_yaml(path.read_text("utf-8"))
+    read = {"standard", "from", "to", "clause", "successor", "change", "summary", "page",
+            "source", "separator"}  # fmt: skip
+    for row in document["differences"]:
+        assert set(row) <= read, (row["clause"], sorted(set(row) - read))
+        assert {
+            "standard",
+            "from",
+            "to",
+            "clause",
+            "successor",
+            "change",
+            "summary",
+            "page",
+        } <= set(row), row["clause"]

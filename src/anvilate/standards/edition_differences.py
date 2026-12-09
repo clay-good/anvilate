@@ -19,7 +19,7 @@ from collections.abc import Callable
 from enum import StrEnum
 from functools import cache
 from importlib.resources import files
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Literal
 
 from pydantic import ConfigDict
 
@@ -47,8 +47,16 @@ else:
 # "§ J3.6", "Section J3.6", "Chapter J, §J3.6" and a bare "J3.6". Each of those was matched
 # as written, found no entry, and was told no difference is registered. A subclause
 # (§J3.6.1) or an equation (Eq. J3-1) is not its clause, and does not borrow its entry.
-_CLAUSE = re.compile(r"(?:§|\bSect(?:ion|\.)?)\s*([A-Za-z]\d+(?:\.\d+)*)(?![\d.])")
-_BARE_CLAUSE = re.compile(r"([A-Z]\d+(?:\.\d+)*)(?![\d.\w-])")
+#
+# The letter is optional, because only one publisher in this registry writes it. AISC names
+# a clause by its chapter letter and number (J3.6); a Eurocode numbers its clauses straight
+# through (6.2.6), and this grammar read them as no clause at all -- so every Eurocode
+# citation was told no difference is registered, which is the registry's answer for a
+# clause it does not hold and was here an answer about the spelling.
+_CLAUSE = re.compile(
+    r"(?:§|\bSect(?:ion|\.)?|\bcl(?:ause|\.)?\s)\s*([A-Za-z]?\d+(?:\.\d+)*)(?![\d.])"
+)
+_BARE_CLAUSE = re.compile(r"([A-Z]?\d+(?:\.\d+)*)(?![\d.\w-])")
 
 
 class EditionChange(StrEnum):
@@ -74,15 +82,25 @@ class EditionDifference(RevalidatedModel):
     summary: Provenance
     source: Provenance
     page: int
+    # How this standard joins its designation to its edition. AISC 360-16 uses a hyphen and
+    # EN 1993-1-1:2005 a colon, and the key and the rendering were both built from a
+    # hardcoded hyphen -- which was invisible while every entry belonged to one publisher.
+    # `Citation` keeps the same three options for the same reason.
+    separator: Literal["-", " ", ":"] = "-"
+
+    @property
+    def designation(self) -> str:
+        """The standard at the edition the entry is from, spelled as its publisher does."""
+        return f"{self.standard}{self.separator}{self.from_edition}"
 
     @property
     def key(self) -> str:
-        return f"{self.standard}-{self.from_edition} {self.clause}"
+        return f"{self.designation} {self.clause}"
 
     def __str__(self) -> str:
         moved = "" if self.successor == self.clause else f" (now {self.successor})"
         return (
-            f"{self.standard}-{self.from_edition} {self.clause} → {self.standard}-"
+            f"{self.designation} {self.clause} → {self.standard}{self.separator}"
             f"{self.to_edition} {self.successor}: {self.change.value}{moved}. {self.summary} "
             f"[{self.source}, p. {self.page}]"
         )
@@ -124,9 +142,16 @@ class EditionDifferenceTable:
         clause = _CLAUSE.search(text) or _BARE_CLAUSE.match(text)
         if clause is None:
             return None
-        key = f"{citation.identity}-{citation.edition} §{clause.group(1).upper()}"
-        entry = self._entries.get(key)
-        return entry if entry is not None and entry.to_edition == to_edition else None
+        designation = f"{citation.identity}{citation.separator}{citation.edition}"
+        number = clause.group(1).upper()
+        # Each entry spells its clause as its own publisher does -- AISC writes §J3.6 and a
+        # Eurocode writes 6.2.6 -- so a lookup tries both spellings of the one clause. Two
+        # spellings must not be two answers, and one of them must not be no answer.
+        for spelled in (f"§{number}", number):
+            entry = self._entries.get(f"{designation} {spelled}")
+            if entry is not None:
+                return entry if entry.to_edition == to_edition else None
+        return None
 
 
 @cache
@@ -147,8 +172,12 @@ def default_edition_differences() -> EditionDifferenceTable:
             successor=row["successor"],
             change=EditionChange(row["change"]),
             summary=row["summary"],
-            source=source,
+            # One publisher's comparison document covers one standard. A row for another
+            # names the document it was read from, because a dataset-level source would be
+            # a citation to a document that says nothing about that row.
+            source=row.get("source", source),
             page=row["page"],
+            **({"separator": row["separator"]} if "separator" in row else {}),
         )
         entries[entry.key] = entry
     return EditionDifferenceTable(entries)

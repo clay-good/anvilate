@@ -152,7 +152,28 @@ Depends on `add-standards-effectivity` (design basis and edition) and
       **pack's §6.3.3 screen now carries class 3** major-axis beam-columns, taking M_y,Rk on
       the elastic modulus W_el,y (§6.2.5(2)); a class 3 member with a minor-axis moment, and
       any class 4 member, are reported not evaluated)
-- [ ] 2.5 Edition differences registered where the two generations diverge
+- [x] 2.5 Edition differences registered where the two generations diverge
+      (nine entries at dataset v0.2.0, covering every clause the pack pins except one. No
+      publisher issues a clause-by-clause comparison of EN 1993-1-1:2005+A1:2014 and
+      EN 1993-1-1:2022 -- the standard's own foreword lists ten changes and names no
+      clause, and the sub-clause mapping below 8.3 is only in the paid document -- so each
+      entry stands on two free legs: the 2022 clause number from the standard's own
+      contents list, in the publisher's free preview, and the renumbering that moves it,
+      which is not arithmetic on a guess (sections 2 and 3 were inserted, "leading to a
+      renumbering of the following sections by 2", and the contents list then shows each
+      sub-clause under its old title at the new number). 5.5.2->7.5.2, 6.2.3->8.2.3,
+      6.2.5->8.2.5, 6.2.6->8.2.6, 6.3.1->8.3.1, 6.3.2->8.3.2 with 6.3.2.2 and 6.3.2.3
+      their own rows, 6.3.3->8.3.3. Every row is `revised` and none is `renumbered`: that
+      kind carries the publisher's statement that the text came across unchanged, and
+      nothing free says that here. Where a row carries a figure it names the document that
+      printed it, and for the classification limits (33/38/42 -> 28/34/38 epsilon in
+      uniform compression) that document is prEN 1993-1-1:2020, the DRAFT, which the entry
+      says. 6.2.4 is pinned by the pack and registered nowhere, because nothing free says
+      anything about it, so it gets the registry's own answer. Two mechanisms were as wide
+      as one publisher and are not now: the clause grammar wanted a chapter letter, so
+      every Eurocode citation was told no difference is registered, and the key and
+      rendering hardcoded AISC's hyphen where a Eurocode's edition is a colon suffix.
+      1.1's note stands: the 2022 text itself is still not read, so no check answers it)
 
 ## 3. Joints (EN 1993-1-8)
 

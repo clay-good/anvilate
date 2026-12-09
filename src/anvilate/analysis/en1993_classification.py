@@ -67,7 +67,11 @@ c = h − 2t_f − 2r and the flange's c = (b − t_w)/2 − r, the root radius 
 **The edition.** This is the 2005 generation with its 2014 amendment, which is what the
 report applies. EN 1993-1-1:2022 renumbered and rewrote parts of §5.5, and it could not be
 read from here, so nothing in this module claims to be the 2022 edition; a design basis
-pinning it is not answered by these limits.
+pinning it is not answered by these limits. What became of the clause is registered, and
+the limits below are the ones that moved: ``compare_editions("EN 1993-1-1:2005 5.5.2",
+"2022")`` names 7.5.2 and reports, from the 2020 draft rather than from the published text,
+that the internal-compression-part ratios changed while the outstand-flange ones did not.
+A section at a class boundary here can be the next class there.
 """
 
 from __future__ import annotations

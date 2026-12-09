@@ -10,11 +10,18 @@
 # section it does not list is one the publisher says was not revised, and those entries
 # cite that rule beside the chapter they would appear in. A clause with no entry at all is
 # not "unchanged": it is not registered, and `compare_editions` says so.
+#
+# A row may name its own `source`. One publisher's comparison document covers one
+# standard, so the dataset's source below is AISC's; the EN 1993-1-1 rows at the end of
+# this file each cite the document their summary was read from, because a dataset-level
+# citation would point at a document that says nothing about them. A row may also name its
+# `separator`, which is how its standard joins its designation to its edition: AISC 360-16
+# uses a hyphen, the default here, and EN 1993-1-1:2022 a colon.
 dataset:
   name: anvilate-edition-differences
-  version: "0.1.0"
+  version: "0.2.0"
   source: "AISC, Comparison of ANSI/AISC 360-22 to ANSI/AISC 360-16 (Desch and Gudhibandi), https://www.aisc.org/media/myzl4doa/2022-to-2016-spec-comparison.pdf"
-  license: "CC0-1.0 (paraphrased facts about clause changes; the comparison document is not redistributed)"
+  license: "CC0-1.0 (paraphrased facts about clause changes; no source document is redistributed)"
   retrieved: "2026-10-08"
 
 differences:
@@ -66,3 +73,66 @@ differences:
      summary: "Not listed among the revised sections of Chapter J; J7 is listed and J8 is not."}
   - {standard: AISC 360, from: "16", to: "22", clause: "§L3", successor: "§L3", change: unchanged, page: 24,
      summary: "\"No changes have been made to this chapter.\""}
+
+  # --- EN 1993-1-1:2005+A1:2014 -> EN 1993-1-1:2022 --------------------------------------
+  #
+  # No publisher issues a clause-by-clause comparison of these two generations: the
+  # standard's own European foreword lists ten changes and names no clause, and the
+  # sub-clause mapping below §8.3 exists only inside the paid document. What is free is
+  # enough for the clauses this library cites, on two legs per entry.
+  #
+  # The 2022 clause number in every row below is read from the standard's own contents
+  # list, in the publisher's free preview, and each summary says so. The renumbering that
+  # moves them is not arithmetic on a guess: sections 2 "Normative references" and 3
+  # "Terms, definitions and symbols" were inserted, "leading to a renumbering of the
+  # following sections by 2" (Knobloch et al., Part 1, p. 7), and the 2022 contents list
+  # then shows each sub-clause under its old title at the new number.
+  #
+  # Every row is `revised`, and none is `renumbered`: an entry of that kind in this file
+  # carries its publisher's statement that the text came across unchanged, and nothing free
+  # says that about any clause here. A clause this library cites and no row below holds --
+  # §6.2.4, §6.2.8, §6.2.9 and every sub-clause of the rows below, such as §6.2.9.1 -- gets
+  # the registry's own answer, that no difference is registered, which is a statement about
+  # this file and not that the editions agree.
+  #
+  # Two summaries quote figures from prEN 1993-1-1:2020, the draft, and say which they are.
+  # The draft's technical content was frozen in December 2019 and the published 2022 text
+  # was not read from here, so a draft figure is reported as the draft's.
+  - {standard: EN 1993-1-1, from: "2005", to: "2022", separator: ":", clause: "5.5.2", successor: "7.5.2",
+     change: revised, page: 12,
+     source: "Knobloch, Bureau, Kuhlmann, Simoes da Silva, Snijder, Taras, Bours and Jorg, Structural member stability verification in the new Part 1-1 of the second generation of Eurocode 3, Part 1, Steel Construction 13 (2020) 98-113, accepted manuscript (its own PDF pages), https://pure.tue.nl/ws/files/151484688/20200303_SteelConstr_02_20_Part1.pdf",
+     summary: "Cross-section classification is 7.5.2 in the 2022 contents list, under 7.5 Classification of cross-sections. The maximum width-to-thickness ratios for INTERNAL compression parts were changed and those for outstand flanges were not, to keep the partial factor at 1.0 and to agree with EN 1993-1-5's own slenderness limit of 0.673, which corresponds to about 38 epsilon rather than the 42 epsilon this edition gives. Table 7 of the source, whose figures are prEN 1993-1-1:2020's and not the published 2022 text's: in bending 72/83/124 epsilon became 72/83/121 for Classes 1/2/3, and in uniform compression 33/38/42 became 28/34/38. A section at the limit can therefore be one class in this edition and the next class in 2022."}
+  - {standard: EN 1993-1-1, from: "2005", to: "2022", separator: ":", clause: "6.2.3", successor: "8.2.3",
+     change: revised, page: 386,
+     source: "Bureau, Snijder, Knobloch, Kuhlmann, Gardner and Simoes da Silva, Revision of EN 1993-1-1: Design rules for member buckling, ce/papers 5 (2022) 385-393, https://pure.tue.nl/ws/portalfiles/portal/217408473/20220918_ce_papers_2022_Bureau_Design_Rules_for_Member_Buckling_as_published.pdf",
+     summary: "Tension is 8.2.3 in the 2022 contents list. In the net-section check the constant 0.9 was replaced by a factor k that depends on how the bolt holes were cut and on whether the member is fatigue-loaded, so the net-section resistance of a bolted tie is no longer one coefficient for every hole."}
+  - {standard: EN 1993-1-1, from: "2005", to: "2022", separator: ":", clause: "6.2.5", successor: "8.2.5",
+     change: revised, page: 386,
+     source: "Bureau, Snijder, Knobloch, Kuhlmann, Gardner and Simoes da Silva, Revision of EN 1993-1-1: Design rules for member buckling, ce/papers 5 (2022) 385-393, https://pure.tue.nl/ws/portalfiles/portal/217408473/20220918_ce_papers_2022_Bureau_Design_Rules_for_Member_Buckling_as_published.pdf",
+     summary: "Bending is 8.2.5 in the 2022 contents list. The step in resistance at the Class 2 to 3 boundary was removed: this edition drops from the plastic moment to the elastic one, around 10-15% for I-sections in major-axis bending and about 25% for hollow sections, and in 2022 a Class 3 section's resistance reduces linearly between the two slenderness limits through a new elastic-plastic section modulus W_ep set out in Annex B. A Class 3 member screened under this edition is therefore screened conservatively against 2022, not merely differently."}
+  - {standard: EN 1993-1-1, from: "2005", to: "2022", separator: ":", clause: "6.2.6", successor: "8.2.6",
+     change: revised, page: 386,
+     source: "Bureau, Snijder, Knobloch, Kuhlmann, Gardner and Simoes da Silva, Revision of EN 1993-1-1: Design rules for member buckling, ce/papers 5 (2022) 385-393, https://pure.tue.nl/ws/portalfiles/portal/217408473/20220918_ce_papers_2022_Bureau_Design_Rules_for_Member_Buckling_as_published.pdf",
+     summary: "Shear is 8.2.6 in the 2022 contents list. New formulae were introduced to give shear areas for a wider range of cross-sections; the source does not say that any shear area this edition gives was changed, so what is registered is that the clause was revised and not which A_v moved."}
+  - {standard: EN 1993-1-1, from: "2005", to: "2022", separator: ":", clause: "6.3.1", successor: "8.3.1",
+     change: revised, page: 386,
+     source: "Bureau, Snijder, Knobloch, Kuhlmann, Gardner and Simoes da Silva, Revision of EN 1993-1-1: Design rules for member buckling, ce/papers 5 (2022) 385-393, https://pure.tue.nl/ws/portalfiles/portal/217408473/20220918_ce_papers_2022_Bureau_Design_Rules_for_Member_Buckling_as_published.pdf",
+     summary: "Uniform members in compression is 8.3.1 in the 2022 contents list, and the structure of the clause was changed: the buckling resistance in general terms first, then the slenderness of compression members, then the reduction factors for flexural buckling and for torsional and torsional-flexural buckling. The standard's own foreword adds that its scope was extended to steel grades up to S700 and to elliptical hollow sections, so the buckling-curve selection this edition's Table 6.2 makes has rows and columns in 2022 that no screen written against this edition can reach."}
+  - {standard: EN 1993-1-1, from: "2005", to: "2022", separator: ":", clause: "6.3.2", successor: "8.3.2",
+     change: revised, page: 5,
+     source: "CEN, EN 1993-1-1:2022 (November 2022), European foreword and contents list, in the publisher's free preview of SN EN 1993-1-1:2022, https://shop.sia.ch/6411632e-4ecd-48ca-94bd-b7a13aa6bae8/D/DownloadAnhang",
+     summary: "Uniform members in bending is 8.3.2 in the 2022 contents list, and two of the ten changes the standard's own foreword lists are this clause's: \"a new method for the verification of beams to lateral torsional buckling has been introduced\" and \"the simplified method for lateral torsional buckling has been fully revised\". This edition's two methods have their own rows below."}
+  # The pack pins 6.3.2.2, not 6.3.2, so the clause it cites needs its own row: a sub-clause
+  # does not borrow its clause's entry, and an entry nothing asks for answers nobody.
+  - {standard: EN 1993-1-1, from: "2005", to: "2022", separator: ":", clause: "6.3.2.2", successor: "8.3.2",
+     change: revised, page: 5,
+     source: "CEN, EN 1993-1-1:2022 (November 2022), European foreword and contents list, in the publisher's free preview of SN EN 1993-1-1:2022, https://shop.sia.ch/6411632e-4ecd-48ca-94bd-b7a13aa6bae8/D/DownloadAnhang",
+     summary: "The general case for lateral torsional buckling. In 2022 the clause is 8.3.2 in the contents list and the standard's own foreword says \"a new method for the verification of beams to lateral torsional buckling has been introduced\", which replaces this method. The successor registered here is the clause the contents list prints: the sub-clause that carries the new reduction factor is below that depth and is not registered, so 8.3.2 is where this method's replacement is and not a sub-clause for sub-clause mapping."}
+  - {standard: EN 1993-1-1, from: "2005", to: "2022", separator: ":", clause: "6.3.2.3", successor: "8.3.2",
+     change: revised, page: 5,
+     source: "CEN, EN 1993-1-1:2022 (November 2022), European foreword and contents list, in the publisher's free preview of SN EN 1993-1-1:2022, https://shop.sia.ch/6411632e-4ecd-48ca-94bd-b7a13aa6bae8/D/DownloadAnhang",
+     summary: "The alternative method for rolled and equivalent welded sections, the chi_LT,mod route. In 2022 the clause is 8.3.2 in the contents list and the standard's own foreword says \"the simplified method for lateral torsional buckling has been fully revised\". The successor registered here is the clause the contents list prints, not a sub-clause: a design that declares this method is declaring a method the next edition does not keep in this form."}
+  - {standard: EN 1993-1-1, from: "2005", to: "2022", separator: ":", clause: "6.3.3", successor: "8.3.3",
+     change: revised, page: 7,
+     source: "Knobloch, Bureau, Kuhlmann, Simoes da Silva, Snijder, Taras, Bours and Jorg, Structural member stability verification in the new Part 1-1 of the second generation of Eurocode 3, Part 1, Steel Construction 13 (2020) 98-113, accepted manuscript (its own PDF pages), https://pure.tue.nl/ws/files/151484688/20200303_SteelConstr_02_20_Part1.pdf",
+     summary: "Uniform members in bending and axial compression is 8.3.3 in the 2022 contents list. This edition offers two beam-column methods, Method 1 through Annex A's interaction coefficients and Method 2 through Annex B's factors; only Method 2 was kept, \"the content of Annex B has thus been integrated into the main text\", and Method 1 with Annex A was transferred to a separate Technical Specification, CEN/TS 1993-1-101. This library implements Method 2 and refuses Method 1, so the method it screens with is the one the next edition keeps -- but its clause is a main-text clause there and an annex here."}

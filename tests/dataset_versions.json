@@ -9,7 +9,8 @@
     "0.1.0": "e271894e53be5c51f8e069ecc23013458ac1bce7db11a94ca8bb2d47d239c526"
   },
   "standards/data/edition_differences.yaml": {
-    "0.1.0": "a23a1e5542057dd9e971b00cef5151960305e7d57dae3ef088602bc21ca49472"
+    "0.1.0": "a23a1e5542057dd9e971b00cef5151960305e7d57dae3ef088602bc21ca49472",
+    "0.2.0": "e99e042829def67b0a1489bcb6f99542c441597655a99fe881833fd3de79f7b0"
   },
   "standards/data/en_equal_angles.yaml": {
     "0.1.0": "2650ad42a6ae7e9ddcf6586118a8873ffbe6d9b0609b65ec8414de17f3ae6df3"

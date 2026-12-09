@@ -585,8 +585,14 @@ method a design uses is declared, not inferred.
 
 ## The edition, and what is not here
 
-This is **EN 1993-1-1:2005+A1:2014**. EN 1993-1-1:2022 renumbered and rewrote parts of §5.5
-and could not be read from here, so nothing in the pack answers a design basis pinning it.
+This is **EN 1993-1-1:2005+A1:2014**. EN 1993-1-1:2022 could not be read from here, so
+nothing in the pack answers a design basis pinning it — but what became of each clause the
+pack cites is now registered, and `compare_editions("EN 1993-1-1:2005 6.2.6", "2022")`
+answers from it. Nine entries cover the clauses this pack pins, including the one that
+matters most for a screening answer: the maximum width-to-thickness ratios for internal
+compression parts changed, so a section at a class boundary here can be the next class
+there. The entries, their two legs and what they deliberately do not claim are in
+[Standards effectivity](standards-effectivity.md#the-other-generation-where-no-publisher-compares-them).
 
 The standard is copyrighted by CEN and is not bundled. The clauses, equations and the
 limits of Table 5.2 are read from

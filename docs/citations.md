@@ -273,7 +273,7 @@ build rather than going stale in a document.
 | `standards/data/bearings.yaml` | ISO 15 deep-groove ball bearing boundary dimensions | 0.1.0 | CC0-1.0 | 2026-07-08 |
 | `standards/data/cap_screws.yaml` | ISO 4762 (DIN 912) socket-head cap screw head dimensions | 0.1.0 | CC0-1.0 | 2026-07-08 |
 | `standards/data/dowel_pins.yaml` | ISO 2338 parallel-pin dimensions | 0.1.0 | CC0-1.0 | 2026-07-08 |
-| `standards/data/edition_differences.yaml` | AISC, Comparison of ANSI/AISC 360-22 to ANSI/AISC 360-16 (Desch and Gudhibandi), https://www.aisc.org/media/myzl4doa/2022-to-2016-spec-comparison.pdf | 0.1.0 | CC0-1.0 | 2026-10-08 |
+| `standards/data/edition_differences.yaml` | AISC, Comparison of ANSI/AISC 360-22 to ANSI/AISC 360-16 (Desch and Gudhibandi), https://www.aisc.org/media/myzl4doa/2022-to-2016-spec-comparison.pdf | 0.2.0 | CC0-1.0 | 2026-10-08 |
 | `standards/data/en_channels.yaml` | EN 10365:2017 Tables 11 and 13 channel dimensions; UPE 120-400 and UPN 100-400 single-channel section properties as tabulated by Stahlwerk Thueringen; UPE 80-100, UPN 50-80 and UPN 380 properties, and every size's shear centre, by ArcelorMittal's Orange Book | 0.4.0 | CC0-1.0 | 2026-12-01 |
 | `standards/data/en_equal_angles.yaml` | ArcelorMittal Orange Book, Equal leg angles - L, Section properties - Dimensions and properties (Eurocode 3 - UK National Annex), table of 2023-11-07 | 0.1.0 | CC0-1.0 | 2026-12-09 |
 | `standards/data/en_hollow_sections.yaml` | EN 10210-2:2019 circular, square and rectangular hollow section dimensions (hot finished, Annex A/§A.3), as tabulated by eurocodeapplied.com | 0.3.0 | CC0-1.0 | 2026-12-01 |
