@@ -2122,6 +2122,42 @@ wrong in the direction that matters: `-1.0` parses as a negation of 1, and after
 `ast.walk` visited the operand again so the set held both 1 and −1 — which would have matched
 a sentence quoting 1 against a guard testing −1.
 
+## The same bound, four spellings, and a threshold nothing pressed on
+
+The sweep above reads "(0 to 1)". That is not the only way this library writes a ceiling
+down: `eta_c <= 1`, `cannot exceed 1`, `always <= 1`. A claim the gate cannot read is a claim
+nothing enforces, so the gate now reads all of them — forty-four functions, four of which cap
+the return without stating a floor, because "cannot exceed 1" says nothing about how low a
+second-law efficiency goes and the gate should not invent a promise.
+
+Three kinds of sentence look like a cap and are not one, each pinned by its own words:
+
+| Sentence | Why it is not a ceiling on the return |
+| --- | --- |
+| `h/t_w <= 1.10*sqrt(k*E/F_y)` | a slenderness limit; and 1.10 is not 1 |
+| `f_b/F_b <= 1` | an acceptance criterion — above 1 is the overstressed member the function exists to report |
+| `K_s <= 1` beside a radius in millimetres | a parameter's domain, and the return is a length, not a number |
+
+Everything the widened gate newly covers is honest: the two second-law efficiencies refuse
+beating the reversible ideal, the two isentropic efficiencies were fixed earlier, and K for a
+braced frame approaches 1 from below as G grows. Reporting that is the result.
+
+The finding was in the gate itself. Because the library is truthful here, nothing it returns
+presses on the ceiling — so lifting the enforced ceiling from 1 to a billion left every test
+passing. A gate whose threshold no input touches is a number nobody checks. The comparison
+now lives in `_outside_its_bound`, which a test walks across both edges — 1.0 in, 1.0 + 1e-12
+out, −0.0 out when a floor was promised and in when only a ceiling was — with values no
+analysis function has to supply.
+
+Two notes on the mutation harness, since both cost real time. It kept its backup at a fixed
+path, so three mutations in one shell command shared it: one restore wrote back a copy
+another had already mutated, the mutation was left in the working tree, and the next anchor
+"was not found" because the file was in the previous mutation's state — the shipped sweep sat
+at a ceiling of 1e9 for half an hour. Each run now takes a unique backup and verifies the
+restore by checksum. And zsh does not word-split an unquoted parameter, so a `-k` filter
+passed as one argument became one nonexistent path and the run collected nothing; a run with
+no summary line now says so instead of printing an empty verdict.
+
 ## One reader, two branches, two vocabularies
 
 Reading the study document's variable list for the sweep above, the two branches do not
