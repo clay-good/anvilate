@@ -696,3 +696,129 @@ def test_a_study_document_may_declare_the_wall_clock_budget_and_a_typo_is_refuse
 
     with pytest.raises(RefusalError, match="second"):
         study_from_document({**document, "second": 30.0}, spec_document=spec)
+
+
+def test_progress_is_reported_once_per_batch_and_counts_only_what_the_budget_counts():
+    """What a caller needs to print a line: how far through the budget, and the best yet.
+
+    `points` is larger than `evaluations` by the end, because the neighborhood check is
+    work the caller waits through and is not budgeted — so its batch reports with
+    `counted` False rather than silently, which would read as a search that hung.
+    """
+    steps = []
+    result = run_search(
+        _reducer(evaluations=200), _evaluate, starts=[_BEST_DESIGN], progress=steps.append
+    )
+    assert len(steps) >= 3, [step.evaluations for step in steps]
+    assert all(step.budget == 200 for step in steps)
+    # Monotone in both counters, and the evaluation count never passes the budget.
+    assert [step.evaluations for step in steps] == sorted(step.evaluations for step in steps)
+    assert [step.points for step in steps] == sorted(step.points for step in steps)
+    assert steps[-1].evaluations <= 200
+    counted = [step for step in steps if step.counted]
+    assert counted[-1].evaluations == len(result.history)
+    # The last batch is the neighborhood check, which the budget does not count.
+    assert steps[-1].counted is False
+    assert steps[-1].points == len(result.points) > steps[-1].evaluations
+    # The best objective only improves, and it is the result's own by the end.
+    bests = [step.best for step in steps if step.best is not None]
+    assert bests == sorted(bests, reverse=True) or len(set(bests)) == 1
+    assert steps[-1].best == pytest.approx(result.points[result.best].objective)
+
+
+def test_a_search_with_no_progress_callback_asks_nothing_of_the_caller():
+    """The hook is optional, and a study that passes none must not pay for it."""
+    result = run_search(_reducer(evaluations=60), _evaluate)
+    assert result.interrupted is False
+    assert "stopped because the caller asked it to" not in result.label
+
+
+def test_the_callers_stop_ends_the_search_between_batches_and_the_label_says_who_stopped_it():
+    """A third reason beside the two budgets, and the one a person causes.
+
+    The seeds and the first batch always run, on the same rule the clock follows: a search
+    that returned before evaluating anything would report "no feasible design found", a
+    claim about the design space, for what is only a caller changing its mind.
+    """
+    asked = {"stop": False}
+    seen = []
+
+    def stop() -> bool:
+        seen.append(len(seen))
+        return asked["stop"]
+
+    def evaluate(design):
+        result = _evaluate(design)
+        if len(seen) >= 2:
+            asked["stop"] = True
+        return result
+
+    result = run_search(_reducer(evaluations=4000), evaluate, stop=stop)
+    assert result.interrupted is True
+    assert result.timed_out is False, "a caller's stop is not a wall-clock budget"
+    assert result.exhausted is False
+    assert 0 < len(result.history) < 4000
+    assert "stopped because the caller asked it to" in result.label
+    assert "wall-clock" not in result.label and "evaluation budget" not in result.label
+
+
+def test_a_stop_that_never_says_yes_leaves_the_search_exactly_as_it_was():
+    """The hook is read, and reading it changes nothing: the same record either way."""
+    reads = []
+    with_hook = run_search(
+        _reducer(evaluations=200), _evaluate, stop=lambda: bool(reads.append(1)) or False
+    )
+    without = run_search(_reducer(evaluations=200), _evaluate)
+    assert reads, "the stop predicate was never read"
+    assert with_hook.interrupted is False
+    assert [point.values for point in with_hook.points] == [
+        point.values for point in without.points
+    ]
+    assert with_hook.label == without.label
+
+
+def _plate_study(**overrides) -> SearchStudy:
+    """A study whose seed design is feasible, so a search stopped at once still has a best.
+
+    The speed reducer's published design is NOT one: its constraints are active to the
+    source's printed precision, and snapping it to the grid puts it the wrong side of them.
+    An interrupt test needs a feasible point in hand before the first batch, which is what
+    `start` is for.
+    """
+    plate = SearchVariable(
+        name="thickness", kind=VariableKind.CHOICE, choices=(6.0, 8.0, 10.0),
+        source="mill stock list MS-2, rev 4",
+    )  # fmt: skip
+    return SearchStudy(**{"name": "plate", "variables": (plate,), "objective": "mass",
+                          "evaluations": 20, "population": 4,
+                          "start": {"thickness": 8.0}, **overrides})  # fmt: skip
+
+
+def _plate_evaluate(design):
+    t = design["thickness"]
+    card = Scorecard(entries=(ScorecardEntry.from_safety_factor(
+        "bending", computed=t / 7.0, required=1.0),))  # fmt: skip
+    return StudyEvaluation(objectives={"mass": t}, scorecard=card)
+
+
+def test_a_stopped_search_still_checks_the_neighbors_of_the_best_it_found():
+    """The check is not budgeted and not skipped: "not locally confirmed" is a claim about
+    the design, not about why the search stopped."""
+    result = run_search(_plate_study(), _plate_evaluate, stop=lambda: True)
+    assert result.interrupted is True
+    assert result.best is not None, "the seeded design was not evaluated before the stop"
+    assert result.neighbors, "an interrupted search reported no neighborhood check"
+    assert result.confirmed or result.better_neighbor is not None
+    # And the stop did its work: the seed and the first batch -- here the initial
+    # population of four, filled before the loop reads the stop -- out of a budget of 20.
+    assert len(result.history) == 4
+    assert len(result.history) < result.study.evaluations
+
+
+def test_the_summary_carries_the_interrupt_beside_the_two_budgets():
+    result = run_search(_plate_study(), _plate_evaluate, stop=lambda: True)
+    summary = summarize(result, None)
+    assert summary.interrupted is True
+    assert summary.timed_out is False
+    assert summary.exhausted is False
+    assert "stopped because the caller asked it to" in summary.label

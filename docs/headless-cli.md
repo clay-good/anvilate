@@ -437,7 +437,7 @@ than collapsing to pass/fail:
 | 3 | the request was wrong: a usage error, a missing file, a document that is not a spec |
 | 4 | the operation is specified but unbuilt |
 | 5 | Anvilate itself failed unexpectedly; retry once, then report the diagnostic as a bug |
-| 130 | the run was cancelled (Ctrl-C). Its own outcome, never a verdict: stderr says how far it got, `--format json` writes `outcome: "cancelled"` with what it completed, and nothing is reported as a result |
+| 130 | the run was cancelled (Ctrl-C). Its own outcome, never a verdict: stderr says how far it got, `--format json` writes `outcome: "cancelled"` with what it completed, and nothing is reported as a result. `study` is the one command that answers instead: a search ends at the next batch boundary and reports the best design it reached, with `interrupted` true, so the work is not thrown away — the exit code still says the study it was asked for did not finish |
 | 6 | every check ran and met its limit, and one is inside a caution band its document declared, such as a keepout's clearance margin — **not a pass**, and not a failure |
 | 141 | whoever was reading the output stopped before it was all written (`anvilate check … \| head`): 128 + SIGPIPE, the code `cat` and `grep` give in the same place. Not a verdict; run again without the early reader to get one |
 
@@ -610,7 +610,9 @@ Anything that can run past the two-second responsiveness threshold says what it 
 so a slow run is never mistaken for a hung one. `anvilate check` over a directory prints
 `[i/n] screening <path>` to stderr as it goes, `anvilate export` prints `[i/n] assembling the
 bundle for <path>`, and `anvilate build` names the geometry build it is running without a
-count it does not have. After the first spec finishes, a sweep adds the time left, estimated
+count it does not have. `anvilate study` prints `[2000/4000] <study>: best 12.6` once per
+batch of designs — the evaluations against the study's own budget, and the best objective so
+far, or `nothing feasible yet` while nothing has passed. After the first spec finishes, a sweep adds the time left, estimated
 from the specs already screened and labelled as an estimate; before that it gives none. A test holds every command that sweeps specs to the one progress
 helper, so a new silent sweep fails. It does this only when stderr is a terminal: piped
 or redirected, the run prints no progress, and stdout is byte-identical either way. On a

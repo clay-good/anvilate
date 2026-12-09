@@ -20,6 +20,7 @@ import sys
 
 import pytest
 
+from anvilate._cli_output import CLI_OUTPUT_SCHEMA_VERSION as CLI_ENVELOPE
 from anvilate.contracts import (
     COMMAND_TABLE_VERSION,
     DOCTOR_RESULT_VERSION,
@@ -112,3 +113,35 @@ def test_the_headless_cli_page_states_the_command_table_version() -> None:
     assert f"Command table version {COMMAND_TABLE_VERSION}" in page, (
         "the page that carries the command table does not state which version of it this is"
     )
+
+
+def test_the_doctor_digest_ignores_the_cli_envelopes_own_version(monkeypatch) -> None:
+    """The coupling this surface was given its own version to escape.
+
+    The digest reads the wire model's schema, which carries `schema` and `schema_version` —
+    the CLI output contract's identity, moved by nineteen other commands. Left in, the
+    doctor report's digest moved when a field was added to `study`, and the gate reported
+    the doctor report as changed. Proving the exclusion needs the envelope version to
+    MOVE while the digest stands still, so the model's schema is served with a different
+    one and the digest is taken again.
+    """
+    from anvilate._cli_output import DoctorOutput
+
+    real = DoctorOutput.model_json_schema(mode="serialization")
+    assert {"schema", "schema_version"} <= set(real["properties"]), (
+        "the envelope fields are gone from the model, so the exclusion describes nothing"
+    )
+    before = doctor_result_digest()
+
+    bumped = json.loads(json.dumps(real).replace(CLI_ENVELOPE, "9.99.0"))
+    assert bumped != real
+    monkeypatch.setattr(DoctorOutput, "model_json_schema", classmethod(lambda cls, **_: bumped))
+    assert doctor_result_digest() == before, (
+        "the CLI envelope's version reaches the doctor surface's digest, so nineteen other "
+        "commands can move it"
+    )
+
+    # And a change to the report's OWN shape still moves it.
+    renamed = json.loads(json.dumps(real).replace('"checks"', '"entries"'))
+    monkeypatch.setattr(DoctorOutput, "model_json_schema", classmethod(lambda cls, **_: renamed))
+    assert doctor_result_digest() != before

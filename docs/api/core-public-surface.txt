@@ -927,6 +927,7 @@ search.SearchStrategy
 search.SearchVariable
 search.SearchStudy
 search.SearchPoint
+search.SearchProgress
 search.SearchResult
 search.BEST_FOUND
 search.run_search

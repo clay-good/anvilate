@@ -6068,3 +6068,68 @@ def test_the_cli_pages_flag_table_names_every_flag_each_command_takes_and_no_oth
         if real - listed:
             wrong.append(f"{name}: {sorted(real - listed)} is taken and not in the table")
     assert not wrong, "\n".join(wrong)
+
+
+def test_a_study_a_person_interrupts_reports_the_best_it_reached(tmp_path, monkeypatch):
+    """Design optimization 2.3: the Ctrl-C half.
+
+    A search that let the interrupt out of the evaluator would lose every point it had
+    evaluated, which for a long study is the whole run. The first signal is a request to
+    stop, the run ends with the best design it reached, and three things say it did not
+    finish: the exit code, the `interrupted` field and the label.
+    """
+    import signal
+
+    from anvilate._cli_output import StudyOutput
+
+    _lug, study = _study_files(tmp_path)
+    delivered = {"count": 0}
+    installed: list[object] = []
+    real = signal.signal
+
+    def deliver(number, handler):
+        """Stand in for the terminal: raise SIGINT once, as soon as `study` is listening."""
+        previous = real(number, handler)
+        if number == signal.SIGINT:
+            installed.append(handler)
+        if number == signal.SIGINT and callable(handler) and not delivered["count"]:
+            delivered["count"] += 1
+            handler(number, None)
+            # What the handler itself did, before the search resumed and long before the
+            # command returned and restored anything in a `finally`.
+            delivered["restored"] = installed[1:]
+        return previous
+
+    monkeypatch.setattr(signal, "signal", deliver)
+    code, raw, err = _run("study", str(study), "--format", "json")
+    assert delivered["count"] == 1, "the command never installed an interrupt handler"
+    # The handler puts the previous one back as soon as it has set the flag -- inside the
+    # handler, not in the command's own `finally` -- so a SECOND Ctrl-C from someone who
+    # means it now interrupts rather than being swallowed while the search winds down.
+    assert delivered.get("restored"), (
+        "the interrupt handler stayed installed after firing: a second Ctrl-C would be "
+        "swallowed too, for as long as the current batch takes"
+    )
+    assert delivered["restored"][0] is not installed[0]
+    assert code == 130
+    payload = StudyOutput.model_validate(json.loads(raw))
+    assert payload.interrupted is True
+    assert "stopped because the caller asked it to" in payload.label
+    # The work is reported, not thrown away: fewer evaluations than the budget of 40, and
+    # the best design found among them.
+    assert 0 < payload.evaluations < 40
+    assert payload.best is not None
+    assert "cancelled" not in err.lower(), (
+        "an interrupted study is a result, not the cancelled document: it has a best design"
+    )
+
+
+def test_a_study_nobody_interrupts_says_so_in_the_same_field(tmp_path):
+    """The field is not decoration: the ordinary run sets it False and exits 0."""
+    from anvilate._cli_output import StudyOutput
+
+    _lug, study = _study_files(tmp_path)
+    code, raw, _err = _run("study", str(study), "--format", "json")
+    payload = StudyOutput.model_validate(json.loads(raw))
+    assert code == 0 and payload.interrupted is False
+    assert "stopped because the caller asked it to" not in payload.label

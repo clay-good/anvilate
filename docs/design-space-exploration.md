@@ -221,11 +221,27 @@ variables is not, and the budget says so rather than the reader guessing.
 anvilate study lighter-lug.study.yaml --output studies/
 ```
 
+A long study says where it is while it runs, one line per batch to stderr — `[2000/4000]
+lighter lug: best 12.6`, the count padded to the budget's width so the text beside it keeps
+its column — and Ctrl-C ends it at the next batch boundary rather than
+throwing the run away: the best design reached is reported, `interrupted` is true on the
+JSON document and the summary, the label says *stopped because the caller asked it to*, and
+the exit code is 130. A second Ctrl-C interrupts as it always did. `run_search` takes the
+same two hooks as plain parameters, for a caller that is not the shell: `progress=` is
+called after every batch with a `SearchProgress` (evaluations against the budget, points
+evaluated, best objective so far), and `stop=` is read between batches, where the
+wall-clock budget is read and for the same reason — an evaluation already running belongs
+to the caller's own function. A search stopped this way runs its seeds and first batch
+whatever `stop` says, because "no feasible design found" is a claim about the design space
+and must not be printed for a caller that changed its mind, and it still checks the
+neighbors of the best it found, because *not locally confirmed* is a claim about the design
+and not about why the search stopped.
+
 It prints the result and the edit it proposes (`element_params.thickness: 20 -> 12.1`), and
 writes every point evaluated to `studies/` when asked. The spec is not changed. Over MCP,
 `run_study` takes a `run_validation` subject and the same study (without `spec`, which is
 the subject's), spends at most 2,000 evaluations per call, and returns a bounded summary
-([study-summary 1.0.0](api/schemas/study-summary.schema.json)) with the record written to
+([study-summary 1.3.0](api/schemas/study-summary.schema.json)) with the record written to
 the output folder. A candidate
 the spec's own validators refuse is infeasible, naming the refusal. Exit 0 when a feasible
 design was found, 1 when none was, 3 for a study or spec it cannot read.

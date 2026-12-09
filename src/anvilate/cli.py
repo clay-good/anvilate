@@ -3486,7 +3486,20 @@ def _study(args: argparse.Namespace, *, out, err) -> int:
     except (OSError, UnicodeDecodeError, ValueError, RefusalError) as refused:
         print(f"anvilate study: {path}: {refused}", file=err)
         return EXIT_BAD_REQUEST
-    result = run_search(study, spec_evaluator(spec_document, objective=study.objective))
+    with _interruptible() as asked_to_stop:
+        result = run_search(
+            study,
+            spec_evaluator(spec_document, objective=study.objective),
+            progress=lambda step: _progress(
+                err,
+                f"{study.name}: {_best_so_far(step)}"
+                if step.counted
+                else f"{study.name}: checking the neighbors of the best design",
+                done=step.evaluations if step.counted else None,
+                total=step.budget if step.counted else None,
+            ),
+            stop=asked_to_stop,
+        )
     diff = search_diff(result, base) if result.best is not None else None
     record = None
     if args.output is not None:
@@ -3503,6 +3516,7 @@ def _study(args: argparse.Namespace, *, out, err) -> int:
             "evaluations": len(result.history),
             "confirmed": result.confirmed,
             "exhaustive": result.exhaustive,
+            "interrupted": result.interrupted,
             "best": None if best is None else {
                 "values": dict(best.values), "objective": best.objective,
                 "governing_check": best.governing_check},
@@ -3519,7 +3533,62 @@ def _study(args: argparse.Namespace, *, out, err) -> int:
             print(str(diff), file=out)
         if record is not None:
             print(f"record: {record}", file=out)
+    if result.interrupted:
+        # Not EXIT_OK: the caller stopped this run, and a zero exit says the study it asked
+        # for ran. The best design found is reported rather than thrown away, and the label
+        # and the `interrupted` field both say what it is.
+        return EXIT_CANCELLED
     return EXIT_OK if result.best is not None else EXIT_FAILED
+
+
+def _best_so_far(step) -> str:  # type: ignore[no-untyped-def]
+    """What a progress line says about a search that has not finished.
+
+    The objective and not the design: a line that printed every variable would wrap, and
+    the design is in the result. "nothing feasible yet" rather than a blank, because a
+    search can run its whole budget without finding one and the line should say so while
+    it happens rather than only at the end.
+    """
+    return "nothing feasible yet" if step.best is None else f"best {step.best:.6g}"
+
+
+@contextlib.contextmanager
+def _interruptible():  # type: ignore[no-untyped-def]
+    """Turn the first Ctrl-C into a request to stop, and restore the handler after.
+
+    A search that let KeyboardInterrupt out of the evaluator would lose every point it had
+    evaluated -- which for a long study is the whole run -- so the first signal sets a flag
+    the search reads between batches and the run ends with the best design it reached. The
+    DEFAULT handler is put back as soon as the flag is set, so a second Ctrl-C from someone
+    who means it now interrupts as it always did rather than being swallowed too.
+
+    Only on the main thread of a process that has signals: `signal.signal` raises elsewhere,
+    and a study run from a worker thread or an embedded interpreter should keep working
+    without an interrupt hook rather than refuse to run.
+    """
+    import signal
+
+    stopped = False
+
+    def requested() -> bool:
+        return stopped
+
+    def handle(_number, _frame) -> None:  # type: ignore[no-untyped-def]
+        nonlocal stopped
+        stopped = True
+        signal.signal(signal.SIGINT, previous)
+
+    try:
+        previous = signal.getsignal(signal.SIGINT)
+        signal.signal(signal.SIGINT, handle)
+    except (ValueError, OSError, AttributeError):
+        yield requested
+        return
+    try:
+        yield requested
+    finally:
+        with contextlib.suppress(ValueError, OSError):
+            signal.signal(signal.SIGINT, previous)
 
 
 def _safe_name(name: str) -> str:

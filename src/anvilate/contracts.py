@@ -213,7 +213,7 @@ INDUSTRY_PROFILE_SCHEMA_VERSION = "1.1.0"
 NEXT_STEPS_SCHEMA_VERSION = "1.1.0"
 JOURNEY_STATE_SCHEMA_VERSION = "1.0.0"
 PROFILE_LISTING_SCHEMA_VERSION = "1.0.0"
-STUDY_SUMMARY_SCHEMA_VERSION = "1.2.0"
+STUDY_SUMMARY_SCHEMA_VERSION = "1.3.0"
 
 # The three surfaces this library publishes that are not a document schema: the tool
 # catalog an agent reads before it calls anything, the `doctor` report a shell reads to
@@ -225,7 +225,7 @@ STUDY_SUMMARY_SCHEMA_VERSION = "1.2.0"
 # `tests/surface_versions.json` that fails the suite when the surface moves and the version
 # does not. The versions start at 1.0.0: the surfaces they describe are the ones shipping
 # today, and a first declaration is not a change to them.
-TOOL_CATALOG_VERSION = "1.0.0"
+TOOL_CATALOG_VERSION = "1.1.0"
 DOCTOR_RESULT_VERSION = "1.0.0"
 COMMAND_TABLE_VERSION = "1.0.0"
 
@@ -279,10 +279,23 @@ def doctor_result_digest() -> str:
     model's own schema: the keys, their types and the status vocabulary. A check whose
     detail differs between two laptops does not move it; a new key, a new status or a
     renamed field does.
+
+    The envelope's own two identity fields are dropped, and leaving them in was a mistake
+    this gate caught on its first use: they carry the CLI output contract's version, which
+    nineteen other commands move, so the digest moved when a *study* field was added and
+    said the doctor report had changed. That is the exact coupling this surface was given
+    its own version to escape.
     """
     from ._cli_output import DoctorOutput
 
-    return _digest(DoctorOutput.model_json_schema(mode="serialization"))
+    schema = DoctorOutput.model_json_schema(mode="serialization")
+    properties = {
+        name: value
+        for name, value in schema.get("properties", {}).items()
+        if name not in {"schema", "schema_version"}
+    }
+    required = [name for name in schema.get("required", []) if name in properties]
+    return _digest({**schema, "properties": properties, "required": required})
 
 
 def command_table_digest() -> str:

@@ -42,6 +42,7 @@ __all__ = [
     "SearchVariable",
     "SearchStudy",
     "SearchPoint",
+    "SearchProgress",
     "SearchResult",
     "BEST_FOUND",
     "run_search",
@@ -338,6 +339,24 @@ class SearchPoint(StatableModel):
     tiers: tuple[str, ...] = ()
 
 
+class SearchProgress(BaseModel):
+    """How far a search has got, handed to the caller's `progress` after every batch.
+
+    `evaluations` counts against the study's budget; `points` counts every design
+    evaluated, which is larger, because the neighborhood check is work that is not
+    budgeted. `counted` is False for exactly those batches, so a caller printing a
+    "[n/budget]" line knows which ones its own denominator does not cover.
+    """
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    evaluations: int = Field(ge=0)
+    budget: int = Field(ge=1)
+    points: int = Field(ge=0)
+    best: float | None = None
+    counted: bool = True
+
+
 class SearchResult(BaseModel):
     """Every point the search evaluated, the best feasible one, and its neighborhood.
 
@@ -368,6 +387,11 @@ class SearchResult(BaseModel):
     exhausted: bool = True
     timed_out: bool = False
     exhaustive: bool = False
+    #: The caller asked for the search to stop -- a Ctrl-C at the shell, a cancelled task.
+    #: A third reason beside the two budgets, and it has to be a field of its own: a search
+    #: a person interrupted found the best of what it reached, and a reader that cannot
+    #: tell that from a budget running out will quote it as though the space was searched.
+    interrupted: bool = False
 
     @property
     def label(self) -> str:
@@ -382,7 +406,9 @@ class SearchResult(BaseModel):
         saying so on every result would be noise in the one line a reader does read.
         """
         stopped = ""
-        if self.timed_out:
+        if self.interrupted:
+            stopped = ", stopped because the caller asked it to"
+        elif self.timed_out:
             stopped = ", stopped by its wall-clock budget"
         elif self.exhausted and self.study.strategy is SearchStrategy.SWEEP and not self.exhaustive:
             stopped = ", stopped by its evaluation budget before the end of the grid"
@@ -456,6 +482,8 @@ def run_search(
     starts: Sequence[Mapping[str, float]] = (),
     workers: int = 1,
     clock: Callable[[], float] = monotonic,
+    progress: Callable[[SearchProgress], None] | None = None,
+    stop: Callable[[], bool] | None = None,
 ) -> SearchResult:
     """Search ``study`` through the caller's ``evaluate`` and check the best design's neighbors.
 
@@ -467,6 +495,18 @@ def run_search(
     can drive it: a time budget asserted against the real clock is a test of the machine,
     and would say nothing about where the search stopped. It is read only when the study
     declares a budget, so a study without one never calls it at all.
+
+    ``progress`` is called once after every batch with a :class:`SearchProgress` -- what has
+    been evaluated, out of what, and the best objective so far. The neighborhood check
+    reports too, with ``counted`` False: that batch is work the caller waits through, and
+    leaving it silent looks like a search that hung at the end.
+
+    ``stop`` is read between batches, in the same place and on the same rule as the clock.
+    An evaluation already running belongs to the caller's own function, and a search that
+    returned before its seeds would report "no feasible design found" -- a claim about the
+    design space -- for what is only a caller changing its mind. A search stopped this way
+    sets ``interrupted`` and says so in its label, rather than folding into ``timed_out``:
+    a person's Ctrl-C and a budget that ran out are different facts about the answer.
     """
     if not isinstance(study, SearchStudy):
         raise _refuse("study must be a SearchStudy", subject="study")
@@ -531,7 +571,20 @@ def run_search(
                 if point.feasible and (best is None or better(point, points[best])):
                     best = point.index
                 history.append(None if best is None else points[best].objective)
+        report(count)
         return indices
+
+    def report(counted: bool) -> None:
+        if progress is not None:
+            progress(
+                SearchProgress(
+                    evaluations=len(history),
+                    budget=study.evaluations,
+                    points=len(points),
+                    best=None if best is None else points[best].objective,
+                    counted=counted,
+                )
+            )
 
     def coords_of(design: Mapping[str, float]) -> tuple[float, ...]:
         missing = sorted({v.name for v in variables} - set(design))
@@ -541,6 +594,7 @@ def run_search(
 
     budget = study.evaluations
     deadline = None if study.seconds is None else clock() + study.seconds
+    asked_to_stop = False
 
     def time_left() -> bool:
         """Between batches: is there wall-clock budget to start another one?
@@ -548,8 +602,15 @@ def run_search(
         A study with no budget never reads the clock. One with a budget always runs at
         least its seeds and one batch, because a search that returned nothing would report
         "no feasible design found" -- a claim about the design space -- for what is only a
-        budget too small to look.
+        budget too small to look. The caller's `stop` is read in the same place and for
+        the same reason, and at most once after it says yes: a predicate that has already
+        asked for the end is not asked again.
         """
+        nonlocal asked_to_stop
+        if stop is not None and not asked_to_stop and stop():
+            asked_to_stop = True
+        if asked_to_stop:
+            return False
         return deadline is None or clock() < deadline
 
     seeds = [coords_of(design) for design in (*((study.start,) if study.start else ()), *starts)]
@@ -629,7 +690,7 @@ def run_search(
     exhausted = len(history) >= budget
     # The clock is read once more, after the search and before the neighborhood check, so
     # the flag says whether the budget ended the SEARCH -- the check is not budgeted.
-    timed_out = not exhausted and not time_left()
+    timed_out = not exhausted and not asked_to_stop and not time_left()
     neighbors: tuple[int, ...] = ()
     confirmed, better_neighbor = False, None
     if best is not None:
@@ -649,6 +710,7 @@ def run_search(
         study=study, points=tuple(points), best=best, history=tuple(history),
         neighbors=neighbors, confirmed=confirmed, better_neighbor=better_neighbor,
         exhausted=exhausted, timed_out=timed_out, exhaustive=exhaustive,
+        interrupted=asked_to_stop,
     )  # fmt: skip
 
 
@@ -955,6 +1017,11 @@ class StudySummary(StatableModel):
     exhaustive: bool = False
     exhausted: bool = True
     timed_out: bool = False
+    #: The caller asked for the search to stop -- a Ctrl-C at the shell, a cancelled task.
+    #: A third reason beside the two budgets, and it has to be a field of its own: a search
+    #: a person interrupted found the best of what it reached, and a reader that cannot
+    #: tell that from a budget running out will quote it as though the space was searched.
+    interrupted: bool = False
     best: FrozenMap[str, float] | None = None
     objective: float | None = None
     governing_check: str | None = None
@@ -973,6 +1040,7 @@ def summarize(result: SearchResult, diff: SearchDiff | None) -> StudySummary:
         name=result.study.name, label=result.label, evaluations=len(result.history),
         confirmed=result.confirmed, exhaustive=result.exhaustive,
         exhausted=result.exhausted, timed_out=result.timed_out,
+        interrupted=result.interrupted,
         best=None if best is None else best.values,
         objective=None if best is None else best.objective,
         governing_check=None if best is None else best.governing_check,

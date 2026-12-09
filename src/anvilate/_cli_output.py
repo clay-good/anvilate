@@ -37,10 +37,10 @@ from .scorecard import CheckStatus, Scorecard, ValueSource
 
 __all__: list[str] = []
 
-CLI_OUTPUT_SCHEMA_VERSION = "1.83.0"
+CLI_OUTPUT_SCHEMA_VERSION = "1.84.0"
 CLI_OUTPUT_SCHEMA_ID = f"urn:anvilate:schema:cli-output:{CLI_OUTPUT_SCHEMA_VERSION}"
-SchemaId = Literal["urn:anvilate:schema:cli-output:1.83.0"]
-SchemaVersion = Literal["1.83.0"]
+SchemaId = Literal["urn:anvilate:schema:cli-output:1.84.0"]
+SchemaVersion = Literal["1.84.0"]
 
 
 class _WireModel(RevalidatedModel):
@@ -263,6 +263,10 @@ class StudyOutput(_WireModel):
     # A sweep that covered its grid, beside the label that says it in words: the label is
     # prose, and a reader of this document branches on a field.
     exhaustive: bool = False
+    # And the same for a search a person stopped: `label` says it in prose, and a reader
+    # that cannot tell an interrupted search from a finished one in a field will quote the
+    # best design found as the best there is.
+    interrupted: bool = False
     best: StudyBest | None
     cited: tuple[Named, ...]
     changes: tuple[StudyChange, ...]

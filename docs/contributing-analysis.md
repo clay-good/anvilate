@@ -1866,6 +1866,38 @@ it too, and cli-output went 1.81.0 to 1.82.0 -- a reminder that its `SchemaId` a
 `SchemaVersion` literals are embedded in the schema it publishes, so bumping the version
 constant alone regenerates a document that disagrees with itself.
 
+## A third reason a search stopped
+
+A search result already said which budget ended it: `exhausted` for the evaluations,
+`timed_out` for the wall clock, both rendered in the label. A person pressing Ctrl-C is a
+third reason, and folding it into either of the two would have been wrong in the direction
+that matters -- a reader quoting *stopped by its wall-clock budget* for an interrupted run
+would be describing a budget nobody set. So `interrupted` is a field of its own, on the
+result, on the summary and on `anvilate study --format json`, beside the other two for the
+same reason the grid claim is: the label is prose, and a structured reader branches on a
+field.
+
+The two hooks go in one place each. `progress` is reported from `evaluated`, the single
+funnel every strategy's batch passes through, so one call site covers the sweep, the
+evolutionary loop, the local refinement and the neighborhood check. `stop` is read inside
+`time_left`, beside the clock, which is the only place a search is allowed to end: an
+evaluation already running belongs to the caller's own function, and a search that returned
+before its seeds would report a claim about the design space for a caller changing its mind.
+
+Seven mutations prove the gates, and the one that survived the first draft was the one about
+a *second* Ctrl-C. The handler puts the previous one back as soon as it has set the flag, so
+someone who means it now is not made to wait out the current batch -- but the test asserted
+only that the handler had been replaced by the end, which the command's own `finally` does
+anyway. It now records what the handler did while the search was still running.
+
+The chunk also caught its own first use of a digest. The three surfaces that are not a
+document each got a version and a digest in the commit before this one, and the doctor
+report's digest was taken over its wire model's whole JSON schema -- which embeds the CLI
+output contract's `schema` and `schema_version`. Adding a field to `study` moved the CLI
+envelope, and the gate reported that the *doctor* report had changed. That is the exact
+coupling the surface was given its own version to escape, so the digest now drops those two
+properties, and a test moves the envelope's version to prove the digest stands still.
+
 ## One reader, two branches, two vocabularies
 
 Reading the study document's variable list for the sweep above, the two branches do not

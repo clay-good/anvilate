@@ -64,8 +64,16 @@ independent and optional.
       FEA result store plugs into when it exists; `hits`/`misses` say what it saved)
 - [ ] 2.3 One MCP tool and one CLI command; task with progress and cancellation
       (`anvilate study` and the `run_study` MCP tool over a screened subject, study-summary
-      1.0.0; synchronous with at most 2,000 evaluations per call, so the task with
-      progress and cancellation waits on FEA-length studies)
+      1.3.0. Progress and cancellation are built where a caller can use them today:
+      `run_search` takes `progress=`, reported from the one funnel every strategy's batch
+      passes through, and `stop=`, read between batches beside the wall-clock budget;
+      `anvilate study` prints a line per batch and turns the first Ctrl-C into a request to
+      stop, reporting the best design reached with `interrupted` true and exit 130 rather
+      than throwing the run away. What is left is the MCP half: `run_study` is synchronous
+      at up to 2,000 evaluations per call, and serving it over the Tasks transport would
+      change what a Tasks-capable client receives for a call it makes today, which is a
+      published-contract decision and not an implementation one. The seam it needs is now
+      in place, so that decision is all it waits on besides FEA-length studies)
 - [ ] 2.4 Worked study: the gear reducer, mass under drive-train checks and housing FEA
       (the drive-train half ships as `examples/reducer_mass_study.py`: a 16 kW single-stage
       spur reducer whose rotating mass is minimised over module, pinion-shaft diameter and
