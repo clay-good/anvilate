@@ -26,7 +26,7 @@
       "type": "object"
     }
   },
-  "$id": "urn:anvilate:schema:study-summary:1.0.0",
+  "$id": "urn:anvilate:schema:study-summary:1.1.0",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
   "description": "Anvilate study summary: a design search's best design found under its stated budget (never called optimal), its objective and governing check, whether its neighborhood confirmed it, the table rows it cites, and the edit it proposes to the spec, path by path, with the digest of the full record. Generated from anvilate.search.StudySummary.",
@@ -82,6 +82,11 @@
       "title": "Evaluations",
       "type": "integer"
     },
+    "exhaustive": {
+      "default": false,
+      "title": "Exhaustive",
+      "type": "boolean"
+    },
     "governing_check": {
       "anyOf": [
         {
@@ -136,5 +141,5 @@
   ],
   "title": "StudySummary",
   "type": "object",
-  "x-anvilate-version": "1.0.0"
+  "x-anvilate-version": "1.1.0"
 }

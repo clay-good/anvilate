@@ -7,7 +7,10 @@ independent and optional.
 
 - [ ] 1.1 Study schema: `search` strategy beside `sweep`; continuous, integer and choice
       variables; budgets in evaluations, solver runs and wall-clock
-      (`SearchStudy`: the three variable kinds and an evaluation budget; solver-run and
+      (`SearchStudy`: the three variable kinds, an evaluation budget, and `sweep` beside
+      `evolutionary` and `local` -- the full-factorial grid of the declared steps, which
+      sets `exhaustive` when it covers it, so one study document asks for either. A sweep
+      over a continuous variable with no declared step is refused. Solver-run and
       wall-clock budgets wait on FEA in the loop)
 - [ ] 1.2 Choice variables bound to bundled tables (preferred modules, stock thickness,
       bearing series, motor frames); refusal of unsourced values

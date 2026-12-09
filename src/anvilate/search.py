@@ -24,6 +24,7 @@ from __future__ import annotations
 from collections.abc import Callable, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from enum import StrEnum
+from itertools import islice, product
 from math import isfinite
 from typing import Any
 
@@ -125,10 +126,20 @@ class VariableKind(StrEnum):
 
 
 class SearchStrategy(StrEnum):
-    """How the search moves: a population over the whole box, or a refinement from a start."""
+    """How the search moves: a population, a refinement from a start, or the whole grid.
+
+    :attr:`SWEEP` is the full-factorial product of each variable's declared steps, in
+    declared order, evaluated until the grid is covered or the budget runs out. It is the
+    honest strategy for a small box: nothing is drawn, nothing is random, and when the grid
+    fits the budget the result is not "the best found by a search" but the best of every
+    design the study declared. :mod:`anvilate.explore` sweeps a *space* this way for a
+    multi-objective front; this sweeps the study's own variables, so one document can ask
+    for either without being rewritten.
+    """
 
     EVOLUTIONARY = "evolutionary"
     LOCAL = "local"
+    SWEEP = "sweep"
 
 
 class SearchVariable(StatableModel):
@@ -213,6 +224,24 @@ class SearchVariable(StatableModel):
             return float(self.choices.index(value))
         return self._snap(value)
 
+    def _grid(self) -> tuple[float, ...]:
+        """Every coordinate a sweep visits, ascending: a choice's entries, or low to high.
+
+        A continuous variable needs a declared ``step``; :class:`SearchStudy` refuses a sweep
+        that leaves one out, because the 1% default the neighborhood check falls back to is
+        a step for *moving*, not a grid anybody asked for.
+        """
+        low, high = self._span()
+        if self.kind is VariableKind.CHOICE:
+            return tuple(float(i) for i in range(len(self.choices)))
+        step = 1.0 if self.kind is VariableKind.INTEGER else float(self.step or 0.0)
+        if step <= 0:
+            raise _refuse(f"{self.name}: a sweep needs a declared step", subject="step")
+        # The last point is `high` itself when the step divides the range, and the last whole
+        # step below it when it does not: a sweep never leaves the declared box.
+        count = int((high - low) / step + 1e-9) + 1
+        return tuple(self._snap(low + i * step) for i in range(count))
+
     def _neighbors(self, coordinate: float) -> tuple[float, ...]:
         low, high = self._span()
         if self.kind is VariableKind.CONTINUOUS:
@@ -231,7 +260,8 @@ class SearchStudy(StatableModel):
     ``evaluations`` is the budget for the search itself; the neighborhood check runs after
     it and its evaluations are counted separately, so the check is never what the budget
     cut short. ``population`` is the evolutionary search's size; ``start`` is where a local
-    refinement begins, and is required for it.
+    refinement begins, and is required for it. A sweep uses neither: it visits the declared
+    grid, and ``evaluations`` is only where it stops.
     """
 
     model_config = ConfigDict(frozen=True, extra="forbid")
@@ -252,6 +282,14 @@ class SearchStudy(StatableModel):
         twice = sorted({n for n in names if names.count(n) > 1})
         if twice:
             raise _refuse(f"variables {twice} are declared twice", subject="variables")
+        if self.strategy is SearchStrategy.SWEEP:
+            loose = [v.name for v in self.variables
+                     if v.kind is VariableKind.CONTINUOUS and v.step is None]  # fmt: skip
+            if loose:
+                raise _refuse(
+                    f"a sweep visits declared points, and {loose} give no step; declare a "
+                    "step for each, or search the box evolutionarily", subject="step",
+                )  # fmt: skip
         if self.strategy is SearchStrategy.LOCAL:
             if self.start is None:
                 raise _refuse("a local refinement starts from a declared design; give start",
@@ -272,7 +310,7 @@ class SearchPoint(StatableModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     index: int = Field(ge=0)
-    origin: str = Field(pattern=r"^(start|initial|offspring|refinement|neighbor)$")
+    origin: str = Field(pattern=r"^(start|initial|offspring|refinement|grid|neighbor)$")
     values: FrozenMap[str, float]
     objective: float
     status: CheckStatus
@@ -296,6 +334,9 @@ class SearchResult(BaseModel):
     feasible objective after each search evaluation (``None`` until one is found).
     ``confirmed`` is False when a neighbor of the best is feasible and better, which
     ``better_neighbor`` names. ``exhausted`` says the evaluation budget ended the search.
+    ``exhaustive`` says a sweep covered the whole declared grid, which is a claim about the
+    *study*, not about the design space: the grid is as fine as the steps the document
+    declared, and the best of it is the best of what was declared, nothing more.
     """
 
     model_config = ConfigDict(frozen=True, extra="forbid")
@@ -308,6 +349,7 @@ class SearchResult(BaseModel):
     confirmed: bool = False
     better_neighbor: int | None = None
     exhausted: bool = True
+    exhaustive: bool = False
 
     @property
     def label(self) -> str:
@@ -315,7 +357,8 @@ class SearchResult(BaseModel):
         if self.best is None:
             return f"no feasible design found in {len(self.history)} evaluations"
         state = "locally confirmed" if self.confirmed else "not locally confirmed"
-        return f"{BEST_FOUND} ({len(self.history)} evaluations), {state}"
+        whole = ", and the whole declared grid was evaluated" if self.exhaustive else ""
+        return f"{BEST_FOUND} ({len(self.history)} evaluations), {state}{whole}"
 
     def cited(self, index: int) -> tuple[str, ...]:
         """For each table-bound choice in point ``index``, the value and the row it is."""
@@ -455,7 +498,18 @@ def run_search(
     seeds = seeds[:budget]
     seeded = evaluated(seeds, "start", count=True) if seeds else []
 
-    if study.strategy is SearchStrategy.EVOLUTIONARY:
+    exhaustive = False
+    if study.strategy is SearchStrategy.SWEEP:
+        axes = [v._grid() for v in variables]
+        grid = 1
+        for axis in axes:
+            grid *= len(axis)
+        room = max(budget - len(history), 0)
+        visited = list(islice(product(*axes), room))
+        if visited:
+            evaluated(visited, "grid", count=True)
+        exhaustive = len(visited) >= grid
+    elif study.strategy is SearchStrategy.EVOLUTIONARY:
         population = [points[i] for i in seeded][: study.population]
         fill = min(study.population - len(population), budget - len(history))
         draws = [
@@ -522,7 +576,7 @@ def run_search(
     return SearchResult(
         study=study, points=tuple(points), best=best, history=tuple(history),
         neighbors=neighbors, confirmed=confirmed, better_neighbor=better_neighbor,
-        exhausted=exhausted,
+        exhausted=exhausted, exhaustive=exhaustive,
     )  # fmt: skip
 
 
@@ -777,6 +831,9 @@ class StudySummary(StatableModel):
     label: Named
     evaluations: int = Field(ge=0)
     confirmed: bool
+    # A sweep's own claim, beside the label that says it in words: a structured reader
+    # branches on a field, and the label is prose.
+    exhaustive: bool = False
     best: FrozenMap[str, float] | None = None
     objective: float | None = None
     governing_check: str | None = None
@@ -793,7 +850,8 @@ def summarize(result: SearchResult, diff: SearchDiff | None) -> StudySummary:
               else result.points[result.better_neighbor].values)  # fmt: skip
     return StudySummary(
         name=result.study.name, label=result.label, evaluations=len(result.history),
-        confirmed=result.confirmed, best=None if best is None else best.values,
+        confirmed=result.confirmed, exhaustive=result.exhaustive,
+        best=None if best is None else best.values,
         objective=None if best is None else best.objective,
         governing_check=None if best is None else best.governing_check,
         better_neighbor=better,

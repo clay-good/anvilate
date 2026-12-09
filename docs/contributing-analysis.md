@@ -1817,3 +1817,43 @@ more than it was told. Three mutations prove the pair, including the comparison 
 The loop that found it closes, by the way: the padeye at a required 6 returns
 `{"set": "element_params.thickness", "to": "36.01 mm"}`, and writing that back gives a
 clean card on the second call.
+
+## The backlog item that was half built
+
+Five chunks in a row came out of auditing surfaces the library already had, so the next
+question was whether anything in the written backlog was actually buildable. The pending
+list said eighteen openspec changes had unchecked tasks, and a summary of earlier sessions
+said they were all blocked on the owner. Reading two of them, that was wrong — not about
+the blockers, which are real, but about what the unchecked boxes contain.
+
+`add-design-optimization` task 1.1 reads *"Study schema: `search` strategy beside
+`sweep`"*. Five of its seven phase-1 tasks were ticked, including the search itself, the
+benchmarks, and the spec diff. The unticked 1.1 was not waiting on anything: a study
+document could ask for `evolutionary` or `local`, and `anvilate.explore` had sweep sampling
+for a *space*, but the study's own variables could not be swept at all. A reader with three
+numbers and eight values each could only ask a stochastic search to look at a box small
+enough to enumerate, and take `BEST_FOUND` for an answer.
+
+So `SearchStrategy.SWEEP`: the full-factorial product of each variable's declared steps, in
+declared order, evaluated until the grid is covered or the budget runs out. It needed no
+new document shape, no new result type and no dependency — the strategy is already a word
+in the study document, and the points, the diff, the neighbourhood check and the summary
+all work on whatever filled them.
+
+Two things were worth more than the loop itself. The first is the refusal: a sweep over a
+continuous variable with no declared `step` is refused. `SearchVariable.step` already had a
+default — 1% of the range, used by the neighbourhood check — and quietly sweeping a hundred
+points per variable off a default nobody wrote is the same silent-drop shape by another
+name. A step for *moving* is not a grid anybody asked for.
+
+The second is the claim. A sweep that reaches the end of its grid has evaluated every
+design the study declared, which is a stronger thing to be able to say than `BEST_FOUND`,
+and `exhaustive` says it — in the label, *and* as a field on the summary, because the label
+is prose and a structured reader branches on a field. It is scoped carefully: it is a claim
+about the *study*, not the design space. The grid is as fine as the steps the document
+declared. A sweep the budget cut short claims nothing at all; it is a search that happened
+to enumerate.
+
+Six mutations prove the five tests, and one of them was caught by a gate that already
+existed: `SearchPoint.origin` is a pattern listing where a point came from, so the first
+sweep refused to record its own points until `grid` joined the list.

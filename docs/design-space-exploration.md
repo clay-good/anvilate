@@ -173,7 +173,8 @@ print(result)   # the best design found under the stated budget (4000 evaluation
 | --- | --- |
 | Variables | continuous between bounds, integer between whole-number bounds, or a choice from a list that names its source; an unsourced list ("7.3 mm") is refused |
 | Bundled tables | `table_choice("bore", table="bearings", field="bore")` binds a choice to a bundled table (`bearings`: ISO 15 bore, outer diameter, width; `nema_frames`: faceplate, bolt spacing, pilot), cited to the table's dataset record; the result names the rows that hold the chosen value (`bore = 25: 6805, 6005, 6205, 6305`) |
-| Strategy | `evolutionary` (seeded differential evolution over the whole box, feasibility first) or `local` (a compass refinement of continuous variables from a declared `start`) |
+| Strategy | `evolutionary` (seeded differential evolution over the whole box, feasibility first), `local` (a compass refinement of continuous variables from a declared `start`), or `sweep` (the full-factorial product of each variable's declared steps, in declared order). A sweep over a continuous variable with no `step` is refused: the 1% default the neighborhood check moves by is a step for moving, not a grid anybody asked for |
+| A covered grid | a sweep that reaches the end of its grid within the budget sets `exhaustive`, and says so in the label: *and the whole declared grid was evaluated*. It is a claim about the study, not the design space -- the grid is as fine as the steps the document declared. A sweep the budget cut short claims nothing: it is a search that happened to enumerate |
 | Determinism | every candidate of a generation is drawn before any is evaluated, and results are committed in draw order, so one worker and four record the same points; another seed records other ones |
 | Feasibility | the scorecard's: a check that failed or did not run makes a point infeasible, and infeasible points are ranked by how far their safety factors fall short |
 | Starts | `starts` are evaluated first: the base design, and the design its inverse repairs propose |
@@ -200,6 +201,11 @@ variables:
   - {name: element_params.thickness, low: 8, high: 30}
   - {name: element_params.hole_diameter, table: bearings, field: outer_diameter}
 ```
+
+`strategy: sweep` asks the same document for the grid instead of a search, with a `step` on
+every continuous variable (`{name: element_params.thickness, low: 8, high: 30, step: 2}`).
+Twelve points over two variables is a sweep worth running; the same document at four
+variables is not, and the budget says so rather than the reader guessing.
 
 ```text
 anvilate study lighter-lug.study.yaml --output studies/

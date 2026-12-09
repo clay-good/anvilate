@@ -23,6 +23,8 @@ from anvilate.search import (
     SearchVariable,
     VariableKind,
     run_search,
+    study_from_document,
+    summarize,
     violation,
 )
 
@@ -151,6 +153,7 @@ def test_a_choice_needs_its_source_and_takes_only_its_values():
 @pytest.mark.parametrize(("kwargs", "said"), [
     ({"strategy": SearchStrategy.LOCAL}, "give start"),
     ({"start": {"x1": 3.0}}, "every variable"),
+    ({"strategy": SearchStrategy.SWEEP}, "give no step"),
 ])  # fmt: skip
 def test_an_incoherent_study_is_refused(kwargs, said):
     with pytest.raises(ValueError, match=said):
@@ -372,3 +375,87 @@ def test_run_study_searches_a_screened_spec_and_returns_a_bounded_summary(monkey
         _run_study({"subject": handle, "study": {**study, "evaluations": 5000}})
     with pytest.raises(_InvalidArguments, match="leave `spec` out"):
         _run_study({"subject": handle, "study": {**study, "spec": "x.yaml"}})
+
+
+def _unity(value: float) -> Scorecard:
+    """One blocking check whose factor is ``value``: feasible at 1.0 and above."""
+    return Scorecard(entries=(ScorecardEntry.from_safety_factor(
+        "bending", computed=value, required=1.0),))  # fmt: skip
+
+
+def _plate(design):
+    """A plate that passes once thickness x count carries 30."""
+    t, n = design["thickness"], design["count"]
+    return StudyEvaluation(objectives={"thickness": t}, scorecard=_unity(t * n / 30))
+
+
+def _sweep(**overrides) -> SearchStudy:
+    return SearchStudy(**{
+        "name": "plate sweep", "objective": "thickness", "strategy": SearchStrategy.SWEEP,
+        "evaluations": 200, "variables": (
+            SearchVariable(name="thickness", low=8, high=14, step=2),
+            SearchVariable(name="count", kind=VariableKind.INTEGER, low=2, high=4)),
+        **overrides})  # fmt: skip
+
+
+def test_a_sweep_visits_every_declared_point_once_in_declared_order():
+    """The grid is the product of the declared steps, first variable slowest.
+
+    A sweep is the one strategy whose points are a function of the study alone -- no seed,
+    no draw -- so they can be written down. That is the whole claim of the strategy, and
+    the order matters as much as the set: a record read against this list is a record a
+    reader can check by hand.
+    """
+    result = run_search(_sweep(), _plate)
+    swept = [(p.values["thickness"], p.values["count"]) for p in result.points
+             if p.origin == "grid"]  # fmt: skip
+    assert swept == [(t, n) for t in (8.0, 10.0, 12.0, 14.0) for n in (2.0, 3.0, 4.0)]
+    assert [p.values for p in run_search(_sweep(), _plate).points] == [
+        p.values for p in result.points
+    ]
+
+
+def test_a_sweep_that_covers_its_grid_says_so_on_both_surfaces():
+    """``exhaustive`` in the payload, and the same claim in the label a reader sees.
+
+    The label is prose and a structured reader branches on a field, so a sweep that could
+    only say it in one of the two would be a claim half its consumers cannot act on.
+    """
+    result = run_search(_sweep(), _plate)
+    assert result.exhaustive and not result.exhausted
+    assert "the whole declared grid was evaluated" in result.label
+    assert summarize(result, None).exhaustive is True
+
+
+def test_a_sweep_cut_short_by_its_budget_claims_no_grid():
+    """Twelve points declared and four evaluated is a search, and says only that."""
+    result = run_search(_sweep(evaluations=4), _plate)
+    assert len(result.history) == 4
+    assert result.exhausted and not result.exhaustive
+    assert "grid" not in result.label
+    assert summarize(result, None).exhaustive is False
+
+
+def test_a_sweep_stays_inside_the_box_when_the_step_does_not_divide_it():
+    """8 to 15 by 2 is 8, 10, 12, 14: the last whole step below the bound, never past it.
+
+    A sweep that rounded the last point up to 16 would evaluate a design the study's own
+    bounds refuse, and the result would propose it.
+    """
+    study = _sweep(variables=(SearchVariable(name="thickness", low=8, high=15, step=2),
+                              SearchVariable(name="count", kind=VariableKind.INTEGER,
+                                             low=3, high=3 + 1)))  # fmt: skip
+    swept = sorted({p.values["thickness"] for p in run_search(study, _plate).points
+                    if p.origin == "grid"})  # fmt: skip
+    assert swept == [8.0, 10.0, 12.0, 14.0]
+
+
+def test_a_study_document_can_ask_for_a_sweep():
+    """The strategy is a word in the document, so a sweep needs no second document shape."""
+    study, base = study_from_document(
+        {"anvilate_study": 1, "name": "doc sweep", "objective": "element_params.thickness",
+         "strategy": "sweep", "evaluations": 20,
+         "variables": [{"name": "element_params.thickness", "low": 8, "high": 20, "step": 4}]},
+        spec_document={"element_params": {"thickness": {"magnitude": 12, "unit": "mm"}}},
+    )  # fmt: skip
+    assert study.strategy is SearchStrategy.SWEEP and base == {"element_params.thickness": 12.0}

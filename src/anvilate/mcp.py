@@ -259,7 +259,7 @@ _NODE_CARD_REF = "urn:anvilate:schema:node-card:1.5.0"
 _NEXT_STEPS_REF = "urn:anvilate:schema:next-steps:1.1.0"
 _JOURNEY_STATE_REF = "urn:anvilate:schema:journey-state:1.0.0"
 _PROFILE_LISTING_REF = "urn:anvilate:schema:profile-listing:1.0.0"
-_STUDY_SUMMARY_REF = "urn:anvilate:schema:study-summary:1.0.0"
+_STUDY_SUMMARY_REF = "urn:anvilate:schema:study-summary:1.1.0"
 
 # The size a tool result may reach, in characters of its JSON. Claude Code warns at about
 # 10,000 tokens of tool output and caps at 25,000; Codex truncates to a token budget. A
