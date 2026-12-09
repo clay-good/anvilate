@@ -32,7 +32,7 @@ Depends on `add-standards-effectivity` (design basis and edition) and
       Not carried: weathering (W), quenched (Q) and hollow-section (H) grades, which Table 3.1
       also lists but members rarely take; and the wiring that would have the beam screen read
       the table from a declared grade rather than taking f_y as an argument)
-- [ ] 1.4 European profiles through the open-geometry importer; properties computed
+- [x] 1.4 European profiles through the open-geometry importer; properties computed
       (IPE, HEA, HEB and HEM — 90 profiles — resolve offline from the bundled table at
       dataset v0.2.0, with properties computed and the root fillets included in W_pl. HEB and
       HEM were read 2026-12-01 from eurocodeapplied.com's EN 10365 table, the same
@@ -55,7 +55,22 @@ Depends on `add-standards-effectivity` (design basis and edition) and
       be screened for bending alone. The source says the same from the other end -- its
       plastic modulus is a PAIRED section's, so none is bundled. What is left for a channel
       screen is the torsion, not the properties.
-      UPE 80/100 and UPN 50/65/80 have no properties tabulation yet.
+      EVERY CHANNEL SIZE NOW CARRIES PROPERTIES, at dataset v0.4.0. Stahlwerk tabulates
+      UPE 120-400 and UPN 100-400 except UPN 380, a size EN 10365 lists and it does not
+      roll; the six it misses -- UPE 80, UPE 100, UPN 50, UPN 65, UPN 80, UPN 380 -- read
+      theirs 2026-12-09 from ArcelorMittal's Orange Book UPE and UPN tables (2023-11-08 and
+      2023-11-09) and cite the table of their own family. They carry six properties, not
+      nine, under one rule: a column comes only if the sizes both publications tabulate
+      confirm it. 200 of 220 shared UPN cells agree within 1% and 162 of 168 shared UPE
+      cells, and in BOTH families the cells that disagree are the same two columns. W_el.z
+      is printed to whole cm^3 and its own I_z denies it by up to 6%. The "Distance e0"
+      column is NOT the centroid offset: it runs 8-19% above the other publisher's centroid,
+      the arithmetic picks the other publisher, and the source's footnote says it is the
+      distance from the CENTRE of the web to the shear centre. So e0 is carried as the new
+      `shear_centre_offset` field on all 32 sizes it covers -- the input a channel's torsion
+      needs -- with its own datum stated in its citation. A_vz stays absent for those six.
+      Channels still do not `resolve_profile`, which is the deliberate decision recorded
+      above, so 1.4's remaining work was the DATA, and the data is complete.
       EQUAL ANGLES DO RESOLVE: `en_equal_angles.yaml` v0.1.0 bundles 192 rolled sizes,
       L 25x25x3 to L 300x300x35, read 2026-12-09 from ArcelorMittal's Orange Book equal-leg
       angle table (Eurocode 3 - UK National Annex, dated 2023-11-07), every property
@@ -63,7 +78,9 @@ Depends on `add-standards-effectivity` (design basis and edition) and
       model of these sections reads the geometric second moment 0.5% to 4.7% HIGH on all 192.
       `L 200x200x16` is read from British Steel's EA datasheet instead: the Orange Book's
       I_y = 2,430 cm^4 contradicts its own i_y, W_el.y and principal moments, which all give
-      ~2,345, and British Steel prints a self-consistent 2,342.
+      ~2,345, and British Steel prints a self-consistent 2,342. Three identities gate every
+      row (I_u + I_v = 2*I_y, W_el.y = I_y/(h - c), i = sqrt(I/A)); two printed masses
+      disagree with their own areas and are named.
       UNEQUAL ANGLES DO RESOLVE TOO: `en_unequal_angles.yaml` v0.1.0 bundles 35 rolled
       sizes, L 100x65x7 to L 250x90x16 -- 32 from the Orange Book's unequal-leg table
       (2023-11-08) plus L 200x150x12/15/18, which only British Steel rolls and which cite it
@@ -72,9 +89,7 @@ Depends on `add-standards-effectivity` (design basis and edition) and
       3.1% high and I_v up to 4.4% high on 34 of the 35 while holding I_y to 1.1%. All 45
       cells the two publishers both print agree within 0.6%. No radius of gyration is
       bundled: 47 of 128 printed i cells miss sqrt(I/A) by more than their printed precision
-      allows, so the section computes them. Back-to-back pairs are an assembly, not here. Three identities gate every
-      row (I_u + I_v = 2*I_y, W_el.y = I_y/(h - c), i = sqrt(I/A)); two printed masses
-      disagree with their own areas and are named. Unequal angles are still not bundled.
+      allows, so the section computes them. Back-to-back pairs are an assembly, not here.
       The British universal sections DO resolve now, at dataset v0.2.0 for both tables: 83
       of 91 UB and 33 of 41 UC sizes carry the root radius EN 10365 does not specify, read
       2026-12-08 from British Steel's own dimensions-and-properties datasheet of 2026-07-20

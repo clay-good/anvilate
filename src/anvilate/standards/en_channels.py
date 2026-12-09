@@ -95,9 +95,11 @@ class EnChannel(RevalidatedModel):
     area: Area
     mass: LinearMass
 
-    # A single channel's published section properties, where the properties table covers
-    # the size. UPE 80 and UPE 100 and every UPN size have none, so these are absent
-    # rather than zero, and `properties` says so in the table's own words.
+    # A single channel's published section properties. Where no publication read so far
+    # tabulates one, it is absent rather than zero, and the dataset's own comments say
+    # which size is missing what. ``shear_centre_offset`` is measured from the CENTRE of
+    # the web, not its face, because that is how its publisher defines it -- the one
+    # datum in this record that is not the outer face.
     root_radius: Length | None = None
     second_moment_strong: SecondMoment | None = None
     elastic_modulus_strong: SectionModulus | None = None
@@ -107,6 +109,7 @@ class EnChannel(RevalidatedModel):
     torsion_constant: SecondMoment | None = None
     warping_constant: WarpingConstant | None = None
     centroid_offset: Length | None = None
+    shear_centre_offset: Length | None = None
 
     def section(self) -> CrossSection:
         """Refused: a channel is not the section a symmetric screen would take it for.
@@ -186,6 +189,12 @@ class EnChannelTable:
 
 
 #: The published property fields, with the unit the table prints them in.
+#: ``(field, unit, what the publisher calls it)``, and for the one field read from a
+#: different publication than the others, which publication that is. A row may override the
+#: rest with its own ``properties_source``; this one is not the row's to override, because
+#: only one publication read so far prints it.
+_THIRD = "third"
+
 _PROPERTIES = (
     (
         "root_radius",
@@ -201,6 +210,13 @@ _PROPERTIES = (
     ("torsion_constant", "cm^4", "torsion constant I_t"),
     ("warping_constant", "cm^6", "warping constant I_w"),
     ("centroid_offset", "mm", "centroid offset from the web face"),
+    (
+        "shear_centre_offset",
+        "mm",
+        "distance from the CENTRE of the web to the shear centre, which is the datum its "
+        "publisher states for this column and is not the one the centroid offset uses",
+        _THIRD,
+    ),
 )
 
 
@@ -215,20 +231,32 @@ def _load_channels(text: str, *, bundled: bool = True) -> dict[str, EnChannel]:
         doc = strict_yaml(text)
     dataset = doc.get("dataset", {})
 
-    def _published(value: float, unit: str, kind: str) -> dict:
+    def _third(designation: str) -> str:
+        """The third publication for ``designation``'s family: it publishes the two
+        families in two tables, and a citation naming the other one points a reader at a
+        table the value is not in."""
+        family = "".join(c for c in designation if c.isalpha())
+        return dataset["properties_source_third"][family]
+
+    def _published(value: float, unit: str, kind: str, source: str | None = None) -> dict:
         """A property field's citation: the properties publication, not the dimension one.
 
         The dimensions are the standard's own tabulation; the properties were read from a
         second publication of it, and a citation that named the first for both would point
-        a reader at a table these values are not in.
+        a reader at a table these values are not in. A row may name a third publication of
+        its own, for a size the second one does not tabulate.
         """
         return {
             "quantity": {"magnitude": float(value), "unit": unit},
             "citation": {
-                "source": dataset["properties_source"],
+                "source": source or dataset["properties_source"],
                 "condition": f"single-channel {kind}",
                 "license": dataset["license"],
-                "retrieved": dataset["properties_retrieved"],
+                "retrieved": (
+                    dataset["properties_retrieved"]
+                    if source is None
+                    else dataset["properties_retrieved_third"]
+                ),
             },
         }
 
@@ -256,9 +284,18 @@ def _load_channels(text: str, *, bundled: bool = True) -> dict[str, EnChannel]:
                 "area": _prop(row["area"], "cm^2", "area A"),
                 "mass": _prop(row["mass"], "kg/m", "mass per metre G"),
                 **{
-                    field: _published(row[field], unit, kind)
-                    for field, unit, kind in _PROPERTIES
-                    if field in row
+                    entry[0]: _published(
+                        row[entry[0]],
+                        entry[1],
+                        entry[2],
+                        source=(
+                            _third(designation)
+                            if len(entry) > 3 or row.get("properties_from_third")
+                            else None
+                        ),
+                    )
+                    for entry in _PROPERTIES
+                    if entry[0] in row
                 },
             }
         )

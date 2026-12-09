@@ -1101,15 +1101,35 @@ def test_a_single_channel_refuses_the_section_a_symmetric_screen_would_take(
     )
 
 
-def test_the_sizes_the_properties_table_does_not_cover_say_so(en_channels) -> None:
-    """Absent, not zero. UPE 80 and UPE 100 and every UPN size have no properties here."""
+def test_every_channel_size_now_carries_properties(en_channels) -> None:
+    """There is no longer a size without them. The second publication covers UPE 120-400
+    and UPN 100-400 except UPN 380; the six sizes it misses read theirs from a third, which
+    is checked separately because those rows carry six properties rather than nine.
+
+    What each row must NOT have is a zero standing in for a missing value, which is the
+    failure this test was written for: a screen reading 0 for A_vz would pass a shear check
+    it should refuse.
+    """
     covered = {d for d in en_channels.designations() if en_channels.get(d).second_moment_strong}
-    expected = set(_UPE_DERIVED) | set(_UPN_DERIVED)
-    assert covered == expected, sorted(covered ^ expected)
-    for designation in ("UPE 80", "UPE 100", "UPN 50", "UPN 65", "UPN 80"):
+    assert covered == set(en_channels.designations())
+    second = set(_UPE_DERIVED) | set(_UPN_DERIVED)
+    assert covered - second == set(_UPN_SMALL) | {"UPE 80", "UPE 100"}
+    for designation in covered:
         row = en_channels.get(designation)
-        assert row.second_moment_strong is None and row.torsion_constant is None
-        assert row.area.quantity.magnitude > 0, "the dimensions are still there"
+        for field in (
+            "root_radius",
+            "second_moment_strong",
+            "elastic_modulus_strong",
+            "shear_area",
+            "second_moment_weak",
+            "elastic_modulus_weak",
+            "torsion_constant",
+            "warping_constant",
+            "centroid_offset",
+            "shear_centre_offset",
+        ):
+            value = getattr(row, field)
+            assert value is None or value.quantity.magnitude > 0, (designation, field)
 
 
 def test_the_property_citations_name_the_publication_they_were_read_from(en_channels) -> None:
@@ -4051,3 +4071,197 @@ def test_an_unequal_angle_renders_both_legs_and_its_axis(unequal_angles) -> None
     rendered = {str(unequal_angles.get(d)) for d in unequal_angles.designations()}
     assert len(rendered) == 35
     assert all("tan a" in text for text in rendered)
+
+
+# --- The three small UPN channels, and the column that is not a centroid ---
+
+#: What the third publication prints for the fifteen UPN sizes the second one also
+#: tabulates: its "Distance e0" (mm) and its W_el.z (cm^3). These are the only two property
+#: columns of the twenty-two that disagree with the bundled table, and they are kept here so
+#: the disagreement is pinned rather than remembered.
+_UPN_THIRD_PUBLICATION = {
+    "UPN 100": (16.8, 8),
+    "UPN 120": (17.8, 11),
+    "UPN 140": (19.7, 15),
+    "UPN 160": (21, 18),
+    "UPN 180": (22.3, 22),
+    "UPN 200": (23.6, 27),
+    "UPN 220": (25.1, 34),
+    "UPN 240": (26.4, 40),
+    "UPN 260": (28, 48),
+    "UPN 280": (29.9, 57),
+    "UPN 300": (32.1, 68),
+    "UPN 320": (29.2, 81),
+    "UPN 350": (27.5, 75),
+    "UPN 380": (28.8, 79),
+    "UPN 400": (31.6, 102),
+}
+
+#: The sizes whose properties come from the third publication: three below the second
+#: publication's range, and UPN 380, the size inside it that its publisher does not roll.
+_UPN_SMALL = ("UPN 50", "UPN 65", "UPN 80", "UPN 380", "UPE 80", "UPE 100")
+
+
+def test_the_sizes_the_second_publisher_misses_read_from_a_third() -> None:
+    """Six sizes: UPN 50, 65 and 80 below the second publication's range, UPE 80 and
+    UPE 100 below its UPE range, and UPN 380, the size inside it that its publisher does
+    not roll. Each reads its properties from a third publication and cites the table of its
+    own FAMILY, since that publication prints UPE and UPN separately."""
+    from anvilate.standards import default_en_channel_table
+
+    table = default_en_channel_table()
+    for designation in _UPN_SMALL:
+        channel = table.get(designation)
+        citations = channel.citations()
+        family = "UPE" if designation.startswith("UPE") else "UPN"
+        for field in (
+            "root_radius",
+            "second_moment_strong",
+            "elastic_modulus_strong",
+            "second_moment_weak",
+            "torsion_constant",
+            "warping_constant",
+        ):
+            assert getattr(channel, field) is not None, (designation, field)
+            assert "Orange Book" in citations[field].source, (designation, field)
+            assert f"channels - {family}," in citations[field].source, (designation, field)
+            assert citations[field].retrieved == "2026-12-09", (designation, field)
+        # Its siblings carry nine properties; these carry six, and the two left out were
+        # left out on purpose -- see the next two tests.
+        assert channel.elastic_modulus_weak is None, designation
+        assert channel.centroid_offset is None, designation
+        assert channel.shear_area is None, designation
+    # The sizes above them are untouched, and still cite the second publication.
+    hundred = table.get("UPN 100")
+    assert "Stahlwerk" in hundred.citations()["second_moment_strong"].source
+    assert hundred.centroid_offset is not None
+    assert hundred.elastic_modulus_weak is not None
+
+
+def test_the_third_publishers_distance_column_is_not_the_centroid_offset() -> None:
+    """Why no centroid offset is read from that publication. Its "Distance e0" runs 8% to
+    19% ABOVE the centroid offset the second one prints, growing with the section -- far too
+    much for rounding -- and a rectangles-and-flanges calculation of the centroid lands on
+    the second one. It is some other distance, most likely the shear centre's, and a column
+    whose definition the source does not state and the arithmetic does not confirm is not
+    mapped to a field that means something specific.
+    """
+    from anvilate.standards import default_en_channel_table
+
+    table = default_en_channel_table()
+    ratios = []
+    for designation, (distance, _modulus) in _UPN_THIRD_PUBLICATION.items():
+        bundled = table.get(designation).centroid_offset
+        if bundled is None:  # UPN 380: the second publication does not tabulate it, so
+            continue  # there is nothing of its to compare the distance column against
+        ratios.append(distance / bundled.quantity.to("mm").magnitude - 1)
+    # Measured in the direction the claim is made: the third publication's column OVER the
+    # bundled offset. Read the other way round the same spread prints as 8% to 16%, which
+    # is a different pair of numbers for the same fact.
+    assert 0.08 < min(ratios) < 0.09, min(ratios)
+    assert 0.19 < max(ratios) < 0.20, max(ratios)
+    assert all(ratio > 0 for ratio in ratios)  # always above, never scattered either side
+
+    # The arithmetic that settles which of the two is the centroid. Web and flanges as
+    # rectangles, measured from the outer face of the web: a UPN's flanges taper, so this
+    # over-estimates slightly, and it lands within 6% of the bundled offset and nowhere
+    # near the other column.
+    channel = table.get("UPN 400")
+    height = channel.height.quantity.to("mm").magnitude
+    width = channel.flange_width.quantity.to("mm").magnitude
+    web = channel.web_thickness.quantity.to("mm").magnitude
+    flange = channel.flange_thickness.quantity.to("mm").magnitude
+    web_area, flange_area = height * web, 2 * (width - web) * flange
+    computed = (web_area * web / 2 + flange_area * (web + (width - web) / 2)) / (
+        web_area + flange_area
+    )
+    bundled = channel.centroid_offset.quantity.to("mm").magnitude
+    assert computed == pytest.approx(28.0, abs=0.1)
+    assert abs(computed / bundled - 1) < 0.06
+    assert abs(computed / _UPN_THIRD_PUBLICATION["UPN 400"][0] - 1) > 0.10
+
+
+def test_the_third_publishers_weak_modulus_is_rounded_past_its_own_claim() -> None:
+    """Why no W_el.z is read from that publication either. It prints the column to whole
+    cm^3, which for the small sizes is one or two significant figures, and its own I_z and
+    flange geometry deny the printed figure by up to 6%. Over the fifteen shared sizes the
+    disagreement is always less than one printed digit -- the signature of rounding rather
+    than of a different quantity, which is exactly why it cannot be read as a value.
+    """
+    from anvilate.standards import default_en_channel_table
+
+    table = default_en_channel_table()
+    worst = 0.0
+    for designation, (_distance, modulus) in _UPN_THIRD_PUBLICATION.items():
+        bundled = table.get(designation).elastic_modulus_weak
+        if bundled is None:  # UPN 380, whose W_el.z no second publication prints
+            continue
+        printed = bundled.quantity.to("cm^3").magnitude
+        assert abs(modulus - printed) < 1.0, designation  # under one printed digit
+        worst = max(worst, abs(modulus / printed - 1))
+    assert 0.05 < worst < 0.07, worst
+    # And on the small sizes the rounding is coarser still: I_z over the flange's own
+    # extreme fibre puts UPN 80's W_el.z near 6.5, where the column prints 6.
+    small = table.get("UPN 80")
+    weak = small.second_moment_weak.quantity.to("cm^4").magnitude
+    width = small.flange_width.quantity.to("mm").magnitude / 10
+    assert weak / width == pytest.approx(4.31, abs=0.01)  # a lower bound on W_el.z
+    assert weak / (width - 1.52) == pytest.approx(6.51, abs=0.02)  # at the published e0
+
+
+def test_every_channel_carries_the_shear_centre_its_publisher_defines(en_channels) -> None:
+    """The column the centroid test refuses, read as what it is.
+
+    Its publisher's footnote says: the distance from the CENTRE of the web to the shear
+    centre. That is a different datum from the centroid offset beside it, which is measured
+    from the web's outer face, so the two are not comparable without moving one -- and the
+    field name and its citation both say which is which.
+
+    A channel's shear centre lies on the far side of the web from the flanges, so it must
+    be further from the flange tips than the centroid is, and that ordering holds for every
+    size here. A thin-walled calculation -- flange midline squared times web height squared
+    times flange thickness, over four times I_y -- confirms the magnitude: it agrees to
+    0.4% on the deep sections and over-reads by 14% on the smallest, which is the direction
+    a formula that ignores the root fillets must err in, and the size at which it matters.
+    """
+    checked, ratios = 0, []
+    for designation in en_channels.designations():
+        channel = en_channels.get(designation)
+        shear = channel.shear_centre_offset
+        assert shear is not None, designation
+        citation = channel.citations()["shear_centre_offset"]
+        assert "CENTRE of the web" in citation.condition, designation
+        assert "Orange Book" in citation.source, designation
+
+        web = channel.web_thickness.quantity.to("mm").magnitude
+        from_face = shear.quantity.to("mm").magnitude + web / 2
+        if channel.centroid_offset is not None:
+            centroid = channel.centroid_offset.quantity.to("mm").magnitude
+            assert from_face > centroid, designation  # the shear centre is the outer one
+
+        width = channel.flange_width.quantity.to("mm").magnitude
+        flange = channel.flange_thickness.quantity.to("mm").magnitude
+        strong = channel.second_moment_strong.quantity.to("mm^4").magnitude
+        height = channel.height.quantity.to("mm").magnitude
+        thin_walled = (width - web / 2) ** 2 * (height - flange) ** 2 * flange / (4 * strong)
+        ratio = thin_walled / shear.quantity.to("mm").magnitude
+        assert 0.99 < ratio < 1.15, (designation, ratio)
+        ratios.append(ratio)
+        checked += 1
+    assert checked == 32
+    # Pinned from both ends, so neither the agreement nor the over-read can drift unseen.
+    assert 0.99 < min(ratios) < 1.01, min(ratios)
+    assert 1.13 < max(ratios) < 1.15, max(ratios)
+
+
+def test_the_two_channel_distances_are_not_measured_from_the_same_place(en_channels) -> None:
+    """The trap in carrying both: one is from the web's outer face and the other from its
+    centre, so a reader who treats them as one datum is wrong by half a web thickness --
+    7 mm on a UPN 400, which is 26% of its centroid offset. Each citation states its own
+    datum, and this pins that they differ."""
+    channel = en_channels.get("UPN 400")
+    citations = channel.citations()
+    assert "from the web face" in citations["centroid_offset"].condition
+    assert "from the CENTRE of the web" in citations["shear_centre_offset"].condition
+    web = channel.web_thickness.quantity.to("mm").magnitude
+    assert web / 2 / channel.centroid_offset.quantity.to("mm").magnitude > 0.25

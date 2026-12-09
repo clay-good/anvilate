@@ -325,9 +325,42 @@ and are therefore not specified in accordance with EN 10365", and one so specifi
 "intended solely for the calculation of nominal values for static properties and must not
 be used for any other purpose". Detail a cope or a weld access hole from somewhere else.
 
-No properties are bundled for `UPE 80`, `UPE 100`, `UPN 50`, `UPN 65` or `UPN 80`: the
-tables read start at UPE 120 and UPN 100, and the dimensions those sizes carry are the
-standard's own.
+**Every rolled size now carries properties.** The publication above tabulates UPE 120-400
+and UPN 100-400 except `UPN 380`, a size EN 10365 lists and that producer does not roll. The
+six it misses — `UPE 80`, `UPE 100`, `UPN 50`, `UPN 65`, `UPN 80` and `UPN 380` — read theirs
+from a third publication, ArcelorMittal's Orange Book, and cite the table of their own
+family. They carry six properties where their siblings carry nine, and the three missing
+ones were dropped under one rule rather than judged size by size: **a column comes only if
+the sizes both publications tabulate confirm it.** Over the fifteen shared UPN sizes 200 of
+220 comparable cells agree within 1%, and over the thirteen shared UPE sizes 162 of 168 —
+and in both families the cells that disagree are the *same two columns*, which is what makes
+this a property of the columns and not of the sizes. `A_vz` is not in those tables at all.
+
+The two rejected columns are worth naming, because one of them is a trap:
+
+- **`W_el.z`** is printed to whole cm³ — "6", "5", "4" for the small sizes — which the same
+  row's own `I_z` denies by up to 6%. Over the shared sizes the gap is always under one
+  printed digit, the signature of rounding rather than of a different quantity, and that is
+  exactly why it cannot be read as a value.
+- **the "Distance e0" column is not the centroid offset** its position in the table
+  suggests. Over the shared UPN sizes it runs 8% to 19% *above* the centroid offset the
+  other publication prints, growing with the section, and a rectangles-and-flanges
+  calculation of the centroid lands on the other one (`UPN 400`: 28.0 mm computed, 26.5
+  printed, 31.6 for e0). The source's own footnote then says it outright: "e0 Is the
+  distance from the centre of the web to the shear centre."
+
+So it is carried as what it is:
+
+```python
+upn = default_en_channel_table().get("UPN 400")
+print(upn.centroid_offset.quantity)        # 26.5 mm, from the web's OUTER FACE
+print(upn.shear_centre_offset.quantity)    # 31.6 mm, from the web's CENTRE
+```
+
+Mind the datums — they differ by half a web thickness, 7 mm on that section, 26% of its
+centroid offset — and each citation states its own. All 32 sizes that publication covers now
+carry the shear centre, which is the input a channel's torsion needs, and which is the thing
+still missing before a channel gets a card of its own.
 
 ## A British universal beam on the same card
 
