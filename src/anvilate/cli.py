@@ -2985,6 +2985,7 @@ def _verify_step(args: argparse.Namespace, *, out, err) -> int:
     from .geometry import (
         GeometryError,
         GeometryUnavailable,
+        UnreadableExchangeFile,
         read_step_validation_properties,
         verify_step_integrity,
     )
@@ -3003,6 +3004,12 @@ def _verify_step(args: argparse.Namespace, *, out, err) -> int:
     except GeometryUnavailable as failure:
         print(f"anvilate verify: {failure}", file=err)
         return EXIT_UNBUILT
+    except UnreadableExchangeFile as refused:
+        # Before the rest: a file the kernel could not parse is a bad request, not a part
+        # that failed. Reported the way `read` and `interfaces` report the same file, and
+        # the way this command already reports a malformed attestation envelope.
+        print(f"anvilate verify: {refused}", file=err)
+        return EXIT_BAD_REQUEST
     except (GeometryError, OSError) as failure:
         problems.append(str(failure))
 

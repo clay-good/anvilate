@@ -2257,6 +2257,39 @@ Four of this gate's own drafts were wrong, and every one failed toward passing:
   everything, and the kind-coverage floor read its expected set back out of the ladder it was
   checking — a census regenerating its own answer. The kinds are written out now.
 
+## A refusal filed as a verdict
+
+`anvilate verify` has three things it can say, and it used to give the wrong one for a broken
+file. `FAIL  STEP integrity` means a part was read and its geometry disagrees with the
+properties it declares. A refusal means no part was read. The command folded every
+`GeometryError` into `"status": "fail"` and exit 1, so a truncated export reported a failed
+integrity check — and a pipeline reading that exit code sends someone to inspect geometry
+the tool never managed to parse.
+
+The same command answers 3 for a malformed attestation envelope, and `read` and `interfaces`
+answer 3 for the very same STEP file. The odd answer was this one, and nothing in the suite
+pinned it, which is why it reads as an oversight rather than a decision.
+
+What makes the two tellable apart is a type, not a message. `UnreadableExchangeFile` is
+raised where the kernel rejects the file outright, and `verify` catches it ahead of the rest:
+
+| the file | the answer |
+|---|---|
+| verifies against its own properties | `PASS`, exit 0 |
+| reads, but its declared volume is edited | `FAIL`, exit 1 |
+| the kernel cannot parse it | refused on stderr, exit 3 |
+
+**All three are asserted together, and the middle one is the reason.** Narrowing a verdict is
+easy to overdo, and a change that refused everything would satisfy any test that only checked
+the broken files. The counter-test is a file that reads perfectly well with one digit of its
+declared volume changed, which must still be a `FAIL` — and mutating the fix into "refuse
+every geometry error" is caught by exactly that test and no other.
+
+Keying on the exception type rather than on the message matters here for a reason this
+codebase has hit before: both meanings are raised with the same class and distinguished only
+by the `subject` sentence, so a discriminator written against that text would be a gate keyed
+on prose that any later rewording silently breaks.
+
 ## Four readers, and three fixes that each claimed to cover them all
 
 The fix below says all three readers of a STEP file come through `_read_step_geometry`. That

@@ -415,6 +415,12 @@ def test_migrated_geometry_refusals_require_explicit_structured_fields():
                 in {
                     "GeometryError",
                     "_ExchangeGeometryError",
+                    # A narrower `_ExchangeGeometryError`, for a file the kernel could not
+                    # parse at all, so that `anvilate verify` can answer a broken file as a
+                    # bad request instead of a part that failed its integrity check. It
+                    # carries the same structured fields as its parent and is counted with
+                    # it: the four sites it is raised at used to raise the parent.
+                    "UnreadableExchangeFile",
                     "GeometryUnavailable",
                     "UnsupportedGeometry",
                 }
@@ -427,7 +433,11 @@ def test_migrated_geometry_refusals_require_explicit_structured_fields():
         required = {"subject"}
         if call.func.id != "GeometryUnavailable":
             required.add("source")
-        if call.func.id in {"GeometryError", "_ExchangeGeometryError"}:
+        if call.func.id in {
+            "GeometryError",
+            "_ExchangeGeometryError",
+            "UnreadableExchangeFile",
+        }:
             required.add("action")
         assert required <= keywords, f"{path}:{call.lineno}"
 

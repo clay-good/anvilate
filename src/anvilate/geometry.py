@@ -197,6 +197,23 @@ class _ExchangeGeometryError(GeometryError):
     """An imported or exported exchange-geometry artifact cannot be used."""
 
 
+class UnreadableExchangeFile(_ExchangeGeometryError):
+    """The kernel could not parse this file, so there is nothing to report a verdict on.
+
+    Separate from its parent because the two mean opposite things to a caller. Everything
+    else `_ExchangeGeometryError` covers is a statement ABOUT a part that was read: its
+    declared volume disagrees with its geometry, it holds three solids where the contract
+    takes one. This one says no part was read at all.
+
+    `anvilate verify` conflated them. Every `GeometryError` became `"status": "fail"` and
+    exit 1 -- the code for a part that failed its integrity check -- so a truncated export
+    reported `FAIL  STEP integrity`, and a pipeline reading that exit code sent someone to
+    inspect geometry the tool never managed to parse. `anvilate read` and `anvilate
+    interfaces` answer 3 for the same file, and `verify` itself answers 3 for a malformed
+    attestation envelope, so the odd answer was this one.
+    """
+
+
 class FeatureSummary(StatableModel):
     """One cut feature of a built part: what it is, how big, and where."""
 
@@ -1164,14 +1181,14 @@ def _read_step_geometry(path: Path) -> Any:
         reader = STEPControl_Reader()
         status = reader.ReadFile(str(path))
     if status != IFSelect_RetDone:
-        raise _ExchangeGeometryError(
+        raise UnreadableExchangeFile(
             f"could not import STEP file {path}: the reader rejected it",
             action="replace",
             subject=f"the STEP file {path}",
             source="an ISO 10303-21 file readable by the installed geometry kernel",
         )
     if reader.TransferRoots() < 1:
-        raise _ExchangeGeometryError(
+        raise UnreadableExchangeFile(
             f"could not import STEP file {path}: it transfers no shape",
             action="replace",
             subject=f"the STEP file {path}",
@@ -3131,7 +3148,7 @@ def read_step_validation_properties(path: Path) -> StepValidationProperties:
         reader = STEPCAFControl_Reader()
         reader.SetPropsMode(True)
         if reader.ReadFile(str(path)) != IFSelect_ReturnStatus.IFSelect_RetDone:
-            raise _ExchangeGeometryError(
+            raise UnreadableExchangeFile(
                 f"could not read STEP file {path}",
                 action="replace or repair",
                 subject=f"the STEP file {path}",
@@ -3142,7 +3159,7 @@ def read_step_validation_properties(path: Path) -> StepValidationProperties:
         application.NewDocument(TCollection_ExtendedString("MDTV-XCAF"), document)
         application.InitDocument(document)
         if not reader.Transfer(document):
-            raise _ExchangeGeometryError(
+            raise UnreadableExchangeFile(
                 f"could not transfer STEP file {path}",
                 action="replace or repair",
                 subject=f"the STEP geometry in {path}",
