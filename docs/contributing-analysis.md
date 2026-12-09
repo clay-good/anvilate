@@ -1857,3 +1857,11 @@ to enumerate.
 Six mutations prove the five tests, and one of them was caught by a gate that already
 existed: `SearchPoint.origin` is a pattern listing where a point came from, so the first
 sweep refused to record its own points until `grid` joined the list.
+
+The same chunk's own third surface was behind by one field. `StudySummary` got `exhaustive`
+beside `confirmed`, and `anvilate study --format json` prints a document of its own, which
+had `confirmed` as a field and the grid claim only inside the prose label. Three surfaces
+carry this result; a reader of any one of them branches on fields. So `StudyOutput` carries
+it too, and cli-output went 1.81.0 to 1.82.0 -- a reminder that its `SchemaId` and
+`SchemaVersion` literals are embedded in the schema it publishes, so bumping the version
+constant alone regenerates a document that disagrees with itself.

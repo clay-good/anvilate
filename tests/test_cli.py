@@ -5908,6 +5908,27 @@ def test_study_searches_the_spec_and_proposes_an_edit_without_making_it(tmp_path
     assert "proposes element_params.thickness: 20 ->" in text
 
 
+def test_a_sweep_from_the_shell_says_it_covered_its_grid(tmp_path):
+    """The claim reaches all three surfaces: the printed label, the summary, and this JSON.
+
+    `confirmed` is a field here, so `exhaustive` is too: a document whose reader has to
+    parse one claim out of a prose label while the other sits in a field beside it is a
+    claim half its consumers cannot act on.
+    """
+    from anvilate._cli_output import StudyOutput
+
+    _lug, study = _study_files(tmp_path, low=8, high=30, strategy="sweep", evaluations=40,
+                              variables=[{"name": "element_params.thickness", "low": 8,
+                                          "high": 30, "step": 2}])  # fmt: skip
+    code, raw, _err = _run("study", str(study), "--format", "json")
+    assert code == 0
+    payload = StudyOutput.model_validate(json.loads(raw))
+    assert payload.exhaustive is True and payload.evaluations == 12
+    assert "the whole declared grid was evaluated" in payload.label
+    code, text, _err = _run("study", str(study))
+    assert code == 0 and "the whole declared grid was evaluated" in text
+
+
 def test_study_with_no_feasible_design_exits_one(tmp_path):
     _lug, study = _study_files(tmp_path, low=1, high=2)
     code, text, _err = _run("study", str(study))

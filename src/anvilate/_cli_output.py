@@ -37,10 +37,10 @@ from .scorecard import CheckStatus, Scorecard, ValueSource
 
 __all__: list[str] = []
 
-CLI_OUTPUT_SCHEMA_VERSION = "1.81.0"
+CLI_OUTPUT_SCHEMA_VERSION = "1.82.0"
 CLI_OUTPUT_SCHEMA_ID = f"urn:anvilate:schema:cli-output:{CLI_OUTPUT_SCHEMA_VERSION}"
-SchemaId = Literal["urn:anvilate:schema:cli-output:1.81.0"]
-SchemaVersion = Literal["1.81.0"]
+SchemaId = Literal["urn:anvilate:schema:cli-output:1.82.0"]
+SchemaVersion = Literal["1.82.0"]
 
 
 class _WireModel(RevalidatedModel):
@@ -260,6 +260,9 @@ class StudyOutput(_WireModel):
     label: Named
     evaluations: Annotated[int, Field(ge=0)]
     confirmed: bool
+    # A sweep that covered its grid, beside the label that says it in words: the label is
+    # prose, and a reader of this document branches on a field.
+    exhaustive: bool = False
     best: StudyBest | None
     cited: tuple[Named, ...]
     changes: tuple[StudyChange, ...]

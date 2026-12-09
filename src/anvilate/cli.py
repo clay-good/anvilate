@@ -3494,6 +3494,7 @@ def _study(args: argparse.Namespace, *, out, err) -> int:
             "label": result.label,
             "evaluations": len(result.history),
             "confirmed": result.confirmed,
+            "exhaustive": result.exhaustive,
             "best": None if best is None else {
                 "values": dict(best.values), "objective": best.objective,
                 "governing_check": best.governing_check},
