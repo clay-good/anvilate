@@ -728,6 +728,31 @@ def _number(held: Any, path: str) -> float:
     return float(value)
 
 
+#: What a study document holds at the top, and what a table-bound variable holds.
+_STUDY_KEYS = ("anvilate_study", "spec", "name", "objective", "sense", "strategy", "seed",
+               "evaluations", "population", "variables")  # fmt: skip
+_TABLE_KEYS = ("name", "table", "field", "step")
+
+
+def _also(extra: Sequence[str], takes: Sequence[str]) -> str:
+    """What the reader probably meant, for the keys ``takes`` does not hold.
+
+    ``steps`` earns its own sentence. :class:`anvilate.explore.Parameter` has one -- how
+    many values a grid takes across the range, so 5 means five values -- and a search
+    variable's ``step`` is the size of one. The two subsystems are documented on one page,
+    and the words are a letter apart with opposite meanings, so a reader who writes the
+    sibling's word gets told which is which rather than which is spelled wrong.
+    """
+    import difflib
+
+    if "steps" in extra and "step" in takes:
+        return ("; `step` is the size of one step, not how many there are -- "
+                "anvilate.explore's `steps` is the count")  # fmt: skip
+    near = [m for key in extra
+            for m in difflib.get_close_matches(key, list(takes), n=1, cutoff=0.6)]  # fmt: skip
+    return f"; did you mean {', '.join(dict.fromkeys(near))}?" if near else ""
+
+
 def study_from_document(
     data: Mapping[str, Any], *, spec_document: Mapping[str, Any]
 ) -> tuple[SearchStudy, dict[str, float]]:
@@ -740,27 +765,35 @@ def study_from_document(
     """
     if not isinstance(data, Mapping):
         raise _refuse("a study document is one mapping", subject="study")
-    unknown = sorted(set(data) - {"anvilate_study", "spec", "name", "objective", "sense",
-                                  "strategy", "seed", "evaluations", "population",
-                                  "variables"})  # fmt: skip
+    unknown = sorted(set(data) - set(_STUDY_KEYS))
     if unknown:
-        raise _refuse(f"the study document has keys {unknown} this reader does not know",
-                      subject="study")  # fmt: skip
+        raise _refuse(f"the study document has keys {unknown} this reader does not know"
+                      f"{_also(unknown, _STUDY_KEYS)}", subject="study")  # fmt: skip
     variables = []
     for declared in data.get("variables") or ():
         if not isinstance(declared, Mapping) or "name" not in declared:
             raise _refuse("each variable is a mapping with a name, the spec path it varies",
                           subject="variables")  # fmt: skip
         if "table" in declared:
-            extra = sorted(set(declared) - {"name", "table", "field", "step"})
+            extra = sorted(set(declared) - set(_TABLE_KEYS))
             if extra:
                 raise _refuse(f"a table variable takes name, table, field and step; got "
-                              f"{extra}", subject="variables")  # fmt: skip
+                              f"{extra}{_also(extra, _TABLE_KEYS)}",
+                              subject="variables")  # fmt: skip
             variables.append(table_choice(declared["name"], table=declared["table"],
                                           field=declared.get("field", ""),
                                           step=declared.get("step")))  # fmt: skip
         else:
             fields = dict(declared)
+            # The table branch above says this in the library's own words and this one did
+            # not, so a mistyped key was answered by pydantic's "Extra inputs are not
+            # permitted" -- a message that names neither the keys a variable takes nor the
+            # one the reader probably meant.
+            takes = sorted(SearchVariable.model_fields)
+            extra = sorted(set(fields) - set(takes))
+            if extra:
+                raise _refuse(f"a variable takes {', '.join(takes)}; got {extra}"
+                              f"{_also(extra, takes)}", subject="variables")  # fmt: skip
             if "choices" in fields:
                 fields.setdefault("kind", VariableKind.CHOICE)
                 fields["choices"] = tuple(fields["choices"])

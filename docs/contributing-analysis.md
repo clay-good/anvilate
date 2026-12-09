@@ -1865,3 +1865,26 @@ carry this result; a reader of any one of them branches on fields. So `StudyOutp
 it too, and cli-output went 1.81.0 to 1.82.0 -- a reminder that its `SchemaId` and
 `SchemaVersion` literals are embedded in the schema it publishes, so bumping the version
 constant alone regenerates a document that disagrees with itself.
+
+## One reader, two branches, two vocabularies
+
+Reading the study document's variable list for the sweep above, the two branches do not
+answer a mistake the same way. A table-bound variable with a mistyped key is refused in the
+library's words -- *a table variable takes name, table, field and step* -- and a plain one
+was handed to pydantic, which says *Extra inputs are not permitted*. That message names
+neither the keys a variable takes nor the one the reader meant. The Design Spec's own front
+door has translated it for a long time, with a did-you-mean: the study document had not.
+
+The keys a variable takes are now read off `SearchVariable.model_fields`, so the message
+cannot drift from the model, and the top-level refusal -- which did list the keys it did not
+know -- gained the same did-you-mean.
+
+One of those suggestions is not a spelling. `anvilate.explore.Parameter` has `steps`: how
+many values a grid takes across the range, so 5 means five values. A search variable has
+`step`: the size of one. The two subsystems are documented on the same page, a letter apart,
+with opposite meanings, so `steps` in a study variable gets a sentence saying which is which
+instead of being told it nearly spelled the other.
+
+Four mutations, including the suggestion cutoff raised until nothing matches, which is the
+way a did-you-mean quietly stops working.
+

@@ -9,6 +9,7 @@ x* = (3.5, 0.7, 17, 7.3, 7.8, 3.350214, 5.286683), weight 2,996.348165.
 
 from __future__ import annotations
 
+import re
 from math import pi, sqrt
 
 import pytest
@@ -459,3 +460,49 @@ def test_a_study_document_can_ask_for_a_sweep():
         spec_document={"element_params": {"thickness": {"magnitude": 12, "unit": "mm"}}},
     )  # fmt: skip
     assert study.strategy is SearchStrategy.SWEEP and base == {"element_params.thickness": 12.0}
+
+
+@pytest.mark.parametrize(("declared", "said"), [
+    ({"low": 8, "high": 30, "steps": 5}, "not how many there are"),
+    ({"low": 8, "high": 30, "stp": 2}, "did you mean step?"),
+    ({"low": 8, "hgh": 30, "step": 2}, "did you mean high?"),
+    ({"low": 8, "high": 30, "zzz": 1}, "a variable takes choices, high, kind"),
+    ({"table": "bearings", "fild": "bore"}, "did you mean field?"),
+])  # fmt: skip
+def test_a_key_a_variable_does_not_take_is_refused_in_the_librarys_own_words(declared, said):
+    """The table branch said this and the plain branch left it to pydantic.
+
+    A mistyped key was answered with "Extra inputs are not permitted", which names neither
+    the keys a variable takes nor the one the reader probably meant. The Design Spec's own
+    front door has translated that message for a long time; the study document had not.
+
+    `steps` is the one worth a sentence rather than a spelling: `anvilate.explore` has a
+    `steps` that counts the values a grid takes, and a search variable's `step` is the size
+    of one. Both are documented on the same page.
+    """
+    document = {"anvilate_study": 1, "name": "s", "objective": "element_params.thickness",
+                "strategy": "sweep", "evaluations": 20,
+                "variables": [{"name": "element_params.thickness", **declared}]}  # fmt: skip
+    with pytest.raises(RefusalError, match=re.escape(said)):
+        study_from_document(
+            document,
+            spec_document={"element_params": {"thickness": {"magnitude": 12, "unit": "mm"}}},
+        )
+
+
+@pytest.mark.parametrize(("key", "said"), [
+    ("evaluation", "did you mean evaluations?"),
+    ("variable", "did you mean variables?"),
+    ("qqq", "this reader does not know"),
+])  # fmt: skip
+def test_a_key_the_study_document_does_not_hold_names_the_one_meant(key, said):
+    """The top-level refusal listed the keys it did not know and not the one next to it."""
+    document = {"anvilate_study": 1, "name": "s", "objective": "element_params.thickness",
+                "strategy": "sweep", "evaluations": 20, key: 1,
+                "variables": [{"name": "element_params.thickness", "low": 8, "high": 30,
+                               "step": 2}]}  # fmt: skip
+    with pytest.raises(RefusalError, match=re.escape(said)):
+        study_from_document(
+            document,
+            spec_document={"element_params": {"thickness": {"magnitude": 12, "unit": "mm"}}},
+        )

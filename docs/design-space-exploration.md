@@ -203,7 +203,10 @@ variables:
 ```
 
 `strategy: sweep` asks the same document for the grid instead of a search, with a `step` on
-every continuous variable (`{name: element_params.thickness, low: 8, high: 30, step: 2}`).
+every continuous variable. Note the two words: a `Parameter`'s `steps`, above, is how many
+values a sweep of a design *space* takes across the range, and a search variable's `step` is
+the size of one. A study document that writes `steps` is refused, and told which is which
+rather than which is misspelled (`{name: element_params.thickness, low: 8, high: 30, step: 2}`).
 Twelve points over two variables is a sweep worth running; the same document at four
 variables is not, and the budget says so rather than the reader guessing.
 
