@@ -614,7 +614,12 @@ count it does not have. `anvilate study` prints `[2000/4000] <study>: best 12.6`
 batch of designs — the evaluations against the study's own budget, and the best objective so
 far, or `nothing feasible yet` while nothing has passed. After the first spec finishes, a sweep adds the time left, estimated
 from the specs already screened and labelled as an estimate; before that it gives none. A test holds every command that sweeps specs to the one progress
-helper, so a new silent sweep fails. It does this only when stderr is a terminal: piped
+helper, so a new silent sweep fails, and a second one reads `tools/responsiveness/budget.json`
+against the command list: every command is either timed there or carries the reason it is
+not, and a command budgeted above the threshold must be able to print a progress line, which
+is read from the source rather than claimed in prose. `doctor`, `read` and `combine` each
+failed that when it was written -- `doctor` worst, since it probes the geometry kernel and
+said nothing until all four probes had finished. It does this only when stderr is a terminal: piped
 or redirected, the run prints no progress, and stdout is byte-identical either way. On a
 terminal, text output is also wrapped to the terminal's width, each continuation indented
 under its line and no word broken; a pipe, a file and `--format json` get the lines exactly as

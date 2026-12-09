@@ -340,7 +340,15 @@
       runner objection is met by judging the median of repeats and counting a breach only
       when a second full pass repeats it. Every timing first checks the operation succeeded,
       since a refusal is fast. The same measurement runs weekly in ci.yml as an early
-      warning. Offline tests: tests/test_responsiveness_budget.py.
+      warning. Offline tests: tests/test_responsiveness_budget.py. Completed 2026-12-09: the
+      CLI half was six commands of fourteen, while the MCP half had been total from the
+      start, so `study`, `export`, `doctor`, `diff` and `fetch` were waits nobody measured.
+      Every command is now either timed or named in `cli_without_a_budget` with its reason,
+      held against the parser's own command list, and the rule that a command may exceed the
+      2 s threshold only if it says what it is doing is read from `cli.py`'s call graph
+      instead of asserted in each entry's prose. Three commands failed it: `doctor` probed
+      the geometry kernel and three other things in silence, and `read` and `combine` paid
+      the kernel import without naming what they were working on. All three now report.
 - [x] 6.2 Cache repeated loads of bundled data; assert the cache is hit, not just present —
       every discovered loader is cached, and a repeat screen is served with hits up and misses
       flat

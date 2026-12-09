@@ -980,7 +980,7 @@ def run(
         elif args.command == "diff":
             code = _diff(args, out=command_out, err=command_err)
         elif args.command == "doctor":
-            code = _doctor(args, out=command_out)
+            code = _doctor(args, out=command_out, err=command_err)
         elif args.command == "parts":
             code = _parts(args, out=command_out, err=command_err)
         elif args.command == "read":
@@ -1285,7 +1285,11 @@ def _combine(args: argparse.Namespace, *, out, err) -> int:
     if "anvilate_product" in document:
         return _combine_product(args, out=out, err=err)
     try:
-        built = build_combination(parse_combination(document))
+        combination = parse_combination(document)
+        # Before the build, not after: the kernel import and the placement are the wait,
+        # and the count comes from the document that has already been read.
+        _progress(err, f"building and placing {len(combination.parts)} parts")
+        built = build_combination(combination)
     except GeometryUnavailable as failure:
         print(f"anvilate combine: {failure}", file=err)
         return EXIT_UNBUILT
@@ -1345,8 +1349,10 @@ def _read(args: argparse.Namespace, *, out, err) -> int:
 
     try:
         if args.path.is_dir():
+            _progress(err, f"listing the engineering files under {args.path}")
             print(inventory(args.path), file=out)
         else:
+            _progress(err, f"measuring {args.path.name}")
             facts = read_cad_file(args.path, unit=args.unit, material=args.material)
             print(facts, file=out)
             seed = seed_part(facts)
@@ -1415,8 +1421,15 @@ def _parts(args: argparse.Namespace, *, out, err) -> int:
     return EXIT_OK
 
 
-def _doctor(args: argparse.Namespace, *, out) -> int:
-    """Report each required runtime capability independently and actionably."""
+def _doctor(args: argparse.Namespace, *, out, err) -> int:
+    """Report each required runtime capability independently and actionably.
+
+    Each stage says it is starting, because this command is the one a user runs when
+    something is already wrong and it probes four things that can each be slow: the server,
+    the geometry kernel's cold import, the optional extras and the bundled databases. It
+    printed nothing until every probe had finished, which on a cold install is seconds of
+    silence from the command whose whole job is to say what is working.
+    """
     from importlib.metadata import PackageNotFoundError, version
 
     from .capabilities import capability, install_command, install_remedy, installed
@@ -1441,6 +1454,9 @@ def _doctor(args: argparse.Namespace, *, out) -> int:
         },
         _mcp_server(),
     ]
+    _progress(err, "probing the MCP server", done=1, total=_DOCTOR_STAGES)
+    _progress(err, "probing the geometry kernel and the viewport", done=2,
+              total=_DOCTOR_STAGES)  # fmt: skip
     try:
         from build123d import Box
 
@@ -1520,6 +1536,7 @@ def _doctor(args: argparse.Namespace, *, out) -> int:
                 "remedy": None,
             },
         )
+    _progress(err, "looking for the optional extras", done=3, total=_DOCTOR_STAGES)
     for extra in ("export", "ifc", "pdf"):
         found = capability(extra)
         ready = installed(extra)
@@ -1530,6 +1547,8 @@ def _doctor(args: argparse.Namespace, *, out) -> int:
                        else f"Not installed; needed only for {found.purpose}."),
             "remedy": None if ready else _as_sentence(install_remedy(extra)),
         })  # fmt: skip
+    _progress(err, "reading the bundled databases and any fetched dataset", done=4,
+              total=_DOCTOR_STAGES)  # fmt: skip
     resolver = default_standards_resolver()
     material_count = len(resolver.known_materials())
     component_count = len(resolver.known_components())
@@ -1592,6 +1611,10 @@ def _doctor(args: argparse.Namespace, *, out) -> int:
                 print(f"               {label}: {check['remedy']}", file=out)
     return EXIT_OK if status == "pass" else EXIT_FAILED
 
+
+#: What `doctor` probes, in order, and so the denominator of its progress lines. A count
+#: and not a list: the stages are written out at their own call sites, where the work is.
+_DOCTOR_STAGES = 4
 
 # The datasets `anvilate fetch` names, each a recipe the library already uses. A test
 # requires every `DatasetRecipe` in the package to be listed, so a new one cannot ship with

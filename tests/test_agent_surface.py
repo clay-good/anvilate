@@ -152,34 +152,37 @@ def test_a_tool_that_says_it_writes_does_publish_a_handle(name, tmp_path):
 
 
 def test_the_budget_names_every_command_a_user_waits_on():
-    """A command added without a budget is a wait nobody measures."""
+    """A command added without a budget is a wait nobody measures.
+
+    The exemptions used to be a dict in this test, which made the budget file and this file
+    two sources for one claim: budgeting a command here meant editing a list of reasons over
+    there, and five commands were budgeted in 2026-12 with this test still holding their
+    reasons for having no budget. They live in the budget now, beside the numbers, and this
+    reads them. The pin below is shrink-only for the same reason: budgeting an exempt command
+    needs no edit here, exempting a new one does.
+    """
     import argparse
 
     from anvilate.cli import _build_parser
 
-    budget = json.loads(
+    declared = json.loads(
         (_REPO / "tools" / "responsiveness" / "budget.json").read_text(encoding="utf-8")
-    )["operations"]
+    )
+    budget = declared["operations"]
     commands = next(
         set(action.choices)
         for action in _build_parser()._actions
         if isinstance(action, argparse._SubParsersAction)
     )
     budgeted = {name.removeprefix("cli ") for name in budget if name.startswith("cli ")}
-    # The ones with no budget, each for a stated reason, so a new command is not one of them.
-    unbudgeted = {
-        "doctor": "a diagnostic run once, not part of a working loop",
-        "fetch": "a download, as long as the network makes it",
-        "verify": "bounded by the attestation's size, not by a part",
-        "diff": "two checks, each already budgeted as one",
-        "export": "a check and a serialisation of its result",
-        "interfaces": "bounded by the STEP file it is given",
-        "confirm": "waits on a person typing at a terminal, not on the machine",
-        "study": "as long as the evaluation budget the study document itself declares",
+    # The ones with no budget, each for a reason stated where the numbers are.
+    unbudgeted = declared["cli_without_a_budget"]["commands"]
+    assert budgeted | set(unbudgeted) == commands, {
+        "neither timed nor excused": sorted(commands - budgeted - set(unbudgeted)),
+        "named and not a command": sorted((budgeted | set(unbudgeted)) - commands),
     }
-    assert budgeted | set(unbudgeted) == commands
-    assert not budgeted & set(unbudgeted)
-    assert budgeted == {"check", "build", "view", "parts", "read", "combine"}
+    assert not budgeted & set(unbudgeted), sorted(budgeted & set(unbudgeted))
+    assert set(unbudgeted) <= {"confirm", "interfaces", "verify"}, sorted(unbudgeted)
     measure = (_REPO / "tools" / "responsiveness" / "measure.py").read_text(encoding="utf-8")
     for name in budget:
         assert f'"{name}"' in measure, f"{name} is budgeted and never measured"

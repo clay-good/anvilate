@@ -29,6 +29,20 @@ _ROOT = Path(__file__).resolve().parents[2]
 _BUDGET = json.loads((Path(__file__).with_name("budget.json")).read_text(encoding="utf-8"))
 _PASSING = _ROOT / "examples" / "transmission_shaft.spec.yaml"  # a card that passes, and draws
 
+#: The smallest study worth timing: one variable, eight evaluations, each a full screening.
+#: A study's own budget is the caller's, so what this measures is the per-evaluation cost
+#: plus the one process start, which is the part a user waits on before any line appears.
+_STUDY = """anvilate_study: 1
+spec: {spec}
+name: responsiveness
+objective: element_params.diameter
+seed: 7
+evaluations: 8
+population: 4
+variables:
+  - {{name: element_params.diameter, low: 40, high: 70}}
+"""
+
 
 def _cli(*argv: str, produces: Path | None = None) -> float:
     if produces is not None and produces.exists():
@@ -168,6 +182,24 @@ def _one_pass(repeats: int) -> dict[str, list[float]]:
             # The frame's card passes, so the command exits 0, which is what `_cli` requires.
             worked = _ROOT / "examples" / "combinations" / "portal_frame.combination.yaml"
             samples["cli combine"].append(_cli("combine", str(worked)))
+            samples["cli doctor"].append(_cli("doctor", "--format", "json"))
+            samples["cli fetch"].append(_cli("fetch"))
+            # The same spec twice: nothing regressed, so the command exits 0, and the work
+            # is the two screenings either way -- a diff of two different specs would time
+            # one of them at a different size for no reason.
+            samples["cli diff"].append(_cli("diff", str(_PASSING), str(_PASSING)))
+            samples["cli export"].append(
+                _cli("export", str(_PASSING), "--artifact", "evidence-bundle", "--format", "json")
+            )
+            # The study document is written here rather than kept under `examples/`: it
+            # names its spec by a path beside it, and the sweeps that load every example
+            # would read it as a spec it is not.
+            study = work / f"responsiveness-{repeat}.study.yaml"
+            study.write_text(_STUDY.format(spec=_PASSING.name), encoding="utf-8")
+            (study.parent / _PASSING.name).write_text(
+                _PASSING.read_text(encoding="utf-8"), encoding="utf-8"
+            )
+            samples["cli study"].append(_cli("study", str(study)))
             for name, seconds in _mcp_pass().items():
                 samples[name].append(seconds)
     return samples
