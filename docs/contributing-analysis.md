@@ -2023,6 +2023,35 @@ The lesson generalises past this module: when a guard tests for exact degeneracy
 calls it. A single caller stating one direction gets the right answer or a refusal. A caller
 sweeping a continuum gets neither.
 
+## The same pairing, measured across the library
+
+One defect of a shape worth measuring is worth measuring everywhere. The anchorage find was
+a pairing — an exact guard and a caller that searches — so a sweep over all 5,084 functions
+looked for it: a loop that steps a number (a `range`, a `linspace`, or a convergence `while`)
+calling a function that refuses an exact degeneracy. It reports exactly one pair, the one
+already fixed, and that pair is now a shrink-only ledger with its answer written beside it:
+the sweep refuses a collinear pattern before it steps. A second pair arriving is not
+necessarily a defect, but it is the shape that produced one, so it has to be read.
+
+The detector took three drafts, and the first two are the instructive part:
+
+1. It matched the source spelling `1e-9`. `ast.unparse` writes `1e-09`, so it missed the one
+   guard that mattered and reported three unrelated refusals in the same function — a
+   detector that appeared to be working on the very case it was blind to.
+2. It matched `<= 0` as a substring, which is also how `<= 0.05 * span` begins. A bound with
+   five percent of width read as exact.
+
+Both drafts would have passed a test that only asserted the ledger was empty. What holds
+them is the third test in that file: the detector must still find the known pair, and must
+find *that* guard by its text, not merely something in the same function.
+
+Beside it, a smaller one from the last claim on the list. `_senses` in the drivetrain walks
+the meshes assigning rotation senses, and its `for ... else: break` is excused because
+`derive_flow` refuses a train whose graph does not close. It does refuse — and nothing in the
+suite had ever made it. A claim resting on a guard the tests never fire is a claim about
+code nobody has run; a train whose second stage hangs on shafts the input does not reach now
+fires it by name.
+
 ## One reader, two branches, two vocabularies
 
 Reading the study document's variable list for the sweep above, the two branches do not

@@ -72,6 +72,49 @@ def _reducer(**overrides) -> DriveTrain:
     return DriveTrain(**fields)
 
 
+def test_a_train_in_two_pieces_is_refused_rather_than_half_derived():
+    """The refusal a coverage claim rests on, which nothing in the suite had exercised.
+
+    `_senses` walks the meshes assigning each driven shaft the opposite sense to its driver,
+    and its `for ... else: break` is excused from coverage because "derive_flow refuses a
+    train whose graph does not close". True -- the derivation stops when a pass resolves no
+    mesh -- but no test reached that refusal, so the claim rested on a guard the suite never
+    fired. A train whose second stage hangs on shafts nothing drives from the input is the
+    case: without it, `_senses` would leave those shafts with no sense at all and the shaft
+    loads would be read off a dictionary missing them.
+    """
+    loose = _reducer(
+        shafts=(
+            DriveShaft(name="input", carries=("gear 2",)),
+            DriveShaft(name="countershaft", carries=("gear 3", "gear 4")),
+            DriveShaft(name="output", carries=("gear 5",)),
+            DriveShaft(name="loose a", carries=("gear 6",)),
+            DriveShaft(name="loose b", carries=("gear 7",)),
+        ),
+        gears=(
+            _gear("gear 2", 16),
+            _gear("gear 3", 72),
+            _gear("gear 4", 16),
+            _gear("gear 5", 72),
+            _gear("gear 6", 20),
+            _gear("gear 7", 40),
+        ),
+        meshes=(
+            Mesh(name="2-3", driver="gear 2", driven="gear 3", efficiency=1.0, source=_SHIGLEY),
+            Mesh(name="4-5", driver="gear 4", driven="gear 5", efficiency=1.0, source=_SHIGLEY),
+            Mesh(name="6-7", driver="gear 6", driven="gear 7", efficiency=1.0, source=_SHIGLEY),
+        ),
+        reverted=False,
+    )
+    with pytest.raises(RefusalError, match="hang from shafts"):
+        derive_flow(loose)
+    # It names the mesh and the shaft, so the sentence says which piece came adrift.
+    try:
+        derive_flow(loose)
+    except RefusalError as refused:
+        assert "6-7" in str(refused) and "loose a" in str(refused)
+
+
 def test_the_shigley_reducer_reproduces_its_published_speeds_torques_and_loads():
     flow = derive_flow(_reducer())
     rpm = {s.shaft: s.speed.to("rpm").magnitude for s in flow.shafts}

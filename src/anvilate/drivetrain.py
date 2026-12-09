@@ -962,7 +962,10 @@ def _senses(train: DriveTrain, on: dict[str, str]) -> dict[str, float]:
                 sense[driven] = -sense[driver]
                 pending.remove(mesh)
                 break
-        else:  # pragma: no cover - derive_flow refuses a train whose graph does not close
+        # Unreachable because `derive_flow` stops when a pass resolves no mesh, so every
+        # mesh here is reachable from the input. A test fires that refusal: before it, this
+        # claim rested on a guard the suite had never reached.
+        else:  # pragma: no cover - derive_flow refused a graph that does not close
             break
     return sense
 
