@@ -140,7 +140,24 @@ def figure_of_merit(
         .to("W")
         .magnitude
     )
-    return p_ideal / p_actual
+    merit = p_ideal / p_actual
+    # The actuator disk is the LOWER bound on induced power, so FM = P_ideal/P_actual is at
+    # most 1 by the definition of the ideal: a rotor cannot hover on less than momentum
+    # theory's minimum. A 20 kN, 11 m rotor at sea level has an ideal hover power of 185 kW;
+    # stating 93 kW returned FM = 2.000, a figure the docstring calls impossible, from a
+    # single mistyped power. `heat_exchanger_effectiveness_from_temperatures` refuses the
+    # same shape -- a ratio against a theoretical limit -- and says so, rather than handing
+    # back a number whose only use is to be disbelieved.
+    if merit > 1.0:
+        raise _rotor_momentum_refusal(
+            f"the figure of merit came to {merit:g}, above the momentum-theory maximum of 1: "
+            f"the stated actual_power ({p_actual:g} W) is below the ideal hover power "
+            f"({p_ideal:g} W), which is the least any rotor of this disk area can take for "
+            "this thrust. Check the power's units and which rotor the thrust belongs to",
+            subject="actual_power",
+            source=_POWER_SOURCE,
+        )
+    return merit
 
 
 def _check(value: Quantity, expected: str, name: str) -> None:

@@ -38708,6 +38708,34 @@ def test_rotor_hover_induced_velocity_power_and_figure_of_merit():
     assert fm == pytest.approx(0.7496, abs=0.001)
     assert 0.0 < fm < 1.0  # a real rotor never beats the ideal disk
 
+    # A rotor that beats the ideal disk is refused, not reported. The line above asserted
+    # `0 < fm < 1` for one example and called it a rule; the function took any power. An
+    # actual power below the actuator-disk minimum -- one mistyped unit -- came back as
+    # FM = 2.000, a figure this docstring calls impossible. The momentum-theory ideal is a
+    # LOWER bound on induced power, so the ratio is at most 1 by the definition of the
+    # ideal, and `heat_exchanger_effectiveness_from_temperatures` refuses the same shape.
+    at_the_ideal = figure_of_merit(
+        thrust=thrust, air_density=rho, disk_area=area, actual_power=power
+    )
+    assert at_the_ideal == pytest.approx(1.0, abs=1e-12), "the ideal rotor is FM = 1, not a refusal"
+    with pytest.raises(ValueError, match="above the momentum-theory maximum"):
+        figure_of_merit(
+            thrust=thrust,
+            air_density=rho,
+            disk_area=area,
+            actual_power=Quantity(magnitude=power.to("W").magnitude / 2, unit="W"),
+        )
+    # The sentence names the figure, both powers and what to check.
+    try:
+        figure_of_merit(
+            thrust=thrust,
+            air_density=rho,
+            disk_area=area,
+            actual_power=Quantity(magnitude=power.to("W").magnitude / 2, unit="W"),
+        )
+    except ValueError as refused:
+        assert "actual_power" in str(refused) and "ideal hover power" in str(refused)
+
     # Guardrails: positive, dimensioned inputs.
     with pytest.raises(ValueError, match="thrust must be positive"):
         hover_induced_velocity(thrust=_q("0 N"), air_density=rho, disk_area=area)

@@ -111,6 +111,112 @@ def test_the_detector_still_finds_the_guard_it_was_written_against():
     assert len(found) <= 4, f"the sweep has started over-reporting: {sorted(found)}"
 
 
+#: A bound stated in words, with its number. The conjunction "and 2" used to be in here and
+#: matched a prose list of published values ("Annex C's values are 1 and 2"), which is not a
+#: bound at all.
+_QUOTED = re.compile(
+    r"\b(?:at least|at most|no more than|not exceed|no less than|greater than|less than|"
+    r"above|below|under|over|up to|minimum of|maximum of)\s+"
+    r"(-?\d+(?:\.\d+)?(?:[eE][-+]?\d+)?)",
+    re.I,
+)
+#: Guard -> why the number in its sentence is not the number in its test. Shrink-only.
+_TRANSFORMED = {
+    "capillary_flow.py:130": "the guard is on cos θ, and cos θ <= 0 is θ >= 90 degrees",
+    "capillary_flow.py:180": "the guard is on cos θ, and cos θ <= 0 is θ >= 90 degrees",
+    "optomechanics.py:998": "the guard is in radians: |θ| >= π/2 is |θ| >= 90 degrees",
+    "optomechanics.py:3796": "the guard is in radians: |θ| >= π/2 is |θ| >= 90 degrees",
+    "road_curve.py:185": "the guard is on 1 - e·f, and 1 - e·f <= 0 is e·f >= 1",
+}
+
+
+def _compared_numbers(test: ast.expr) -> set[str]:
+    """Every number the guard compares against, signs included.
+
+    Two drafts, two bugs, both of which made the sweep weaker rather than noisier:
+
+    - `-1.0` is not a Constant: it parses as UnaryOp(USub, Constant(1.0)), so the first
+      draft read the bound as 1 and reported seven correct guards whose sentence says -1.
+    - Adding the negated value was not enough, because `ast.walk` then visits the operand
+      on its own and the set held both 1 and -1. A guard testing `x <= -1` would have
+      matched a sentence quoting 1, which is the mismatch this is for.
+    """
+    negated = {
+        id(node.operand)
+        for node in ast.walk(test)
+        if isinstance(node, ast.UnaryOp) and isinstance(node.op, ast.USub)
+    }
+    found = set()
+    for node in ast.walk(test):
+        if isinstance(node, ast.UnaryOp) and isinstance(node.op, ast.USub):
+            inner = node.operand
+            if isinstance(inner, ast.Constant) and isinstance(inner.value, (int, float)):
+                found.add(f"{-float(inner.value):g}")
+            continue
+        if isinstance(node, ast.Constant) and isinstance(node.value, (int, float)):
+            if not isinstance(node.value, bool) and id(node) not in negated:
+                found.add(f"{float(node.value):g}")
+    return found
+
+
+@lru_cache(maxsize=1)
+def _quoting_another_number() -> dict[str, tuple[str, str]]:
+    found: dict[str, tuple[str, str]] = {}
+    for path, tree in library_sources():
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.If):
+                continue
+            raises = [n for n in ast.walk(node) if isinstance(n, ast.Raise)]
+            if not raises:
+                continue
+            compared = _compared_numbers(node.test)
+            if not compared:
+                continue
+            message = _message(raises[0])
+            quoted = {f"{float(number):g}" for number in _QUOTED.findall(message)}
+            if quoted - compared:
+                found[f"{path.name}:{node.lineno}"] = (
+                    ast.unparse(node.test)[:96],
+                    ",".join(sorted(quoted - compared)),
+                )
+    return found
+
+
+def test_no_refusal_quotes_a_number_its_guard_does_not_compare():
+    """A sentence saying "at least 2" over a guard testing `< 3` is wrong by one and silent.
+
+    Every candidate the library has is a guard written over a TRANSFORM of the quantity its
+    sentence names -- cos θ for an angle in degrees, radians for degrees, 1 - e·f for e·f --
+    and each is equivalent, so each is reconciled by a line rather than changed. What this
+    holds is the next one, where the two numbers disagree because somebody edited one.
+    """
+    unreconciled = {
+        where: pair
+        for where, pair in _quoting_another_number().items()
+        if where not in _TRANSFORMED
+    }
+    assert not unreconciled, (
+        "a refusal quotes a bound its guard does not compare against; fix one, or reconcile "
+        f"it in _TRANSFORMED with the transform that makes them agree: {unreconciled}"
+    )
+
+
+def test_the_number_reader_finds_the_transformed_guards_and_the_signs():
+    """The reconciled five, and the signed bounds a first draft of this misread."""
+    found = _quoting_another_number()
+    assert set(_TRANSFORMED) <= set(found), sorted(set(_TRANSFORMED) - set(found))
+    assert len(found) <= 8, f"the reader has started over-reporting: {sorted(found)}"
+
+    def test_of(source: str) -> ast.expr:
+        return ast.parse(f"if {source}:\n    raise ValueError('x')\n").body[0].test
+
+    assert _compared_numbers(test_of("rate <= -1.0")) == {"-1"}
+    assert _compared_numbers(test_of("reynolds < 100000.0")) == {"100000"}
+    assert _QUOTED.findall("must be at least 1e5 for the correlation") == ["1e5"]
+    assert _QUOTED.findall("rate must be greater than -1") == ["-1"]
+    assert _QUOTED.findall("the values are 1 and 2") == []
+
+
 def test_the_detector_reads_the_four_spellings_apart():
     def test_of(source: str) -> ast.expr:
         return ast.parse(f"if {source}:\n    raise ValueError('x')\n").body[0].test

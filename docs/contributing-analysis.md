@@ -2084,6 +2084,44 @@ which parameters may be zero ("must be positive and bearing_length non-negative"
 the second rule the sweep reported twenty-four guards, twenty-two of them correct and
 precisely worded.
 
+## A published range is a contract, and a rotor that beat the ideal disk
+
+A docstring saying "Returns the dimensionless efficiency (0 to 1)" is read by an agent
+deciding whether a value needs scaling and by a person deciding whether it looks right.
+Forty public analysis functions publish that range, and nothing held them to it.
+
+`figure_of_merit` broke it. FM = P_ideal/P_actual is the hover efficiency of a rotor against
+the actuator-disk ideal, and the ideal is a LOWER bound on induced power — so the ratio is at
+most 1 by the definition of the ideal. A 20 kN, 11 m rotor at sea level has an ideal hover
+power of 185 kW; state 93 kW, which is one mistyped unit away, and the function returned
+FM = 2.000, a rotor hovering on half the power momentum theory says is the floor. Its own
+docstring calls that impossible, and the test beside it asserted `0 < fm < 1` for one example
+and called it a rule. `heat_exchanger_effectiveness_from_temperatures` refuses the identical
+shape — a ratio against a theoretical limit — in those words, so this now does too.
+
+The instrument is a sweep over every function the probe binder can call: evaluate it at its
+bound call, then scale one argument at a time across six decades, and require every float
+that comes back to be inside the range its docstring publishes or the call to refuse. It
+counts what it evaluated — 387 numbers from 36 functions — because a sweep that called
+nothing would report nothing and read as a clean bill of health.
+
+Attribution was the hard part, and the second draft threw away the defect. A range written
+after a parameter's name belongs to that parameter: "``emissivity`` ε (0 to 1)" is an input's
+domain, and eleven of the fifty-one are written that way. Excluding a range with a parameter
+name anywhere in the preceding sixty characters also excluded `figure_of_merit`, whose text
+reads "...the ``disk_area`` A: FM = (T^{3/2}/√(2·ρ·A))/P. It lies between 0 and 1" — the
+parameter belongs to the formula and the range to the result. Proximity is not attribution,
+so a parameter owns a range only within a short span and no sentence break.
+
+Beside it, a smaller sweep on the same principle: does a refusal's message quote the number
+its guard compares against? "At least 2" over a `< 3` is wrong by one and silent. Five guards
+in the library quote a different number, and all five are written over a transform of the
+quantity the sentence names — cos θ for an angle in degrees, radians for degrees, 1 − e·f for
+e·f — so each is reconciled by a line rather than changed. Two drafts of that reader were
+wrong in the direction that matters: `-1.0` parses as a negation of 1, and after fixing that,
+`ast.walk` visited the operand again so the set held both 1 and −1 — which would have matched
+a sentence quoting 1 against a guard testing −1.
+
 ## One reader, two branches, two vocabularies
 
 Reading the study document's variable list for the sweep above, the two branches do not
