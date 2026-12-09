@@ -17,6 +17,8 @@ from typing import Annotated
 from pydantic import ConfigDict
 
 from .._models import RevalidatedModel, parse_yaml
+from ..analysis.section import CrossSection
+from ..refusal import RefusalError, Remedy
 from .records import PropertyCitation, QuantityProperty, dimensioned
 
 __all__ = [
@@ -27,7 +29,40 @@ __all__ = [
 ]
 
 
+class _SingleChannelBendingError(RefusalError, ValueError):
+    """A single channel asked for the cross-section a symmetric screen would take."""
+
+
+def _refuse_single_channel_bending(designation: str) -> _SingleChannelBendingError:
+    return _SingleChannelBendingError(
+        f"{designation} is singly symmetric: its centroid and its shear centre are "
+        "different points, so a moment in the plane of the centroid twists it and a "
+        "cross-section built from these properties would be screened for bending alone. "
+        "The properties table publishes a plastic modulus for paired channels only, for "
+        "that reason. Screen the paired doubly symmetric section, or declare the member "
+        "with its own properties and carry the torsion",
+        remedies=(
+            Remedy(
+                action="replace",
+                # The lever is the section the member declares, which is where a caller
+                # reaches this: `element_params.profile` in a Design Spec, the argument
+                # `resolve_profile` is given anywhere else.
+                subject="element_params.profile",
+                source="EN 1993-1-1 for a doubly symmetric section, or the member's own "
+                "declared section properties",
+            ),
+        ),
+    )
+
+
 Length = Annotated[QuantityProperty, dimensioned("[length]", "channel dimension")]
+SecondMoment = Annotated[
+    QuantityProperty, dimensioned("[length]**4", "channel second moment of area")
+]
+SectionModulus = Annotated[QuantityProperty, dimensioned("[length]**3", "channel section modulus")]
+WarpingConstant = Annotated[
+    QuantityProperty, dimensioned("[length]**6", "channel warping constant")
+]
 Area = Annotated[QuantityProperty, dimensioned("[area]", "channel area")]
 LinearMass = Annotated[QuantityProperty, dimensioned("[mass] / [length]", "channel mass")]
 
@@ -59,6 +94,35 @@ class EnChannel(RevalidatedModel):
     flange_thickness: Length
     area: Area
     mass: LinearMass
+
+    # A single channel's published section properties, where the properties table covers
+    # the size. UPE 80 and UPE 100 and every UPN size have none, so these are absent
+    # rather than zero, and `properties` says so in the table's own words.
+    root_radius: Length | None = None
+    second_moment_strong: SecondMoment | None = None
+    elastic_modulus_strong: SectionModulus | None = None
+    shear_area: Area | None = None
+    second_moment_weak: SecondMoment | None = None
+    elastic_modulus_weak: SectionModulus | None = None
+    torsion_constant: SecondMoment | None = None
+    warping_constant: WarpingConstant | None = None
+    centroid_offset: Length | None = None
+
+    def section(self) -> CrossSection:
+        """Refused: a channel is not the section a symmetric screen would take it for.
+
+        `RolledProfile.section` hands the structural screens a cross-section bending about
+        its strong axis, and a channel cannot answer that call. Its centroid and its shear
+        centre are different points, so a moment applied in the plane of the centroid
+        twists it -- which is why the properties table's own plastic modulus is published
+        for PAIRED channels only. A section object built from these properties would be
+        screened for bending alone and the torsion would never appear.
+
+        So the refusal is the answer, and it names what a caller can do instead: screen the
+        paired, doubly symmetric section, or declare the member with its own properties and
+        carry the torsion itself.
+        """
+        raise _refuse_single_channel_bending(self.designation)
 
     def citations(self) -> dict[str, PropertyCitation]:
         """Every value's citation, keyed by property name — the evidence trail,
@@ -121,6 +185,20 @@ class EnChannelTable:
         return len(self._channels)
 
 
+#: The published property fields, with the unit the table prints them in.
+_PROPERTIES = (
+    ("root_radius", "mm", "root radius r"),
+    ("second_moment_strong", "cm^4", "second moment of area I_y"),
+    ("elastic_modulus_strong", "cm^3", "elastic section modulus W_el.y"),
+    ("shear_area", "cm^2", "shear area A_vz"),
+    ("second_moment_weak", "cm^4", "second moment of area I_z"),
+    ("elastic_modulus_weak", "cm^3", "elastic section modulus W_el.z"),
+    ("torsion_constant", "cm^4", "torsion constant I_t"),
+    ("warping_constant", "cm^6", "warping constant I_w"),
+    ("centroid_offset", "mm", "centroid offset from the web face"),
+)
+
+
 def _load_channels(text: str, *, bundled: bool = True) -> dict[str, EnChannel]:
     """Parse a channel YAML document. ``bundled`` tags the records' origin (a
     bundled dataset vs a user/team extension)."""
@@ -132,11 +210,28 @@ def _load_channels(text: str, *, bundled: bool = True) -> dict[str, EnChannel]:
         doc = strict_yaml(text)
     dataset = doc.get("dataset", {})
 
+    def _published(value: float, unit: str, kind: str) -> dict:
+        """A property field's citation: the properties publication, not the dimension one.
+
+        The dimensions are the standard's own tabulation; the properties were read from a
+        second publication of it, and a citation that named the first for both would point
+        a reader at a table these values are not in.
+        """
+        return {
+            "quantity": {"magnitude": float(value), "unit": unit},
+            "citation": {
+                "source": dataset["properties_source"],
+                "condition": f"single-channel {kind}",
+                "license": dataset["license"],
+                "retrieved": dataset["properties_retrieved"],
+            },
+        }
+
     def _prop(value: float, unit: str, kind: str) -> dict:
         return {
             "quantity": {"magnitude": float(value), "unit": unit},
             "citation": {
-                "source": dataset["source"],
+                "source": dataset["dimensions_source"],
                 "condition": f"EN 10365 {kind}",
                 "license": dataset["license"],
                 "retrieved": dataset["retrieved"],
@@ -155,6 +250,11 @@ def _load_channels(text: str, *, bundled: bool = True) -> dict[str, EnChannel]:
                 "flange_thickness": _prop(row["flange_thickness"], "mm", "flange thickness t"),
                 "area": _prop(row["area"], "cm^2", "area A"),
                 "mass": _prop(row["mass"], "kg/m", "mass per metre G"),
+                **{
+                    field: _published(row[field], unit, kind)
+                    for field, unit, kind in _PROPERTIES
+                    if field in row
+                },
             }
         )
     return channels

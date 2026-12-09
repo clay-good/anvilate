@@ -41,9 +41,18 @@ Depends on `add-standards-effectivity` (design basis and edition) and
       to. `HE 300 B`/`HE 300 M` resolve to `HEB 300`/`HEM 300`, and every I-shape exports as
       `IfcIShapeProfileDef`. The beam card records the table's source and version via
       `ProfileTable.source_note()`, stated on the section-class entry.
-      UPN and UPE (channels), equal and unequal angles, and hollow sections still do not
-      resolve: channels and angles are singly-symmetric and need `CrossSection.channel`'s
-      weak-axis handling wired through, and a citable dimension-plus-A/I tabulation for each.)
+      Hollow sections DO resolve: CHS, SHS and RHS come from `en_hollow_sections.yaml` at
+      dataset v0.3.0 (`RHS 150x100x6.3`, the designation the table prints).
+      UPE 120-400 now carry their published single-channel properties -- both second
+      moments, both elastic moduli, A_vz, I_t, I_w and the centroid offset, read
+      2026-12-08 from Stahlwerk Thueringen's EN 10365 tabulation and checked against three
+      identities the table itself does not store. They still do not `resolve_profile`, and
+      that is deliberate: `EnChannel.section` refuses, because a moment in the plane of a
+      channel's centroid twists it and a section object built from these properties would
+      be screened for bending alone. The source says the same from the other end -- its
+      plastic modulus is a PAIRED section's, so none is bundled. What is left for a channel
+      screen is the torsion, not the properties.
+      UPE 80/100, every UPN size, and the angles have no properties tabulation yet.)
 
 ## 2. Members (EN 1993-1-1)
 

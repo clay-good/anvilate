@@ -954,17 +954,120 @@ def test_en_channel_unknown_designation_surfaces_gap(en_channels) -> None:
 
 def test_en_channel_citations_expose_the_evidence_trail(en_channels) -> None:
     citations = en_channels.get("UPE 240").citations()
-    assert set(citations) == {
+    assert {
         "height",
         "flange_width",
         "web_thickness",
         "flange_thickness",
         "area",
         "mass",
-    }
+    } <= set(citations)
     for name, cite in citations.items():
         assert isinstance(cite, PropertyCitation), name
         assert cite.source and cite.license, name
+
+
+#: The published radii of gyration and the centroid offset of every UPE size the properties
+#: table covers, read with the rest of the row. They are NOT bundled: they are the
+#: independent check on what is, since i_y = sqrt(I_y/A), i_z = sqrt(I_z/A) and
+#: W_el.z = I_z/(b - y_s) must all come out of the stored values.
+_UPE_DERIVED = {
+    "UPE 120": (4.86, 1.90),
+    "UPE 140": (5.71, 2.07),
+    "UPE 160": (6.48, 2.22),
+    "UPE 180": (7.34, 2.39),
+    "UPE 200": (8.11, 2.54),
+    "UPE 220": (8.90, 2.70),
+    "UPE 240": (9.67, 2.84),
+    "UPE 270": (10.83, 2.99),
+    "UPE 300": (11.76, 3.08),
+    "UPE 330": (12.74, 3.17),
+    "UPE 360": (13.79, 3.29),
+    "UPE 400": (15.11, 3.37),
+}
+
+
+def test_every_published_channel_property_satisfies_its_own_identities(en_channels) -> None:
+    """The extraction is checked by arithmetic, not by trust.
+
+    Three identities hold across the table and none of their right-hand sides is stored:
+    the two radii of gyration against sqrt(I/A), and the weak-axis modulus against
+    I_z/(b - y_s), which is also what fixes the meaning of the centroid offset -- the
+    distance from the OUTER FACE OF THE WEB, not from the centroid of anything. A
+    transposed digit in any of I_y, I_z, A, b or y_s breaks one of them.
+    """
+    worst = 0.0
+    for designation, (iy_cm, iz_cm) in _UPE_DERIVED.items():
+        row = en_channels.get(designation)
+        area = row.area.quantity.to("cm^2").magnitude
+        strong = row.second_moment_strong.quantity.to("cm^4").magnitude
+        weak = row.second_moment_weak.quantity.to("cm^4").magnitude
+        width = row.flange_width.quantity.to("cm").magnitude
+        offset = row.centroid_offset.quantity.to("cm").magnitude
+        checks = (
+            ((strong / area) ** 0.5, iy_cm, "i_y"),
+            ((weak / area) ** 0.5, iz_cm, "i_z"),
+            (
+                weak / (width - offset),
+                row.elastic_modulus_weak.quantity.to("cm^3").magnitude,
+                "W_el.z",
+            ),  # fmt: skip
+        )
+        for computed, published, symbol in checks:
+            error = abs(computed - published) / published
+            worst = max(worst, error)
+            assert error < 0.005, (
+                f"{designation}: {symbol} computes {computed:.4g} against the published "
+                f"{published:.4g}, {error:.2%} apart. One of the stored values is not the "
+                "one the table printed"
+            )
+    # The agreement is what establishes the reading, so the gate holds the band too: a
+    # future row that merely lands inside 0.5% would widen it without anyone noticing.
+    assert worst < 0.002, f"the worst identity error is now {worst:.3%}, and it was 0.17%"
+
+
+def test_a_single_channel_refuses_the_section_a_symmetric_screen_would_take(
+    en_channels,
+) -> None:
+    """A channel twists under a moment in the plane of its centroid.
+
+    The properties are published and the cross-section is refused, which is the whole
+    design: a section object built from them would be screened for bending alone and the
+    torsion would never appear. The source says the same thing from the other end -- its
+    plastic modulus applies only to a PAIRED, doubly symmetric section -- which is why no
+    plastic modulus is bundled.
+    """
+    from anvilate.refusal import RefusalError
+
+    row = en_channels.get("UPE 200")
+    assert row.second_moment_strong is not None
+    with pytest.raises(RefusalError) as exc:
+        row.section()
+    assert "shear centre" in str(exc.value) and "paired" in str(exc.value)
+    assert exc.value.remedies[0].subject == "element_params.profile"
+    assert not any("plastic" in field for field in type(row).model_fields), (
+        "a plastic modulus read from that table is a paired section's, not this one's"
+    )
+
+
+def test_the_sizes_the_properties_table_does_not_cover_say_so(en_channels) -> None:
+    """Absent, not zero. UPE 80 and UPE 100 and every UPN size have no properties here."""
+    covered = {d for d in en_channels.designations() if en_channels.get(d).second_moment_strong}
+    assert covered == set(_UPE_DERIVED), sorted(covered ^ set(_UPE_DERIVED))
+    for designation in ("UPE 80", "UPE 100", "UPN 200", "UPN 400"):
+        row = en_channels.get(designation)
+        assert row.second_moment_strong is None and row.torsion_constant is None
+        assert row.area.quantity.magnitude > 0, "the dimensions are still there"
+
+
+def test_the_property_citations_name_the_publication_they_were_read_from(en_channels) -> None:
+    """A property cited to the dimension table would point at a table it is not in."""
+    citations = en_channels.get("UPE 300").citations()
+    dimensions = citations["height"].source
+    properties = citations["second_moment_strong"].source
+    assert properties != dimensions
+    assert "Thueringen" in properties and "EN 10365" in properties
+    assert citations["torsion_constant"].source == properties
 
 
 # --- EN universal beams (EN 10365 Table 7) ---

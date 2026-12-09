@@ -276,6 +276,45 @@ gives 0.714t.
 long-lap reduction. None has been read from a source, so the length you give must already be
 the effective one. Grades above S460 refuse.
 
+## A channel, and why it gets properties but no card
+
+`UPE 120` through `UPE 400` carry their published single-channel section properties: both
+second moments, both elastic section moduli, the shear area `A_vz`, the torsion and warping
+constants, and the centroid's distance from the outer face of the web. Read them from the
+channel table:
+
+```python
+from anvilate.standards import default_en_channel_table
+
+upe = default_en_channel_table().get("UPE 200")
+print(upe.second_moment_strong.quantity)   # 1909 cm^4
+print(upe.centroid_offset.quantity)        # 25.6 mm
+print(upe.second_moment_strong.citation.source)
+```
+
+Asking the same channel for a cross-section is refused, and that is the point:
+
+```python
+upe.section()
+# RefusalError: UPE 200 is singly symmetric: its centroid and its shear centre are
+# different points, so a moment in the plane of the centroid twists it ...
+```
+
+A channel is not the section a symmetric screen would take it for. `resolve_profile` hands
+the beam and column screens a section that bends about its strong axis; a channel bent in
+the plane of its centroid also twists, and a section object built from these properties
+would be screened for bending alone with the torsion nowhere in the card. The properties
+table says the same thing from the other end: its plastic modulus "applies only if two or
+more channels are combined in such a way to form a doubly symmetric cross-section", so no
+plastic modulus is bundled for a single channel at all.
+
+What a channel is for here is a member whose properties you need — a schedule, a weight, a
+stiffness, a paired section you assemble yourself. What is still missing before a channel
+gets a card of its own is the torsion, not the numbers.
+
+No properties are bundled for `UPE 80`, `UPE 100` or any `UPN` size: the tabulation read
+covers UPE 120 to 400, and the dimensions those sizes carry are the standard's own.
+
 ## What the pack is checked against
 
 Classification, resistance and buckling are read from a public document, and they are checked

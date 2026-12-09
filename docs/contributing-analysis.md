@@ -2058,3 +2058,34 @@ false positives. Where two checks claim the same lever, `governing_repairs` coll
 and the step carries the governing hint's sentence, which is not the last one declared. The
 gate reads the set of sentences offered for that lever.
 
+## Properties published, section refused
+
+`add-eurocode-steel-pack` 1.4 held channels on two blockers: the weak-axis handling, and "a
+citable dimension-plus-A/I tabulation for each". The second one fell. Stahlwerk Thueringen
+publishes the EN 10365 UPE table with every section property, and `UPE 120` through
+`UPE 400` now carry them.
+
+The extraction is checked by arithmetic rather than trust. Three identities hold across the
+table and none of their right-hand sides is stored: `i_y = sqrt(I_y/A)`, `i_z = sqrt(I_z/A)`
+and `W_el.z = I_z/(b - y_s)`. All twelve rows satisfy all three within 0.17%, which is both
+the check on the reading and what fixes the meaning of the centroid offset -- the distance
+from the outer face of the web, not from the centroid of anything, which no column heading
+said. The gate holds the band at 0.2% as well as the identities, so a future row cannot
+pass by sitting just inside a loose tolerance.
+
+Two things are deliberately absent. No plastic modulus, because the source's own footnote
+says its `W_pl.y` "applies only if two or more channels are combined in such a way to form a
+doubly symmetric cross-section" -- a single channel's it is not. And no cross-section:
+`EnChannel.section` refuses, with the shear centre as the reason, because the screens take a
+section that bends about its strong axis and a channel bent in the plane of its centroid
+twists. Publishing the properties and refusing the section is what keeps a caller from
+getting a bending-only card for a member that would also be in torsion.
+
+The citation needed splitting. The dimensions are the standard's tabulation and the
+properties are a second publication of it, so the records cite `dimensions_source` and
+`properties_source` separately while the dataset's `source` summarises the file for the
+provenance page -- the page's gate holds that row equal to `source`, so the two could not
+simply be swapped. One mutation found that: citing the properties to the dimension table
+passed the channel tests, because the test that holds them apart has no "channel" in its
+name and the filter had skipped it.
+
