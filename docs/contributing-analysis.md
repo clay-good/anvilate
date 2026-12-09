@@ -2351,3 +2351,26 @@ so a single count over both says nothing about whether the refusals are still be
 and the remedy half, which is the one that earns the gate, matches only fourteen names.
 Killing the imperative pattern left the joint floor standing, and only a floor of its own
 caught it.
+
+## A classification doing more jobs than it has names
+
+`docs/api/underived-checks.txt` says why the `lookup` kind of an `Underived` is enforced
+mechanically and `numeric_result` cannot be: a safety factor can itself be a solved
+quantity, so no property of the data judges it, and the kind "rests on its stated reason,
+and the reason has to say what was solved".
+
+That last clause was true of fourteen of the library's thirty declarations and of none of
+the other sixteen — and not because any of them was evasive. Reading all thirty, four other
+honest answers get a reader to the same place: a number **measured** off the built geometry
+by an exact B-Rep operation, a **sum or root-sum-square over a list of arbitrary length**
+that the result itemizes term by term instead, the arithmetic **delegated** to a named
+document, and the **greater of two evaluated branches** where which one governs depends on
+the geometry. Thirteen, seven, one and one of them.
+
+So the rule is the five, the registry says so, and a test holds every declaration to one of
+them — which is what refuses the reason that file warns about, a bare "no formula here" on
+a check that owes one. Two things the detector needed. A floor per class, because the five
+populations are very unequal and a single total lets a small one die unnoticed: killing the
+`delegated` pattern leaves 29 declarations still classified. And `root` matched only where
+it is the root *of* something, because the bare word is in "root-sum-square" and called
+three aggregations a solve.

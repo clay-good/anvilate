@@ -47,7 +47,26 @@
 # `numeric_result` has no such test, and deliberately not: a safety factor can itself be a
 # solved quantity — the BS 7910 load-line margin is where a ray meets a bent envelope,
 # bisected for — so refusing every declaration beside a factor would refuse real ones. That
-# kind rests on its stated reason, and the reason has to say what was solved.
+# kind rests on its stated reason.
+#
+# THE REASON HAS TO SAY ONE OF FIVE THINGS, and this line used to say "what was solved",
+# which was true of fourteen of the thirty declarations in the library and of none of the
+# other sixteen — not because any of them was evasive, but because four other honest
+# answers get a reader to the same place:
+#
+#   solved      a root, a converged series, a factorisation, a scan over a radius.
+#   measured    the number comes off the built geometry: an exact B-Rep common volume, a
+#               gauged clearance, a mass summed over the placed solids.
+#   aggregated  a sum or a root-sum-square over a list of arbitrary length, which the
+#               result itemizes term by term instead of substituting into one line.
+#   delegated   the arithmetic is in another document, and the reason says which.
+#   branched    the result is the greater of two evaluated branches and which one governs
+#               depends on the geometry, so there is no single expression to substitute.
+#
+# `tests/test_numeric_result_reasons.py` holds every declaration to one of the five, which
+# is what refuses the reason this file warns about two paragraphs down — a bare "no formula
+# here" on a check that owes one. Each of the five carries its own floor, because they are
+# very unequal in size and a single total would let the small ones die unnoticed.
 #
 # TO PAY A LINE OFF: give every entry the check produces a Derivation, or an Underived
 # where it genuinely has no formula, then delete the line from [debt]. Do NOT add a line to
