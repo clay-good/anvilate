@@ -274,7 +274,7 @@ build rather than going stale in a document.
 | `standards/data/cap_screws.yaml` | ISO 4762 (DIN 912) socket-head cap screw head dimensions | 0.1.0 | CC0-1.0 | 2026-07-08 |
 | `standards/data/dowel_pins.yaml` | ISO 2338 parallel-pin dimensions | 0.1.0 | CC0-1.0 | 2026-07-08 |
 | `standards/data/edition_differences.yaml` | AISC, Comparison of ANSI/AISC 360-22 to ANSI/AISC 360-16 (Desch and Gudhibandi), https://www.aisc.org/media/myzl4doa/2022-to-2016-spec-comparison.pdf | 0.1.0 | CC0-1.0 | 2026-10-08 |
-| `standards/data/en_channels.yaml` | EN 10365:2017 Tables 11 and 13 channel dimensions; UPE 120-400 single-channel section properties as tabulated by Stahlwerk Thueringen | 0.2.0 | CC0-1.0 | 2026-12-01 |
+| `standards/data/en_channels.yaml` | EN 10365:2017 Tables 11 and 13 channel dimensions; UPE 120-400 and UPN 100-400 single-channel section properties as tabulated by Stahlwerk Thueringen | 0.3.0 | CC0-1.0 | 2026-12-01 |
 | `standards/data/en_hollow_sections.yaml` | EN 10210-2:2019 circular, square and rectangular hollow section dimensions (hot finished, Annex A/§A.3), as tabulated by eurocodeapplied.com | 0.3.0 | CC0-1.0 | 2026-12-01 |
 | `standards/data/en_universal_beams.yaml` | EN 10365:2017 Table 7 universal beam dimensions | 0.1.0 | CC0-1.0 | 2026-12-01 |
 | `standards/data/en_universal_columns.yaml` | EN 10365:2017 Table 8 universal column dimensions | 0.1.0 | CC0-1.0 | 2026-12-01 |

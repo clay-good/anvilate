@@ -43,16 +43,19 @@ Depends on `add-standards-effectivity` (design basis and edition) and
       `ProfileTable.source_note()`, stated on the section-class entry.
       Hollow sections DO resolve: CHS, SHS and RHS come from `en_hollow_sections.yaml` at
       dataset v0.3.0 (`RHS 150x100x6.3`, the designation the table prints).
-      UPE 120-400 now carry their published single-channel properties -- both second
-      moments, both elastic moduli, A_vz, I_t, I_w and the centroid offset, read
-      2026-12-08 from Stahlwerk Thueringen's EN 10365 tabulation and checked against three
-      identities the table itself does not store. They still do not `resolve_profile`, and
+      UPE 120-400 and UPN 100-400 now carry their published single-channel properties --
+      both second moments, both elastic moduli, A_vz, I_t, I_w and the centroid offset,
+      read 2026-12-08 from Stahlwerk Thueringen's Verkaufsprogramm Edition 12 (2026) and
+      checked against three identities the tables themselves do not store. Two printed UPN
+      figures disagree with their own rows and are recorded with the arithmetic and a second
+      publisher's agreement, not averaged away. The tabulated radius is the manufacturer's,
+      which its own footnote says EN 10365 does not specify, so it carries that condition. They still do not `resolve_profile`, and
       that is deliberate: `EnChannel.section` refuses, because a moment in the plane of a
       channel's centroid twists it and a section object built from these properties would
       be screened for bending alone. The source says the same from the other end -- its
       plastic modulus is a PAIRED section's, so none is bundled. What is left for a channel
       screen is the torsion, not the properties.
-      UPE 80/100, every UPN size, and the angles have no properties tabulation yet.)
+      UPE 80/100, UPN 50/65/80, and the angles have no properties tabulation yet.)
 
 ## 2. Members (EN 1993-1-1)
 

@@ -312,8 +312,22 @@ What a channel is for here is a member whose properties you need — a schedule,
 stiffness, a paired section you assemble yourself. What is still missing before a channel
 gets a card of its own is the torsion, not the numbers.
 
-No properties are bundled for `UPE 80`, `UPE 100` or any `UPN` size: the tabulation read
-covers UPE 120 to 400, and the dimensions those sizes carry are the standard's own.
+`UPN 100` through `UPN 400` carry the same properties, from the same publication's taper
+flange page. Two of their printed figures disagree with their own rows, and both are
+recorded rather than smoothed: `UPN 320`'s i_y is printed 12,1 cm where sqrt(I_y/A) is
+11,97, and `UPN 400`'s W_el.z is printed 102 cm^3 where I_z/(b - y_s) is 101,3.
+ArcelorMittal's Orange Book prints the same two figures, so neither is a transcription slip
+here -- and in both cases the stored values are the ones confirmed by a second identity.
+
+The radius those tables give is the manufacturer's, not the standard's, and it carries that
+condition in its own citation: flange and web radii "vary from manufacturer to manufacturer
+and are therefore not specified in accordance with EN 10365", and one so specified is
+"intended solely for the calculation of nominal values for static properties and must not
+be used for any other purpose". Detail a cope or a weld access hole from somewhere else.
+
+No properties are bundled for `UPE 80`, `UPE 100`, `UPN 50`, `UPN 65` or `UPN 80`: the
+tables read start at UPE 120 and UPN 100, and the dimensions those sizes carry are the
+standard's own.
 
 ## What the pack is checked against
 

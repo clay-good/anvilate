@@ -6,13 +6,21 @@
 # channel families. UPE flanges are parallel; UPN flanges taper. The source
 # standard is not redistributed — only the dimension table.
 #
-# UPE 120 to UPE 400 also carry the published section properties of a single
-# channel: the root radius r, both second moments, both elastic section moduli,
-# the shear area A_vz, the torsion and warping constants, and the centroid offset
-# from the web face. They come from a second publication, named in
-# `properties_source`, which tabulates EN 10365 UPE and is read for them alone;
-# UPE 80 and UPE 100 and every UPN size have no properties here, because that
-# table does not cover them.
+# UPE 120 to UPE 400 and UPN 100 to UPN 400 also carry the published section
+# properties of a single channel: the radius r, both second moments, both elastic
+# section moduli, the shear area A_vz, the torsion and warping constants, and the
+# centroid offset from the outer face of the web. They come from a second
+# publication, named in `properties_source`, and are cited to it: UPE 80, UPE 100,
+# UPN 50, UPN 65 and UPN 80 have no properties here, because its tables start at
+# UPE 120 and UPN 100.
+#
+# The radius is NOT the standard's. Both pages footnote it: "Flange and web radii,
+# as well as angles for inclined flange surfaces, vary from manufacturer to
+# manufacturer and are therefore not specified in accordance with EN 10365. Radii
+# and angles specified by the manufacturer or otherwise are intended solely for the
+# calculation of nominal values for static properties and must not be used for any
+# other purpose." So each radius carries that condition in its own citation, and a
+# caller reaching for a detailing dimension is reading the wrong field.
 #
 # No PLASTIC modulus is carried, and that is the source's own instruction: its
 # W_pl.y "is determined assuming a bi-rectangular stress block distribution. Thus,
@@ -27,20 +35,20 @@
 # refuses for that reason rather than handing a screen a symmetric section.
 dataset:
   name: anvilate-en-channels-seed
-  version: "0.2.0"
+  version: "0.3.0"
   # `source` summarises the whole file, and is the row the provenance page carries.
   # The two keys below are what the records cite, because the dimensions and the
   # properties were read from different publications and a field citing the wrong one
   # points a reader at a table its value is not in.
   source:
-    "EN 10365:2017 Tables 11 and 13 channel dimensions; UPE 120-400 single-channel
-    section properties as tabulated by Stahlwerk Thueringen"
+    "EN 10365:2017 Tables 11 and 13 channel dimensions; UPE 120-400 and UPN 100-400
+    single-channel section properties as tabulated by Stahlwerk Thueringen"
   dimensions_source: "EN 10365:2017 Tables 11 and 13 channel dimensions"
   license: "CC0-1.0 (dimension values only; source standard not redistributed)"
   retrieved: "2026-12-01"
   properties_source:
-    "EN 10365:2017 UPE 120-400 section properties as tabulated by Stahlwerk
-    Thueringen (csn-sections.com UPE table, revised 2024-12-09)"
+    "Stahlwerk Thueringen GmbH, Verkaufsprogramm / Sales programme, Edition 12 (2026),
+    pages 26-29: EN 10365 UPE 120-400 and UPN 100-400 single-channel section properties"
   properties_retrieved: "2026-12-08"
 
 # designation: {height (h), flange_width (b), web_thickness (s),
@@ -70,18 +78,18 @@ channels:
   "UPN 50": {height: 50.0, flange_width: 38.0, web_thickness: 5.0, flange_thickness: 7.0, area: 7.1, mass: 5.6}
   "UPN 65": {height: 65.0, flange_width: 42.0, web_thickness: 5.5, flange_thickness: 7.5, area: 9.0, mass: 7.1}
   "UPN 80": {height: 80.0, flange_width: 45.0, web_thickness: 6.0, flange_thickness: 8.0, area: 11.0, mass: 8.6}
-  "UPN 100": {height: 100.0, flange_width: 50.0, web_thickness: 6.0, flange_thickness: 8.5, area: 13.5, mass: 10.6}
-  "UPN 120": {height: 120.0, flange_width: 55.0, web_thickness: 7.0, flange_thickness: 9.0, area: 17.0, mass: 13.4}
-  "UPN 140": {height: 140.0, flange_width: 60.0, web_thickness: 7.0, flange_thickness: 10.0, area: 20.4, mass: 16.0}
-  "UPN 160": {height: 160.0, flange_width: 65.0, web_thickness: 7.5, flange_thickness: 10.5, area: 24.0, mass: 18.8}
-  "UPN 180": {height: 180.0, flange_width: 70.0, web_thickness: 8.0, flange_thickness: 11.0, area: 28.0, mass: 22.0}
-  "UPN 200": {height: 200.0, flange_width: 75.0, web_thickness: 8.5, flange_thickness: 11.5, area: 32.2, mass: 25.3}
-  "UPN 220": {height: 220.0, flange_width: 80.0, web_thickness: 9.0, flange_thickness: 12.5, area: 37.4, mass: 29.4}
-  "UPN 240": {height: 240.0, flange_width: 85.0, web_thickness: 9.5, flange_thickness: 13.0, area: 42.3, mass: 33.2}
-  "UPN 260": {height: 260.0, flange_width: 90.0, web_thickness: 10.0, flange_thickness: 14.0, area: 48.3, mass: 37.9}
-  "UPN 280": {height: 280.0, flange_width: 95.0, web_thickness: 10.0, flange_thickness: 15.0, area: 53.3, mass: 41.8}
-  "UPN 300": {height: 300.0, flange_width: 100.0, web_thickness: 10.0, flange_thickness: 16.0, area: 58.8, mass: 46.2}
-  "UPN 320": {height: 320.0, flange_width: 100.0, web_thickness: 14.0, flange_thickness: 17.5, area: 75.8, mass: 59.5}
-  "UPN 350": {height: 350.0, flange_width: 100.0, web_thickness: 14.0, flange_thickness: 16.0, area: 77.3, mass: 60.6}
+  "UPN 100": {height: 100.0, flange_width: 50.0, web_thickness: 6.0, flange_thickness: 8.5, area: 13.5, mass: 10.6, root_radius: 8.5, second_moment_strong: 206, elastic_modulus_strong: 41.2, shear_area: 6.46, second_moment_weak: 29.3, elastic_modulus_weak: 8.49, torsion_constant: 2.81, warping_constant: 410, centroid_offset: 15.5}
+  "UPN 120": {height: 120.0, flange_width: 55.0, web_thickness: 7.0, flange_thickness: 9.0, area: 17.0, mass: 13.4, root_radius: 9, second_moment_strong: 364, elastic_modulus_strong: 60.7, shear_area: 8.8, second_moment_weak: 43.2, elastic_modulus_weak: 11.1, torsion_constant: 4.15, warping_constant: 900, centroid_offset: 16}
+  "UPN 140": {height: 140.0, flange_width: 60.0, web_thickness: 7.0, flange_thickness: 10.0, area: 20.4, mass: 16.0, root_radius: 10, second_moment_strong: 605, elastic_modulus_strong: 86.4, shear_area: 10.41, second_moment_weak: 62.7, elastic_modulus_weak: 14.8, torsion_constant: 5.68, warping_constant: 1800, centroid_offset: 17.5}
+  "UPN 160": {height: 160.0, flange_width: 65.0, web_thickness: 7.5, flange_thickness: 10.5, area: 24.0, mass: 18.8, root_radius: 10.5, second_moment_strong: 925, elastic_modulus_strong: 116, shear_area: 12.6, second_moment_weak: 85.3, elastic_modulus_weak: 18.3, torsion_constant: 7.39, warping_constant: 3260, centroid_offset: 18.4}
+  "UPN 180": {height: 180.0, flange_width: 70.0, web_thickness: 8.0, flange_thickness: 11.0, area: 28.0, mass: 22.0, root_radius: 11, second_moment_strong: 1350, elastic_modulus_strong: 150, shear_area: 15.09, second_moment_weak: 114, elastic_modulus_weak: 22.4, torsion_constant: 9.55, warping_constant: 5570, centroid_offset: 19.2}
+  "UPN 200": {height: 200.0, flange_width: 75.0, web_thickness: 8.5, flange_thickness: 11.5, area: 32.2, mass: 25.3, root_radius: 11.5, second_moment_strong: 1910, elastic_modulus_strong: 191, shear_area: 17.71, second_moment_weak: 148, elastic_modulus_weak: 27, torsion_constant: 11.9, warping_constant: 9070, centroid_offset: 20.1}
+  "UPN 220": {height: 220.0, flange_width: 80.0, web_thickness: 9.0, flange_thickness: 12.5, area: 37.4, mass: 29.4, root_radius: 12.5, second_moment_strong: 2690, elastic_modulus_strong: 245, shear_area: 20.62, second_moment_weak: 197, elastic_modulus_weak: 33.6, torsion_constant: 16, warping_constant: 14600, centroid_offset: 21.4}
+  "UPN 240": {height: 240.0, flange_width: 85.0, web_thickness: 9.5, flange_thickness: 13.0, area: 42.3, mass: 33.2, root_radius: 13, second_moment_strong: 3600, elastic_modulus_strong: 300, shear_area: 23.71, second_moment_weak: 248, elastic_modulus_weak: 39.6, torsion_constant: 19.7, warping_constant: 22100, centroid_offset: 22.3}
+  "UPN 260": {height: 260.0, flange_width: 90.0, web_thickness: 10.0, flange_thickness: 14.0, area: 48.3, mass: 37.9, root_radius: 14, second_moment_strong: 4820, elastic_modulus_strong: 371, shear_area: 27.12, second_moment_weak: 317, elastic_modulus_weak: 47.7, torsion_constant: 25.5, warping_constant: 33300, centroid_offset: 23.6}
+  "UPN 280": {height: 280.0, flange_width: 95.0, web_thickness: 10.0, flange_thickness: 15.0, area: 53.3, mass: 41.8, root_radius: 15, second_moment_strong: 6280, elastic_modulus_strong: 448, shear_area: 29.28, second_moment_weak: 399, elastic_modulus_weak: 57.2, torsion_constant: 31, warping_constant: 48500, centroid_offset: 25.3}
+  "UPN 300": {height: 300.0, flange_width: 100.0, web_thickness: 10.0, flange_thickness: 16.0, area: 58.8, mass: 46.2, root_radius: 16, second_moment_strong: 8030, elastic_modulus_strong: 535, shear_area: 31.77, second_moment_weak: 495, elastic_modulus_weak: 67.8, torsion_constant: 37.4, warping_constant: 69100, centroid_offset: 27}
+  "UPN 320": {height: 320.0, flange_width: 100.0, web_thickness: 14.0, flange_thickness: 17.5, area: 75.8, mass: 59.5, root_radius: 17.5, second_moment_strong: 10870, elastic_modulus_strong: 679, shear_area: 47.11, second_moment_weak: 597, elastic_modulus_weak: 80.6, torsion_constant: 66.7, warping_constant: 96100, centroid_offset: 26}
+  "UPN 350": {height: 350.0, flange_width: 100.0, web_thickness: 14.0, flange_thickness: 16.0, area: 77.3, mass: 60.6, root_radius: 16, second_moment_strong: 12840, elastic_modulus_strong: 734, shear_area: 50.84, second_moment_weak: 570, elastic_modulus_weak: 75, torsion_constant: 61.2, warping_constant: 114000, centroid_offset: 24}
   "UPN 380": {height: 380.0, flange_width: 102.0, web_thickness: 13.5, flange_thickness: 16.0, area: 80.4, mass: 63.1}
-  "UPN 400": {height: 400.0, flange_width: 110.0, web_thickness: 14.0, flange_thickness: 18.0, area: 91.5, mass: 71.8}
+  "UPN 400": {height: 400.0, flange_width: 110.0, web_thickness: 14.0, flange_thickness: 18.0, area: 91.5, mass: 71.8, root_radius: 18, second_moment_strong: 20350, elastic_modulus_strong: 1020, shear_area: 58.55, second_moment_weak: 846, elastic_modulus_weak: 102, torsion_constant: 81.6, warping_constant: 221000, centroid_offset: 26.5}

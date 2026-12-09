@@ -187,7 +187,12 @@ class EnChannelTable:
 
 #: The published property fields, with the unit the table prints them in.
 _PROPERTIES = (
-    ("root_radius", "mm", "root radius r"),
+    (
+        "root_radius",
+        "mm",
+        "radius r, which the source states EN 10365 does not specify and which is "
+        "intended solely for the calculation of nominal static properties",
+    ),
     ("second_moment_strong", "cm^4", "second moment of area I_y"),
     ("elastic_modulus_strong", "cm^3", "elastic section modulus W_el.y"),
     ("shear_area", "cm^2", "shear area A_vz"),

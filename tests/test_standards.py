@@ -967,10 +967,10 @@ def test_en_channel_citations_expose_the_evidence_trail(en_channels) -> None:
         assert cite.source and cite.license, name
 
 
-#: The published radii of gyration and the centroid offset of every UPE size the properties
-#: table covers, read with the rest of the row. They are NOT bundled: they are the
-#: independent check on what is, since i_y = sqrt(I_y/A), i_z = sqrt(I_z/A) and
-#: W_el.z = I_z/(b - y_s) must all come out of the stored values.
+#: The published radii of gyration of every channel size the properties tables cover, read
+#: with the rest of the row. They are NOT bundled: they are the independent check on what
+#: is, since i_y = sqrt(I_y/A), i_z = sqrt(I_z/A) and W_el.z = I_z/(b - y_s) must all come
+#: out of the stored values.
 _UPE_DERIVED = {
     "UPE 120": (4.86, 1.90),
     "UPE 140": (5.71, 2.07),
@@ -987,6 +987,42 @@ _UPE_DERIVED = {
 }
 
 
+_UPN_DERIVED = {
+    "UPN 100": (3.91, 1.47),
+    "UPN 120": (4.62, 1.59),
+    "UPN 140": (5.45, 1.75),
+    "UPN 160": (6.21, 1.89),
+    "UPN 180": (6.95, 2.02),
+    "UPN 200": (7.70, 2.14),
+    "UPN 220": (8.48, 2.30),
+    "UPN 240": (9.22, 2.42),
+    "UPN 260": (9.99, 2.56),
+    "UPN 280": (10.9, 2.74),
+    "UPN 300": (11.7, 2.90),
+    "UPN 320": (12.1, 2.81),
+    "UPN 350": (12.9, 2.72),
+    "UPN 400": (14.9, 3.04),
+}
+
+#: The two rows whose PRINTED derived value disagrees with the row's own I and A, with what
+#: settles that it is the printing and not the reading. A second publisher (ArcelorMittal's
+#: Orange Book, taper flange channels UPN) prints the same figures, so neither is a
+#: transcription slip here.
+_PUBLISHED_DISAGREEMENTS = {
+    ("UPN 320", "i_y"): (
+        "both publishers print i_y = 12,1 cm while sqrt(I_y/A) is 11,97 from their own "
+        "I_y = 10870 and A = 75,80 (the Orange Book rounds I_y to 10900, which gives "
+        "11,99). I_y is confirmed to 0,06% by W_el.y = I_y/(h/2) and A to 0,2% by i_z, so "
+        "the printed i_y is the outlier"
+    ),
+    ("UPN 400", "W_el.z"): (
+        "both publishers print W_el.z = 102 cm^3 while I_z/(b - y_s) is 101,3 from their "
+        "own I_z = 846, b = 110 and y_s = 2,65. i_z confirms I_z and A to 0,03%, and y_s "
+        "would have to be 2,706 for 102 to come out"
+    ),
+}
+
+
 def test_every_published_channel_property_satisfies_its_own_identities(en_channels) -> None:
     """The extraction is checked by arithmetic, not by trust.
 
@@ -996,8 +1032,9 @@ def test_every_published_channel_property_satisfies_its_own_identities(en_channe
     distance from the OUTER FACE OF THE WEB, not from the centroid of anything. A
     transposed digit in any of I_y, I_z, A, b or y_s breaks one of them.
     """
-    worst = 0.0
-    for designation, (iy_cm, iz_cm) in _UPE_DERIVED.items():
+    worst = {"UPE": 0.0, "UPN": 0.0}
+    for designation, (iy_cm, iz_cm) in {**_UPE_DERIVED, **_UPN_DERIVED}.items():
+        family = designation.split()[0]
         row = en_channels.get(designation)
         area = row.area.quantity.to("cm^2").magnitude
         strong = row.second_moment_strong.quantity.to("cm^4").magnitude
@@ -1015,15 +1052,26 @@ def test_every_published_channel_property_satisfies_its_own_identities(en_channe
         )
         for computed, published, symbol in checks:
             error = abs(computed - published) / published
-            worst = max(worst, error)
+            if (designation, symbol) in _PUBLISHED_DISAGREEMENTS:
+                # Named, with the arithmetic that settles which side is wrong, rather than
+                # folded into a band wide enough to hide it.
+                assert error < 0.012, (
+                    f"{designation}: {symbol} is now {error:.2%} out, and the recorded "
+                    f"disagreement was about 1%: {_PUBLISHED_DISAGREEMENTS[designation, symbol]}"
+                )
+                continue
+            worst[family] = max(worst[family], error)
             assert error < 0.005, (
                 f"{designation}: {symbol} computes {computed:.4g} against the published "
                 f"{published:.4g}, {error:.2%} apart. One of the stored values is not the "
                 "one the table printed"
             )
-    # The agreement is what establishes the reading, so the gate holds the band too: a
-    # future row that merely lands inside 0.5% would widen it without anyone noticing.
-    assert worst < 0.002, f"the worst identity error is now {worst:.3%}, and it was 0.17%"
+    # The agreement is what establishes the reading, so the gate holds each family's band
+    # too: a row that merely landed inside 0.5% would widen it without anyone noticing. The
+    # UPN band is the looser one because its figures are printed to three significant
+    # figures where the UPE table gives four.
+    assert worst["UPE"] < 0.002, f"the UPE identities are now {worst['UPE']:.3%}, was 0.17%"
+    assert worst["UPN"] < 0.005, f"the UPN identities are now {worst['UPN']:.3%}, was 0.42%"
 
 
 def test_a_single_channel_refuses_the_section_a_symmetric_screen_would_take(
@@ -1053,8 +1101,9 @@ def test_a_single_channel_refuses_the_section_a_symmetric_screen_would_take(
 def test_the_sizes_the_properties_table_does_not_cover_say_so(en_channels) -> None:
     """Absent, not zero. UPE 80 and UPE 100 and every UPN size have no properties here."""
     covered = {d for d in en_channels.designations() if en_channels.get(d).second_moment_strong}
-    assert covered == set(_UPE_DERIVED), sorted(covered ^ set(_UPE_DERIVED))
-    for designation in ("UPE 80", "UPE 100", "UPN 200", "UPN 400"):
+    expected = set(_UPE_DERIVED) | set(_UPN_DERIVED)
+    assert covered == expected, sorted(covered ^ expected)
+    for designation in ("UPE 80", "UPE 100", "UPN 50", "UPN 65", "UPN 80"):
         row = en_channels.get(designation)
         assert row.second_moment_strong is None and row.torsion_constant is None
         assert row.area.quantity.magnitude > 0, "the dimensions are still there"
@@ -1066,8 +1115,31 @@ def test_the_property_citations_name_the_publication_they_were_read_from(en_chan
     dimensions = citations["height"].source
     properties = citations["second_moment_strong"].source
     assert properties != dimensions
-    assert "Thueringen" in properties and "EN 10365" in properties
+    assert "Thueringen" in properties and "Edition 12" in properties
     assert citations["torsion_constant"].source == properties
+
+
+def test_the_radius_carries_the_condition_its_own_source_puts_on_it(en_channels) -> None:
+    """The radius is the manufacturer's, and the source says what it may be used for.
+
+    Both pages footnote it: flange and web radii "vary from manufacturer to manufacturer
+    and are therefore not specified in accordance with EN 10365", and a radius so specified
+    is "intended solely for the calculation of nominal values for static properties and
+    must not be used for any other purpose". A radius cited to EN 10365 would attribute to
+    that standard a value it does not give, and a reader detailing a cope or a weld access
+    hole from this field would be using a number its own publisher rules out.
+    """
+    for designation in ("UPE 200", "UPN 240"):
+        radius = en_channels.get(designation).root_radius
+        assert radius is not None
+        condition = radius.citation.condition
+        assert "EN 10365 does not specify" in condition, condition
+        assert "nominal static properties" in condition, condition
+        dimensions = en_channels.get(designation).height.citation.source
+        assert radius.citation.source != dimensions, (
+            "the radius is cited to the properties publication, which names the standard "
+            "it tabulates, and not to the dimension table, which does not give it"
+        )
 
 
 # --- EN universal beams (EN 10365 Table 7) ---

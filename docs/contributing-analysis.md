@@ -2089,3 +2089,28 @@ simply be swapped. One mutation found that: citing the properties to the dimensi
 passed the channel tests, because the test that holds them apart has no "channel" in its
 name and the filter had skipped it.
 
+## The footnote that governs the radius
+
+The channel properties went in yesterday with a `root_radius` cited to EN 10365. The
+producer's catalogue -- the identified publication, Edition 12 (2026), which also carries
+the page the first reading came from -- footnotes that column on both the UPE and the UPN
+page: flange and web radii "vary from manufacturer to manufacturer and are therefore not
+specified in accordance with EN 10365", and one so specified is "intended solely for the
+calculation of nominal values for static properties and must not be used for any other
+purpose".
+
+So the citation was wrong in a way the value is not: it attributed to a standard a number
+that standard does not give, and a reader detailing a cope from that field would be using a
+figure its own publisher rules out. The radius now cites the properties publication and
+carries the condition in its own `condition` string. That is the second time in two chunks
+that a footnote decided what a column may be -- the first was the plastic modulus, which is
+a paired section's and so is not bundled at all.
+
+UPN 100-400 came from the same catalogue, and two of its printed figures disagree with
+their own rows: `UPN 320`'s i_y against sqrt(I_y/A), and `UPN 400`'s W_el.z against
+I_z/(b - y_s), by 1.0% and 0.7%. ArcelorMittal's Orange Book prints both the same way, so
+the reading is not the problem. Each is recorded as a named disagreement with the second
+identity that confirms the stored value, rather than folded into a band wide enough to hide
+it -- and the band each family keeps is its own, 0.2% for UPE and 0.5% for UPN, which is
+what the mutation that widened a centroid offset ran into.
+
