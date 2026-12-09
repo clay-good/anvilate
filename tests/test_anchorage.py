@@ -304,6 +304,72 @@ def test_the_worst_direction_is_across_the_short_side_and_not_the_diagonal():
     assert worst.governing.tension.to("N").magnitude == pytest.approx(at(oblong, 90))
 
 
+def test_a_collinear_pattern_has_no_worst_direction_rather_than_a_huge_one():
+    """The knife-edge guard the sweep was certain to step past.
+
+    `anchor_pattern_demand` refuses the direction exactly across a line of anchors -- their
+    spread along the load is zero, so nothing resists the moment. That guard has no width,
+    and the tension it guards grows without limit on the approach, so the sweep skipped the
+    exact perpendicular and returned the step half a degree off it: two anchors 100 mm apart
+    under 5 kN and a 2 kN lateral force at 500 mm came back with a governing tension of
+    1.14 MN, three orders of magnitude out, under a clause that says "in any direction".
+
+    A collinear pattern has no worst direction at all -- the supremum is not attained -- so
+    the sweep refuses the geometry instead of reporting the largest number it stumbled on.
+    """
+    from anvilate.analysis.anchorage import governing_anchor_direction
+
+    for pattern in (
+        (_at("a", 0.0, 0.0), _at("b", 100.0, 0.0)),
+        (_at("a", 0.0, 0.0), _at("b", 0.0, 100.0)),
+        (_at("a", 0.0, 0.0), _at("b", 70.7, 70.7)),
+        (_at("a", 0.0, 0.0), _at("b", 50.0, 0.0), _at("c", 100.0, 0.0)),
+    ):
+        with pytest.raises(RefusalError, match="lie on one line, so there is no worst"):
+            governing_anchor_direction(
+                anchors=pattern,
+                weight=Q("5 kN"),
+                lateral_force=Q("2 kN"),
+                height=Q("500 mm"),
+            )
+    # Asking along the line is a different question, and it still has an answer: the two
+    # anchors are 100 mm apart along the load, which is a lever the method can divide by.
+    along = anchor_pattern_demand(
+        anchors=(_at("a", 0.0, 0.0), _at("b", 100.0, 0.0)),
+        weight=Q("5 kN"),
+        lateral_force=Q("2 kN"),
+        height=Q("500 mm"),
+        direction=(1.0, 0.0),
+    )
+    assert along.governing.tension.to("kN").magnitude == pytest.approx(7.5, abs=0.05)
+
+
+def test_what_is_refused_is_degeneracy_and_not_thinness():
+    """A thin pattern is four hundred times worse across than along, and that is statics.
+
+    The refusal above must not become a judgement about aspect ratio: a 400 x 2 mm pattern
+    has a 2 mm lever across it and the tension that follows is real, large and checkable
+    against the closed form. Dividing by a small lever is an answer; dividing by one that
+    goes to zero over the sweep is not.
+    """
+    from anvilate.analysis.anchorage import governing_anchor_direction
+
+    thin = (
+        _at("a", -200.0, -1.0),
+        _at("b", -200.0, 1.0),
+        _at("c", 200.0, -1.0),
+        _at("d", 200.0, 1.0),
+    )
+    direction, worst = governing_anchor_direction(
+        anchors=thin, weight=Q("5 kN"), lateral_force=Q("2 kN"), height=Q("500 mm")
+    )
+    assert abs(direction[1]) == pytest.approx(1.0, abs=1e-9), "the worst is across the 2 mm"
+    # T = (H.h - W.s/2) / (2s) with s = 0.002 m: (1000 - 5) / 0.004.
+    closed_form = (2000.0 * 0.500 - 5000.0 * 0.002 / 2) / (2 * 0.002)
+    assert closed_form == pytest.approx(248_750.0)
+    assert worst.governing.tension.to("N").magnitude == pytest.approx(closed_form, rel=1e-9)
+
+
 def test_the_sweep_finds_the_square_patterns_closed_form():
     """The sweep is checked against arithmetic, not against itself.
 

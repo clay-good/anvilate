@@ -170,6 +170,14 @@ figure, because only one is ever in tension, and **across** it they are refused 
 anchors on one line resist no moment about that line. A two-bolt base plate works or is a
 mechanism depending on which way it is turned, and nothing on the drawing says which.
 
+So **the sweep refuses a pattern whose anchors are collinear** rather than reporting a
+number for it. Such a pattern has no worst direction: the lever goes to zero as the load
+turns across the line, the tension grows without limit, and the largest value is not
+reached at any direction. Ask along a stated direction instead and the demand is there, as
+statics — two anchors 100 mm apart under 2 kN at 500 mm take 7.5 kN along their own line.
+The refusal is about degeneracy and not about thinness: a 400 x 2 mm pattern still answers,
+with the 249 kN its 2 mm lever earns.
+
 What this produces is a **demand**. What an anchor can take is a concrete or steel
 capacity with its own edition and factors, and this pack does not carry one.
 

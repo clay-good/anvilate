@@ -1576,6 +1576,55 @@ def test_a_significant_mark_crosses_as_other_level_rather_than_a_borrowed_tier()
     assert "LevelEnum" not in read["net section"]
 
 
+def test_an_unmarked_row_that_names_a_check_still_gets_no_designator():
+    """Which half of the filter does the work, which the test below cannot tell.
+
+    `_designators` skips a row `if characteristic.special is None or not
+    characteristic.check`. Row 5 below is unmarked AND names no check, so either half
+    excludes it and the test that follows passes with either one deleted. A row that is
+    unmarked but *does* name a present check separates them: without the `special is None`
+    half it would acquire a CharacteristicDesignator, and `_designator_element` would write
+    its number and return before any Criticality -- a QIF reader would see characteristic 6
+    designated on a part where the accountability table says it is not a special
+    characteristic at all. The claim excusing that early return from coverage is that only
+    marked characteristics are ever mapped, and this is the half of it nothing held.
+    """
+    rows = (
+        *_marked_table().rows,
+        NumberedCharacteristic(
+            number=6,
+            characteristic=CharacteristicRecord(
+                id="dimension:deflection_span",
+                kind=CharacteristicKind.DIMENSION,
+                where="plate",
+                description="span used for deflection",
+                check="deflection",
+            ),
+        ),
+    )
+    table = AccountabilityTable(
+        rows=rows, numbering=CharacteristicRegister(part="lug-01", revision="B")
+    )
+    assert table.rows[-1].characteristic.special is None
+    assert table.rows[-1].characteristic.check == "deflection"
+
+    sections = _sections()
+    document = export_qif_results(
+        sections,
+        part_name="lug-01",
+        spec_digest="sha256:abc123",
+        bom=_bom(),
+        authorization=_auth(sections),
+        characteristics=table,
+    )
+    read = _designators(document)
+    assert "deflection" not in read, "an unmarked row acquired a designator by naming a check"
+    assert set(read) == {"bearing stress", "net section"}
+    # The check itself is still exported, with its verdict: it is the designator that is
+    # absent, not the characteristic.
+    assert _read_characteristics(document)["deflection"]["status"] == "PASS"
+
+
 def test_an_unmarked_characteristic_gets_no_designator():
     """Only a mark supplies a check name, so only a marked characteristic is matched.
 

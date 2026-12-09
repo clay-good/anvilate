@@ -375,6 +375,51 @@ def governing_anchor_direction(
     Returns the unit direction and the full :class:`AnchorageDemand` at it, so the caller
     reads the governing anchor's tension off the result rather than recomputing it.
     """
+    # A collinear pattern has no worst direction: its tension is unbounded. The lever this
+    # method divides by is the anchors' spread ALONG the load, which goes to zero as the
+    # load turns across the line they lie on, so the tension grows without limit and the
+    # supremum is not attained at any direction. `anchor_pattern_demand` refuses the
+    # perpendicular exactly -- a spread of zero -- and that guard has no width, while the
+    # quantity it guards blows up continuously on the approach. A sweep is therefore certain
+    # to step past it: two anchors 100 mm apart, swept here, skipped the exact perpendicular
+    # and returned the step 0.5 degrees off it, where the lever is 0.9 mm and the governing
+    # tension is 1.14 MN from a 5 kN weight. A number three orders of magnitude out, under a
+    # clause that says "in any direction", is the wrong answer this library exists to refuse.
+    #
+    # Thinness is not degeneracy: a 400 x 100 pattern is four times worse across than along
+    # and that is real statics, reported as such. What is refused here is the geometry that
+    # has no answer rather than a large one.
+    #
+    # `each_one` first, and for the reason the contract suite exists: this is the first line
+    # of the sweep that touches `anchors`, so a bare number reaching it iterated as a float
+    # and raised TypeError where every other public function in this package answers a wrong
+    # argument with a sentence naming it.
+    anchors = each_one(anchors, AnchorPosition, named="anchors")
+    if len(anchors) < 2:
+        raise _refuse(
+            f"an anchor pattern has at least two anchors; got {len(anchors)}. One anchor "
+            f"resists no moment about any axis through it",
+            subject="anchors",
+        )
+    points = [anchor.mm for anchor in anchors]
+    base = max(
+        ((a, b) for a in points for b in points),
+        key=lambda pair: hypot(pair[1][0] - pair[0][0], pair[1][1] - pair[0][1]),
+    )
+    span = hypot(base[1][0] - base[0][0], base[1][1] - base[0][1])
+    off_line = max(
+        abs((base[1][0] - base[0][0]) * (p[1] - base[0][1])
+            - (base[1][1] - base[0][1]) * (p[0] - base[0][0])) / span
+        for p in points
+    )  # fmt: skip
+    if off_line <= 1e-9:
+        raise _refuse(
+            f"the {len(anchors)} anchors lie on one line, so there is no worst direction: "
+            "the tension grows without limit as the load turns across that line. Give the "
+            "pattern width, or state a direction and read the demand along it",
+            subject="anchors",
+        )
+
     worst: tuple[tuple[float, float], AnchorageDemand] | None = None
     for step in range(DIRECTION_SWEEP_STEPS):
         angle = 2.0 * pi * step / DIRECTION_SWEEP_STEPS
@@ -400,7 +445,10 @@ def governing_anchor_direction(
             > worst[1].governing.tension.to("N").magnitude
         ):
             worst = (direction, found)
-    if worst is None:  # pragma: no cover - a pattern of two anchors refuses before here
+    # Unreachable, and for a reason the lines above establish rather than assume: a pattern
+    # that is not collinear has positive width in every direction, so some direction has a
+    # spread the demand accepts. A test holds the collinear refusal that makes this true.
+    if worst is None:  # pragma: no cover - a non-collinear pattern loads in some direction
         raise _refuse(
             "no direction loads this pattern: every one of them is refused",
             subject="anchors",

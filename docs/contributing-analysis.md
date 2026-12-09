@@ -1998,6 +1998,31 @@ returned checks or nothing at all, and the catalogue test asserts exactly that t
 The claim is now measured by calling each screen with its own example, and the fallback has
 a test of its own and no longer needs excusing from coverage.
 
+## A guard with no width, on the quantity a sweep walks into
+
+`anchor_pattern_demand` refuses the load direction exactly across a line of anchors: their
+spread along the load is zero, so nothing resists the moment. Correct, and it guards a
+quantity that grows without limit on the approach rather than only at the point. The guard
+is exact; the singularity is continuous. Anything that *searches* over directions will
+therefore step past it — and `governing_anchor_direction` sweeps 720 of them.
+
+Two anchors 100 mm apart, 5 kN of weight, 2 kN laterally at 500 mm: the sweep skipped the
+exact perpendicular, took the step half a degree off it, and returned a governing tension
+of 1.14 MN. Three orders of magnitude out, as the worst case of a clause that says "in any
+direction", with the clause cited. The pragma excusing the sweep's own `worst is None`
+branch said a two-anchor pattern refuses before reaching it. It did not refuse; it answered.
+
+A collinear pattern has no worst direction at all — the supremum is not attained — so the
+sweep now refuses the geometry before stepping through it. The distinction worth keeping is
+degeneracy against thinness: a 400 x 2 mm pattern divides by a 2 mm lever and the 249 kN
+that comes out is real statics, checked here against the closed form. Dividing by a lever
+that goes to zero over the sweep is not an answer, and a mutation that widens the refusal
+into a judgement about aspect ratio fails that test.
+
+The lesson generalises past this module: when a guard tests for exact degeneracy, ask what
+calls it. A single caller stating one direction gets the right answer or a refusal. A caller
+sweeping a continuum gets neither.
+
 ## One reader, two branches, two vocabularies
 
 Reading the study document's variable list for the sweep above, the two branches do not
