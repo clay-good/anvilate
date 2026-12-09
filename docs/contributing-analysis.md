@@ -2324,3 +2324,30 @@ defects. And a parameter the call site fills with a **literal** is excused: `lea
 calls the shared screw geometry as `_geometry(mean_diameter, lead, 0.0)`, so its friction
 refusals cannot fire from there and name nothing the caller could correct. That rule is
 what keeps the gate free of an allowlist.
+
+## A pointer in prose that goes nowhere
+
+A refusal that says "Use `thick_wall_cylinder`, which takes the same arguments" and a
+docstring that says ":func:`nds_adjusted_design_value`" are both pointers, and one that does
+not resolve is a repair nobody can apply — the same defect as a path named in prose that is
+not on disk, one level in. There are 1,649 of them across the package, and until this sweep
+nothing checked any.
+
+It found one: a margin docstring in the timber module sent the reader to
+`nds_adjusted_value`, where the function is `nds_adjusted_design_value`.
+
+One finding in sixteen hundred is worth saying plainly, because the interesting part is the
+resolver, which took four passes and whose every intermediate failure was its own rather
+than the library's. Resolving only module attributes called 69 method references dead.
+Adding class attributes left six pydantic **fields** dead, because a declared field is not
+an attribute of the class object. What it accepts now is a name that is a module, a module
+attribute, an attribute of any class in the package, or a declared field of any model in
+it — which is everything a reader of this library could actually follow. Two names resolve
+as something else entirely and are listed as such: `build_part` and `run_validation` are
+MCP tools, and the catalog is their gate.
+
+The sweep has two halves, and they need separate floors. The Sphinx roles alone clear 1,400,
+so a single count over both says nothing about whether the refusals are still being read —
+and the remedy half, which is the one that earns the gate, matches only fourteen names.
+Killing the imperative pattern left the joint floor standing, and only a floor of its own
+caught it.

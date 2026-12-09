@@ -229,7 +229,7 @@ def _nds_margin_derivation(
     """The margin an NDS check is: the adjusted design value over the applied stress.
 
     Both figures reach these checks already formed — the stress from the member analysis,
-    the adjusted value from :func:`nds_adjusted_value`, which is where the reference value
+    the adjusted value from :func:`nds_adjusted_design_value`, which is where the reference value
     meets its C factors. The quotient is the work done here, and the product behind the
     allowable is named in that symbol's gloss rather than shown as a term of a sum it is
     not part of.
