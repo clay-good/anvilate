@@ -2267,3 +2267,35 @@ the stopping point is exact and the same on every machine. The flag is read once
 between the search and the neighborhood check, which is what makes it mean "the budget
 ended the *search*" -- the check is not budgeted, because a best design nobody checked
 would be reported *not locally confirmed*, a claim about the design rather than the clock.
+
+## A shared guard names one caller's parameter
+
+`subject=` is how a refusal tells an agent which input to correct, so a subject that names
+something the caller cannot pass is a repair nobody can apply. Across 3,000-odd literal
+subjects the library gets this right everywhere it is written beside the parameter it names.
+It went wrong in the one place the name is written *away* from the signature: a private
+guard shared by two front doors that spell the same quantity differently.
+
+The ASME UG-32 head form is one function serving an ellipsoidal head, which takes a
+`diameter`, and a torispherical one, which takes a `crown_radius`. Its positivity refusal
+said `"pressure, diameter, crown_radius, and allowable_stress"` — so whichever head you
+called, the repair named a parameter you could not pass. The form already threaded the
+caller's own name through for its dimension check (`length_name`), which is what makes the
+defect legible: the name was available and the subject did not use it. The same shape sat in
+`rc_beam_nominal_moment`, whose steel is `steel_area` while the two sections that share its
+stress-block guard take `tension_steel_area`.
+
+The sweep that finds this reads two ways, and only the second found anything:
+
+- a function's own literal subject against its own parameters — clean everywhere, so it
+  lands as a ratchet at zero;
+- **a private helper's literal subject against every same-module caller's parameters**,
+  which is where a name can be wrong for one caller and right for another.
+
+Two things the detector has to get right, and both took a draft. A subject often names a
+*relation* — `"pressure, diameter, and allowable_stress must be positive"` — so it is split
+into names rather than matched whole, and the Oxford comma leaves `"and allowable_stress"`,
+which is the same name with a word in front. And it is scoped to functions whose arguments
+are all keyword-only, this library's analysis front door: a document reader that takes one
+mapping may legitimately name a key of that mapping, and a dotted subject such as
+`element_params.profile` names a path in the Design Spec rather than an argument at all.

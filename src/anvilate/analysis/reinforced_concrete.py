@@ -147,7 +147,12 @@ def rc_stress_block_depth(
 
 
 def _reject_beyond_the_steel(
-    *, block_depth: float, effective_depth: float, beta1: float, label: str
+    *,
+    block_depth: float,
+    effective_depth: float,
+    beta1: float,
+    label: str,
+    steel_name: str,
 ) -> None:
     """Refuse a section whose neutral axis has reached or passed the tension steel.
 
@@ -169,7 +174,10 @@ def _reject_beyond_the_steel(
             f"steel is no longer in tension — the nominal-moment expression assumes it has "
             f"yielded in tension. This is an over-reinforced or mis-entered section; "
             f"screen it as such rather than reading a moment off it",
-            subject="tension_steel_area and effective_depth",
+            # The caller's own name for the steel: `rc_beam_nominal_moment` takes
+            # `steel_area` and the other two take `tension_steel_area`, and this guard
+            # named the second for all three.
+            subject=f"{steel_name} and effective_depth",
             source=_RC_REINFORCEMENT_SOURCE,
         )
 
@@ -214,6 +222,7 @@ def rc_beam_nominal_moment(
         effective_depth=d,
         beta1=rc_beta1(concrete_strength=concrete_strength),
         label="rc_beam_nominal_moment",
+        steel_name="steel_area",
     )
     as_mm2 = steel_area.to("mm**2").magnitude
     fy = steel_yield.to("MPa").magnitude
@@ -293,6 +302,7 @@ def rc_t_beam_moment(
         effective_depth=d,
         beta1=rc_beta1(concrete_strength=concrete_strength),
         label="rc_t_beam_moment",
+        steel_name="tension_steel_area",
     )
     moment_web = a_sw * fy * (d - a_w / 2.0)
     return Quantity(magnitude=(moment_flange + moment_web) / 1.0e6, unit="kN*m")
@@ -380,6 +390,7 @@ def rc_doubly_reinforced_moment(
         effective_depth=d,
         beta1=beta1,
         label="rc_doubly_reinforced_moment",
+        steel_name="tension_steel_area",
     )
     concrete_force = _ACI_STRESS_BLOCK_FACTOR * fc * a * b
     moment_n_mm = concrete_force * (d - a / 2.0) + force_comp * (d - dp)

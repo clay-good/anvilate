@@ -29789,6 +29789,74 @@ def test_asme_head_rejects_bad_efficiency():
         )
 
 
+def test_a_shared_head_form_names_the_head_the_caller_actually_has():
+    """One UG-32 form serves both heads, and its refusal used to name both lengths.
+
+    The ellipsoidal head takes a `diameter` and the torispherical one a `crown_radius`.
+    The shared guard said "pressure, diameter, crown_radius, and allowable_stress", so
+    whichever head you called, the repair named a parameter you could not pass. The form
+    already carried the caller's own name for `_require`; the subject now uses it too.
+    """
+    from anvilate.analysis import (
+        asme_ellipsoidal_head_mawp,
+        asme_ellipsoidal_head_thickness,
+        asme_torispherical_head_mawp,
+        asme_torispherical_head_thickness,
+    )
+    from anvilate.refusal import RefusalError
+
+    cases = (
+        (asme_ellipsoidal_head_thickness, {"pressure": _q("0 MPa"), "diameter": _q("1000 mm")},
+         "pressure, diameter, and allowable_stress"),
+        (asme_torispherical_head_thickness,
+         {"pressure": _q("0 MPa"), "crown_radius": _q("1000 mm")},
+         "pressure, crown_radius, and allowable_stress"),
+        (asme_ellipsoidal_head_mawp, {"thickness": _q("0 mm"), "diameter": _q("1000 mm")},
+         "thickness, diameter, and allowable_stress"),
+        (asme_torispherical_head_mawp,
+         {"thickness": _q("0 mm"), "crown_radius": _q("1000 mm")},
+         "thickness, crown_radius, and allowable_stress"),
+    )  # fmt: skip
+    for function, kwargs, expected in cases:
+        said = "thickness" if "thickness" in kwargs else "pressure"
+        with pytest.raises(RefusalError, match=f"{said}, the geometry, and allowable_stress") as (
+            refused
+        ):
+            function(allowable_stress=_q("138 MPa"), **kwargs)
+        subjects = [remedy.subject for remedy in refused.value.remedies]
+        assert subjects == [expected], (function.__name__, subjects)
+        # And the name it does NOT take appears nowhere in the repair.
+        absent = "crown_radius" if "diameter" in kwargs else "diameter"
+        assert absent not in " ".join(subjects), function.__name__
+
+
+def test_the_rc_stress_block_guard_names_the_steel_the_caller_passed():
+    """`rc_beam_nominal_moment` takes `steel_area`; the other two take
+    `tension_steel_area`; one shared guard named the second for all three."""
+    from anvilate.analysis import rc_beam_nominal_moment, rc_t_beam_moment
+    from anvilate.refusal import RefusalError
+
+    common = {
+        "steel_yield": _q("420 MPa"),
+        "concrete_strength": _q("28 MPa"),
+        "effective_depth": _q("300 mm"),
+    }
+    said = "the stress block reaches the tension steel"
+    with pytest.raises(RefusalError, match=said) as singly:
+        rc_beam_nominal_moment(steel_area=_q("4047 mm^2"), beam_width=_q("200 mm"), **common)
+    assert [r.subject for r in singly.value.remedies] == ["steel_area and effective_depth"]
+
+    with pytest.raises(RefusalError, match=said) as tee:
+        rc_t_beam_moment(
+            tension_steel_area=_q("8000 mm^2"),
+            flange_width=_q("400 mm"),
+            web_width=_q("200 mm"),
+            flange_thickness=_q("80 mm"),
+            **common,
+        )
+    assert [r.subject for r in tee.value.remedies] == ["tension_steel_area and effective_depth"]
+
+
 def test_nds_combined_bending_compression_interaction_and_amplification():
     from anvilate.analysis import nds_combined_bending_compression
 

@@ -174,3 +174,109 @@ def test_a_gap_that_says_which_field_to_declare_names_a_field_that_exists() -> N
                             )
     assert named >= 15, f"only {named} field names were read out of the gaps' reasons"
     assert not wrong, wrong
+
+
+_SUBJECT_PARTS = re.compile(r",\s*|\s+and\s+|\s+or\s+|/")
+
+
+def _subject_tokens(subject: str) -> list[str]:
+    """The parameters one subject names.
+
+    A subject may name a RELATION between parameters, because many refusals are about
+    one: "pressure, diameter, and allowable_stress must be positive". Each name in such a
+    list has to be a real parameter, so the list is split rather than skipped — the Oxford
+    comma leaves "and allowable_stress", which is the same name.
+    """
+    out = []
+    for part in _SUBJECT_PARTS.split(subject):
+        part = re.sub(r"^(?:and|or)\s+", "", part.strip())
+        if part:
+            out.append(part)
+    return out
+
+
+def _literal_subjects(fn: ast.AST) -> list[tuple[str, int]]:
+    found = []
+    for node in ast.walk(fn):
+        if isinstance(node, ast.Call):
+            for kw in node.keywords:
+                if kw.arg == "subject" and isinstance(kw.value, ast.Constant):
+                    if isinstance(kw.value.value, str):
+                        found.append((kw.value.value, node.lineno))
+    return found
+
+
+def _keyword_only(fn: ast.AST) -> set[str] | None:
+    """This library's analysis front door: every argument keyword-only, no mapping to read.
+
+    `None` for anything else — a method, a document reader taking one mapping, a function
+    with positional arguments — because there a subject may legitimately name a key of
+    something passed in rather than an argument of the call.
+    """
+    if not isinstance(fn, ast.FunctionDef | ast.AsyncFunctionDef):
+        return None
+    args = fn.args
+    if args.args or args.posonlyargs or args.vararg or not args.kwonlyargs:
+        return None
+    return {k.arg for k in args.kwonlyargs}
+
+
+def test_a_refusals_subject_names_a_parameter_the_caller_actually_has() -> None:
+    """`subject=` is how an agent is told which input to correct, so a subject naming
+    something the function does not take is a repair nobody can apply.
+
+    Two readings, and the second is the one that found anything. A function's own subject
+    is checked against its own parameters. A **shared private helper's** subject is checked
+    against every same-module caller's parameters, because that is where a name goes wrong
+    invisibly: the ASME head forms are shared between an ellipsoidal head, which takes a
+    `diameter`, and a torispherical one, which takes a `crown_radius`, and one guard named
+    both — so each caller was told to correct a parameter it does not have. The same shape
+    sat in `rc_beam_nominal_moment`, whose steel is `steel_area` and whose shared guard
+    said `tension_steel_area`. Both now pass the caller's own name down.
+
+    A dotted subject is excused: `element_params.profile` names a path in the Design Spec
+    document, which is what a reader of that document should say.
+    """
+    direct: list[str] = []
+    shared: list[str] = []
+    checked = 0
+    for path, tree in library_sources():
+        functions = {
+            node.name: node
+            for node in tree.body
+            if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef)
+        }
+        callers: dict[str, set[str]] = {name: set() for name in functions}
+        for name, fn in functions.items():
+            for node in ast.walk(fn):
+                if isinstance(node, ast.Call) and isinstance(node.func, ast.Name):
+                    if node.func.id in callers and node.func.id != name:
+                        callers[node.func.id].add(name)
+        for name, fn in functions.items():
+            params = _keyword_only(fn)
+            if params is None:
+                continue
+            for subject, line in _literal_subjects(fn):
+                tokens = [t for t in _subject_tokens(subject) if "." not in t]
+                checked += 1
+                if name.startswith("_"):
+                    for caller in sorted(callers[name]):
+                        reachable = _keyword_only(functions[caller])
+                        if reachable is None:
+                            continue
+                        stray = [t for t in tokens if t not in params | reachable]
+                        if stray:
+                            shared.append(
+                                f"{path.name}:{line} {name} called by {caller}: "
+                                f"subject={subject!r} names {stray}, which {caller} "
+                                f"does not take"
+                            )
+                else:
+                    stray = [t for t in tokens if t not in params]
+                    if stray:
+                        direct.append(
+                            f"{path.name}:{line} {name}: subject={subject!r} names {stray}"
+                        )
+    assert checked >= 3000, f"the sweep read only {checked} literal subjects"
+    assert direct == [], direct
+    assert shared == [], shared

@@ -615,7 +615,10 @@ def _asme_head_thickness(
     if p <= 0 or length_mm <= 0 or s <= 0:
         raise _pressure_vessel_refusal(
             "pressure, the geometry, and allowable_stress must be positive",
-            subject="pressure, diameter, crown_radius, and allowable_stress",
+            # `length_name` and not both names: this form is shared by the ellipsoidal head,
+            # which takes a diameter, and the hemispherical one, which takes a crown radius.
+            # Naming both told each caller to correct a parameter it does not have.
+            subject=f"pressure, {length_name}, and allowable_stress",
             source=_GEOMETRY_SOURCE,
         )
     denominator = denom_leading * s * joint_efficiency - denom_factor * p
@@ -711,7 +714,8 @@ def _asme_head_mawp(
     if t <= 0 or length_mm <= 0 or s <= 0:
         raise _pressure_vessel_refusal(
             "thickness, the geometry, and allowable_stress must be positive",
-            subject="thickness, diameter, crown_radius, and allowable_stress",
+            # As above: the caller's own name for the length, not both callers' names.
+            subject=f"thickness, {length_name}, and allowable_stress",
             source=_GEOMETRY_SOURCE,
         )
     numerator = numer_leading * s * joint_efficiency * t
