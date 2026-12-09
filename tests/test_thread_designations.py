@@ -21,6 +21,9 @@ from pathlib import Path
 import pytest
 import yaml
 
+from anvilate import features
+from anvilate.geometry import GeometryError, build_spec
+from anvilate.spec import parse_spec
 from anvilate.standards.threads import UnknownThreadSizeError, default_thread_table
 
 _REPO = Path(__file__).resolve().parents[1]
@@ -145,3 +148,56 @@ def test_the_spelling_reader_only_fires_on_a_pitch():
     for size in ("M4x", "M4xabc", "Mx", "M4x0.7x1", ""):
         with pytest.raises(UnknownThreadSizeError):
             table.get(size)
+
+
+def test_a_thread_no_table_record_names_is_refused_at_the_cut():
+    """A tapped feature's thread is published, so a designation naming no thread refuses.
+
+    `anvilate.geometry` serializes `thread` beside the hole's diameter in the feature an
+    agent reads, which makes an unresolvable one a wrong answer carried to a consumer. Its
+    siblings were already held to their tables -- a pipe run's `NPS 2 SCH 40` and a bearing's
+    `6204` are both refused when no bundled record matches -- and the thread was the one that
+    was not.
+    """
+    assert features.through_hole("h", 0.0, 0.0, 4.5, thread="M4x0.7").thread == "M4x0.7"
+    assert features.through_hole("h", 0.0, 0.0, 4.5, thread=None).thread is None
+    for bad in ("NOT-A-REAL-THREAD", "M4x0.75", ""):
+        with pytest.raises(GeometryError) as refused:
+            features.through_hole("h", 0.0, 0.0, 4.5, thread=bad)
+        said = str(refused.value)
+        assert "h: no record for thread size" in said, said
+        # The structured remedy names the input, so a caller need not read the sentence.
+        (remedy,) = refused.value.remedies
+        assert remedy.subject == "the thread of h"
+        assert remedy.action == "replace"
+        assert "ISO 261" in remedy.source
+
+
+@pytest.mark.parametrize(
+    ("document", "where"),
+    [
+        ("standoff.spec.yaml", ("element_params", "thread")),
+        ("enclosure_lid.spec.yaml", ("element_params", "holes", 0, "thread")),
+    ],
+)
+def test_the_front_door_refuses_a_bad_thread_wherever_it_sits(
+    document: str, where: tuple[object, ...]
+) -> None:
+    """Through `build_spec`: a standoff's own thread, and a hole's inside a list."""
+    import copy
+
+    source = yaml.safe_load(next(_REPO.joinpath("examples").rglob(document)).read_text("utf-8"))
+
+    def put(value: str) -> dict:
+        out = copy.deepcopy(source)
+        node = out
+        for key in where[:-1]:
+            node = node[key]
+        node[where[-1]] = value
+        return out
+
+    # A real designation builds, and the thread survives into the published feature.
+    built = build_spec(parse_spec(put("M3")))
+    assert "M3" in [feature.thread for feature in built.features]
+    with pytest.raises(GeometryError, match="no record for thread size"):
+        build_spec(parse_spec(put("NOT-A-REAL-THREAD")))

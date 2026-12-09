@@ -2290,6 +2290,23 @@ real fine thread in ISO 261; this table just does not carry it. It now says what
 holds — "this table carries M4 at its ISO 261 coarse pitch 0.7 mm… and no other M4 pitch" —
 and claims nothing about the pitch asked for. A refusal is a claim like any other.
 
+### The other half: the thread is published, so it is checked
+
+Resolving the spelling fixed the lookup, not the hole in the contract — a standoff could
+still declare `thread: NOT-A-REAL-THREAD` and nothing would object. The deciding fact is
+that `geometry.py` serializes `thread` beside the hole's diameter in the feature an agent
+reads over MCP. A designation naming no thread is therefore a wrong answer carried to a
+consumer, which is the one thing this library is built not to do, and its siblings were
+already held to exactly that standard.
+
+`Cut.__post_init__` now resolves any thread it is given, which is the single choke point:
+every tapped feature in the library arrives through `features.through_hole` and its
+neighbours, so a standoff's own thread and a hole's thread nested in a list are both covered
+by one check, and both refusals name the feature's tag and carry a `Remedy` whose subject is
+`the thread of <tag>`. Every thread designation in the repository — eleven distinct ones
+across `src/`, `tests/` and `examples/` — resolves, so the check landed without changing a
+single existing result.
+
 Deliberately not changed: `M10X1.5` with a capital X is still refused. The anchor here is
 the pitch-omission rule, and a case-folding rule is a separate question with its own
 evidence; widening a lookup on a hunch is how a table starts accepting things nobody checked.

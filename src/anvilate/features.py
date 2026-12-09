@@ -53,6 +53,33 @@ def _refuse(message: str, *, subject: str) -> GeometryError:
     )
 
 
+def _a_known_thread(thread: str, tag: str) -> None:
+    """Refuse a thread designation the bundled table cannot resolve.
+
+    A tapped hole's thread is not a note: :mod:`anvilate.geometry` publishes it beside the
+    hole's diameter in the feature an agent reads, so a designation naming no thread is a
+    wrong answer carried to a consumer. Its sibling designations are already held to their
+    tables -- a pipe run's ``NPS 2 SCH 40`` and a bearing's ``6204`` are both refused when no
+    bundled record matches them -- and a thread was the one that was not, which is how
+    `standoff.spec.yaml` came to carry a designation the table could not find.
+
+    The table resolves a coarse pitch written either way, so ``M4`` and ``M4x0.7`` both pass.
+    """
+    from .standards.threads import UnknownThreadSizeError, default_thread_table
+
+    try:
+        default_thread_table().get(thread)
+    except UnknownThreadSizeError as unknown:
+        # `args[0]` rather than `str`: a KeyError's `str` is its argument repr'd, so the
+        # message would arrive wrapped in quotes inside the sentence.
+        raise GeometryError(
+            f"{tag}: {unknown.args[0]}",
+            action="replace",
+            subject=f"the thread of {tag}",
+            source="a metric thread designation in the bundled ISO 261 / ISO 724 table",
+        ) from None
+
+
 @dataclass(frozen=True)
 class Host:
     """The planar slab a feature is cut into: a face, its frame, its extent and its depth.
@@ -99,6 +126,8 @@ class Cut:
             _finite(getattr(self, name), name, self.tag)
         for name, value in self.extra.items():
             _finite(value, name, self.tag)
+        if self.thread is not None:
+            _a_known_thread(self.thread, self.tag)
 
     @property
     def radius(self) -> float:
