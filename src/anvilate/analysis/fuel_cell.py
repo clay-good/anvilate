@@ -109,11 +109,17 @@ def thermodynamic_efficiency(
         )
     if dg > 0 or dh > 0:
         raise _fuel_cell_refusal(
-            "ΔG and ΔH must be negative (a spontaneous, exothermic reaction)",
+            "ΔG and ΔH are not positive for a spontaneous, exothermic reaction; a positive "
+            "ΔG is not spontaneous and a positive ΔH is endothermic. ΔG = 0 is equilibrium "
+            "and gives η = 0, which is an answer rather than a refusal",
             subject="gibbs_free_energy_change and enthalpy_change",
             source=_THERMO_SOURCE,
         )
-    return dg / dh
+    # `+ 0.0` so equilibrium reports 0.0 and not -0.0. ΔG = 0 over a negative ΔH is a
+    # negative zero in IEEE 754, and this is published as a dimensionless efficiency: a
+    # reader who sees "-0.0" on a report reads a sign into a quantity that has none, and the
+    # message above now says this case is an answer, so the answer has to be spelled right.
+    return dg / dh + 0.0
 
 
 def voltage_efficiency(*, cell_voltage: Quantity, reversible_voltage: Quantity) -> float:

@@ -36178,6 +36178,26 @@ def test_fuel_cell_reversible_voltage_thermodynamic_and_voltage_efficiency():
     with pytest.raises(ValueError, match="gibbs_free_energy_change must be a"):
         reversible_cell_voltage(gibbs_free_energy_change=_q("-237 kJ"), electrons_transferred=2)
 
+    # Equilibrium: ΔG = 0 is the one value the old refusal claimed to forbid and did not.
+    # Its message said ΔG "must be negative", the guard refused only ΔG > 0, and 0 over a
+    # negative ΔH is a NEGATIVE zero in IEEE 754 -- so a dimensionless efficiency published
+    # as 0 to 1 came back as -0.0 under a sentence saying that case could not arise. The
+    # answer is right and the spelling now matches it: no useful work is available at
+    # equilibrium, which is an answer rather than a refusal.
+    import math
+
+    equilibrium = thermodynamic_efficiency(
+        gibbs_free_energy_change=_q("0 kJ/mol"), enthalpy_change=_q("-286 kJ/mol")
+    )
+    assert equilibrium == 0.0
+    assert math.copysign(1.0, equilibrium) == 1.0, "a thermodynamic efficiency of -0.0"
+    # And either one positive is still refused, in the words the guard enforces.
+    for pair in (("237 kJ/mol", "-286 kJ/mol"), ("-237 kJ/mol", "286 kJ/mol")):
+        with pytest.raises(ValueError, match="are not positive for a spontaneous"):
+            thermodynamic_efficiency(
+                gibbs_free_energy_change=_q(pair[0]), enthalpy_change=_q(pair[1])
+            )
+
 
 def test_vapor_liquid_equilibrium_raoult_relative_volatility_and_vapor_composition():
     from anvilate.analysis import (

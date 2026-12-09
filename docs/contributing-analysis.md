@@ -2052,6 +2052,38 @@ suite had ever made it. A claim resting on a guard the tests never fire is a cla
 code nobody has run; a train whose second stage hangs on shafts the input does not reach now
 fires it by name.
 
+## A refusal's message is a bound, and the guard has to enforce it
+
+About half this library's raise sites have never fired in the suite, and writing a test for
+each would be a long way round. The shorter way is the reading that has worked all week: a
+refusal's message states a bound, so ask whether its guard enforces that bound. A message
+claiming the endpoint is excluded over a guard that admits it is a false statement about
+behaviour, and no test that merely checks the refusal fires can see it -- the refusal does
+fire, for every value except the one the sentence is wrong about.
+
+`thermodynamic_efficiency` was the case. The message said "ΔG and ΔH must be negative (a
+spontaneous, exothermic reaction)" and the guard refused `dg > 0 or dh > 0`. So ΔG = 0 --
+equilibrium, no work available -- passed, and zero over a negative ΔH is a NEGATIVE zero in
+IEEE 754. A dimensionless efficiency, published as 0 to 1, came back as -0.0 under a
+sentence saying that case could not arise.
+
+The value was right and only the spelling and the sentence were wrong, which is why the fix
+is both: equilibrium is an answer rather than a refusal, so the message now says what the
+guard enforces and the return adds a zero to shed the sign. Refusing ΔG = 0 instead would
+have been a missing answer where a correct one exists.
+
+The sweep over all raise sites finds two guards of this shape. The second is reconciled
+rather than fixed: `axial_force is the design compression N_Ed and is positive in
+compression` states a sign convention, and a §6.3.3 member in pure bending has N_Ed = 0 and
+a utilisation of 0, so the sentence is true of the guard.
+
+Two classes of guard look like the defect and are not, and both are read out of the sweep by
+structure rather than listed as exceptions: one that handles zero in another clause of the
+same test (`x < 0 or (x == 0 and not allow_zero)`), and a compound guard whose message names
+which parameters may be zero ("must be positive and bearing_length non-negative"). Without
+the second rule the sweep reported twenty-four guards, twenty-two of them correct and
+precisely worded.
+
 ## One reader, two branches, two vocabularies
 
 Reading the study document's variable list for the sweep above, the two branches do not
