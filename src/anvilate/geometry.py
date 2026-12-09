@@ -14,7 +14,8 @@ from __future__ import annotations
 import base64
 import json
 import re
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterator, Mapping, Sequence
+from contextlib import contextmanager
 from dataclasses import dataclass
 from hashlib import sha256
 from itertools import combinations
@@ -1109,6 +1110,37 @@ def _interference_scorecard(
     return Scorecard(entries=entries)
 
 
+@contextmanager
+def _kernel_printers_off(message: Any) -> Iterator[None]:
+    """OCCT's process-global printers removed for the duration, then put back.
+
+    The kernel writes its parser diagnostics through those printers, which go to the C++
+    side of file descriptor 1 -- not to the caller's `sys.stdout`, so no Python-level
+    redirect reaches them. A STEP file that is truncated or is not STEP at all makes it
+    print 133 bytes of ANSI-coloured complaint onto the descriptor an MCP server speaks
+    JSON-RPC on, and onto the one a `--format json` run is piped from, while stderr stays
+    empty. A valid file prints nothing, which is why only a malformed one shows it.
+
+    `detect_step_interfaces` has done this since the JSON case was found. It belongs here
+    instead: all three readers of a STEP file -- interface detection, integrity
+    verification, and the context reader behind the `read_cad_file` MCP tool -- come through
+    `_read_step_geometry`, and only the first was protected.
+
+    Caller holds `_STEP_IO_LOCK`: the printers are process-global, so two threads reading at
+    once must not take each other's away. The lock is not reentrant, so nothing that already
+    holds it may call this.
+    """
+    messenger = message.DefaultMessenger_s()
+    printers = list(messenger.Printers())
+    for printer in printers:
+        messenger.RemovePrinter(printer)
+    try:
+        yield
+    finally:
+        for printer in printers:
+            messenger.AddPrinter(printer)
+
+
 def _read_step_geometry(path: Path) -> Any:
     """The geometry a STEP file carries, read without its assembly and product structure.
 
@@ -1123,12 +1155,15 @@ def _read_step_geometry(path: Path) -> Any:
     from build123d import Compound
     from OCP.BRep import BRep_Builder  # type: ignore[import-untyped]
     from OCP.IFSelect import IFSelect_RetDone  # type: ignore[import-untyped]
+    from OCP.Message import Message  # type: ignore[import-untyped]
     from OCP.STEPControl import STEPControl_Reader  # type: ignore[import-untyped]
     from OCP.TopAbs import TopAbs_COMPOUND  # type: ignore[import-untyped]
     from OCP.TopoDS import TopoDS_Compound  # type: ignore[import-untyped]
 
-    reader = STEPControl_Reader()
-    if reader.ReadFile(str(path)) != IFSelect_RetDone:
+    with _STEP_IO_LOCK, _kernel_printers_off(Message):
+        reader = STEPControl_Reader()
+        status = reader.ReadFile(str(path))
+    if status != IFSelect_RetDone:
         raise _ExchangeGeometryError(
             f"could not import STEP file {path}: the reader rejected it",
             action="replace",
@@ -1164,7 +1199,6 @@ def detect_step_interfaces(path: Path) -> StepInterfaceCandidates:
     """
     try:
         from build123d import Location
-        from OCP.Message import Message  # type: ignore[import-untyped]
     except ImportError as failure:  # pragma: no cover - guarded by the geometry extra
         raise GeometryUnavailable(
             f"STEP interface detection needs the optional dependency; {install_remedy('geometry')}",
@@ -1187,19 +1221,9 @@ def detect_step_interfaces(path: Path) -> StepInterfaceCandidates:
             source="an ISO 10303-21 STEP file with its required header",
         )
     try:
-        # OCCT writes parser diagnostics through process-global printers, bypassing the
-        # caller's stdout stream. Remove them only while this locked import runs so JSON
-        # output remains JSON even for a malformed exchange file, then restore them.
-        with _STEP_IO_LOCK:
-            messenger = Message.DefaultMessenger_s()
-            printers = list(messenger.Printers())
-            for printer in printers:
-                messenger.RemovePrinter(printer)
-            try:
-                shape = _read_step_geometry(path)
-            finally:
-                for printer in printers:
-                    messenger.AddPrinter(printer)
+        # The printers are taken away inside `_read_step_geometry`, so every reader of a
+        # STEP file gets what this call site used to arrange for itself.
+        shape = _read_step_geometry(path)
     except GeometryError:
         raise  # already says which file and why
     except Exception as failure:

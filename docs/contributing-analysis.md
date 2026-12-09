@@ -2257,6 +2257,46 @@ Four of this gate's own drafts were wrong, and every one failed toward passing:
   everything, and the kind-coverage floor read its expected set back out of the ladder it was
   checking — a census regenerating its own answer. The kinds are written out now.
 
+## The kernel writes where the protocol speaks
+
+The CAD kernel writes its parser diagnostics through OCCT's process-global printers, which
+go to the C++ side of file descriptor 1 — not to the caller's `sys.stdout`, so no
+Python-level redirect reaches them. A STEP file that is truncated, or is not STEP at all,
+makes it print 133 bytes of ANSI-coloured complaint there:
+
+```text
+**** ERR StepFile : Undefined Parsing: Line 4: Incorrect syntax ... ****
+```
+
+That descriptor is the one `serve_stdio` writes JSON-RPC on. So a user who pointed an agent
+at a broken CAD file — a half-finished export, an interrupted download, a `.step` that is
+really something else — did not get the refusal and the working session this tool is careful
+to give them. They got a protocol stream with the kernel's complaint spliced in where a
+message belongs, and the session ended there. A valid file prints nothing, which is why a
+suite that reads sound files never saw it.
+
+**The library already knew.** `detect_step_interfaces` has taken the printers away for its
+own call since the JSON case was found, under the STEP lock, with a comment saying exactly
+why. It was one of three readers. Interface detection, integrity verification, and the
+context reader behind the `read_cad_file` MCP tool all go through `_read_step_geometry`, and
+only the first was covered — so the finding is not about OCCT, it is one call site solving a
+problem its siblings also had. The guard now lives in `_read_step_geometry`, which is where
+all three meet, and the call site that used to arrange it for itself no longer needs to.
+
+The gate runs the real stdio transport in a subprocess, because an in-process test cannot
+tell a redirected descriptor from a working one. Its first test proves the hazard instead of
+assuming it: it runs the kernel's reader with the printers in place and requires bytes on
+descriptor 1. If OCCT ever stops printing, or starts printing to stderr like a well-behaved
+library, that test fails and says the rest of the file proves nothing.
+
+Worth noting what the fix does NOT do. The lock is not reentrant, so nothing already holding
+it may call the reader; the three call sites are sequential, not nested, and the docstring
+says so. And an earlier draft of this fix protected the stream at the other end, in
+`serve_stdio`, by handing the protocol a private descriptor. That works, and it guards
+against any library's stray writes — but it is a second mechanism for a job the library had
+already chosen a mechanism for, and it leaves the CLI and library callers exposed. Fixing
+the reader fixes every caller.
+
 ## One keystroke, and a force is reported as a moment
 
 `csv.DictReader` files everything past the header under its restkey and leaves a short row's
