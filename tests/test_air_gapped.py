@@ -387,3 +387,33 @@ def test_every_test_runs_offline_unless_the_scheduled_job_says_otherwise() -> No
         server.listen(1)
         with socket.create_connection(server.getsockname(), timeout=1):
             pass
+
+
+def test_no_declared_dependency_is_a_direct_reference_to_a_checkout():
+    """Every requirement names a distribution and a version range, never a URL.
+
+    A direct reference (`name @ git+https://...`) installs whatever that ref points at
+    today. For a library whose answer is a screening verdict that is a worse problem than a
+    missing feature: two installs of the same version can hold different code, and nothing
+    in the wheel says which. It is also the shape the topology-seed evaluation of 2026-12-09
+    declined -- the two libraries that task named are git-only, which is most of why no
+    extra was added (`docs/research/2026-12-09-topology-seed-libraries.md`).
+
+    PyPI rejects a direct reference in uploaded metadata, so this is not only a policy: a
+    requirement written that way would make the project unpublishable, and the gate that
+    builds the wheel offline would not notice, because building it is fine.
+    """
+    project = tomllib.loads((_REPO / "pyproject.toml").read_text(encoding="utf-8"))["project"]
+    groups = {"dependencies": project["dependencies"], **project["optional-dependencies"]}
+    for group, requirements in groups.items():
+        for entry in requirements:
+            assert "@" not in entry, (group, entry)
+            assert "://" not in entry, (group, entry)
+            # And a requirement is a name with a specifier, not a path or an archive.
+            assert not entry.startswith((".", "/", "file:")), (group, entry)
+            assert not entry.endswith((".whl", ".tar.gz", ".zip")), (group, entry)
+    # The evaluation's own conclusion, pinned where a future extra would have to meet it.
+    assert "topology" not in project["optional-dependencies"], (
+        "a topology extra exists; docs/research/2026-12-09-topology-seed-libraries.md says "
+        "why there was none, and either it is now wrong or this is the wrong way in"
+    )

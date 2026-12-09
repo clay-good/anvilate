@@ -77,7 +77,25 @@ independent and optional.
 
 ## 3. Topology seeds (optional)
 
-- [ ] 3.1 Evaluate dl4to4ocp (MIT) and DL4TO (Apache-2.0) as an optional extra on
+- [x] 3.1 Evaluate dl4to4ocp (MIT) and DL4TO (Apache-2.0) as an optional extra on
       build123d solids; record the license review
+      (evaluated 2026-12-09, recorded in `docs/research/2026-12-09-topology-seed-libraries.md`
+      and in design.md's table. NO EXTRA IS ADDED, and the licence review is not what
+      decided it: all three candidates are permissive and compatible, and each fails on its
+      install metadata instead. DL4TO is not a release -- version 0.0.1, no tags, git-only,
+      unpinned torch, and a requirements.txt that is a conda environment export. dl4to4ocp
+      declares `requires-python = ">=3.14,<3.15"`, one minor version against this library's
+      >=3.11 and a CI that runs 3.11 and 3.14, and it vendors DL4TO rather than depending
+      on it. PyTopo3D is the one real release -- on PyPI, MIT, py3-none-any, no PyTorch --
+      and it requires pypardiso, which requires mkl, which publishes NO arm64 wheel in any
+      version and no macOS wheel since 2023.2.2, so the graph has no solution on this
+      project's own development platform. Read from the PyPI metadata of pytopo3d,
+      pypardiso and mkl on 2026-12-09; an install was not attempted. What would change the
+      answer is listed in the note, and the first item is one line in PyTopo3D's own
+      pyproject.toml.)
 - [ ] 3.2 Seed output: density field, picture, labeled mesh; export refusal as a part
+      (waits on 3.1 finding a library that installs. Not blocked on design: design.md
+      already settles that turning a density field into a B-rep is an open research
+      problem, so a seed is never a part, and that holds whatever produces the field)
 - [ ] 3.3 A docs page: what a seed is, and why it is not a part
+      (waits on 3.2. The research note written for 3.1 is the evaluation, not this page)

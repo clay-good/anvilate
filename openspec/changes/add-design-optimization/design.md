@@ -27,13 +27,18 @@ https://github.com/optuna/optuna/blob/master/docs/source/faq.rst
 
 ## Topology optimization
 
-| Tool | License | Note |
-| --- | --- | --- |
-| dl4to4ocp | MIT | Runs DL4TO on CadQuery/build123d solids: the closest fit to this stack |
-| DL4TO | Apache-2.0 | PyTorch SIMP on structured grids |
-| PyTopo3D | MIT | SIMP, marching-cubes STL output |
-| beso (CalculiX) | LGPL-3.0 | Needs FreeCAD; not used |
-| JAX-FEM | GPL-3.0 | Not usable in MIT code |
+Evaluated 2026-12-09 (task 3.1); the full review is in
+`docs/research/2026-12-09-topology-seed-libraries.md`. **No extra is added.** Every licence
+here is compatible; what rules each one out is its install metadata, which a licence review
+does not look at.
+
+| Tool | License | On PyPI | Note |
+| --- | --- | --- | --- |
+| dl4to4ocp | MIT | No | Runs DL4TO on CadQuery/build123d solids, so the closest fit by SHAPE. `requires-python = ">=3.14,<3.15"`, one minor version against this library's `>=3.11`; vendors DL4TO rather than depending on it, and takes `sdftoolbox` from a git URL |
+| DL4TO | Apache-2.0 | No | PyTorch SIMP on structured grids. `version = 0.0.1`, no tags, git-only install, unpinned `torch`, and a `requirements.txt` that is a conda environment export |
+| PyTopo3D | MIT | Yes, 0.3.0 | SIMP, marching-cubes STL output, `py3-none-any`, no PyTorch: the one real release. Requires `pypardiso`, which requires `mkl`, which publishes no arm64 wheel in any version and no macOS wheel since 2023.2.2 -- so the graph has no solution on this project's own platform. Its README treats PyPardiso as optional at runtime; the declared dependency is not |
+| beso (CalculiX) | LGPL-3.0 | -- | Needs FreeCAD; not used |
+| JAX-FEM | GPL-3.0 | -- | Not usable in MIT code |
 
 Turning a density field into a B-rep is an open research problem (skeleton fitting,
 B-spline lofting, voxel-to-frame reconstruction), and nTop treats manual reconstruction as
