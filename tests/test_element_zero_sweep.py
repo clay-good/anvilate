@@ -360,5 +360,5 @@ def test_every_element_in_the_corpus_survives_pickling_and_stays_read_only():
     for element in elements:
         assert pickle.loads(pickle.dumps(element)) == element, type(element).__name__
     copied = pickle.loads(pickle.dumps(MappingProxyType({"a": 1})))
-    with pytest.raises(TypeError):
+    with pytest.raises(TypeError, match="object does not support item assignment"):
         copied["a"] = 2  # type: ignore[index]

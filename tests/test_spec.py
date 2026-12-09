@@ -398,7 +398,7 @@ def test_unknown_component_rejected():
 def test_default_requires_rationale():
     ok = Provenanced.default(2.0, rationale="standard screening default; edit to override")
     assert ok.origin is Origin.DEFAULT
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="a defaulted value must carry a"):
         Provenanced(value=2.0, origin=Origin.DEFAULT)  # no rationale
 
 
@@ -412,7 +412,7 @@ def test_a_bare_value_is_refused_by_naming_what_to_write():
     `compile_spec` surface alike. The refusal now names the shape to write, the origins
     that are legal, and the one that needs a rationale besides.
     """
-    with pytest.raises(ValidationError) as refused:
+    with pytest.raises(ValidationError, match="It is not filled in for") as refused:
         DesignSpec(
             name="bracket",
             description="A bracket.",
@@ -434,7 +434,7 @@ def test_a_bare_value_is_not_quietly_taken_as_user_stated():
     """The other half. Coercing `SI` to `user_stated` would make the document parse and
     would record an origin nobody claimed — the one thing this wrapper exists to prevent."""
     for candidate in ("SI", 2.0, 0, None, ["SI"], UnitSystem.SI):
-        with pytest.raises(ValidationError):
+        with pytest.raises(ValidationError, match="It is not filled in for"):
             Provenanced[UnitSystem].model_validate(candidate)
     # A mapping and an existing instance both still pass straight through.
     assert Provenanced[float].model_validate({"value": 2.0, "origin": "user_stated"}).value == 2.0
@@ -468,7 +468,7 @@ def test_the_cli_page_shows_a_provenanced_value_the_parser_accepts():
     assert loaded.value is UnitSystem.SI
     assert loaded.origin is Origin.USER_STATED
     # And the form the page calls wrong really is refused, so the contrast it draws is real.
-    with pytest.raises(ValidationError):
+    with pytest.raises(ValidationError, match="It is not filled in for"):
         Provenanced[UnitSystem].model_validate("SI")
 
 
@@ -1222,7 +1222,7 @@ def test_dimension_graph_flags_unknown_link_and_duplicates_at_once():
 
 
 def test_chain_requires_at_least_one_link():
-    with pytest.raises(Exception):  # noqa: B017 - pydantic min_length ValidationError
+    with pytest.raises(Exception, match="List should have at least"):  # noqa: B017 - pydantic min_length ValidationError
         DimensionChain(
             name="empty",
             links=[],

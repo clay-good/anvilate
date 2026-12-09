@@ -261,7 +261,7 @@ def test_the_ledger_round_trips_and_groups_by_quantity() -> None:
 
 
 def test_an_entry_refuses_unknown_fields() -> None:
-    with pytest.raises(ValidationError):
+    with pytest.raises(ValidationError, match="Extra inputs are not permitted"):
         _entry("f", MarginKind.CODE_REQUIRED, 1.5, authorty="typo")
 
 

@@ -396,7 +396,7 @@ def test_a_negative_slenderness_is_refused():
 @pytest.mark.parametrize("poison", [float("nan"), float("inf")])
 def test_a_non_finite_slenderness_cannot_reach_the_square_root(poison: float):
     """A NaN slenderness would make Φ² − λ̄² a NaN and `sqrt` would raise or return one."""
-    with pytest.raises((RefusalError, ValueError)):
+    with pytest.raises((RefusalError, ValueError), match="and is then silently dropped by"):
         buckling_reduction_factor(slenderness=poison, curve=EuropeanBucklingCurve.B)
 
 

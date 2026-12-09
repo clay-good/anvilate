@@ -223,11 +223,15 @@ def test_a_grade_reads_the_yield_from_table_3_1_and_matches_a_declared_yield():
 
 def test_the_steel_is_declared_exactly_once():
     declared = {k: v for k, v in _BEAM.items() if k != "yield_strength"}
-    with pytest.raises(ValidationError):  # neither yield_strength nor grade
+    with pytest.raises(
+        ValidationError, match="whose f_y is read at the profile's"
+    ):  # neither yield_strength nor grade
         EurocodeBeam(**declared)
-    with pytest.raises(ValidationError):  # both
+    with pytest.raises(ValidationError, match="whose f_y is read at the profile's"):  # both
         EurocodeBeam(**_BEAM, grade="S355")
-    with pytest.raises(ValidationError):  # a grade the table does not hold
+    with pytest.raises(
+        ValidationError, match="no record for steel grade"
+    ):  # a grade the table does not hold
         EurocodeBeam(**declared, grade="S999")
 
 

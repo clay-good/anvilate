@@ -145,7 +145,7 @@ def test_a_signature_states_a_real_area_a_finite_centroid_and_a_unit_normal():
         FaceSignature(**{**fields, "centroid_mm": (0.0, math.inf, 0.0)})
     with pytest.raises(ValueError, match="a normal is a unit direction"):
         FaceSignature(**fields, normal=(0.0, 0.0, 2.0))
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="Input should be greater than"):
         FaceSignature(**{**fields, "area_mm2": 0.0})
     assert "10 mm" in str(FaceSignature(**fields))
 

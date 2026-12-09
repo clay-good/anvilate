@@ -76,7 +76,7 @@ class _StressField(BaseModel):
 
 def test_dimensional_error_names_field_and_dimensions():
     _StressField(fy=Quantity.parse("50 ksi"))  # ok
-    with pytest.raises(Exception) as exc:
+    with pytest.raises(Exception, match="validation error for _StressField") as exc:
         _StressField(fy=Quantity.parse("75 kip"))  # force where stress expected
     msg = str(exc.value)
     assert "fy" in msg
@@ -701,7 +701,7 @@ def test_the_remedy_the_refusal_names_is_arithmetic_it_can_check(trap):
 
     from anvilate.units import UREG
 
-    with pytest.raises(ValueError) as refusal:
+    with pytest.raises(ValueError, match="so this spelling is refused rather") as refusal:
         Quantity(magnitude=1.0, unit=trap)
     # No $ anchor: pydantic appends its documentation URL to a validator's message.
     stated = _re.search(rf"1 {trap} is ([\d.e+]+) (\S+)", str(refusal.value))
@@ -753,7 +753,7 @@ def test_a_glued_moment_is_refused_naming_the_product_and_the_product_is_a_momen
 def test_a_character_pint_would_drop_is_refused_by_name(text, meant):
     """pint drops what it cannot tokenize without a word, so each of these parsed, wrong."""
     for attempt in (lambda: Quantity.parse(text), lambda: Quantity(magnitude=1.0, unit=text[2:])):
-        with pytest.raises(ValueError) as refused:
+        with pytest.raises(ValueError, match="which is not read as part") as refused:
             attempt()
         assert "would be dropped without a word" in str(refused.value)
         assert meant in str(refused.value)

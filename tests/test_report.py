@@ -1410,7 +1410,7 @@ def test_an_assumption_shows_who_put_it_there():
 def test_a_bare_string_assumption_is_refused_rather_than_tagged_with_a_guess():
     """Defaulting an untagged assumption to "engineer stated" would put a claim about
     provenance into a signed document on nobody's authority."""
-    with pytest.raises(ValidationError):
+    with pytest.raises(ValidationError, match="It is not filled in for"):
         CalculationReport(title="Untagged", assumptions=("no impact factor",))
 
 

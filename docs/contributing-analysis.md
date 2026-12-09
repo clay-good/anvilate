@@ -2205,3 +2205,41 @@ to carry all of it. The universal-beam root radius was the first: a 0.5 mm error
 lesson generalizes to any gate written over a pair: measure both halves before claiming the
 pair, and write down which half is blind, because that is the half a later change will be
 tempted to rely on.
+
+## A refusal test that cannot see which refusal fired
+
+`pytest.raises(ValueError)` passes on any ValueError. This library raises hundreds of them,
+so a bare expectation cannot tell the guard it is about from a different guard, from a typo
+in the test's own setup, or from a refusal added later in the same call. It goes green
+either way, which is the shape of a check that has stopped checking.
+
+An AST census put 304 of the suite's 3,698 refusal expectations in that state -- the rest
+either named their message or named an exception class narrow enough to be its own message.
+Reading 304 call sites to guess each intended message would have been slow and wrong in
+places. What worked instead was asking the suite: one instrumented full run with
+`pytest.raises` wrapped to record, for every unmatched expectation, the message it actually
+caught. Then a codemod inserted a phrase from that message.
+
+The phrase matters more than it looks. "must be positive" appears in hundreds of this
+library's refusals, so a `match=` built from the longest available words can pin nothing.
+The codemod scores candidate phrases on whether they name something -- a word with an
+underscore, which is how this library writes a parameter -- and only then on length, so the
+inserted expectation reads `match="fin_surface_area must be a"` rather than
+`match="must be a"`. 219 sites closed that way; all 5,469 tests in the 47 files they touch
+pass with the new constraints, which is the proof each phrase is the message that site
+really catches.
+
+The 85 that remain are in `docs/api/unmatched-refusal-expectations.txt` as a shrink-only
+ledger. Every one is a loop: a parametrized sweep, a table of bad rows, a zero-sweep over
+every parameter in turn, where the messages differ per iteration and one `match=` cannot
+cover them. Paying such a line off means asserting inside the loop on the message for that
+input, not deleting the loop.
+
+Two things this does **not** catch, worth saying so the gate is not trusted past its range.
+It reads the expectation, so it cannot see an assertion that is merely *weak* rather than
+unfalsifiable -- replacing a measured band with `> 0` leaves the suite green, and only
+mutating the subject finds that. And a census over the suite's own assertions can never
+catch the deletion of one: nothing inside a suite notices a gate that is no longer there.
+The planted-site test beside the ledger is the answer to the narrower version of that
+problem -- it proves the detector still bites on each shape it claims to read, because an
+empty result and a blind detector look identical from the ledger's side.

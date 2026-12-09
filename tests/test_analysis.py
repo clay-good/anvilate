@@ -10533,7 +10533,7 @@ def test_fourbar_time_ratio_and_rocker_swing():
     longer = dict(crank_rocker, input_link=_q("50 mm"))
     assert fourbar_rocker_swing_angle(**longer) > fourbar_rocker_swing_angle(**crank_rocker)
     # A coupler no longer than the crank has no folded toggle, so the input cannot crank.
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="the coupler must be longer than"):
         fourbar_time_ratio(
             ground=_q("100 mm"),
             input_link=_q("120 mm"),
@@ -10541,7 +10541,7 @@ def test_fourbar_time_ratio_and_rocker_swing():
             output_link=_q("110 mm"),
         )
     # A double-rocker has no toggle positions at all.
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="the coupler must be longer than"):
         fourbar_rocker_swing_angle(
             ground=_q("110 mm"),
             input_link=_q("100 mm"),
@@ -13564,7 +13564,7 @@ def test_the_fin_array_resistance_and_its_fin_count_are_each_others_inverse():
         fin_array_thermal_resistance(**{**kw, "fin_count": float("nan")})
     with pytest.raises(ValueError, match="it is undefined"):
         fin_array_thermal_resistance(**{**kw, "fin_count": 0.0, "unfinned_base_area": _q("0 m**2")})
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="fin_surface_area must be a"):
         fin_array_thermal_resistance(**{**kw, "fin_count": 4.0, "fin_surface_area": _q("4 mm")})
 
 
@@ -18063,11 +18063,11 @@ def test_wind_shear_speed():
         shear_exponent=0.0,
     )
     assert flat.to("m/s").magnitude == pytest.approx(6.0, rel=1e-12)
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="reference_height and target_height must be positive"):
         wind_shear_speed(
             reference_speed=_q("6 m/s"), reference_height=_q("0 m"), target_height=_q("80 m")
         )
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="reference_speed must be a"):
         wind_shear_speed(
             reference_speed=_q("6 kg"), reference_height=_q("10 m"), target_height=_q("80 m")
         )
@@ -19519,7 +19519,7 @@ def test_acoustics_permissible_exposure_time_matches_osha_and_niosh_tables():
             exchange_rate=0.0,
             criterion_duration=_q("8 hour"),
         )
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="criterion_duration must be a"):
         permissible_exposure_time(
             sound_level=95.0,
             criterion_level=90.0,
@@ -19560,9 +19560,9 @@ def test_acoustics_noise_dose_fraction():
     assert noise_dose_fraction(
         exposure_time=_q("0 hour"), permissible_time=_q("4 hour")
     ) == pytest.approx(0.0, abs=1e-12)
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="exposure_time must be non-negative"):
         noise_dose_fraction(exposure_time=_q("-1 hour"), permissible_time=_q("4 hour"))
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="permissible_time must be positive"):
         noise_dose_fraction(exposure_time=_q("1 hour"), permissible_time=_q("0 hour"))
 
 
@@ -25274,14 +25274,14 @@ def test_film_boiling_minimum_flux_and_bromley_coefficient():
     assert fat.to("W/(m^2*K)").magnitude == pytest.approx(
         h.to("W/(m^2*K)").magnitude / 2.0, rel=1e-9
     )
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="vapor_density must be less than liquid_density"):
         minimum_film_boiling_heat_flux(
             latent_heat=_q("2.257e6 J/kg"),
             liquid_density=_q("0.5 kg/m^3"),
             vapor_density=_q("0.5956 kg/m^3"),
             surface_tension=_q("0.0589 N/m"),
         )
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="excess_temperature must be positive"):
         film_boiling_coefficient(
             cylinder_diameter=_q("6 mm"), **dict(steam, excess_temperature=_q("-5 K"))
         )
@@ -25481,7 +25481,9 @@ def test_thermoelectric_max_efficiency():
         cold_temperature=_q("300 K"),
         hot_temperature=_q("500 K"),
     ) == pytest.approx(0.0, abs=1e-12)
-    with pytest.raises(ValueError):
+    with pytest.raises(
+        ValueError, match="hot_temperature must exceed cold_temperature to generate power"
+    ):
         thermoelectric_max_efficiency(
             figure_of_merit=_q("0.0025 1/K"),
             cold_temperature=_q("500 K"),
@@ -25839,11 +25841,11 @@ def test_moist_air_specific_volume():
         temperature=_q("313.15 K"), pressure=_q("101325 Pa"), humidity_ratio=0.010
     )
     assert hot.to("m^3/kg").magnitude > v.to("m^3/kg").magnitude
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="humidity_ratio must be non-negative"):
         moist_air_specific_volume(
             temperature=_q("298.15 K"), pressure=_q("101325 Pa"), humidity_ratio=-0.01
         )
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="pressure must be a"):
         moist_air_specific_volume(
             temperature=_q("298.15 K"), pressure=_q("5 kg"), humidity_ratio=0.01
         )
@@ -26463,9 +26465,9 @@ def test_hohmann_phase_angle():
     assert hohmann_phase_angle(
         initial_radius=_q("10000 km"), final_radius=_q("10001 km")
     ) == pytest.approx(0.0, abs=0.02)
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="final_radius must differ from initial_radius"):
         hohmann_phase_angle(initial_radius=_q("7000 km"), final_radius=_q("7000 km"))
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="initial_radius must be a"):
         hohmann_phase_angle(initial_radius=_q("7000 kg"), final_radius=_q("42164 km"))
 
 
@@ -26587,11 +26589,11 @@ def test_compressor_volumetric_efficiency():
         compressor_volumetric_efficiency(
             clearance_fraction=0.06, pressure_ratio=50.0, polytropic_exponent=1.30
         )
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="clearance_fraction must be in"):
         compressor_volumetric_efficiency(
             clearance_fraction=1.0, pressure_ratio=4.0, polytropic_exponent=1.30
         )
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="pressure_ratio must be at least"):
         compressor_volumetric_efficiency(
             clearance_fraction=0.06, pressure_ratio=0.5, polytropic_exponent=1.30
         )
@@ -29320,9 +29322,9 @@ def test_pump_temperature_rise():
     assert pump_temperature_rise(
         head=_q("50 m"), efficiency=0.75, specific_heat=_q("2093 J/(kg*K)")
     ).to("K").magnitude == pytest.approx(2 * normal.to("K").magnitude, rel=1e-12)
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="efficiency must be in"):
         pump_temperature_rise(head=_q("50 m"), efficiency=0.0, specific_heat=water)
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="head must be a"):
         pump_temperature_rise(head=_q("50 kg"), efficiency=0.75, specific_heat=water)
 
 
@@ -29612,14 +29614,14 @@ def test_orifice_permanent_pressure_loss():
         pipe_diameter=_q("100 mm"),
     )
     assert doubled.to("kPa").magnitude == pytest.approx(2 * loss.to("kPa").magnitude, rel=1e-12)
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="throat_diameter must be smaller than pipe_diameter"):
         orifice_permanent_pressure_loss(
             pressure_drop=_q("50 kPa"),
             discharge_coefficient=0.61,
             throat_diameter=_q("120 mm"),
             pipe_diameter=_q("100 mm"),
         )
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="discharge_coefficient must be in"):
         orifice_permanent_pressure_loss(
             pressure_drop=_q("50 kPa"),
             discharge_coefficient=1.5,
@@ -33035,9 +33037,9 @@ def test_coaxial_characteristic_impedance():
     assert reflection_coefficient(
         load_impedance=_q("50 ohm"), characteristic_impedance=air
     ) == pytest.approx(0.0, abs=1e-3)
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="outer_radius must exceed inner_radius"):
         coaxial_characteristic_impedance(inner_radius=_q("2 mm"), outer_radius=_q("1 mm"))
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="relative_permittivity must be at least"):
         coaxial_characteristic_impedance(
             inner_radius=_q("1 mm"), outer_radius=_q("2 mm"), relative_permittivity=0.5
         )
@@ -37350,7 +37352,7 @@ def test_universal_joint_refusals_carry_structured_remedies(function_name, kwarg
     from anvilate import analysis
     from anvilate.refusal import RefusalError
 
-    with pytest.raises(ValueError) as refused:
+    with pytest.raises(ValueError, match="shaft_angle must be in") as refused:
         getattr(analysis, function_name)(**kwargs)
 
     assert isinstance(refused.value, RefusalError)
@@ -38724,9 +38726,9 @@ def test_turbulent_boundary_layer_thickness_skin_friction_and_drag():
     # It grows as x^0.8, so doubling x thickens it by 2^0.8 = 1.741 (laminar would be 2^0.5).
     far = turbulent_boundary_layer_thickness(distance=_q("4 m"), **kwargs)
     assert far.to("m").magnitude / delta.to("m").magnitude == pytest.approx(2.0**0.8, rel=1e-12)
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="distance must be positive"):
         turbulent_skin_friction_coefficient(distance=_q("-1 m"), **kwargs)
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="distance must be a"):
         turbulent_boundary_layer_thickness(
             distance=_q("5 kg"),
             freestream_velocity=_q("20 m/s"),
@@ -38889,9 +38891,9 @@ def test_lapse_rate_pressure_matches_the_isa_table():
         < lapse_rate_pressure(altitude=_q("5000 m"), **isa).to("Pa").magnitude
     )
     # Above T0/L the model's temperature would pass absolute zero.
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="where the lapse-rate model reaches absolute"):
         lapse_rate_pressure(altitude=_q("50000 m"), **isa)
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="lapse_rate must be positive"):
         lapse_rate_pressure(altitude=_q("5000 m"), lapse_rate=_q("-0.001 K/m"), **isa)
 
 
@@ -39804,9 +39806,9 @@ def test_radioactivity_specific_activity():
     assert half.to("Bq/g").magnitude == pytest.approx(2 * co60.to("Bq/g").magnitude, rel=1e-9)
     heavy = specific_activity(half_life=_q("5.2714 year"), molar_mass=_q("119.8676 g/mol"))
     assert heavy.to("Bq/g").magnitude == pytest.approx(co60.to("Bq/g").magnitude / 2, rel=1e-9)
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="half_life must be positive"):
         specific_activity(half_life=_q("0 year"), molar_mass=_q("59.9338 g/mol"))
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="molar_mass must be a"):
         specific_activity(half_life=_q("5.2714 year"), molar_mass=_q("59.9338 g"))
 
 
@@ -41965,11 +41967,11 @@ def test_alfven_speed_against_the_magnetic_pressure_that_drives_it():
     assert (
         alfven_speed(magnetic_flux_density=_q("0 T"), mass_density=rho).to("m/s").magnitude == 0.0
     )
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="mass_density must be positive"):
         alfven_speed(
             magnetic_flux_density=_q("5 T"), mass_density=Quantity(magnitude=0.0, unit="kg/m**3")
         )
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="magnetic_flux_density must be a"):
         alfven_speed(magnetic_flux_density=_q("5 kg"), mass_density=rho)
 
 
@@ -42003,9 +42005,9 @@ def test_condensation_tube_bank_coefficient_row_penalty():
         assert value < previous
         previous = value
 
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="tube_rows must be at least"):
         condensation_tube_bank_coefficient(single_tube_coefficient=h_1, tube_rows=0.5)
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="single_tube_coefficient must be a"):
         condensation_tube_bank_coefficient(single_tube_coefficient=_q("9000 W"), tube_rows=4)
 
 
@@ -42046,11 +42048,11 @@ def test_declining_balance_depreciation_front_loads_and_totals_the_depreciable_b
     assert single == pytest.approx(10_000.0, rel=1e-12)
     assert single < one_fifty < charges[0]
 
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="period must be a positive"):
         declining_balance_depreciation(**asset, period=0)
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="writes the asset off entirely in"):
         declining_balance_depreciation(**asset, period=1, factor=6.0)
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="salvage_value must not exceed initial_cost"):
         declining_balance_depreciation(
             initial_cost=1_000.0, salvage_value=2_000.0, useful_life=5.0, period=1
         )
@@ -42143,15 +42145,15 @@ def test_wet_bulb_temperature_and_the_evaporative_cooler_it_feeds():
     assert 30.0 - wb_c(30.0, 0.50) == pytest.approx(7.7032, rel=1e-4)
     assert 30.0 - wb_c(30.0, 0.90) == pytest.approx(1.3804, rel=1e-4)
 
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="relative_humidity must be a fraction in"):
         wet_bulb_temperature(
             dry_bulb_temperature=Quantity(magnitude=303.15, unit="K"), relative_humidity=0.0
         )
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="relative_humidity must be a fraction in"):
         wet_bulb_temperature(
             dry_bulb_temperature=Quantity(magnitude=303.15, unit="K"), relative_humidity=1.5
         )
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="dry_bulb_temperature must be a"):
         wet_bulb_temperature(dry_bulb_temperature=_q("5 m"), relative_humidity=0.5)
 
     # Cold AND dry is the corner Stull's paper excludes: the fit returns a wet bulb ABOVE the dry
@@ -42223,9 +42225,9 @@ def test_petroff_friction_coefficient_against_the_torque_and_sommerfeld_it_reduc
         f / 2.0, rel=1e-12
     )
 
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="and unit_load must be positive"):
         petroff_friction_coefficient(**bearing, unit_load=_q("0 MPa"))
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="speed must be a"):
         petroff_friction_coefficient(**{**bearing, "speed": _q("1800 N")}, unit_load=unit_load)
 
 
@@ -42290,7 +42292,7 @@ def test_helical_face_contact_ratio_is_the_overlap_a_spur_gear_cannot_have():
         < 1.0
     )
 
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="face_width must be positive"):
         helical_face_contact_ratio(
             face_width=_q("0 mm"), normal_module=_q("3 mm"), helix_angle=20.0
         )
@@ -42347,11 +42349,11 @@ def test_junction_peak_electric_field_integrates_back_to_the_built_in_potential(
     )
     assert biased_field.to("MV/m").magnitude > 5.0 * field.to("MV/m").magnitude
 
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="built_in_potential must be positive"):
         junction_peak_electric_field(
             built_in_potential=Quantity(magnitude=0.0, unit="V"), depletion_width=width
         )
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="depletion_width must be a"):
         junction_peak_electric_field(built_in_potential=v_bi, depletion_width=_q("5 kg"))
 
 
@@ -42392,7 +42394,7 @@ def test_ittc_friction_coefficient_sits_above_the_flat_plate_line():
         previous = value
     assert ittc_friction_coefficient(reynolds_number=1e7) == pytest.approx(0.0030, rel=1e-9)
 
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="reynolds_number must be at least"):
         ittc_friction_coefficient(reynolds_number=100.0)
 
     # The old guard sat at Re = 100 -- right on the correlation's pole, where log10(Re) - 2
@@ -42450,13 +42452,13 @@ def test_specific_detectivity_normalises_out_the_area_and_bandwidth():
         2.0 * d_star.to("cm*Hz**0.5/W").magnitude, rel=1e-12
     )
 
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="noise_equivalent_power must be positive"):
         specific_detectivity(
             noise_equivalent_power=Quantity(magnitude=0.0, unit="W"),
             active_area=_q("1 mm**2"),
             bandwidth=_q("1 Hz"),
         )
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="active_area must be a"):
         specific_detectivity(
             noise_equivalent_power=nep, active_area=_q("1 mm"), bandwidth=_q("1 Hz")
         )
@@ -42515,9 +42517,9 @@ def test_fiber_volume_fraction_from_weight_fraction_closes_the_data_sheet_gap():
         fiber_volume_fraction_from_weight_fraction(fiber_weight_fraction=1.0, **carbon_epoxy) == 1.0
     )
 
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="fiber_weight_fraction must lie in"):
         fiber_volume_fraction_from_weight_fraction(fiber_weight_fraction=1.2, **carbon_epoxy)
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="fiber_density must be a"):
         fiber_volume_fraction_from_weight_fraction(
             fiber_weight_fraction=0.5,
             fiber_density=_q("1800 kg"),
@@ -42571,9 +42573,9 @@ def test_eyring_reverberation_time_where_sabine_breaks_down():
         assert value < previous
         previous = value
 
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="average_absorption_coefficient must lie in"):
         eyring_reverberation_time(**room, average_absorption_coefficient=1.0)
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="average_absorption_coefficient must lie in"):
         eyring_reverberation_time(**room, average_absorption_coefficient=0.0)
 
 
@@ -42642,7 +42644,7 @@ def test_turbulent_displacement_and_momentum_thickness_close_the_regime():
         "m"
     ).magnitude == pytest.approx(2.0**0.8, rel=1e-12)
 
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="distance must be positive"):
         turbulent_momentum_thickness(**{**flow, "distance": _q("0 m")})
 
 
@@ -42707,14 +42709,14 @@ def test_film_boiling_total_coefficient_adds_the_radiation_its_sibling_omits():
         pytest.approx(1.6346, rel=1e-3)
     )
 
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="K must exceed saturation_temperature"):
         film_boiling_total_coefficient(
             convection_coefficient=h_conv,
             emissivity=0.8,
             surface_temperature=Quantity(magnitude=373.15, unit="K"),
             saturation_temperature=Quantity(magnitude=373.15, unit="K"),
         )
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="emissivity must lie in"):
         film_boiling_total_coefficient(convection_coefficient=h_conv, emissivity=1.5, **surface)
 
 
@@ -42767,7 +42769,7 @@ def test_crack_tip_opening_displacement_equals_the_energy_release_rate_over_yiel
         "m"
     ).magnitude == pytest.approx(ctod.to("m").magnitude / 2.0, rel=1e-12)
 
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="yield_strength must be positive"):
         crack_tip_opening_displacement(**{**field, "yield_strength": _q("0 MPa")})
 
 
@@ -42813,9 +42815,9 @@ def test_modal_dispersion_dwarfs_the_chromatic_mechanism_on_multimode_fiber():
     tighter = modal_dispersion_broadening(core_index=1.48, cladding_index=1.47, length=_q("1 km"))
     assert tighter.to("ns").magnitude == pytest.approx(modal.to("ns").magnitude / 2.0, rel=1e-9)
 
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="must exceed cladding_index"):
         modal_dispersion_broadening(core_index=1.46, cladding_index=1.48, length=_q("1 km"))
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="length must be positive"):
         modal_dispersion_broadening(**fiber, length=_q("0 km"))
 
 
@@ -42906,9 +42908,9 @@ def test_rolling_power_against_the_plastic_work_it_must_supply():
         "kW"
     ).magnitude == pytest.approx(2.0 * power.to("kW").magnitude, rel=1e-12)
 
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="roll_speed must be positive"):
         rolling_power(rolling_force=force, contact_length=contact, roll_speed=_q("0 rpm"))
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="roll_speed must be a"):
         rolling_power(rolling_force=force, contact_length=contact, roll_speed=_q("100 N"))
 
 
@@ -42950,7 +42952,7 @@ def test_single_layer_ar_reflectance_says_how_much_reflection_is_left():
     for index in (1.10, 1.20, 1.30, 1.40, 1.60):
         assert single_layer_ar_reflectance(coating_index=index, substrate_index=1.52) > 0.0
 
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="refractive indices must be positive"):
         single_layer_ar_reflectance(coating_index=0.0, substrate_index=1.52)
 
 
@@ -43000,11 +43002,11 @@ def test_aperture_molecular_conductance_and_the_short_tube_it_bounds():
         aperture_area=Quantity(magnitude=2.0 * area.magnitude, unit="m**2"),
     ).to("L/s").magnitude == pytest.approx(2.0 * aperture.to("L/s").magnitude, rel=1e-12)
 
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="aperture_area must be positive"):
         aperture_molecular_conductance(
             mean_molecular_speed=v_bar, aperture_area=Quantity(magnitude=0.0, unit="m**2")
         )
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="mean_molecular_speed must be a"):
         aperture_molecular_conductance(mean_molecular_speed=_q("5 kg"), aperture_area=area)
 
 
@@ -43045,7 +43047,7 @@ def test_waveguide_tm_impedance_is_the_reciprocal_of_the_te_one():
     assert waveguide_tm_wave_impedance(**near).to("ohm").magnitude < 0.12 * eta_0
 
     # Below cutoff the mode is evanescent and carries no power.
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="GHz must exceed cutoff_frequency"):
         waveguide_tm_wave_impedance(
             operating_frequency=_q("5 GHz"), cutoff_frequency=_q("6.557 GHz")
         )
@@ -43084,13 +43086,13 @@ def test_radar_average_power_duty_cycle_matches_the_two_existing_functions():
     assert solid_state.to("kW").magnitude == pytest.approx(1.0, rel=1e-12)
 
     # Overlapping pulses are not a radar.
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="the pulses would overlap"):
         radar_average_power(
             peak_power=_q("1 MW"),
             pulse_width=_q("1 ms"),
             pulse_repetition_frequency=_q("1 kHz"),
         )
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="peak_power must be a"):
         radar_average_power(peak_power=_q("1 kg"), **pulse)
 
 
@@ -45467,7 +45469,7 @@ def test_the_four_sizing_inverses_refuse_the_sign_their_forward_checks_refuse():
             force=_q("0 kN"), length=_q("200 mm"), allowable_shear=_q("120 MPa")
         )
     # The forward check has always refused what the inverse used to return.
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="leg_size and length must be positive"):
         fillet_weld_throat_stress(force=_q("85 kN"), leg_size=_q("-5 mm"), length=_q("200 mm"))
 
     with pytest.raises(ValueError, match="must be positive to size a fastener"):
@@ -45517,9 +45519,9 @@ def test_the_zero_approach_point_of_the_lmtd_correction_raises_like_its_neighbou
     with pytest.raises(ValueError, match="zero temperature approach"):
         f(80.0, 80.0)
     # The neighbourhood on both sides is unchanged: still a ValueError, still not a crash.
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="these terminal temperatures are unreachable by"):
         f(79.0, 80.0)
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="these terminal temperatures are unreachable by"):
         f(81.0, 80.0)
     # And an ordinary exchanger still returns a correction factor just under 1.
     assert 0.5 < f(120.0, 40.0) <= 1.0

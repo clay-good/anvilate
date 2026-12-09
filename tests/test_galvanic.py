@@ -71,7 +71,7 @@ def test_a_name_the_table_does_not_print_is_refused_with_the_near_ones():
         series_position("Copper 11")
     # And a name near nothing gets no suggestion rather than three wrong ones: at the
     # library default cutoff "aluminium" was answered with Uranium, Magnesium and Indium.
-    with pytest.raises(RefusalError) as refused:
+    with pytest.raises(RefusalError, match="names and a metal screened under") as refused:
         series_position("aluminium")
     assert "did you mean" not in str(refused.value)
     with pytest.raises(RefusalError, match="named by the string"):
@@ -91,7 +91,7 @@ def test_the_anode_is_the_metal_higher_in_the_series():
 
 def test_the_limit_is_the_callers_because_the_standard_states_none():
     """889C says only that closer is more compatible. The number is declared, with a basis."""
-    with pytest.raises(ValidationError):
+    with pytest.raises(ValidationError, match="For further information visit https"):
         GalvanicCouple(
             first="Al alloy 6061-T6",
             second="Copper 110",

@@ -238,7 +238,7 @@ _GOOD_FORCES = {
 
 def test_an_undeclared_method_refuses_naming_both():
     for method in (None, "directional"):
-        with pytest.raises(RefusalError) as refusal:
+        with pytest.raises(RefusalError, match="method must be a FilletWeldMethod") as refusal:
             fillet_weld_utilisations(**{**_GOOD_CHECK, "method": method})
         assert "directional method of 4.5.3.2" in str(refusal.value)
         assert "simplified method of 4.5.3.3" in str(refusal.value)

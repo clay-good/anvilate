@@ -937,7 +937,7 @@ def test_the_docs_page_quotes_the_refusals_the_block_rests_on():
     page = (Path(__file__).parents[1] / "docs" / "drive-trains.md").read_text(encoding="utf-8")
     gears = (_gear("gear 2", 16), Gear(item="gear 3", teeth=48, pitch_diameter=_q("12 in")),
              _gear("gear 4", 16), _gear("gear 5", 72))  # fmt: skip
-    with pytest.raises(RefusalError) as modules:
+    with pytest.raises(RefusalError, match="two gears in mesh are cut") as modules:
         derive_flow(_reducer(gears=gears, reverted=False))
     assert "4.233 mm and 6.35 mm" in page
     for figure in ("4.233 mm", "6.35 mm"):
@@ -948,7 +948,7 @@ def test_the_docs_page_quotes_the_refusals_the_block_rests_on():
     shafts = (DriveShaft(name="input", carries=("gear 2",)),
               DriveShaft(name="countershaft", carries=("gear 3",)),
               DriveShaft(name="output", carries=("gear 4",)))  # fmt: skip
-    with pytest.raises(RefusalError) as angles:
+    with pytest.raises(RefusalError, match="a gear is cut to one") as angles:
         derive_flow(_reducer(shafts=shafts, meshes=angled, reverted=False,
                              gears=(_gear("gear 2", 16), _gear("gear 3", 72),
                                     _gear("gear 4", 16))))  # fmt: skip

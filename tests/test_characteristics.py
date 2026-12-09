@@ -108,7 +108,7 @@ def test_the_register_round_trips_as_json():
     b = number_characteristics(characteristics_of(REV_B), part="P-100", revision="B",
                                previous=saved)  # fmt: skip
     assert b.added == (4, 5)
-    with pytest.raises(TypeError):
+    with pytest.raises(TypeError, match="object does not support item assignment"):
         a.numbering.numbers["x"] = 9  # type: ignore[index]
 
 

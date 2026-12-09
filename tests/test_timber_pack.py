@@ -401,7 +401,7 @@ def test_the_demand_is_a_force_and_a_magnitude():
 
 
 def test_the_edition_is_cited_and_shows_on_the_card():
-    with pytest.raises(ValidationError):
+    with pytest.raises(ValidationError, match="this field must state the NDS"):
         _connection(edition="  ")
     entry = screen_timber_connection(_connection(edition="2024")).entries[0]
     assert "NDS 2024 §12.3" in str(entry.reference)

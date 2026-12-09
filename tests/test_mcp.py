@@ -272,7 +272,7 @@ def test_the_gates_the_surface_inherits_are_declared_on_the_tools_that_need_them
 
 def test_a_definition_cannot_be_edited_after_it_is_approved():
     tool = tool_catalog()[0]
-    with pytest.raises(ValidationError):
+    with pytest.raises(ValidationError, match="For further information visit https"):
         tool.name = "something_else"
 
 
@@ -772,7 +772,7 @@ def test_a_generic_raised_argument_refusal_also_has_a_concrete_typed_remedy():
     from anvilate.mcp import _read_scorecard
     from anvilate.refusal import RefusalError
 
-    with pytest.raises(RefusalError) as caught:
+    with pytest.raises(RefusalError, match="is not in the subject store") as caught:
         _read_scorecard({"subject": "sha256:" + "0" * 64})
 
     assert [str(remedy) for remedy in caught.value.remedies] == [

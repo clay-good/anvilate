@@ -2467,7 +2467,7 @@ def test_a_refusal_never_prints_two_numbers_that_render_the_same():
     assert float(shown.group(1)) > float(shown.group(2)), str(refusal.value)
     assert shown.group(1) != shown.group(2)
 
-    with pytest.raises(ValueError) as capped:
+    with pytest.raises(ValueError, match="MPa on F_s") as capped:
         masonry_column_axial_capacity(
             masonry_strength=Quantity.parse("10 MPa"),
             net_area=Quantity.parse("50000 mm**2"),

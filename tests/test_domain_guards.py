@@ -97,9 +97,9 @@ Q = Quantity.parse
 def test_a_poisson_ratio_of_one_half_is_refused(call):
     """At 0.5 the material is incompressible and the 1/(1 - nu) these carry is a division
     by zero. Just inside it is a real material and must still be screened."""
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="poisson must lie in"):
         call(0.5)
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="poisson must lie in"):
         call(-0.1)
     assert call(0.49) is not None
     assert call(0.0) is not None
@@ -114,9 +114,9 @@ def test_the_agma_contact_stress_refuses_an_incompressible_gear():
         "modulus_pinion": Q("200 GPa"),
         "modulus_gear": Q("200 GPa"),
     }
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="poisson_pinion must be in"):
         agma_contact_stress(**common, poisson_pinion=0.5)
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="poisson_gear must be in"):
         agma_contact_stress(**common, poisson_gear=0.5)
     assert agma_contact_stress(**common) is not None
 
@@ -130,9 +130,9 @@ def test_an_off_axis_modulus_refuses_a_poisson_ratio_outside_the_lamina_bounds()
         "transverse_modulus": Q("10 GPa"),
         "shear_modulus": Q("5 GPa"),
     }
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="major_poisson is out of a physical range"):
         off_axis_modulus(**common, major_poisson=1.0)
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="major_poisson is out of a physical range"):
         off_axis_modulus(**common, major_poisson=-0.5)
     assert off_axis_modulus(**common, major_poisson=0.3) is not None
 
@@ -246,7 +246,7 @@ def test_an_angle_outside_the_formulas_geometry_is_refused(call, bad, good):
 
 
 def test_a_source_at_the_speed_of_light_is_refused():
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="velocity must be below the speed"):
         relativistic_doppler_frequency(source_frequency=Q("1 GHz"), velocity=Q("299792458 m/s"))
     assert (
         relativistic_doppler_frequency(source_frequency=Q("1 GHz"), velocity=Q("1000 km/s"))
@@ -272,7 +272,7 @@ def test_the_magnus_form_is_refused_outside_the_range_it_was_fitted_over():
 def test_an_i_section_whose_flanges_meet_is_refused():
     """Two flanges thicker than half the section leave no web, and the plastic modulus of
     the remainder is a negative area the formula reports as a positive number."""
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="must be below total_height"):
         i_section_plastic_section_modulus(
             flange_width=Q("100 mm"),
             total_height=Q("100 mm"),
@@ -293,7 +293,7 @@ def test_an_i_section_whose_flanges_meet_is_refused():
 def test_an_involute_value_no_angle_produces_is_refused():
     """inv(phi) = tan(phi) - phi is solved by Newton iteration, and a value it cannot reach
     is refused rather than returned as the last iterate."""
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="involute_value must be non-negative"):
         involute_angle(involute_value=-1.0)
     # inv(20 deg) = tan 20 - 20 rad = 0.014904, and the function answers in degrees.
     assert involute_angle(involute_value=0.014904) == pytest.approx(20.0, abs=1e-3)
@@ -335,7 +335,7 @@ def test_involute_angle_refuses_a_root_it_cannot_certify_rather_than_returning_n
 def test_a_fourbar_whose_advance_stroke_is_the_whole_revolution_is_refused():
     """A time ratio needs an advance stroke under 180 deg; at or past it the mechanism is
     not a crank-rocker and the ratio is not defined."""
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="the coupler must be longer than"):
         fourbar_time_ratio(
             ground=Q("100 mm"), input_link=Q("100 mm"), coupler=Q("100 mm"), output_link=Q("100 mm")
         )
@@ -369,7 +369,7 @@ def test_a_torsion_rectangle_that_is_not_two_values_is_refused():
 
 
 def test_a_fastener_or_weld_coordinate_that_is_not_a_pair_is_refused():
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="positions must list at least two"):
         eccentric_shear_group_peak_force(
             positions=[(Q("0 mm"),)], load=Q("10 kN"), eccentricity=Q("100 mm")
         )
@@ -380,7 +380,7 @@ def test_a_fastener_or_weld_coordinate_that_is_not_a_pair_is_refused():
             hole_count=2,
             stagger_pitch_gauge=[(Q("50 mm"),)],
         )
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="endpoints must each be an"):
         eccentric_weld_group_peak_stress(
             segments=[((Q("0 mm"), Q("0 mm")), (Q("100 mm"),))],
             load=Q("10 kN"),
@@ -390,7 +390,7 @@ def test_a_fastener_or_weld_coordinate_that_is_not_a_pair_is_refused():
 
 
 def test_a_flat_pattern_of_one_flange_has_no_bend_to_develop():
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="flat_pattern_length needs at least two flanges"):
         flat_pattern_length(
             flange_lengths=[Q("50 mm")],
             bend_angle=90.0,
@@ -435,7 +435,7 @@ def test_the_remaining_poisson_and_angle_guards_fire_on_their_own_functions():
         "radius": Q("100 mm"),
         "rotational_speed": Q("3000 rpm"),
     }
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="poisson must lie in"):
         rotating_annular_disc_radial_stress(**disc, poisson=0.5)
     assert rotating_annular_disc_radial_stress(**disc, poisson=0.3) is not None
 
@@ -445,7 +445,7 @@ def test_the_remaining_poisson_and_angle_guards_fire_on_their_own_functions():
         "thickness": Q("10 mm"),
         "elastic_modulus": Q("200 GPa"),
     }
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="poisson_ratio must lie in"):
         simply_supported_circular_plate_center_load_deflection(**plate, poisson_ratio=0.5)
     assert simply_supported_circular_plate_center_load_deflection(**plate, poisson_ratio=0.3)
 
@@ -457,7 +457,7 @@ def test_the_remaining_poisson_and_angle_guards_fire_on_their_own_functions():
         "inner_diameter": Q("20 mm"),
         "elastic_modulus": Q("200 GPa"),
     }
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="poisson_ratio must lie in"):
         belleville_washer_force(**washer, poisson_ratio=0.5)
     assert belleville_washer_force(**washer, poisson_ratio=0.3) is not None
 
@@ -494,7 +494,7 @@ def test_a_sprinkler_k_factor_of_the_wrong_dimension_is_refused():
     length however familiar the number looks."""
     from anvilate.analysis import sprinkler_pressure_for_flow
 
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="k_factor must be a"):
         sprinkler_pressure_for_flow(k_factor=Q("80 mm"), flow_rate=Q("100 L/min"))
 
 

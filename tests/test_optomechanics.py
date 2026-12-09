@@ -334,7 +334,7 @@ def test_a_short_dwell_makes_an_equilibrium_verdict_say_it_is_optimistic() -> No
 def test_a_thermal_condition_states_its_kind_and_a_transient_its_durations() -> None:
     from anvilate.analysis.optomechanics import ThermalCondition
 
-    with pytest.raises(ValidationError):
+    with pytest.raises(ValidationError, match="For further information visit https"):
         ThermalCondition(temperature_change=q("40 K"))  # type: ignore[call-arg]
     with pytest.raises(ValidationError, match="needs its dwell"):
         _condition("transient", dwell=q("30 min"))
@@ -676,7 +676,7 @@ def test_damping_trims_the_peak_and_the_equivalent_static_load_is_a_times_the_pe
 def test_a_shock_states_its_shape_and_duration() -> None:
     from anvilate.analysis.optomechanics import ShockEnvironment
 
-    with pytest.raises(ValidationError):
+    with pytest.raises(ValidationError, match="For further information visit https"):
         ShockEnvironment(peak_acceleration=30.0, pulse_duration=q("11 ms"), axis="z")  # type: ignore[call-arg]
     with pytest.raises(ValidationError, match="at least once"):
         ShockEnvironment(
@@ -1330,7 +1330,7 @@ def test_a_cleanliness_level_needs_a_room_that_can_hold_it() -> None:
     uncosted = cleanliness_scorecard("c", requirement=level)
     assert uncosted.status is CheckStatus.NOT_EVALUATED
     assert "no assembly environment is declared" in uncosted.detail
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="this field must state why this"):
         CleanlinessRequirement(level="x", implies_iso_class=7, basis=" ")
 
 

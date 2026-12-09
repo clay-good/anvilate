@@ -109,7 +109,7 @@ def test_a_cycle_names_all_of_its_members() -> None:
     # As data, before construction...
     assert find_cycles(nodes) == (("a", "b", "c", "a"),)
     # ...and as a refusal naming all three, not the edge that closed the loop.
-    with pytest.raises(ValidationError) as refused:
+    with pytest.raises(ValidationError, match="Every member is named because the") as refused:
         DependencyGraph(nodes=nodes)
     message = str(refused.value)
     assert "a -> b -> c -> a" in message

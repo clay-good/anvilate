@@ -302,7 +302,7 @@ def test_one_unevaluated_failure_makes_the_whole_entry_unevaluated():
 
 
 def test_a_resistance_cannot_be_both_a_number_and_not_evaluated():
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="N also says it was not"):
         ConcreteAnchorResistance(
             mode="concrete cone",
             characteristic=1000.0,
@@ -310,48 +310,48 @@ def test_a_resistance_cannot_be_both_a_number_and_not_evaluated():
             partial_factor=2.0,
             not_evaluated="outside the scope",
         )
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="a resistance with no value must"):
         ConcreteAnchorResistance(mode="concrete cone")
     # A characteristic value with no partial factor is a design value nobody can read.
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="N carries the partial factor it"):
         ConcreteAnchorResistance(mode="concrete cone", characteristic=1000.0)
 
 
 def test_a_demand_is_screened_in_force_not_in_a_number():
-    with pytest.raises(RefusalError) as refused:
+    with pytest.raises(RefusalError, match="demand must be a") as refused:
         concrete_anchor_scorecard("unitless", demand=10_000.0, resistances=(_cone(),))
     assert "[force]" in str(refused.value)
 
 
 def test_a_single_resistance_passed_where_a_tuple_is_expected_is_refused():
-    with pytest.raises(RefusalError) as refused:
+    with pytest.raises(RefusalError, match="resistances must be a non-empty tuple") as refused:
         concrete_anchor_scorecard(
             "one", demand=Quantity(magnitude=1.0, unit="kN"), resistances=_cone()
         )
     assert "non-empty tuple" in str(refused.value)
-    with pytest.raises(RefusalError):
+    with pytest.raises(RefusalError, match="resistances must be a non-empty tuple"):
         concrete_anchor_scorecard("none", demand=Quantity(magnitude=1.0, unit="kN"), resistances=())
 
 
 def test_a_spacing_given_as_one_quantity_rather_than_a_tuple_is_refused():
-    with pytest.raises(RefusalError) as refused:
+    with pytest.raises(RefusalError, match="spacings_x must be a tuple of") as refused:
         _cone(spacings_x=_mm(150.0))
     assert "one per gap between anchor rows" in str(refused.value)
 
 
 def test_an_edge_pair_that_is_not_two_distances_is_refused():
-    with pytest.raises(RefusalError) as refused:
+    with pytest.raises(RefusalError, match="edges_x must be the two edge distances") as refused:
         _cone(edges_x=(_mm(100.0),))
     assert "two edge distances" in str(refused.value)
 
 
 def test_a_loading_or_condition_outside_its_enum_is_refused_not_guessed():
-    with pytest.raises(RefusalError) as refused:
+    with pytest.raises(RefusalError, match="loading must be one of") as refused:
         _cone(loading="seismic")
     assert "loading must be one of" in str(refused.value)
-    with pytest.raises(RefusalError):
+    with pytest.raises(RefusalError, match="condition must be one of"):
         _cone(condition="cracked")
-    with pytest.raises(RefusalError):
+    with pytest.raises(RefusalError, match="installation must be one of"):
         _cone(installation="normal")
 
 
@@ -365,13 +365,13 @@ def test_no_input_of_a_concrete_anchor_screen_takes_a_non_finite_value():
         for argument in ("eccentricity", "reinforcement_spacing", "critical_spacing_declared"):
             with pytest.raises(RefusalError):
                 _cone(**{argument: Quantity(magnitude=value, unit="mm")})
-        with pytest.raises(RefusalError):
+        with pytest.raises(RefusalError, match="and is then silently dropped by"):
             _cone(spacings_x=(Quantity(magnitude=value, unit="mm"),))
-        with pytest.raises(RefusalError):
+        with pytest.raises(RefusalError, match="and is then silently dropped by"):
             _cone(edges_x=(Quantity(magnitude=value, unit="mm"), None))
-        with pytest.raises(ValueError):
+        with pytest.raises(ValueError, match="Input should be a finite number"):
             DeclaredAnchorResistance(value=value, anchor="M12", eta="ETA-0")
-        with pytest.raises(ValueError):
+        with pytest.raises(ValueError, match="and is then silently dropped by"):
             concrete_anchor_scorecard(
                 "non-finite requirement",
                 demand=Quantity(magnitude=1.0, unit="kN"),
@@ -392,20 +392,20 @@ def test_no_input_of_a_concrete_anchor_screen_takes_a_non_finite_value():
         ):
             with pytest.raises(RefusalError):
                 _edge(**{argument: Quantity(magnitude=value, unit="mm")})
-        with pytest.raises(RefusalError):
+        with pytest.raises(RefusalError, match="cube_strength must be a finite quantity"):
             _edge(cube_strength=Quantity(magnitude=value, unit="MPa"))
-        with pytest.raises(RefusalError):
+        with pytest.raises(RefusalError, match="load_angle must be a finite quantity"):
             _edge(load_angle=Quantity(magnitude=value, unit="deg"))
-        with pytest.raises(RefusalError):
+        with pytest.raises(RefusalError, match="and is then silently dropped by"):
             _edge(spacings=(Quantity(magnitude=value, unit="mm"),))
-        with pytest.raises(RefusalError):
+        with pytest.raises(RefusalError, match="and is then silently dropped by"):
             _edge(edges_parallel=(Quantity(magnitude=value, unit="mm"), None))
-        with pytest.raises(RefusalError):
+        with pytest.raises(RefusalError, match="effective_embedment must be a finite quantity"):
             pry_out_shear_resistance(
                 cone=_cone(),
                 effective_embedment=Quantity(magnitude=value, unit="mm"),
             )
-        with pytest.raises(RefusalError):
+        with pytest.raises(RefusalError, match="factor_k must be a finite quantity"):
             pry_out_shear_resistance(cone=_cone(), effective_embedment=_mm(100.0), factor_k=value)
         for demand in ("tension_demand", "shear_demand"):
             arguments = {
@@ -417,7 +417,7 @@ def test_no_input_of_a_concrete_anchor_screen_takes_a_non_finite_value():
             arguments[demand] = Quantity(magnitude=value, unit="kN")
             with pytest.raises(RefusalError):
                 concrete_anchor_interaction_scorecard("non-finite demand", **arguments)
-        with pytest.raises(ValueError):
+        with pytest.raises(ValueError, match="and is then silently dropped by"):
             concrete_anchor_interaction_scorecard(
                 "non-finite requirement",
                 tension=(_cone(),),
@@ -535,7 +535,7 @@ def test_pry_out_takes_a_tension_cone_and_refuses_anything_else():
     with pytest.raises(RefusalError, match="tension cone"):
         pry_out_shear_resistance(cone=shear, effective_embedment=_mm(100.0))
     for bad in (None, 36_000.0, "cone"):
-        with pytest.raises(RefusalError):
+        with pytest.raises(RefusalError, match="cone must be the tension cone"):
             pry_out_shear_resistance(cone=bad, effective_embedment=_mm(100.0))
     for bad_k in (0.0, -1.0, float("nan"), float("inf")):
         with pytest.raises((RefusalError, ValueError)):
@@ -691,19 +691,21 @@ def test_the_edge_screen_refuses_what_it_cannot_use():
                 _edge(**{name: bad})
     with pytest.raises(RefusalError, match="not signed"):
         _edge(load_angle=Quantity(magnitude=-10.0, unit="deg"))
-    with pytest.raises(RefusalError):
+    with pytest.raises(RefusalError, match="load_angle must be an angle quantity in"):
         _edge(load_angle=_mm(30.0))
-    with pytest.raises(RefusalError):
+    with pytest.raises(RefusalError, match="reinforcement must be one of"):
         _edge(reinforcement="stirrups")
-    with pytest.raises(RefusalError):
+    with pytest.raises(RefusalError, match="one per gap between anchor rows"):
         _edge(spacings=_mm(100.0))
-    with pytest.raises(RefusalError):
+    with pytest.raises(RefusalError, match="member_thickness must be positive"):
         _edge(member_thickness=_mm(-200.0))
 
 
 def test_the_edge_screen_refuses_a_non_finite_dimension():
     for value in (float("nan"), float("inf"), float("-inf")):
-        with pytest.raises((RefusalError, ValueError)):
+        with pytest.raises(
+            (RefusalError, ValueError), match="edge_distance must be a finite quantity"
+        ):
             _edge(edge_distance=Quantity(magnitude=value, unit="mm"))
 
 

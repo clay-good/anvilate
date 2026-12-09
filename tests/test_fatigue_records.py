@@ -263,7 +263,7 @@ def test_the_two_ways_a_record_declines_are_different_and_both_return_none():
 
 def test_a_record_needs_all_four_of_its_parts():
     # There is no "just the curve" constructor: pydantic refuses the record outright.
-    with pytest.raises(ValidationError):
+    with pytest.raises(ValidationError, match="For further information visit https"):
         FatigueRecord(name="x", curve=en1993_detail_category_curve(_q(90.0, "MPa")))
 
 

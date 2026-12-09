@@ -717,7 +717,7 @@ def test_a_life_cannot_be_asserted_into_a_card_in_the_wrong_dimension():
     """The annotation is validated on the way back in, not only on the way out."""
     dumped = _card().model_dump(mode="json")
     dumped["entries"][0]["life"]["value"] = {"magnitude": 4000.0, "unit": "km"}
-    with pytest.raises(ValidationError):
+    with pytest.raises(ValidationError, match="A schedule built from it would"):
         Scorecard.model_validate(dumped)
 
 

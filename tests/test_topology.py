@@ -189,7 +189,7 @@ def test_a_constraint_that_miscounts_its_own_interface_is_refused(
 
 
 def test_a_redundancy_declared_with_no_justification_is_refused() -> None:
-    with pytest.raises(ValidationError):
+    with pytest.raises(ValidationError, match="this field must state where it"):
         IntentionalRedundancy(justification="  ", mechanism=RedundancyMechanism.ASSEMBLY_SEQUENCE)
 
 

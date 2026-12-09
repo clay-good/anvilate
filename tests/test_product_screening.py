@@ -467,10 +467,10 @@ def test_one_fastener_is_one_line_with_its_count():
 def test_a_fastener_declares_how_many_and_what_drives_it():
     for missing in ("designation", "count", "drive", "size"):
         bad = {key: value for key, value in _SOCKET_M5.items() if key != missing}
-        with pytest.raises((RefusalError, ValueError)):
+        with pytest.raises((RefusalError, ValueError), match="the product document is not valid"):
             parse_product(_fastened(bad))
     for count in (0, -1, 1.5):
-        with pytest.raises((RefusalError, ValueError)):
+        with pytest.raises((RefusalError, ValueError), match="the product document is not valid"):
             parse_product(_fastened(dict(_SOCKET_M5, count=count)))
 
 

@@ -520,14 +520,14 @@ def test_an_area_that_is_not_a_positive_area_is_refused(bad):
 
 
 def test_a_non_finite_partial_factor_cannot_pass_the_comparison():
-    with pytest.raises((RefusalError, ValueError)):
+    with pytest.raises((RefusalError, ValueError), match="and is then silently dropped by"):
         compression_resistance(
             area=Q("100 cm^2"), yield_strength=_S355, partial_factor_m0=float("nan")
         )
 
 
 def test_a_non_finite_area_cannot_pass_the_positivity_check():
-    with pytest.raises((RefusalError, ValueError)):
+    with pytest.raises((RefusalError, ValueError), match="area must be finite"):
         compression_resistance(
             area=Quantity(magnitude=float("nan"), unit="mm^2"),
             yield_strength=_S355,
@@ -544,21 +544,21 @@ def test_no_input_of_the_bending_resistance_takes_a_non_finite_value(poison: flo
     and is refused before any value is examined. Each of its three inputs is therefore
     refused non-finite here by name.
     """
-    with pytest.raises((RefusalError, ValueError)):
+    with pytest.raises((RefusalError, ValueError), match="plastic_modulus must be finite"):
         bending_resistance(
             section_class=SectionClass.CLASS_1,
             yield_strength=_S355,
             partial_factor_m0=_M0,
             plastic_modulus=Quantity(magnitude=poison, unit="mm^3"),
         )
-    with pytest.raises((RefusalError, ValueError)):
+    with pytest.raises((RefusalError, ValueError), match="yield_strength must be finite"):
         bending_resistance(
             section_class=SectionClass.CLASS_1,
             yield_strength=Quantity(magnitude=poison, unit="MPa"),
             partial_factor_m0=_M0,
             plastic_modulus=Q("1000e3 mm^3"),
         )
-    with pytest.raises((RefusalError, ValueError)):
+    with pytest.raises((RefusalError, ValueError), match="and is then silently dropped by"):
         bending_resistance(
             section_class=SectionClass.CLASS_1,
             yield_strength=_S355,
@@ -633,7 +633,7 @@ def test_an_override_replaces_one_value_and_leaves_the_rest_recommended():
 
 def test_an_override_without_a_citation_is_refused():
     """A partial factor differing from the recommendation is what a reviewer has to trace."""
-    with pytest.raises((RefusalError, ValidationError)):
+    with pytest.raises((RefusalError, ValidationError), match="this field must state where it"):
         national_annex("somewhere", overrides=[(NationalParameter.GAMMA_M2, 1.10, "")])
 
 
@@ -737,5 +737,5 @@ def test_an_annex_needs_a_name_and_well_formed_overrides():
 
 @pytest.mark.parametrize("poison", [float("nan"), float("inf")])
 def test_a_non_finite_override_is_refused(poison: float):
-    with pytest.raises((RefusalError, ValueError)):
+    with pytest.raises((RefusalError, ValueError), match="and is then silently dropped by"):
         national_annex("somewhere", overrides=[(NationalParameter.GAMMA_M2, poison, "NA.2.2")])

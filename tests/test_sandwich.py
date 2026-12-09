@@ -132,5 +132,5 @@ def test_bad_panel_fields_are_refused_by_name(field, value):
 
 
 def test_a_copied_panel_is_revalidated():
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="facing_poisson is"):
         _panel().model_copy(update={"facing_poisson": 0.7})

@@ -192,7 +192,7 @@ def test_margin_uncertainty_is_frozen_and_renders():
     )
     assert "P(below 1.50) = 4.0%" in str(result)
     assert result.dominant().name == "load"
-    with pytest.raises(ValidationError):
+    with pytest.raises(ValidationError, match="For further information visit https"):
         result.mean = 3.0  # frozen
 
 

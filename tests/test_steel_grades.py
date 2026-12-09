@@ -87,10 +87,10 @@ def test_a_grade_resolves_however_it_is_written(written, canonical):
 
 def test_a_thickness_beyond_the_table_is_refused_not_guessed():
     grade = default_steel_grade_table().get("S355")
-    with pytest.raises(ValueError) as refused:
+    with pytest.raises(ValueError, match="directly for a thicker element") as refused:
         grade.strength(Q("100 mm"))
     assert "80" in str(refused.value)
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="mm must be positive"):
         grade.strength(Q("0 mm"))
 
 
@@ -113,11 +113,11 @@ def _band(t: float, fy: float, fu: float) -> StrengthBand:
 def test_a_band_whose_ultimate_is_below_its_yield_is_refused():
     """A steel does not rupture before it yields; a band that says so is a typo, not a steel."""
     _band(40, 355, 490)  # fine
-    with pytest.raises(ValidationError):
+    with pytest.raises(ValidationError, match="MPa is below yield_strength"):
         _band(40, 500, 360)
-    with pytest.raises(ValidationError):
+    with pytest.raises(ValidationError, match="max_thickness must be a"):
         _band(0, 355, 490)  # a non-positive thickness
-    with pytest.raises(ValidationError):
+    with pytest.raises(ValidationError, match="yield_strength must be a"):
         _band(40, -355, 490)
 
 
@@ -127,19 +127,21 @@ def test_bands_out_of_thickness_order_are_refused():
     SteelGrade(
         designation="S355", standard="EN 10025-2", bands=(_band(40, 355, 490), _band(80, 335, 470))
     )
-    with pytest.raises(ValidationError):  # reversed
+    with pytest.raises(ValidationError, match="bands must be in strictly increasing"):  # reversed
         SteelGrade(
             designation="S355",
             standard="EN 10025-2",
             bands=(_band(80, 335, 470), _band(40, 355, 490)),
         )
-    with pytest.raises(ValidationError):  # duplicate boundary
+    with pytest.raises(
+        ValidationError, match="bands must be in strictly increasing"
+    ):  # duplicate boundary
         SteelGrade(
             designation="S355",
             standard="EN 10025-2",
             bands=(_band(40, 355, 490), _band(40, 335, 470)),
         )
-    with pytest.raises(ValidationError):  # no bands
+    with pytest.raises(ValidationError, match="For further information visit https"):  # no bands
         SteelGrade(designation="S355", standard="EN 10025-2", bands=())
 
 

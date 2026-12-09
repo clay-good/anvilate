@@ -1693,7 +1693,7 @@ def test_a_basis_that_cannot_resolve_carries_no_evidence_rather_than_raising():
 
     spec = _spec_declaring_a_combination_basis()
     seismic = spec.model_copy(update={"combination_basis": "asce7_lrfd_seismic"})
-    with _pytest.raises(ValueError):
+    with _pytest.raises(ValueError, match="needs seismic_design_acceleration"):
         seismic.combination_evidence()
     assert combinations_for(seismic) is None
 

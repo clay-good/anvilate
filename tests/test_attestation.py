@@ -770,7 +770,7 @@ def test_the_origin_map_cannot_be_written_to_after_validation():
     assert disclosure.origin_map == {"span": DecisionOrigin.USER}
     disclosure.origin_map["span"] = DecisionOrigin.MODEL  # a copy, by construction
     assert disclosure.origin_map == {"span": DecisionOrigin.USER}
-    with pytest.raises(ValidationError):
+    with pytest.raises(ValidationError, match="For further information visit https"):
         disclosure.origins = ()
 
 

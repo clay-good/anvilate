@@ -82,7 +82,7 @@ def test_resolve_class_defaults_to_medium_when_unset() -> None:
     assert resolve_class(None) is ToleranceClass.MEDIUM
     assert resolve_class("fine") is ToleranceClass.FINE
     assert resolve_class("c") is ToleranceClass.COARSE
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="is not a valid ToleranceClass"):
         resolve_class("nonsense")
 
 
@@ -92,7 +92,7 @@ def test_class_parses_from_letter_or_word() -> None:
     assert ToleranceClass.parse("medium") is ToleranceClass.MEDIUM
     assert ToleranceClass.parse("F") is ToleranceClass.FINE
     assert ToleranceClass.MEDIUM.letter == "m"
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="is not a valid ToleranceClass"):
         ToleranceClass.parse("nonsense")
 
 
@@ -933,7 +933,7 @@ def test_tolerance_union_discriminates_by_type() -> None:
     assert isinstance(sym, SymmetricTolerance)
     fit_t = adapter.validate_python({"type": "fit", "designation": "g6"})
     assert isinstance(fit_t, FitTolerance)
-    with pytest.raises(ValidationError):
+    with pytest.raises(ValidationError, match="does not match any of the"):
         adapter.validate_python({"type": "nonsense"})
 
 
@@ -1027,7 +1027,7 @@ def test_stackup_recentres_asymmetric_tolerance() -> None:
 
 
 def test_stackup_rejects_empty_chain() -> None:
-    with pytest.raises(ValidationError):
+    with pytest.raises(ValidationError, match="Tuple should have at least"):
         StackUp(contributors=())
 
 

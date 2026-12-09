@@ -319,7 +319,7 @@ def test_a_tie_goes_to_the_case_declared_first():
 def test_one_case_passed_bare_is_not_three():
     """A pydantic model iterates over its own fields, so a bare case must be refused."""
     only = LateralLoadCase(tag="a", force=Q("2 kN"), source="the declared dynamic force")
-    with pytest.raises((RefusalError, ValidationError, TypeError)):
+    with pytest.raises((RefusalError, ValidationError, TypeError), match="A single one is not a"):
         governing_lateral_load_case(only)  # type: ignore[arg-type]
 
 
@@ -330,14 +330,14 @@ def test_no_cases_is_refused_rather_than_answered():
 
 def test_a_coefficient_with_no_table_is_refused():
     """The scenario the pack needs: a coefficient nobody can trace is not a coefficient."""
-    with pytest.raises((RefusalError, ValidationError)):
+    with pytest.raises((RefusalError, ValidationError), match="this field must state where it"):
         TabulatedCoefficient(symbol="C_AR", value=1.0, table="")
 
 
 @pytest.mark.parametrize("value", [0.0, -1.0])
 def test_a_coefficient_that_is_not_positive_is_refused(value: float):
     """R_po = 0 is a division by zero and C_AR = 0 is a component nothing reaches."""
-    with pytest.raises((RefusalError, ValidationError)):
+    with pytest.raises((RefusalError, ValidationError), match="R_po value must be positive"):
         TabulatedCoefficient(symbol="R_po", value=value, table="Table 13.6-1")
 
 
@@ -356,7 +356,9 @@ def test_a_mass_is_not_an_operating_weight():
 
 def test_a_nonfinite_spectral_acceleration_cannot_pass_the_positivity_check():
     """NaN fails every comparison, so `if sds <= 0` alone would have let it through."""
-    with pytest.raises((RefusalError, ValueError)):
+    with pytest.raises(
+        (RefusalError, ValueError), match="design_spectral_acceleration must be a finite quantity"
+    ):
         component_vertical_seismic_force(
             design_spectral_acceleration=float("nan"), component_weight=Q("10 kN")
         )
@@ -372,7 +374,7 @@ def test_no_field_of_a_load_case_takes_a_non_finite_value(poison: float):
     `max`, and `max` *drops* a NaN candidate rather than propagating it, so an unguarded
     NaN force would have made the governing case silently the wrong one.
     """
-    with pytest.raises((RefusalError, ValidationError)):
+    with pytest.raises((RefusalError, ValidationError), match="which is not a number a"):
         LateralLoadCase(
             tag="poisoned", force=Quantity(magnitude=poison, unit="kN"), source="a load study"
         )
@@ -381,7 +383,7 @@ def test_no_field_of_a_load_case_takes_a_non_finite_value(poison: float):
 @pytest.mark.parametrize("poison", [float("nan"), float("inf"), float("-inf")])
 def test_no_field_of_a_tabulated_coefficient_takes_a_non_finite_value(poison: float):
     """A coefficient's value divides or multiplies a force, so a NaN is a NaN force."""
-    with pytest.raises((RefusalError, ValidationError)):
+    with pytest.raises((RefusalError, ValidationError), match="which is not a number a"):
         TabulatedCoefficient(symbol="C_AR", value=poison, table="Table 13.6-1")
 
 
@@ -396,7 +398,7 @@ def test_a_governing_case_is_chosen_even_though_max_drops_a_nan():
         LateralLoadCase(tag="wind", force=Q("2 kN"), source="the project wind study"),
     )
     assert governing_lateral_load_case(cases).tag == "wind"
-    with pytest.raises((RefusalError, ValidationError)):
+    with pytest.raises((RefusalError, ValidationError), match="which is not a number a"):
         cases[0].model_copy(update={"force": Quantity(magnitude=float("nan"), unit="kN")})
 
 

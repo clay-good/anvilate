@@ -133,7 +133,7 @@ def test_a_poisson_ratio_out_of_range_is_refused(field, value):
 
 
 def test_a_curve_copy_cannot_lose_its_hardening():
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="is what makes the curve bend"):
         _curve().model_copy(update={"n": 0.5})
 
 

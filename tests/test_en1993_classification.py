@@ -408,7 +408,7 @@ def test_the_combined_stress_web_parameters_relieve_a_slender_ipe_web():
 
 @pytest.mark.parametrize("bad_axial", [Q("-280 kN"), Q("0 kN")])
 def test_a_non_positive_axial_force_is_refused_by_the_web_parameters(bad_axial):
-    with pytest.raises((RefusalError, ValueError)):
+    with pytest.raises((RefusalError, ValueError), match="axial_force must be positive"):
         bending_and_compression_web_parameters(
             axial_force=bad_axial,
             major_moment=Q("220 kN*m"),
@@ -450,5 +450,7 @@ def test_a_length_is_not_a_yield_strength():
 
 
 def test_a_non_finite_yield_strength_cannot_pass_the_positivity_check():
-    with pytest.raises((RefusalError, ValueError)):
+    with pytest.raises(
+        (RefusalError, ValueError), match="yield_strength must be a finite quantity"
+    ):
         en1993_epsilon(yield_strength=Quantity(magnitude=float("nan"), unit="MPa"))

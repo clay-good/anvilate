@@ -136,7 +136,7 @@ def test_a_log_log_breakpoint_is_positive(bad):
 
 @pytest.mark.parametrize("value", [float("nan"), float("inf")])
 def test_a_non_finite_level_is_refused(value):
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="and is then silently dropped by"):
         psd_overall_grms(**_spectrum((20, value), (2000, 0.01)))
 
 

@@ -57,7 +57,7 @@ def test_shallow_footing_fails_when_overloaded():
 
 def test_shallow_footing_rejects_inverted_plan():
     # width must be the shorter side.
-    with pytest.raises(ValidationError):
+    with pytest.raises(ValidationError, match="width must be the shorter side"):
         _footing(width=_q("3 m"), length=_q("2 m"))
 
 

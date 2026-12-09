@@ -1,0 +1,47 @@
+# Broad refusal expectations with no `match=`, per test file.
+#
+# `pytest.raises(ValueError)` passes on ANY ValueError. This library raises hundreds of
+# them, so a bare expectation cannot tell the guard it is about from a different guard, a
+# typo in the test's own setup, or a refusal added later in the same call. 3,475 of the
+# suite's 3,698 expectations name the message they are about; 138 more name an exception
+# class specific enough to be its own message (UnknownProfileError, NetworkAttempted). The
+# lines below are what remains.
+#
+# tests/test_unmatched_refusal_expectations.py holds this file EXACTLY and shrink-only: a
+# new bare expectation fails the run, and a line that is now too high must be lowered.
+#
+# Every remaining site is a loop. It drives one guard with many invalid inputs -- a
+# parametrized sweep, a table of bad rows, a zero-sweep over every parameter -- so the
+# messages differ per iteration and one `match=` cannot cover them. Paying such a line off
+# means asserting inside the loop on the message for THAT input (the sweep instruments in
+# tests/test_element_zero_sweep.py do this), not deleting the loop.
+#
+# 2026-12-09: created at 85, down from 304. The 219 sites closed that day were closed by
+# harvesting the message each one actually caught -- an instrumented full run recording
+# every unmatched expectation -- and inserting a phrase from it that names the subject. The
+# phrase names the parameter where the message does ("fin_surface_area must be a"), since
+# "must be positive" alone appears in hundreds of this library's refusals and would pin
+# nothing.
+tests/test_analysis.py 48
+tests/test_anchorage.py 1
+tests/test_concrete_anchorage.py 8
+tests/test_credibility.py 1
+tests/test_domain_guards.py 5
+tests/test_dowel_yield.py 1
+tests/test_en1993_classification.py 2
+tests/test_export_gate.py 1
+tests/test_fmea.py 1
+tests/test_fraction_guards.py 1
+tests/test_gas_compression_refusals.py 3
+tests/test_ingest.py 1
+tests/test_laminate.py 2
+tests/test_lugs.py 1
+tests/test_margin.py 1
+tests/test_margin_of_safety.py 1
+tests/test_mcp.py 1
+tests/test_no_silent_green.py 1
+tests/test_openepd.py 1
+tests/test_refusal_remedies_analysis.py 1
+tests/test_standards.py 1
+tests/test_timber_pack.py 1
+tests/test_tolerance.py 1

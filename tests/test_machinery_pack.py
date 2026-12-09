@@ -209,7 +209,7 @@ def test_a_negative_diameter_is_refused_at_the_door():
 def test_a_misspelled_field_is_refused_rather_than_ignored():
     """`extra="forbid"`: a shaft declaring `allowable_twist_deg` would otherwise be screened
     with no twist check at all, and the card would still say what it said."""
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="Extra inputs are not permitted"):
         _shaft(allowable_twist_deg=0.5)
 
 

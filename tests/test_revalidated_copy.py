@@ -645,14 +645,14 @@ def test_a_blank_name_cannot_be_copied_onto_a_model_that_refuses_one():
     from anvilate.scorecard import CheckStatus
 
     section = SectionStatus(name="checks", status=CheckStatus.PASS, detail="2 run, 0 failing")
-    with pytest.raises(ValidationError):
+    with pytest.raises(ValidationError, match="this field must state what it"):
         section.model_copy(update={"name": "   "})
     assert section.model_copy(update={"name": "verification"}).name == "verification"
 
     record = SourceRecord(
         ref="AISC-360", kind="material", name="AISC 360-22", sources=("bundled table",)
     )
-    with pytest.raises(ValidationError):
+    with pytest.raises(ValidationError, match="this field must state where it"):
         record.model_copy(update={"ref": ""})
 
 
@@ -676,7 +676,7 @@ def test_a_copy_cannot_unfreeze_a_frozen_mapping():
     assert isinstance(copied.element_params, MappingProxyType), (
         "the copy handed back a plain dict, so a frozen model's mapping is mutable again"
     )
-    with pytest.raises(TypeError):
+    with pytest.raises(TypeError, match="object does not support item assignment"):
         copied.element_params["injected"] = 99  # type: ignore[index]
     assert dict(copied.element_params) == {"width": 200.0}
 
@@ -697,7 +697,7 @@ def test_a_frozen_structure_cannot_gain_or_lose_members_after_it_is_built():
     structure = Structure(members=[member])  # a list still constructs it; pydantic coerces
     assert isinstance(structure.members, tuple)
 
-    with pytest.raises(ValidationError):
+    with pytest.raises(ValidationError, match="For further information visit https"):
         structure.members = ()  # type: ignore[misc]
     for mutate in (
         lambda: structure.members.append(member),  # type: ignore[attr-defined]
@@ -708,7 +708,7 @@ def test_a_frozen_structure_cannot_gain_or_lose_members_after_it_is_built():
     assert len(structure.members) == 1
 
     # And the invariant the in-place clear used to walk through is still enforced.
-    with pytest.raises(ValidationError):
+    with pytest.raises(ValidationError, match="Tuple should have at least"):
         Structure(members=[])
 
 

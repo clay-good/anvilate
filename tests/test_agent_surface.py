@@ -336,7 +336,7 @@ def test_a_validation_failure_is_stated_as_its_fields_and_their_reasons():
         first: int
         second: int
 
-    with pytest.raises(ValidationError) as failed:
+    with pytest.raises(ValidationError, match="unable to parse string as an") as failed:
         Pair.model_validate({"first": "one"})
     said = _reason(failed.value)
     assert said.startswith("first: Input should be a valid integer")

@@ -132,7 +132,7 @@ def test_a_material_below_the_yield_cap_keeps_its_ultimate_allowable():
 
 
 def test_a_coefficient_read_at_another_lugs_ratio_is_refused():
-    with pytest.raises(RefusalError) as error:
+    with pytest.raises(RefusalError, match="read the coefficient off Figure") as error:
         _female_lug(
             bearing=LugChartValue(
                 value=1.46,
@@ -147,7 +147,7 @@ def test_a_coefficient_read_at_another_lugs_ratio_is_refused():
 
 
 def test_a_coefficient_cannot_be_read_off_the_end_of_its_own_curve():
-    with pytest.raises(ValidationError) as error:
+    with pytest.raises(ValidationError, match="a value cannot be read off") as error:
         LugChartValue(
             value=1.46, read_at=4.5, covers=(0.5, 4.0), figure="Figure 9-2", source=_MANUAL
         )
@@ -183,7 +183,7 @@ def test_a_material_below_five_percent_elongation_is_not_evaluated():
 
 def test_an_elongation_given_as_a_percentage_is_refused_not_screened():
     """5% elongation is 0.05, and a 5 passed here would read as 500%."""
-    with pytest.raises(RefusalError) as error:
+    with pytest.raises(RefusalError, match="ultimate_elongation is") as error:
         _female_lug(elongation=5.0)
     assert "it is a fraction, not a percentage" in str(error.value)
 
@@ -203,7 +203,7 @@ def test_the_shape_parameter_weights_the_most_critical_section_three_times():
 
 def test_a_single_area_in_place_of_the_four_is_refused():
     inch2 = Quantity(magnitude=1.0, unit="inch**2")
-    with pytest.raises(RefusalError):
+    with pytest.raises(RefusalError, match="A single one is not a"):
         lug_shape_parameter(areas=inch2, bearing_area=inch2)  # type: ignore[arg-type]
 
 
@@ -256,7 +256,7 @@ def test_a_pure_axial_oblique_load_reduces_to_the_axial_screen():
 
 
 def test_a_load_past_ninety_degrees_is_refused_as_outside_the_method():
-    with pytest.raises(RefusalError) as error:
+    with pytest.raises(RefusalError, match="applies only where the load is") as error:
         lug_oblique_allowable(
             applied_load=Quantity(magnitude=1.0, unit="kN"),
             angle=Quantity(magnitude=120.0, unit="degree"),
@@ -280,11 +280,11 @@ def test_an_unevaluated_direction_makes_the_interaction_unevaluated():
 
 
 def test_an_allowable_cannot_be_both_a_number_and_not_evaluated():
-    with pytest.raises(ValidationError):
+    with pytest.raises(ValidationError, match="N also says it was not"):
         LugAllowable(load=1.0, governing="shear-bearing", not_evaluated="also not evaluated")
-    with pytest.raises(ValidationError):
+    with pytest.raises(ValidationError, match="an allowable with no load must"):
         LugAllowable()
-    with pytest.raises(ValidationError):
+    with pytest.raises(ValidationError, match="a reader cannot act on a"):
         LugAllowable(load=1.0)
 
 
@@ -304,7 +304,7 @@ def test_the_scorecard_carries_the_arithmetic_of_its_own_safety_factor():
 
 
 def test_a_lug_narrower_than_its_own_hole_is_refused():
-    with pytest.raises(RefusalError) as error:
+    with pytest.raises(RefusalError, match="mm is not above the hole") as error:
         lug_axial_allowable(
             diameter=_inch(1.00), thickness=_inch(0.50), width=_inch(1.00),
             edge_distance=_inch(1.25), cross_grain_ultimate=_psi(64_000.0),
@@ -316,7 +316,7 @@ def test_a_lug_narrower_than_its_own_hole_is_refused():
 
 
 def test_an_edge_distance_measured_to_the_hole_rather_than_its_centre_is_refused():
-    with pytest.raises(RefusalError) as error:
+    with pytest.raises(RefusalError, match="mm is not beyond the hole's") as error:
         lug_axial_allowable(
             diameter=_inch(1.00), thickness=_inch(0.50), width=_inch(2.50),
             edge_distance=_inch(0.40), cross_grain_ultimate=_psi(64_000.0),
@@ -412,7 +412,7 @@ def test_no_input_of_a_lug_screen_takes_a_non_finite_value():
 def test_every_lug_chart_field_refuses_a_non_finite_value():
     for field in ("value", "read_at"):
         for poison in (float("nan"), float("inf")):
-            with pytest.raises(ValidationError):
+            with pytest.raises(ValidationError, match="Input should be a finite number"):
                 LugChartValue(
                     **{
                         **{
@@ -425,7 +425,7 @@ def test_every_lug_chart_field_refuses_a_non_finite_value():
                         field: poison,
                     }
                 )
-    with pytest.raises(ValidationError):
+    with pytest.raises(ValidationError, match="and is then silently dropped by"):
         LugChartValue(
             value=1.0, read_at=1.0, covers=(float("nan"), 4.0), figure="Figure 9-2",
             source=_MANUAL,

@@ -85,7 +85,7 @@ def test_a_duplicate_under_a_different_name_is_caught_by_its_id():
     """Two screens, two names, one limit state: refused naming both implementations."""
     original = DEFAULT_LIMIT_STATES.limit_states[0]
     impostor = _state(original.id, ("hydraulics.screen_pipe_run", "conductor rating"))
-    with pytest.raises(ValueError) as refusal:
+    with pytest.raises(ValueError, match="screen_feeder and adds its check to the") as refusal:
         DEFAULT_LIMIT_STATES.extended(impostor)
     message = str(refusal.value)
     assert original.implemented_by() in message and "hydraulics.screen_pipe_run" in message

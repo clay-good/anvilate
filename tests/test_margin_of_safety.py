@@ -382,7 +382,7 @@ def test_one_check_alone_is_refused_as_a_sequence():
 
 @pytest.mark.parametrize("value", [0.9, float("nan"), inf])
 def test_a_factor_below_one_or_not_a_number_is_refused(value):
-    with pytest.raises(ValidationError):
+    with pytest.raises(ValidationError, match="a factor of safety is a"):
         FactorRow(material_class=None, approach=None, yield_factor=None, ultimate_factor=value,
                   clause="x")  # fmt: skip
 
@@ -395,7 +395,7 @@ def test_an_allowable_must_be_a_positive_finite_value(value):
 
 @pytest.mark.parametrize("value", [float("nan"), inf, -inf])
 def test_an_applied_load_that_is_no_number_is_refused(value):
-    with pytest.raises(ValidationError):
+    with pytest.raises(ValidationError, match="which is not a number a"):
         LoadCase(case="LC", applied=value, level=_LIMIT)
 
 
@@ -432,7 +432,7 @@ def test_a_set_states_one_row_per_class_and_approach():
 
 
 def test_a_basis_rule_accepts_something():
-    with pytest.raises(ValidationError):
+    with pytest.raises(ValidationError, match="the basis rule for single_load_path accepts"):
         BasisRule(load_path=LoadPath.SINGLE, accepted=(), clause="x")
 
 
@@ -442,7 +442,7 @@ def test_a_model_copy_cannot_make_a_row_pass_a_negative_margin():
         factor_set("14-cfr-25"),
     ).rows
     assert row.status is CheckStatus.FAIL
-    with pytest.raises(ValidationError):
+    with pytest.raises(ValidationError, match="net-section tension' reads pass at MS"):
         row.model_copy(update={"status": CheckStatus.PASS})
 
 
@@ -542,7 +542,7 @@ def test_a_free_body_needs_an_outline_and_an_applied_load():
 
 @pytest.mark.parametrize("value", [float("nan"), inf])
 def test_a_force_that_is_no_number_is_refused(value):
-    with pytest.raises(ValidationError):
+    with pytest.raises(ValidationError, match="which is not a number a"):
         BodyForce(name="P", role=ForceRole.APPLIED, x=0.0, y=0.0, fx=value, fy=0.0)
 
 

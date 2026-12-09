@@ -214,7 +214,7 @@ def test_model_copy_cannot_launder_a_refusal_into_a_pass():
     part that did not pass, which is the single outcome this module exists to prevent.
     """
     overridden = authorize_export(_failing(), override=True)
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="a check that blocks is a"):
         overridden.model_copy(update={"validated": True, "overridden": False})
 
 

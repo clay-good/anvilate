@@ -134,7 +134,7 @@ def test_what_applying_the_duration_factor_to_a_modulus_would_have_cost():
     correct = modulus.adjusted({"C_M": 1.0}).magnitude
     wrong = correct * 1.15  # the snow-load C_D, applied where the table does not list it
     assert wrong / correct == pytest.approx(1.15)
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="applying C_D to a"):
         modulus.adjusted({"C_M": 1.0, "C_D": 1.15})
 
 
@@ -169,11 +169,13 @@ def test_timber_record_refusals_carry_structured_remedies(case, subject, source)
     from anvilate.refusal import RefusalError
 
     if case == "record":
-        with pytest.raises(ValidationError) as refused:
+        with pytest.raises(ValidationError, match="a timber design value must state") as refused:
             _value(table=" ")
         error = refused.value.errors()[0]["ctx"]["error"]
     else:
-        with pytest.raises(ValueError) as refused:
+        with pytest.raises(
+            ValueError, match="the adjustment factor C_D must be positive"
+        ) as refused:
             _value().adjusted({"C_D": 0.0})
         error = refused.value
 

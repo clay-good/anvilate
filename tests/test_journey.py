@@ -134,7 +134,9 @@ def test_a_tool_no_step_may_name_is_refused():
 
 
 def test_a_single_remedy_string_is_refused_not_read_letter_by_letter():
-    with pytest.raises((RefusalError, TypeError, ValueError)):
+    with pytest.raises(
+        (RefusalError, TypeError, ValueError), match="remedies is a sequence of str"
+    ):
         next_steps(Scorecard(), remedies="add manufacturing")  # type: ignore[arg-type]
 
 

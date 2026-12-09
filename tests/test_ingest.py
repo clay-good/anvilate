@@ -123,7 +123,7 @@ def test_release_refuses_while_a_load_bearing_value_is_a_draft():
 
 def test_release_names_exactly_what_is_outstanding_and_does_not_repeat_a_field():
     draft = extract_requirements("Load: 50 kN\nLoad: 50 kN\nSpan: 2 m\n", document="rfq.txt")
-    with pytest.raises(ValueError) as caught:
+    with pytest.raises(ValueError, match="are still drafts and nobody has") as caught:
         draft.release()
     assert "['load', 'span']" in str(caught.value)
 

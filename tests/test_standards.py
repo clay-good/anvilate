@@ -299,7 +299,9 @@ def test_wrong_dimension_property_is_rejected() -> None:
         "yield_strength": {"quantity": {"magnitude": 250, "unit": "MPa"}, "citation": _cite()},
         "ultimate_strength": {"quantity": {"magnitude": 400, "unit": "MPa"}, "citation": _cite()},
     }
-    with pytest.raises(Exception) as exc:  # pydantic wraps the DimensionError
+    with pytest.raises(
+        Exception, match="elastic_modulus expects a"
+    ) as exc:  # pydantic wraps the DimensionError
         Material.model_validate(record)
     msg = str(exc.value)
     assert "elastic_modulus" in msg
@@ -533,7 +535,7 @@ def test_component_wrong_dimension_rejected() -> None:
         "pilot_diameter": {"quantity": {"magnitude": 22, "unit": "mm"}, "citation": _cite()},
         "mounting_hole": {"quantity": {"magnitude": 3, "unit": "mm"}, "citation": _cite()},
     }
-    with pytest.raises(Exception) as exc:
+    with pytest.raises(Exception, match="For further information visit https") as exc:
         NemaFrame.model_validate(record)
     msg = str(exc.value)
     assert "faceplate_width" in msg
@@ -1090,7 +1092,7 @@ def test_a_single_channel_refuses_the_section_a_symmetric_screen_would_take(
 
     row = en_channels.get("UPE 200")
     assert row.second_moment_strong is not None
-    with pytest.raises(RefusalError) as exc:
+    with pytest.raises(RefusalError, match="its centroid and its shear centre") as exc:
         row.section()
     assert "shear centre" in str(exc.value) and "paired" in str(exc.value)
     assert exc.value.remedies[0].subject == "element_params.profile"
@@ -1513,7 +1515,7 @@ def test_a_universal_section_without_a_radius_refuses_rather_than_guessing_the_f
         table = universal_beams if designation.startswith("UB ") else universal_columns
         record = table.get(designation)
         assert record.root_radius is None
-        with pytest.raises(RefusalError) as exc:
+        with pytest.raises(RefusalError, match="has no root radius in the") as exc:
             record.section()
         assert "no root root" not in str(exc.value)
         assert "root radius" in str(exc.value)
