@@ -41,6 +41,31 @@ def test_a_dataset_version_means_fixed_bytes():
         )
 
 
+def test_every_shipped_table_is_pinned():
+    """Both directions: a table that ships with no pin, and a pin for a table that does not.
+
+    The walk behind `bundled_datasets` was one directory deep and looked only under
+    `standards/data`, so eleven shipped tables carrying a `dataset` header were pinned by
+    nothing — the six industry profiles, and the ISO 286, ISO 2768 and process-capability
+    tables under `tolerance/data`. An evidence bundle named 24 of the 35 tables its numbers
+    came from, and the other eleven could change their bytes without a version bump and
+    without a provenance change.
+
+    `docs/citations.md` listed all 35 the whole time, because its gate walks the package;
+    two censuses of one set, and the one that counted was the shorter.
+    """
+    package = _REPO / "src" / "anvilate"
+    shipped = {
+        str(path.relative_to(package))
+        for path in package.rglob("*.yaml")
+        if "__pycache__" not in path.parts
+    }
+    assert shipped, "the package ships no tables: this gate has lost its subject"
+    assert {pin.file for pin in bundled_datasets()} == shipped
+    assert "standards/data/profiles/spaceflight.yaml" in shipped
+    assert "tolerance/data/iso286_deviations.yaml" in shipped
+
+
 def test_every_table_is_usable_without_anvilate():
     """A third party reads a table with a YAML parser alone and finds what it is and its terms."""
     script = (

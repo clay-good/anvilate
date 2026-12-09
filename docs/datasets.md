@@ -23,6 +23,12 @@ washers:
 `name`, `version`, `license` and `retrieved` are required in every file. Records carry
 their own citations where a value comes from somewhere more specific than the header.
 
+Every one of them is pinned: an evidence bundle records each table's package-relative path,
+its version and the SHA-256 of its bytes, so a report says which tables its numbers came
+from. The path is the identifier rather than the file name, because the tables are not all
+in one directory — the industry profiles sit under `standards/data/profiles/` and the
+tolerance tables under `tolerance/data/`.
+
 ## Using a table without Anvilate
 
 ```python

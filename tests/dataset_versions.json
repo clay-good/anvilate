@@ -1,77 +1,110 @@
 {
-  "bearings.yaml": {
+  "standards/data/bearings.yaml": {
     "0.1.0": "1b9b84ebecc62dc2f5062f0f106ad72301d3df4c2ada982b3e4e53be03513cda"
   },
-  "cap_screws.yaml": {
+  "standards/data/cap_screws.yaml": {
     "0.1.0": "3095a114fc9b3f2eef4c6c28e1a28079134745631bb070f672028bba428ac63f"
   },
-  "dowel_pins.yaml": {
+  "standards/data/dowel_pins.yaml": {
     "0.1.0": "e271894e53be5c51f8e069ecc23013458ac1bce7db11a94ca8bb2d47d239c526"
   },
-  "edition_differences.yaml": {
+  "standards/data/edition_differences.yaml": {
     "0.1.0": "a23a1e5542057dd9e971b00cef5151960305e7d57dae3ef088602bc21ca49472"
   },
-  "en_channels.yaml": {
+  "standards/data/en_channels.yaml": {
     "0.1.0": "6a0af22af30f7a47eeff0c2db5aea44b3839aa1b3a140ffd76b186596b5354c0"
   },
-  "en_hollow_sections.yaml": {
+  "standards/data/en_hollow_sections.yaml": {
     "0.1.0": "1c46f61dd27ae77768b1080676b03ba5ca3bfcfd8765ec273e49e4baed89e681",
     "0.2.0": "a0c5e67057edf759a2039dd81de9dedc209db32ab2c566cc2c4a5da8d9073d3f",
     "0.3.0": "eeafdd43be44a0191b453c4626ab9cba112e32c5fcd0c2a9490ee173a74cb143"
   },
-  "en_profiles.yaml": {
+  "standards/data/en_profiles.yaml": {
     "0.1.0": "96f4a89de7080770621e65395c5d244a42681e9fdc2dadba89ab53db167771d5",
     "0.2.0": "93e22d922b3a7acb78ad9489185ac9d983c2f9c1304df3d2dcfcb92b51d79b35"
   },
-  "en_steel_grades.yaml": {
+  "standards/data/en_steel_grades.yaml": {
     "0.1.0": "b0a9a70770924c2ad9d28e5f59f54c524c7f1713fde6f6f56f335cdb77665c7c"
   },
-  "en_universal_beams.yaml": {
+  "standards/data/en_universal_beams.yaml": {
     "0.1.0": "04a98907d85cf2865eb003aa9d9cf21b91461d40cd06a4266d8bc02a37f972c1"
   },
-  "en_universal_columns.yaml": {
+  "standards/data/en_universal_columns.yaml": {
     "0.1.0": "472c94b31b525049e78d42aedbeda4e0cefccd33b3b25414a8c1892b63bd966e"
   },
-  "extrusions.yaml": {
+  "standards/data/extrusions.yaml": {
     "0.1.0": "2529fc21369611d932d992526dc9670ec1b6bb54832e9ace58123213c88d9e92"
   },
-  "gear_modules.yaml": {
+  "standards/data/gear_modules.yaml": {
     "0.1.0": "b198144317c0667a5cb74c65824613817146b937a49fe8faffc41d61e1c68058"
   },
-  "hex_bolts.yaml": {
+  "standards/data/hex_bolts.yaml": {
     "0.1.0": "9b3b3f10f33cd7f5be2d57e6a90caed015d924776f66137628fcc5c43381197b"
   },
-  "hex_nuts.yaml": {
+  "standards/data/hex_nuts.yaml": {
     "0.1.0": "33adc20da6ee2900e49ba36a97379def3c940e822218b02f3ec4c4cb01bfb5da"
   },
-  "iec_flanges.yaml": {
+  "standards/data/iec_flanges.yaml": {
     "0.1.0": "6fe4823b47656faf1be98c6ae4001fe36a83260cf32869809dfb3b009d8af89c"
   },
-  "iec_frames.yaml": {
+  "standards/data/iec_frames.yaml": {
     "0.1.0": "6c10d735970d03fc5c6e8875df554e920490801432c05c228e6c8ad542157f8d"
   },
-  "materials.yaml": {
+  "standards/data/materials.yaml": {
     "0.1.0": "92e4364770db5e27ea1d025eac3275310823a77c0bd63e15b58e8626141ba8fe"
   },
-  "metric_clearance.yaml": {
+  "standards/data/metric_clearance.yaml": {
     "0.1.0": "53bd4da5d4782ef86bbf7c533c603a2ee23b022cd8f680630c23b5ceb0ac043d"
   },
-  "metric_thread.yaml": {
+  "standards/data/metric_thread.yaml": {
     "0.1.0": "9320a7e91c6b138056768624177bf42fad8ddbed7030e26c34ae272f6f428b83"
   },
-  "mil_hdbk_5j.yaml": {
+  "standards/data/mil_hdbk_5j.yaml": {
     "0.1.0": "5cd7ddc86bd25c9c43438d5d8bb295b2492c07cf41950069fca5033dc995ad06"
   },
-  "nema_frames.yaml": {
+  "standards/data/nema_frames.yaml": {
     "0.1.0": "2317b4c14d6ed0a4759157ecaf72532f8a46decaae98dc321324151e9932e361"
   },
-  "pipe_schedules.yaml": {
+  "standards/data/pipe_schedules.yaml": {
     "0.1.0": "52c1800a27292bfced72afc9419169120c3cac6210e8255311c9a15e8df9788f"
   },
-  "washers.yaml": {
+  "standards/data/profiles/automotive.yaml": {
+    "1.0.0": "7f5621e1e2afb2f4b1b87d51ca9045f8da6ed77a55eb3dbe313e5cf76f8bdda7"
+  },
+  "standards/data/profiles/consumer-product.yaml": {
+    "1.0.0": "37b81f19e5abb2a63ef21b030405e69013134873b91a0f00d9522c223b02e745"
+  },
+  "standards/data/profiles/industrial-machinery.yaml": {
+    "1.0.0": "7d109ae39a8d1de8bedfa66fc8efa3a2121028d466161b241acc740b89b13b93"
+  },
+  "standards/data/profiles/medical-device.yaml": {
+    "1.0.0": "95c5505cdcba3829c6691a1a0566814bc93ae19a905cb5a1133c19ac86de90e6"
+  },
+  "standards/data/profiles/spaceflight.yaml": {
+    "1.0.0": "a89ae7d3ffe4ea0a7ef72bbc8c349debf926f3db2039f108a815e998c199e243"
+  },
+  "standards/data/profiles/transport-aircraft.yaml": {
+    "1.0.0": "05910f8fce545b0661613b2e053e568bb0424a7a1bb6f40e321efde5cb8f35b7"
+  },
+  "standards/data/washers.yaml": {
     "0.1.0": "8001d8365a7732cbc99bd62b4b3b9e663b2735bdee6f7303047e811b44fe63ed"
   },
-  "weld_fatigue.yaml": {
+  "standards/data/weld_fatigue.yaml": {
     "0.1.0": "03553069207a80f1c8e73a1e6a13b69cf0475f6d0ede55a092eaaef717a8e79b"
+  },
+  "tolerance/data/iso2768_angular.yaml": {
+    "0.1.0": "20b9009fe37efba845d21c6b955e03f96675c27aecdbc7fd362bd6c09dae4c6f"
+  },
+  "tolerance/data/iso2768_linear.yaml": {
+    "0.1.0": "5d0cf82c4a10d5603554186316269c0923251597f1463da308919e5ba9b2352b"
+  },
+  "tolerance/data/iso286_deviations.yaml": {
+    "0.1.0": "2924178ff8af1040ebe8b83d9fd6dc679027471c24dfe71db8d457bff76a218b"
+  },
+  "tolerance/data/iso286_grades.yaml": {
+    "0.1.0": "0fcd5793a6f42e35a8d24da4c400b9e42bcc56f4a46ec96bef34ea0b47711197"
+  },
+  "tolerance/data/process_capability.yaml": {
+    "0.1.0": "0371abf9d920458f08f8772c065c70a82e137c3ec8868cae5d958b2ea561e0ba"
   }
 }

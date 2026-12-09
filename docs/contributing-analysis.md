@@ -1914,3 +1914,25 @@ Wiring the third table also retired a two-entry dispatch written as a condition:
 third table's record key to go, so the key moved into a map beside `TABLES`, and a test
 walks every table and field there and resolves it.
 
+## Two censuses of one set, and the one that counted was shorter
+
+`docs/citations.md` says *each of the thirty-five bundled datasets* and lists all of them,
+the six industry profiles and the five tolerance tables included. `bundled_datasets()` --
+the function an **evidence bundle** pins its data with -- returned 24. It walked
+`standards/data` one directory deep and did not look outside its own package, so the
+profiles under `standards/data/profiles/` and the ISO 286, ISO 2768 and process-capability
+tables under `tolerance/data/` were pinned by nothing.
+
+Both numbers had a gate. The page's gate walks everything the wheel ships and reads each
+`dataset` header, which is why the page was right; the pin's own walk was never held to the
+same set, and nothing compared the two. So a report named 24 of the 35 tables its numbers
+came from, and the other eleven -- a NASA-derived profile that decides a screening verdict,
+an ISO 286 deviation table that decides a fit -- could change their bytes without a version
+bump and without a provenance change. That is the whole of what a pin is for.
+
+The walk is now recursive and covers both data directories, and `file` is the
+package-relative path: two tables in different directories can share a name, and the page
+has keyed its rows on the path all along. The gate is the comparison that was missing --
+every shipped table has a pin, and every pin names a table that ships -- and it fails on
+the old one-directory walk, on a walk that does not recurse, and on the bare file name.
+
