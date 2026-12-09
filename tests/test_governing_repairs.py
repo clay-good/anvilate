@@ -540,3 +540,63 @@ def test_the_pages_quote_that_count_in_words() -> None:
         f"{[p.name for p in quoting if p not in said]}. A pinned count whose prose has moved "
         "on pins nothing"
     )
+
+
+def test_every_solved_step_carries_the_provenance_of_the_value_it_sets() -> None:
+    """The step the caller acts on says why its value is the value.
+
+    The provenance was reaching the structured card and nowhere else, and two hints now
+    name what a catalogue lists beside a solved value -- *ISO 54:1996 series I lists 5 mm
+    next* for a module, *ISO 261 lists M27 next* for a bolt. A step reading only "set
+    module = 4.505 mm" was the one place a reader could not see it.
+
+    The ceiling is here too. `reason` is a cited field, so construction is refused past
+    1,024 characters -- far past the point where a step stops being readable. 235 is the
+    longest the corpus holds.
+    """
+    from anvilate.journey import next_steps
+    from anvilate.screening import element_registry
+    from test_element_zero_sweep import _corpus
+
+    registry = element_registry()
+    steps = 0
+    longest = 0
+    silent: list[str] = []
+    for _label, element_type, document in _corpus():
+        model, screen = registry[element_type]
+        if "required_safety_factor" not in inspect.signature(screen).parameters:
+            continue
+        for required in _REQUIRED:
+            try:
+                card = screen(model.model_validate(document), required_safety_factor=required)
+            except (ValueError, LookupError):
+                continue
+            # Every provenance offered for a lever, not one: where two checks claim the
+            # same lever, `governing_repairs` collapses them and the step carries the
+            # governing hint's own sentence, which is not always the last one declared.
+            stated: dict[str, set[str]] = {}
+            for entry in card.entries:
+                hint = entry.repair_hint
+                if hint is not None and hint.provenance:
+                    stated.setdefault(hint.parameter, set()).add(hint.provenance)
+            for step in next_steps(card, document=document):
+                lever = dict(step.arguments).get("set")
+                if lever is None:
+                    continue
+                steps += 1
+                longest = max(longest, len(step.reason))
+                parameter = str(lever).rsplit(".", 1)[-1]
+                offered = stated.get(parameter)
+                if offered and not any(step.reason.endswith(f" -- {why}") for why in offered):
+                    silent.append(f"{element_type} at {required:g}: {parameter}")
+    assert not silent, (
+        f"{len(silent)} solved steps do not carry the provenance of the hint they apply:\n  "
+        + "\n  ".join(sorted(set(silent)))
+        + "\nA value with no reason beside it is one the caller can only take on trust"
+    )
+    assert steps >= 70, f"only {steps} solved steps reached next_steps"
+    assert longest <= 400, (
+        f"the longest step reason is now {longest} characters. `reason` is refused past "
+        "1,024, which is far past the point where a step stops being read; keep the "
+        "provenance a clause and not a paragraph"
+    )

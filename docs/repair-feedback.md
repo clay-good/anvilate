@@ -204,6 +204,18 @@ names what the standard lists beside it:
 | `module` | `increase module to 3.711 mm` | `ISO 54:1996 series I lists 4 mm next` |
 | `bolt_diameter` | `increase bolt_diameter to 26.43 mm` | `ISO 261 lists M27 next` |
 
+And the step carries the sentence. A provenance was reaching the structured card and
+nowhere in the step a caller acts on, so a journey that read *set module = 4.505 mm* was the
+one place the catalogue could not be seen. Every solved step now ends with its hint's own
+provenance:
+
+    surface pitting fails; its inverse solves module = 4.505 mm (tooth-root bending asks
+    3.711 mm) -- σ_c ∝ 1/m at a fixed pinion torque, solved at the margin; ISO 54:1996
+    series I lists 5 mm next
+
+A directional hint's provenance goes the same way, where it is the whole content of the
+step: it says why no single value exists at all.
+
 The screen reports rather than substitutes, because it cannot know the catalogue applies:
 ISO 54 excepts the automotive field, a shop does cut a special module, and a bolted
 connection detailed in inches must not be answered with an M-size. The bolt clause is

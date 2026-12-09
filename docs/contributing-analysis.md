@@ -2037,3 +2037,24 @@ bundled table shares a diameter with a coarse one and a tie breaks on the design
 the filter cannot be observed today. The premise is pinned instead -- add a fine-only
 diameter and the test says to gate the filter directly.
 
+## Carried into the card, and not into the step
+
+Two hints now name what a catalogue lists, and both clauses were invisible where they
+mattered. The provenance rides in the structured card -- `model_dump()` carries it, the MCP
+and CLI payloads carry it -- but the next step an agent performs read *set module = 4.505
+mm* and nothing else. The field was carried and not rendered at the one surface that acts.
+
+Every solved step now ends with its hint's provenance, and so does every directional one,
+where the sentence is the whole content of the step. Seventy-seven solved steps across the
+element corpus, all of them carrying it, longest 235 characters.
+
+The gate holds the ceiling as well as the presence. `reason` is a cited field, so pydantic
+refuses it past 1,024 characters -- far past the point where a step stops being read -- and
+a clause that grew into a paragraph would pass that refusal. 400 is the ceiling the gate
+holds, and tripling a provenance is one of the mutations.
+
+One correction to the gate itself: keyed on one provenance per lever, it reported nine
+false positives. Where two checks claim the same lever, `governing_repairs` collapses them
+and the step carries the governing hint's sentence, which is not the last one declared. The
+gate reads the set of sentences offered for that lever.
+

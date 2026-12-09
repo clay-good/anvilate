@@ -38,7 +38,14 @@ from pydantic import ConfigDict, Field
 
 from ._models import EMPTY_MAP, FrozenMap, ItemCollection, Named, StatableModel, each_one
 from .refusal import RefusalError, Remedy
-from .scorecard import CheckStatus, Direction, Scorecard, ScorecardEntry, written_value
+from .scorecard import (
+    CheckStatus,
+    Direction,
+    RepairHint,
+    Scorecard,
+    ScorecardEntry,
+    written_value,
+)
 
 __all__ = [
     "JOURNEY_STAGES",
@@ -213,6 +220,21 @@ def steps_after_build() -> tuple[NextStep, ...]:
     )
 
 
+def _why(hint: RepairHint | None) -> str:
+    """The hint's own provenance, as a clause on the step that carries out the hint.
+
+    The provenance is why the value is the value, and it was reaching the caller in the
+    structured card and nowhere in the step they act on. Two of them now name what a
+    catalogue lists beside a solved value -- *ISO 54:1996 series I lists 5 mm next* for a
+    module, *ISO 261 lists M27 next* for a bolt -- and a step reading only "set module =
+    4.505 mm" is the one place that cannot be seen. A directional hint's provenance says
+    why no single value exists at all, which is the whole content of that step.
+    """
+    if hint is None or not hint.provenance:
+        return ""
+    return f" -- {hint.provenance}"
+
+
 def next_steps(
     card: Scorecard,
     *,
@@ -290,7 +312,8 @@ def next_steps(
         beside = f" ({'; '.join(others)})" if others else ""
         steps.append(NextStep(
             tool=tool, arguments={"set": lever, "to": value},
-            reason=f"{named.name} fails; its inverse solves {lever} = {value}{beside}",
+            reason=f"{named.name} fails; its inverse solves {lever} = {value}{beside}"
+                   f"{_why(named.repair_hint)}",
         ))  # fmt: skip
     solved = {hint.parameter for hint in governing if hint.corrective_value is not None}
     for entry in failed:
@@ -300,7 +323,7 @@ def next_steps(
         if hint is None or hint.corrective_value is None:
             move = (f"{hint.direction.value} {_lever_path(document, hint.parameter)}"
                     if hint is not None else "revise the design")  # fmt: skip
-            reason = f"{entry.name} fails; {move}, then re-validate"
+            reason = f"{entry.name} fails; {move}, then re-validate{_why(hint)}"
             steps.append(NextStep(tool=tool, arguments={"change": move}, reason=reason))
     # A lever two checks pull APART has no value to set, and emitting one of them would be
     # telling the caller to undo the other. The step names both checks and asks for the
