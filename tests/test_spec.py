@@ -199,6 +199,82 @@ def test_combination_basis_resolves_to_its_generator_and_drives_the_flow():
     assert asd.basis.startswith("ASCE 7-22 ASD")
 
 
+def test_every_basis_the_field_accepts_resolves_to_its_own_set():
+    """The dispatch is total over the field's Literal, and each member gets its own set.
+
+    `combination_set` was an if-chain whose tail was the ASD seismic set, reached by
+    elimination. Every one of the four bases had a test, and a fifth member added to the
+    Literal -- ASCE 7 §2.3.6's overstrength combinations are the obvious next one -- would
+    have resolved to ASD seismic under its own name while all of them still passed. A
+    document screened against the wrong combination set is the wrong-answer shape this
+    library spends its length refusing, and it would have carried a citation.
+
+    So the members come from the annotation and each is pinned to the exact basis string of
+    the set it resolves to. A new member fails here until it is given a branch and a line.
+    """
+    import typing
+
+    from anvilate.loads import LoadNature
+
+    expected = {
+        "asce7_lrfd": "ASCE 7-22 LRFD (strength)",
+        "asce7_asd": "ASCE 7-22 ASD (allowable stress)",
+        "asce7_lrfd_seismic": "ASCE 7-22 LRFD (seismic)",
+        "asce7_asd_seismic": "ASCE 7-22 ASD (seismic)",
+    }
+    annotation = DesignSpec.model_fields["combination_basis"].annotation
+    declared = {
+        member
+        for argument in typing.get_args(annotation)
+        for member in typing.get_args(argument)
+        if isinstance(member, str)
+    }
+    assert declared == set(expected), sorted(declared)
+
+    base = golden_bracket().model_copy(
+        update={
+            "seismic_design_acceleration": 0.6,
+            "load_cases": [
+                LoadCase(
+                    name="dead",
+                    kind=LoadKind.STATIC,
+                    applied_to="deck",
+                    force=Quantity.parse("60 kN"),
+                    nature=LoadNature.DEAD,
+                )
+            ],
+        }
+    )
+    for basis, names_itself in sorted(expected.items()):
+        resolved = base.model_copy(update={"combination_basis": basis}).combination_set()
+        assert resolved is not None, basis
+        assert resolved.basis == names_itself, (basis, resolved.basis)
+        # And the declared basis always resolves to a set, which is what lets the screening
+        # module treat a None here as unreachable.
+        assert base.model_copy(update={"combination_basis": basis}).combination_evidence()
+
+
+def test_a_basis_the_dispatch_has_no_branch_for_says_so():
+    """The tail of the dispatch, exercised the only way a caller can reach it.
+
+    Two doors are shut: the field's Literal refuses an unknown basis, and this library's
+    `model_copy` re-validates rather than trusting the update, so neither path can carry one
+    in. `model_construct` is pydantic's documented way past validation, which makes it the
+    one way to ask what the tail does -- and the answer has to be a complaint about the
+    library, not a combination set chosen by elimination.
+    """
+    spec = DesignSpec.model_construct(
+        combination_basis="asce7_lrfd_overstrength",
+        seismic_design_acceleration=0.6,
+        seismic_redundancy_factor=1.0,
+    )
+    with pytest.raises(RuntimeError, match="has no combination set"):
+        spec.combination_set()
+    # The shut doors, so this test keeps describing a tail nothing else can reach.
+    with pytest.raises(ValueError, match="asce7_lrfd"):
+        golden_bracket().model_copy(update={"combination_basis": "asce7_lrfd_overstrength"})
+
+
 def test_seismic_combination_basis_resolves_with_its_parameters():
     from anvilate.loads import LoadNature
 

@@ -1609,9 +1609,19 @@ class DesignSpec(_Base):
                 s_ds=self.seismic_design_acceleration,
                 redundancy=self.seismic_redundancy_factor,
             )
-        return asce7_asd_seismic(
-            s_ds=self.seismic_design_acceleration,
-            redundancy=self.seismic_redundancy_factor,
+        if self.combination_basis == "asce7_asd_seismic":
+            return asce7_asd_seismic(
+                s_ds=self.seismic_design_acceleration,
+                redundancy=self.seismic_redundancy_factor,
+            )
+        # The tail used to be the ASD seismic set, reached by elimination. A fifth basis
+        # added to the field's Literal -- the §2.3.6 overstrength combinations are the
+        # obvious next one -- would have been screened against ASD seismic factors under
+        # its own name, which is the wrong-answer shape this library exists to refuse. A
+        # basis with no branch is a library bug, so it says so rather than picking a set.
+        raise RuntimeError(
+            f"combination_basis {self.combination_basis!r} has no combination set in "
+            "combination_set(); the field's Literal and this dispatch have diverged"
         )
 
     def combination_loads(self) -> dict[LoadNature, float]:

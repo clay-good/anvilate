@@ -455,7 +455,11 @@ def _screen_element(
                 detail=f"the {tag} screen refused the element it was given: {reason}",
             )
         ]
-    if not card.entries:  # pragma: no cover - every pack screen returns at least one check
+    # No screen returns an empty card today -- a test calls all 53 with their own examples
+    # and asserts it -- and this is what happens if one ever does, which is why it is not
+    # excused from coverage: an element that vanished from the scorecard would be silently
+    # unscreened, so the empty card becomes an unscreened tier the reader can see.
+    if not card.entries:
         return [
             ScorecardEntry(
                 name="T1 analytical",
@@ -1307,7 +1311,7 @@ def _combination_entry(spec: DesignSpec) -> ScorecardEntry | None:
             status=CheckStatus.NOT_EVALUATED,
             detail=f"the {spec.combination_basis} basis could not be resolved — {refused}",
         )
-    if evidence is None:  # pragma: no cover - a declared basis always resolves to a set
+    if evidence is None:  # pragma: no cover - the basis dispatch is total, and gated
         return None
     if evidence.status is not CheckStatus.PASS:
         return ScorecardEntry(

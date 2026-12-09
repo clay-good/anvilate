@@ -1975,6 +1975,29 @@ A third test pins the contrast helper itself against WCAG 1.4.3's own worked val
 on white at 4.48 and `#767676` at 4.54. A formula that returned 21 for every pair would have
 passed all three gates above, and nothing had held it.
 
+## A dispatch whose last branch was the absence of the others
+
+Three of the coverage reasons in `screening.py` are universals, and chasing the second one
+found the only live defect in the set. `combination_set` resolved the four ASCE 7 bases with
+an if-chain whose tail was the ASD seismic set, reached by elimination. All four had tests.
+A fifth name added to the field's `Literal` — §2.3.6's overstrength combinations are the
+obvious next one — would have been screened against ASD seismic factors under its own name,
+and every one of those tests would still have passed. A wrong answer carrying a citation,
+which is the one outcome this library is built to refuse.
+
+The tail now names itself and raises if it is ever reached. The gate resolves every member
+of the `Literal`, read off the annotation, and holds each to the exact basis string of the
+set it returns, so a new member fails until it has a branch and a line. Reaching the tail at
+all took `model_construct`: the field refuses an unknown name, and this library's
+`model_copy` re-validates rather than trusting an update, so both ordinary doors are shut.
+
+The first universal — "every pack screen returns at least one check" — is true across all 53
+registered screens, and the test that looked like it held it could not. The fallback for an
+empty card is itself an entry, so `screen_spec(spec).entries` is truthy whether a screen
+returned checks or nothing at all, and the catalogue test asserts exactly that truthiness.
+The claim is now measured by calling each screen with its own example, and the fallback has
+a test of its own and no longer needs excusing from coverage.
+
 ## One reader, two branches, two vocabularies
 
 Reading the study document's variable list for the sweep above, the two branches do not

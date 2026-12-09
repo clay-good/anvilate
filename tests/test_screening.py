@@ -2060,6 +2060,72 @@ def test_a_screen_that_is_simply_broken_still_raises(monkeypatch):
         screen_spec(_lug_spec())
 
 
+def test_every_pack_screen_returns_at_least_one_check_for_its_own_example():
+    """The claim the empty-card fallback rests on, measured over all 53 registered screens.
+
+    `screen_one` ends with `if not card.entries`, excused as "every pack screen returns at
+    least one check". That fallback is itself an entry -- "the <tag> screen produced no
+    checks", NOT_EVALUATED -- so a screen that regressed to returning nothing would be
+    reported as an unscreened tier, and `screen_spec(spec).entries` stays truthy either way.
+    The catalogue test that screens every example asserts exactly that truthiness, so it
+    cannot see the difference: the fallback rescues the card it is measuring.
+
+    This calls each screen directly, with the example `element_examples.json` holds for it,
+    and asks the only question the fallback's reason makes a claim about.
+    """
+    import inspect
+    import json
+    from pathlib import Path
+
+    from anvilate.screening import element_registry
+
+    examples = json.loads(
+        (
+            Path(__file__).resolve().parents[1]
+            / "src"
+            / "anvilate"
+            / "packs"
+            / "element_examples.json"
+        ).read_text(encoding="utf-8")
+    )
+    registry = element_registry()
+    assert set(examples) == set(registry), sorted(set(examples) ^ set(registry))
+    assert len(registry) >= 50, f"the registry holds {len(registry)} screens"
+    empty = []
+    for tag, document in sorted(examples.items()):
+        model, screen = registry[tag]
+        parameters = inspect.signature(screen).parameters
+        keywords = {"required_safety_factor": 2.0} if "required_safety_factor" in parameters else {}
+        card = screen(model.model_validate(document), **keywords)
+        if not card.entries:
+            empty.append(tag)
+    assert not empty, f"these screens returned no checks for their own example: {empty}"
+
+
+def test_a_screen_that_returns_nothing_is_reported_rather_than_dropped():
+    """And the fallback the test above makes a claim about still works.
+
+    Both halves matter: the claim is that no screen returns an empty card, and the fallback
+    is what happens if one ever does. A card with no entries must not vanish from the
+    scorecard -- the element would be silently unscreened, which is the shape this module
+    spends its length refusing.
+    """
+    from anvilate import screening
+    from anvilate.scorecard import Scorecard
+
+    model, _screen = screening.element_registry()["lifting_lug"]
+    registry = {**screening.element_registry(), "lifting_lug": (model, lambda e, **k: Scorecard())}
+    monkeypatched = pytest.MonkeyPatch()
+    try:
+        monkeypatched.setattr(screening, "element_registry", lambda: registry)
+        card = screen_spec(_lug_spec())
+    finally:
+        monkeypatched.undo()
+    entry = next(e for e in card.entries if "produced no checks" in e.detail)
+    assert entry.status is CheckStatus.NOT_EVALUATED
+    assert "lifting_lug" in entry.detail
+
+
 def test_a_declared_band_makes_an_over_engineered_check_say_so():
     """`OVER_MARGIN` has been first-class in the scorecard, the exit codes and the QIF export
     since they were written, and reachable only from a `target_safety_factor` argument no

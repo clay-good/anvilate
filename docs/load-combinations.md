@@ -150,3 +150,11 @@ acceleration S_DS and the redundancy factor ρ are typed inputs — the combinat
 factored here, the seismic hazard is derived by you. Both horizontal directions (±Eh)
 are generated, so the reduced-dead combination surfaces the load reversal that puts a
 gravity-compression column into net tension.
+
+`combination_basis` accepts exactly these four names, and each resolves to its own set:
+`asce7_lrfd`, `asce7_asd`, `asce7_lrfd_seismic`, `asce7_asd_seismic`. A name the field does
+not list is refused at the document, and a fifth name added to the field without a branch in
+the resolver raises rather than resolving to one of the four — ASCE 7 §2.3.6's overstrength
+combinations are the obvious next one, and screening a document against ASD seismic factors
+under an overstrength heading would be a wrong answer carrying a citation. A test resolves
+every name the field accepts and holds each to the basis string of the set it returns.
