@@ -55,7 +55,17 @@ Depends on `add-standards-effectivity` (design basis and edition) and
       be screened for bending alone. The source says the same from the other end -- its
       plastic modulus is a PAIRED section's, so none is bundled. What is left for a channel
       screen is the torsion, not the properties.
-      UPE 80/100, UPN 50/65/80, and the angles have no properties tabulation yet.
+      UPE 80/100 and UPN 50/65/80 have no properties tabulation yet.
+      EQUAL ANGLES DO RESOLVE: `en_equal_angles.yaml` v0.1.0 bundles 192 rolled sizes,
+      L 25x25x3 to L 300x300x35, read 2026-12-09 from ArcelorMittal's Orange Book equal-leg
+      angle table (Eurocode 3 - UK National Annex, dated 2023-11-07), every property
+      published -- both radii, A, c, I_y, I_u, I_v, W_el.y and I_T -- because a sharp-cornered
+      model of these sections reads the geometric second moment 0.5% to 4.7% HIGH on all 192.
+      `L 200x200x16` is read from British Steel's EA datasheet instead: the Orange Book's
+      I_y = 2,430 cm^4 contradicts its own i_y, W_el.y and principal moments, which all give
+      ~2,345, and British Steel prints a self-consistent 2,342. Three identities gate every
+      row (I_u + I_v = 2*I_y, W_el.y = I_y/(h - c), i = sqrt(I/A)); two printed masses
+      disagree with their own areas and are named. Unequal angles are still not bundled.
       The British universal sections DO resolve now, at dataset v0.2.0 for both tables: 83
       of 91 UB and 33 of 41 UC sizes carry the root radius EN 10365 does not specify, read
       2026-12-08 from British Steel's own dimensions-and-properties datasheet of 2026-07-20

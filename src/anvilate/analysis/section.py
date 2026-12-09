@@ -909,6 +909,15 @@ class CrossSection(RevalidatedModel):
         0.11% on average, which is what confirms the axis orientation rather than the
         magnitudes. The residual is the heel fillet and the toe radii, which a sharp corner
         has none of; the small sections are the loose ones.
+
+        Against a second population — the 192 published EN 10056-1 equal-leg angles, which
+        are thinner relative to their legs than AISC's imperial rows and so feel the fillets
+        more — the bound is wider and one-sided: the geometric second moment reads 0.5% to
+        4.7% HIGH, high on every one of the 192, the area 1.9% low to 0.8% high, the minor
+        principal moment 0.7% low to 2.5% high, and ``tan(α)`` exactly 1. A second moment
+        read high is capacity a bending check would spend, which is why
+        :meth:`anvilate.standards.EnAngle.section` hands over the published properties for
+        those sections instead of these.
         """
         d = _require_length(depth, "depth")
         b = _require_length(width, "width")

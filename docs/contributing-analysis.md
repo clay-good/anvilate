@@ -2149,3 +2149,35 @@ The sizes no bundled datasheet covers have no radius, and refuse. The refusal is
 chunk's third gate, because it is the one a card meets: it reaches `resolve_profile` and the
 Eurocode pack as a refusal naming `element_params.profile`, not as a section built on an
 estimated fillet.
+
+## The table that corrects a model
+
+The angles were the last family task 1.4 named as missing, and the reason to bundle them
+turned out not to be the dimensions. An equal angle's principal axes lie across its legs,
+and the minor one is what a single angle buckles about; the repo already models that from
+the legs alone, anchored on AISC's 137 imperial L rows, where the second moments land
+within 2.4%. Against the 192 published metric rows it reads the geometric second moment
+between 0.5% and 4.7% HIGH -- high on every one of them, because a sharp corner has neither
+the heel fillet nor the toe radius, and the metric sections are thinner relative to their
+legs than the population the claim came from. A second moment read high is capacity a
+bending check would spend, so where a published row exists the published row is what the
+screen reads, and the model's docstring now states the bound over both populations.
+
+The three identities that hold each row to itself are worth writing down, because they
+earned their place twice in one sitting. The trace of the inertia tensor is the same on the
+geometric axes as on the principal ones, so `I_u + I_v = 2*I_y` for equal legs; `W_el.y` is
+`I_y/(h - c)`; and `i = sqrt(I/A)` on all three axes. One row failed all three at once:
+`L 200x200x16`, whose `I_y` the first publisher prints as 2,430 cm^4 where its own `i_y`
+says 2,345, its own `W_el.y` says 2,346, and its own principal moments say 2,350. A second
+publisher prints 2,342 in a row that is consistent throughout. So that row is read from the
+second publisher and cites it: one publisher per row, named in the row where it is not the
+file's. The same identities cleared the remaining 191 rows within 1%, and the two
+exceptions they did find are printed masses, not areas -- in both the area is the figure
+`I_y/i_y^2` confirms, so the mass is the odd number and is kept as printed.
+
+That is the difference between this and the UPN disagreements of two days ago. There, two
+printed figures disagreed with their rows by 1.0% and 0.7% and a second publisher printed
+the same two figures, so the reading was sound and the tables disagreed with themselves.
+Here the second publisher disagreed, and three of the row's own numbers agreed with it, so
+the cell is simply wrong and the row moves publisher. A disagreement is only evidence once
+you know which side the rest of the row is on.

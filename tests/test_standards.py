@@ -2794,6 +2794,7 @@ def test_every_bundled_dataset_records_a_redistributable_license():
         "thirty-three": 33,
         "thirty-four": 34,
         "thirty-five": 35,
+        "thirty-six": 36,
     }
     assert counted[claim.group(1)] == len(datasets)
     # One sentence per licence, "<Count> is/are <SPDX>", each stating how many carry it.
@@ -3628,3 +3629,192 @@ def test_a_property_record_built_in_python_refuses_a_value_that_is_not_a_number(
         QuantityProperty(quantity=Quantity(magnitude=bad, unit="MPa"), citation=citation)
     with pytest.raises(ValidationError, match="value must be a finite number"):
         ScalarProperty(value=bad, citation=citation)
+
+
+# --- EN 10056-1 equal-leg angles (a published table, and the model it corrects) ---
+
+
+@pytest.fixture(scope="module")
+def equal_angles():
+    from anvilate.standards.en_equal_angles import default_en_equal_angle_table
+
+    return default_en_equal_angle_table()
+
+
+#: How far a row may miss its own identities: the publisher rounds to three significant
+#: figures, so a rounding can move an identity by a few parts in a thousand. The closing
+#: block of the identity test proves this band is not wide enough to hide a wrong figure.
+_ANGLE_IDENTITY_BAND = 0.01
+
+#: The two rows whose printed mass disagrees with their own printed area, and by how much.
+#: In both the area is the figure confirmed by I_y/i_y^2, so the mass is the odd one: it is
+#: kept as printed rather than recomputed, and named here instead of widening the band.
+_ANGLE_MASS_DISAGREEMENTS = {
+    "L 110x110x14": 0.024,  # 23.3 kg/m printed; 29.0 cm2 at 7.85 t/m3 is 22.8
+    "L 100x100x18": 0.015,  # 26.2 kg/m printed; 32.9 cm2 is 25.8
+}
+
+
+def test_every_equal_angle_satisfies_its_own_identities(equal_angles) -> None:
+    """Three identities the publisher's own table does not state, holding each row to
+    itself: the trace of the inertia tensor is the same on the geometric axes as on the
+    principal ones (I_u + I_v = 2*I_y for equal legs), the elastic modulus is I_y over the
+    toe's distance from the centroid, and the mass is the area times steel's density.
+
+    These are what caught the one row whose second moment contradicted the rest of it.
+    """
+    checked = 0
+    for designation in equal_angles.designations():
+        angle = equal_angles.get(designation)
+        leg = angle.depth.quantity.to("mm").magnitude
+        strong = angle.second_moment_strong.quantity.to("cm^4").magnitude
+        major = angle.major_principal_second_moment.quantity.to("cm^4").magnitude
+        minor = angle.minor_principal_second_moment.quantity.to("cm^4").magnitude
+        area = angle.area.quantity.to("cm^2").magnitude
+        centroid = angle.centroid_offset.quantity.to("cm").magnitude
+        modulus = angle.elastic_modulus_strong.quantity.to("cm^3").magnitude
+        mass = angle.mass.quantity.to("kg/m").magnitude
+
+        assert (major + minor) / (2 * strong) == pytest.approx(1, abs=_ANGLE_IDENTITY_BAND), (
+            designation
+        )
+        assert minor < strong < major, designation
+        assert strong / (leg / 10 - centroid) / modulus == pytest.approx(
+            1, abs=_ANGLE_IDENTITY_BAND
+        )
+        band = _ANGLE_MASS_DISAGREEMENTS.get(designation, _ANGLE_IDENTITY_BAND)
+        assert area * 0.785 / mass == pytest.approx(1, abs=band), designation
+        checked += 1
+    assert checked == 192
+    # The band is not vacuous. A figure 5% out -- less than the one bad cell this found was
+    # -- fails the trace identity on an ordinary row.
+    angle = equal_angles.get("L 100x100x10")
+    strong = angle.second_moment_strong.quantity.to("cm^4").magnitude
+    major = angle.major_principal_second_moment.quantity.to("cm^4").magnitude * 1.05
+    minor = angle.minor_principal_second_moment.quantity.to("cm^4").magnitude
+    assert abs((major + minor) / (2 * strong) - 1) > _ANGLE_IDENTITY_BAND
+    # Every named disagreement is a row that needs its band: with the ordinary 1% it fails.
+    for designation, band in _ANGLE_MASS_DISAGREEMENTS.items():
+        angle = equal_angles.get(designation)
+        ratio = (
+            angle.area.quantity.to("cm^2").magnitude
+            * 0.785
+            / angle.mass.quantity.to("kg/m").magnitude
+        )
+        assert _ANGLE_IDENTITY_BAND < abs(ratio - 1) <= band, designation
+
+
+def test_the_row_that_contradicted_itself_is_read_from_the_second_publisher(
+    equal_angles,
+) -> None:
+    """L 200x200x16's first publisher prints I_y = 2,430 cm^4, which its own row denies:
+    i_y 6.16 cm gives 2,345, W_el.y 162 cm^3 gives 2,346, and (I_u + I_v)/2 is 2,350. The
+    second publisher prints 2,342 in a row that is self-consistent throughout, so that row
+    is read from the second publisher and cites it -- one publisher per row, named where it
+    is not the file's.
+    """
+    odd = equal_angles.get("L 200x200x16")
+    assert odd.second_moment_strong.quantity.to("cm^4").magnitude == pytest.approx(2342)
+    citations = odd.citations()
+    assert all("British Steel" in c.source for c in citations.values())
+    assert "2026-07-21" in citations["second_moment_strong"].source
+    # The value the first publisher printed would fail this row's own trace identity.
+    major = odd.major_principal_second_moment.quantity.to("cm^4").magnitude
+    minor = odd.minor_principal_second_moment.quantity.to("cm^4").magnitude
+    assert abs((major + minor) / (2 * 2430) - 1) > 0.03
+    assert abs((major + minor) / (2 * 2342) - 1) < 0.01
+    # Every other row is the file's own publisher.
+    others = [
+        designation
+        for designation in equal_angles.designations()
+        if designation != "L 200x200x16"
+        and "ArcelorMittal" not in equal_angles.get(designation).citations()["area"].source
+    ]
+    assert others == []
+
+
+def test_an_equal_angles_section_is_the_published_one_not_the_sharp_cornered_model(
+    equal_angles,
+) -> None:
+    """The section a screen reads carries the published area, second moment and minor
+    principal second moment; only the extreme fibre is arithmetic, the toe's distance from
+    the published centroid. The principal axis tangent is 1 because equal legs make the
+    diagonals the principal axes, which is the one property geometry settles here."""
+    angle = equal_angles.get("L 100x100x10")
+    section = angle.section()
+    assert section.area.to("cm^2").magnitude == pytest.approx(19.2)
+    assert section.second_moment.to("cm^4").magnitude == pytest.approx(177)
+    assert section.second_moment_transverse == section.second_moment  # equal legs
+    assert section.minor_principal_second_moment.to("cm^4").magnitude == pytest.approx(73)
+    assert section.extreme_fibre.to("mm").magnitude == pytest.approx(100 - 28.2)
+    assert section.principal_axis_tangent == 1.0
+    # i_v = sqrt(I_v/A), the axis a single angle buckles about: 1.95 cm as published.
+    assert section.least_radius_of_gyration.to("cm").magnitude == pytest.approx(1.95, abs=0.01)
+
+
+def test_the_sharp_cornered_angle_model_reads_high_on_every_published_metric_angle(
+    equal_angles,
+) -> None:
+    """What the published table is for. ``CrossSection.angle`` builds two sharp rectangles,
+    which has no root fillet and no toe radius, and against these 192 rows it reads the
+    geometric second moment between 0.5% and 4.7% HIGH -- high on every one of them, so the
+    error is a capacity a bending check would spend, not scatter. Its area runs 1.9% low to
+    0.8% high, its minor principal moment 0.7% low to 2.5% high, and the axis orientation
+    it gets exactly: tan(alpha) is 1 for every equal angle.
+
+    The model is anchored on AISC's 137 imperial L rows, where the second moments land
+    within 2.4%; these metric sections are thinner relative to their legs, which is where
+    the fillets matter most, and this is the bound over that population.
+    """
+    from anvilate.analysis.section import CrossSection
+
+    worst_strong, worst_area, worst_minor = 0.0, 0.0, 0.0
+    for designation in equal_angles.designations():
+        angle = equal_angles.get(designation)
+        model = CrossSection.angle(
+            depth=angle.depth.quantity,
+            width=angle.width.quantity,
+            thickness=angle.thickness.quantity,
+        )
+        published = angle.section()
+        strong = model.second_moment.magnitude / published.second_moment.magnitude - 1
+        assert strong > 0, designation  # never low: the sharp corner always over-predicts
+        worst_strong = max(worst_strong, strong)
+        worst_area = max(worst_area, abs(model.area.magnitude / published.area.magnitude - 1))
+        worst_minor = max(
+            worst_minor,
+            abs(
+                model.minor_principal_second_moment.magnitude
+                / published.minor_principal_second_moment.magnitude
+                - 1
+            ),
+        )
+        assert model.principal_axis_tangent == pytest.approx(1.0, abs=1e-9), designation
+    assert 0.040 < worst_strong < 0.048, worst_strong
+    assert 0.015 < worst_area < 0.020, worst_area
+    assert 0.020 < worst_minor < 0.027, worst_minor
+
+
+def test_an_equal_angle_thickness_the_table_does_not_roll_refuses(equal_angles) -> None:
+    """Between two rolled thicknesses there is no section, so the table refuses and names
+    the neighbours rather than interpolating."""
+    from anvilate.standards.en_equal_angles import UnknownEnAngleError
+
+    with pytest.raises(UnknownEnAngleError) as exc:
+        equal_angles.get("L 100x100x17")
+    assert exc.value.suggestions
+    assert "no record for equal angle" in str(exc.value)
+
+
+def test_an_equal_angle_renders_the_two_figures_that_tell_one_from_another(
+    equal_angles,
+) -> None:
+    """A rendering is read by someone deciding what they are looking at, so it has to carry
+    what distinguishes these records: the leg and the thickness. Two angles of the same leg
+    and two of the same thickness must not render alike."""
+    assert str(equal_angles.get("L 100x100x10")) == "L 100x100x10 (h 100, t 10 mm)"
+    assert str(equal_angles.get("L 45x45x4.5")) == "L 45x45x4.5 (h 45, t 4.5 mm)"
+    same_leg = {str(equal_angles.get(f"L 100x100x{t:g}")) for t in (8, 10, 12)}
+    assert len(same_leg) == 3
+    same_thickness = {str(equal_angles.get(f"L {leg}x{leg}x10")) for leg in (90, 100, 110)}
+    assert len(same_thickness) == 3

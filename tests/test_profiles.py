@@ -1118,3 +1118,71 @@ def test_a_universal_size_with_no_tabulated_radius_refuses_through_the_resolver(
 
     with pytest.raises(RefusalError, match="root radius"):
         resolve_profile("UC 356x406x1299")
+
+
+# --- Metric equal angles through the resolver ---
+
+
+@pytest.mark.parametrize(
+    "written",
+    ["L 100x100x10", "l100x100x10", "L 100 x 100 x 10", "L_100X100X10", "L 100×100×10"],
+)
+def test_a_metric_equal_angle_is_recognised_however_it_is_written(written) -> None:
+    from anvilate.standards import canonical_en_equal_angle_designation
+
+    assert canonical_en_equal_angle_designation(written) == "L 100x100x10"
+
+
+@pytest.mark.parametrize(
+    "written",
+    [
+        "L6X4X1/2",  # AISC, in inches and a fraction
+        "L 8x8x1",  # AISC too: no metric angle has an 8 mm leg
+        "L 150x90x10",  # an unequal metric angle, whose table is not bundled
+        "L 100x100",  # no thickness
+        "IPE 200",
+        "UB 457x191x82",
+    ],
+)
+def test_what_is_not_a_metric_equal_angle_is_not_read_as_one(written) -> None:
+    """The recognisers are a chain. This one must not answer for an AISC angle, whose legs
+    are inches, nor for an unequal metric angle, whose properties are not bundled -- both
+    still reach the AISC path and its own refusal."""
+    from anvilate.standards import canonical_en_equal_angle_designation
+
+    assert canonical_en_equal_angle_designation(written) is None
+
+
+def test_resolving_a_metric_equal_angle_gives_the_published_properties() -> None:
+    """The resolver hands back the published record, not a sharp-cornered model of it, and
+    its section carries the minor principal second moment a single angle buckles about."""
+    from anvilate.standards import resolve_profile
+
+    angle = resolve_profile("L 90x90x9")
+    assert angle.designation == "L 90x90x9"
+    assert angle.thickness.quantity.to("mm").magnitude == pytest.approx(9)
+    assert angle.root_radius.quantity.to("mm").magnitude == pytest.approx(11)
+    section = angle.section()
+    assert section.minor_principal_second_moment is not None
+    assert section.principal_axis_tangent == 1.0
+    model = CrossSection.angle(
+        depth=angle.depth.quantity,
+        width=angle.width.quantity,
+        thickness=angle.thickness.quantity,
+    )
+    # The sharp corner reads this section's second moment high, which is why it is bundled.
+    assert model.second_moment.magnitude > section.second_moment.magnitude
+
+
+def test_a_metric_equal_angle_is_drawn_as_two_legs_at_the_heel() -> None:
+    """The pattern path picks an angle out by its ``thickness``, so a bundled metric angle
+    must reach the same outline the AISC ones do rather than a channel's or a plain
+    section's."""
+    pytest.importorskip("build123d")
+    from anvilate._patterns_screened import _angle_outline
+    from anvilate.standards import resolve_profile
+
+    _outline, dimensions = _angle_outline(resolve_profile("L 90x90x9"))
+    assert dimensions["depth"] == pytest.approx(90)
+    assert dimensions["width"] == pytest.approx(90)
+    assert dimensions["thickness"] == pytest.approx(9)

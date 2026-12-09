@@ -380,6 +380,47 @@ publisher's own columns confirm -- stay the geometry's.
 Nothing changed for the continental profiles: an IPE, HEA, HEB or HEM carries no tabulated
 area, because there the geometry reproduces the standard's to 0.03%.
 
+## An angle, and the model it replaces
+
+`L 25x25x3` through `L 300x300x35` — 192 rolled equal-leg sizes — resolve offline with
+every property published, not computed:
+
+```python
+from anvilate.standards import resolve_profile
+
+angle = resolve_profile("L 100x100x10")       # or "l 100 x 100 x 10"
+section = angle.section()
+print(section.second_moment.to("cm^4"))            # 177 cm^4, as published
+print(section.least_radius_of_gyration.to("cm"))   # 1.95 cm, about the minor principal axis
+print(angle.citations()["minor_principal_second_moment"].source)
+```
+
+An angle has no axis of symmetry but the diagonal, so its principal axes lie across its
+legs, and the axis it buckles about is neither of them. That axis is why the table is
+bundled rather than derived. `CrossSection.angle` builds two sharp rectangles, and against
+these 192 rows it reads the geometric second moment **0.5% to 4.7% high — high on every one
+of them**, because a sharp corner has no heel fillet and no toe radius. A second moment read
+high is capacity a bending check would spend. The sharp model stays where it is needed, for
+a section nobody tabulates, and its bound is now stated for this population as well as for
+the AISC rows it was first anchored on; where a published row exists, the published row is
+what a screen reads. The one property the geometry settles exactly is the axis orientation:
+`tan(α)` is 1 for every equal angle, which the model gets to the last digit.
+
+Three identities hold each row to itself, and they are what caught the one bad cell in the
+source: the trace of the inertia tensor is the same on both pairs of axes
+(`I_u + I_v = 2·I_y` for equal legs), `W_el.y` is `I_y/(h − c)`, and `i = √(I/A)` on all
+three axes. `L 200x200x16`'s first publisher prints `I_y = 2,430 cm⁴`, which the rest of its
+own row denies three times over — `i_y` 6.16 cm gives 2,345, `W_el.y` 162 cm³ gives 2,346,
+and `(I_u + I_v)/2` is 2,350. A second publisher prints 2,342 in a row that is consistent
+throughout, so that row is read from the second publisher and cites it. Over the 12 sizes
+both publishers cover, 91 of 96 cells agree within 0.6%.
+
+Two printed masses disagree with their own printed areas — `L 110x110x14` (23.3 kg/m where
+29.0 cm² of steel is 22.8) and `L 100x100x18` (26.2 where 32.9 cm² is 25.8). In both the
+area is the figure the row's own `I_y/i_y²` confirms, so the area is what a screen uses and
+the mass is kept as printed, named rather than quietly recomputed. Unequal angles are not
+bundled: `L 150x90x10` still refuses.
+
 ## What the pack is checked against
 
 Classification, resistance and buckling are read from a public document, and they are checked

@@ -21,7 +21,7 @@ import re
 from collections.abc import Callable
 from functools import cache
 from pathlib import Path
-from typing import Annotated
+from typing import TYPE_CHECKING, Annotated
 from xml.etree import ElementTree
 from zipfile import BadZipFile, ZipFile
 
@@ -33,6 +33,9 @@ from ..fetch import DatasetRecipe, FetchProvenance, cached_dataset, fetch_datase
 from ..refusal import RefusalError, Remedy
 from ..units import Quantity
 from .records import PropertyCitation, QuantityProperty, dimensioned
+
+if TYPE_CHECKING:  # the equal-angle table imports this module, so only the name is needed
+    from .en_equal_angles import EnAngle
 
 _DESIGNATION_SOURCE = "the structural drawing's member schedule designation"
 _AISC_SOURCE = "the pinned AISC Shapes Database v16.0 workbook, fetched with consent"
@@ -65,6 +68,7 @@ __all__ = [
     "canonical_angle_designation",
     "canonical_channel_designation",
     "canonical_designation",
+    "canonical_en_equal_angle_designation",
     "canonical_uk_designation",
     "cached_aisc_profile_table",
     "default_profile_table",
@@ -367,6 +371,32 @@ class ChannelProfile(RevalidatedModel):
 
 
 _ANGLE_DESIGNATION = re.compile(r"L[\d./-]{1,10}(?:X[\d./-]{1,10}){2}")
+
+# A metric equal-leg angle as a member schedule writes it: two equal whole-millimetre legs
+# and a thickness, as in ``L 100x100x10`` or ``L 45x45x4.5``. Bounded, because a spec field
+# is a free string.
+_EN_EQUAL_ANGLE = re.compile(
+    rf"\s{{0,8}}L{_SEP}(\d{{2,3}})\s{{0,8}}[xX×]\s{{0,8}}(\d{{2,3}})\s{{0,8}}"
+    rf"[xX×]\s{{0,8}}(\d{{1,2}}(?:\.\d)?)\s{{0,8}}",
+    re.IGNORECASE,
+)
+
+
+def canonical_en_equal_angle_designation(text: str) -> str | None:
+    """``L 100x100x10`` for any spacing or case of it, or ``None`` for something else.
+
+    The two legs must be equal and at least 20 mm, which is what separates these names from
+    AISC's: an AISC angle is written in inches, so its legs never reach 20, and its mixed
+    fractions (``L6X3-1/2X1/2``) do not match here at all. An unequal metric angle is not
+    one of these either -- that table is not bundled -- so it still reaches the AISC path.
+    """
+    match = _EN_EQUAL_ANGLE.fullmatch(text)
+    if match is None:
+        return None
+    first, second, thickness = match.groups()
+    if first != second or int(first) < 20:
+        return None
+    return f"L {int(first)}x{int(second)}x{float(thickness):g}"
 
 
 def canonical_angle_designation(text: str) -> str | None:
@@ -1104,10 +1134,16 @@ def fetch_aisc_profile_table(
 
 def resolve_profile(
     designation: str, *, cache_dir: str | Path | None = None
-) -> RolledProfile | HollowProfile | ChannelProfile | AngleProfile:
+) -> RolledProfile | HollowProfile | ChannelProfile | AngleProfile | EnAngle:
     """Resolve a bundled EN profile or a fetched AISC shape, never fetching implicitly."""
     if canonical_designation(designation) is not None:
         return default_profile_table().get(designation)
+    if (angle := canonical_en_equal_angle_designation(designation)) is not None:
+        # A metric equal-leg angle: every property published, because a sharp-cornered
+        # model of these reads the geometric second moment up to 4.7% high.
+        from .en_equal_angles import default_en_equal_angle_table
+
+        return default_en_equal_angle_table().get(angle)
     if (uk := canonical_uk_designation(designation)) is not None:
         # A British universal beam or column: the same rolled I, from the EN 10365 table
         # that holds its dimensions. Imported here because that table's module builds its
