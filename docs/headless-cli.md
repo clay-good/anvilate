@@ -379,7 +379,9 @@ anvilate fetch aisc-shapes --consent    # download, verify the SHA-256, cache wi
 The download goes to `$ANVILATE_DATA_HOME` (default `~/.cache/anvilate/datasets`) with a
 sidecar recording the source, URL, licence and today's date. Every later read is offline
 and re-verifies the digest. A payload whose digest is not the published one is refused and
-nothing is cached (exit 1). A refusal that needs a dataset, such as `section: W12x26`
+nothing is cached (exit 1). The recipe's URL must be https, and so must every redirect the
+download follows: urllib's own handler would have followed one to `http` or `ftp`, and a
+digest proves the bytes without saying anything about the transport that carried them. A refusal that needs a dataset, such as `section: W12x26`
 without the AISC workbook, names this command. Agents cannot consent over MCP: the
 download is your decision, so an agent should ask you to run it.
 

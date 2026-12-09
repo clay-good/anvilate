@@ -190,10 +190,18 @@ def test_nothing_in_the_module_reads_the_clock_or_the_network_by_default():
     source = inspect.getsource(fetch)
     for forbidden in ("datetime.now", "date.today", "time.time"):
         assert forbidden not in source
-    # urlopen is imported inside the default transport, so importing the module — or
-    # using it with an injected opener — pulls in no network stack at all.
-    assert "from urllib.request import urlopen" in source
-    assert source.index("def _https_get") < source.index("from urllib.request import urlopen")
+    # The network stack is imported inside the functions that use it, so importing this
+    # module — or using it with an injected opener — pulls in none of it. Asserted as the
+    # claim and not as one import's spelling: this used to name `from urllib.request import
+    # urlopen`, and tightening the transport against a redirect off https (which is what
+    # replaced that line) failed a test about import-time side effects.
+    urllib_lines = [line for line in source.splitlines() if "urllib" in line]
+    assert urllib_lines, (
+        "the module no longer reaches urllib at all; this gate is describing nothing"
+    )
+    assert all(line.startswith(" ") for line in urllib_lines), [
+        line for line in urllib_lines if not line.startswith(" ")
+    ]
 
 
 def test_a_recipe_pointed_at_a_new_version_refuses_the_stale_cache(tmp_path):
@@ -412,3 +420,71 @@ def test_a_fetch_interrupted_while_caching_leaves_nothing_that_reads_as_cached(
     root = module.cache_root(tmp_path)
     files = sorted(p for p in tmp_path.rglob("*") if p.is_file())
     assert files == sorted([path, module._provenance_path(_recipe(), root)]), files
+
+
+def _redirect_handler():
+    from urllib.request import HTTPRedirectHandler
+
+    from anvilate.fetch import _https_only_opener
+
+    return next(
+        handler
+        for handler in _https_only_opener().handlers
+        if isinstance(handler, HTTPRedirectHandler)
+    )
+
+
+def test_a_redirect_off_https_is_refused_rather_than_followed():
+    """`DatasetRecipe.url` requires https, and that rule covers the first URL only.
+
+    urllib's own redirect handler permits http, https, ftp and a bare scheme, so a server
+    answering `301 Location: http://...` had the rest of the download followed in plaintext
+    — the condition S310 flags, under a comment saying the validator had ruled it out. The
+    digest still catches substituted bytes; what was untrue was the transport this code
+    claimed to use.
+    """
+    from urllib.request import Request
+
+    from anvilate.fetch import TransportRefused
+
+    handler = _redirect_handler()
+    request = Request("https://example.org/dataset.zip")  # noqa: S310 - never opened here
+    for refused in ("http://example.org/dataset.zip", "ftp://example.org/dataset.zip"):
+        with pytest.raises(TransportRefused, match="which is not https") as raised:
+            handler.redirect_request(request, None, 301, "Moved", request.headers, refused)
+        # The library's own refusal, not urllib's HTTPError: a user who ran `anvilate fetch`
+        # should not meet a traceback from a module they did not call, and the refusal list
+        # reads a message from a raise's first argument, which HTTPError's is not.
+        assert refused in str(raised.value)
+        # The lever a caller actually holds: the recipe's own `url` field, which is what
+        # `_https_only` names when it refuses the first URL for the same reason.
+        (remedy,) = raised.value.remedies
+        assert remedy.subject == "url" and "https" in remedy.source
+
+
+def test_a_redirect_that_stays_on_https_is_followed():
+    """The gate above would also pass if nothing were followed at all."""
+    from urllib.request import Request
+
+    handler = _redirect_handler()
+    request = Request("https://example.org/a")  # noqa: S310 - never opened here
+    moved = handler.redirect_request(
+        request, None, 301, "Moved", request.headers, "https://cdn.example.org/b"
+    )
+    assert moved is not None
+    assert moved.full_url == "https://cdn.example.org/b"
+
+
+def test_the_default_transport_is_the_opener_that_refuses_the_downgrade():
+    """The handler is only worth anything if the download goes through it."""
+    import inspect
+
+    from anvilate import fetch
+
+    source = inspect.getsource(fetch._https_get)
+    assert "_https_only_opener()" in source
+    assert "urlopen" not in source, (
+        "the default transport is back on a bare urlopen, which follows a redirect off https"
+    )
+    # And the final URL is checked too, for a hop no handler saw.
+    assert "not https" in source

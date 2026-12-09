@@ -387,6 +387,7 @@ fetch.ConsentRequired
 fetch.DatasetRecipe
 fetch.FetchProvenance
 fetch.IntegrityError
+fetch.TransportRefused
 fetch.attribution
 fetch.cache_root
 fetch.cached_dataset

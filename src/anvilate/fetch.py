@@ -64,6 +64,7 @@ __all__ = [
     "DatasetRecipe",
     "FetchProvenance",
     "IntegrityError",
+    "TransportRefused",
     "cache_root",
     "cached_dataset",
     "fetch_dataset",
@@ -79,6 +80,17 @@ class ConsentRequired(RefusalError):
 
 class IntegrityError(RefusalError):
     """A cached or downloaded dataset cannot prove its identity and provenance."""
+
+
+class TransportRefused(RefusalError):
+    """A download could not be completed over https alone, so it was not completed.
+
+    Its own class and not :class:`IntegrityError`: nothing was wrong with any bytes. The
+    server asked for the rest of the transfer to happen somewhere this will not go. Raised
+    rather than urllib's `HTTPError`, which would reach a user as a traceback from a library
+    they did not call, and whose message is not its first argument -- so the refusal list
+    could not read it either.
+    """
 
 
 class Opener(Protocol):
@@ -401,9 +413,61 @@ def _write_atomically(path: Path, data: bytes) -> None:
         raise
 
 
-def _https_get(url: str) -> bytes:  # pragma: no cover - exercised by the scheduled job
-    """The default transport: one https GET, no redirect to another scheme."""
-    from urllib.request import urlopen
+def _https_only_opener():
+    """An opener that follows a redirect only while it stays on https.
 
-    with urlopen(url) as response:  # noqa: S310 - the recipe's validator requires https
+    urllib's own redirect handler permits http, https, ftp and a bare scheme, so an https
+    request a server answers with `301 Location: http://...` is followed in plaintext. That
+    is the condition S310 flags, and it is the one thing `DatasetRecipe.url`'s validator
+    says will not happen: *a checksum proves the bytes, and the transport should not be the
+    weak half*. The recipe's rule covers the first URL; a server chooses every URL after it.
+
+    The digest still catches substituted bytes, so this is not the difference between a
+    verified download and an unverified one. It is the difference between a transport this
+    code claims and a transport it has.
+    """
+    from urllib.request import HTTPRedirectHandler, build_opener
+
+    class _HttpsOnlyRedirects(HTTPRedirectHandler):
+        def redirect_request(self, req, fp, code, msg, headers, newurl):
+            # `newurl` is already absolute here: urllib resolves a relative Location against
+            # the request's own URL before calling this, so a relative hop off an https page
+            # stays https and only an explicit scheme change reaches the refusal.
+            if not newurl.lower().startswith("https://"):
+                raise _transport_refusal(
+                    f"{req.full_url} answered {code} with a redirect to {newurl}, which is "
+                    "not https. A checksum proves the bytes and says nothing about the "
+                    "transport that carried them, so the rest of this download was not made."
+                )
+            return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+    return build_opener(_HttpsOnlyRedirects)
+
+
+def _transport_refusal(message: str) -> TransportRefused:
+    return TransportRefused(
+        message,
+        remedies=(
+            # `url`, the recipe's own field, and not prose about the download: the server
+            # chose the hop this refuses, and the only lever a caller holds is where the
+            # recipe points. The same subject `_https_only` names when it refuses the first
+            # URL, because it is the same field for the same reason.
+            Remedy(
+                action="replace",
+                subject="url",
+                source="the publisher's own https location, or a copy you already hold",
+            ),
+        ),
+    )
+
+
+def _https_get(url: str) -> bytes:  # pragma: no cover - exercised by the scheduled job
+    """The default transport: one https GET, and every redirect it follows is https too."""
+    with _https_only_opener().open(url) as response:
+        final = getattr(response, "url", url) or url
+        if not final.lower().startswith("https://"):
+            raise _transport_refusal(
+                f"the download of {url} ended on {final}, which is not https, so its bytes "
+                "were not read"
+            )
         return response.read()

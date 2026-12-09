@@ -1898,6 +1898,32 @@ envelope, and the gate reported that the *doctor* report had changed. That is th
 coupling the surface was given its own version to escape, so the digest now drops those two
 properties, and a test moves the envelope's version to prove the digest stands still.
 
+## A suppression's reason is a claim
+
+`# noqa: S310 - the recipe's validator requires https` sat on the dataset downloader's
+`urlopen`. The validator does require it — of the URL in the recipe, which is the only URL
+that rule can see. Every URL after the first one is the server's choice, and urllib's
+redirect handler permits `http`, `https`, `ftp` and a bare scheme, so a download could be
+followed off https and the comment said it could not.
+
+A silenced check is a check somebody argued away, and the argument is the part nothing
+tests. This one was true of the first hop and false of the rest; it is now an opener whose
+redirect handler refuses any scheme but https, with the final URL checked as well for a hop
+no handler saw. The digest still catches substituted bytes either way -- what was wrong was
+not the safety of the download but the claim the code made about it.
+
+The refusal is the library's own, `TransportRefused`, and not urllib's `HTTPError`, for two
+reasons that turned out to be one: a person running `anvilate fetch` should not meet a
+traceback from a module they did not call, and the refusal list reads a message from a
+raise's first argument, which `HTTPError`'s is not -- so the first draft pushed the count of
+messages nobody can read from 119 to 121 and failed a floor at 120. The floor was right.
+
+The fix broke a gate next door, which is worth recording too: a test asserted the literal
+string `from urllib.request import urlopen` to prove the network stack is imported inside
+the transport and not at module scope. The claim was about import-time side effects; the
+detector was a spelling. It now holds every line mentioning `urllib` to being indented,
+which is the claim, and is indifferent to which function does the importing.
+
 ## One reader, two branches, two vocabularies
 
 Reading the study document's variable list for the sweep above, the two branches do not
