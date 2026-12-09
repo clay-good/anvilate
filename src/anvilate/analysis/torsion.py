@@ -794,7 +794,9 @@ def rectangular_tube_twist_angle(
 _THIN_OPEN_STRIP_RATIO_LIMIT = 5.0
 
 
-def _thin_open_strip_dims(width: Quantity, thickness: Quantity):
+def _thin_open_strip_dims(
+    width: Quantity, thickness: Quantity, subject: str = "width and thickness"
+):
     """Validate a thin open strip and return its ``(width, thickness)`` in mm.
 
     ``width`` b is the developed wall width (the long dimension), ``thickness`` t
@@ -807,14 +809,14 @@ def _thin_open_strip_dims(width: Quantity, thickness: Quantity):
     if b <= 0 or t <= 0:
         raise _torsion_refusal(
             "width and thickness must be positive",
-            subject="width and thickness",
+            subject=subject,
             source=_SHAFT_GEOMETRY_SOURCE,
         )
     if b < t:
         raise _torsion_refusal(
             f"width ({width}) is the long dimension and must be at least the "
             f"thickness ({thickness})",
-            subject="thin-open width and thickness",
+            subject=subject,
             source=_SHAFT_GEOMETRY_SOURCE,
         )
     # The docstrings ask for b/t ≳ 10 and the validator only enforced b ≥ t, so a square
@@ -830,7 +832,7 @@ def _thin_open_strip_dims(width: Quantity, thickness: Quantity):
             f"{_THIN_OPEN_STRIP_RATIO_LIMIT:.0f} this thin-open form holds to (it wants "
             f"b/t ≳ 10). At b/t = 1 it reports a section 2.37x too stiff and a peak shear "
             f"37.5% low, both unconservative. Use the exact rectangular_bar_* functions.",
-            subject="thin-open width-to-thickness ratio",
+            subject=subject,
             source=_SHAFT_GEOMETRY_SOURCE,
         )
     return b, t
@@ -886,7 +888,9 @@ def open_section_torsion_constant(
                 subject=f"rectangles[{i}]",
                 source=_SHAFT_GEOMETRY_SOURCE,
             )
-        b, t = _thin_open_strip_dims(rect[0], rect[1])
+        # This caller is given a list of (b, t) pairs and takes no width or thickness
+        # of its own, so a subject naming either is a repair it cannot apply.
+        b, t = _thin_open_strip_dims(rect[0], rect[1], "rectangles")
         total += b * t**3 / 3.0
     return Quantity(magnitude=total, unit="mm**4")
 

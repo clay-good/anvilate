@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import inspect
 import math
 from math import pi, sin, sqrt
 
@@ -29787,6 +29788,107 @@ def test_asme_head_rejects_bad_efficiency():
             allowable_stress=_q("138 MPa"),
             joint_efficiency=1.5,
         )
+
+
+def test_a_shared_guard_names_the_input_shape_the_caller_was_given():
+    """Five more shared guards, and the same defect in three shapes.
+
+    A guard shared by a function that is GIVEN a quantity and one that COMPUTES it named
+    the computed one for both: the nucleate-boiling pair drive Rohsenow from opposite
+    ends, and the two wall sizers return the very `wall_thickness` their critical-ratio
+    refusal told the caller to correct. For the sizers the subject is not a near miss but
+    a wrong lever — t = SF*p*r/S makes r/t = S/(SF*p), and t = p*D/(2*(S*E + p*Y)) makes
+    t/D = p/(2*(S*E + p*Y)), so the dimension cancels out of the ratio in both and cannot
+    move it at all.
+
+    And a guard shared by a function taking a scalar and one taking a COLLECTION of them
+    named the scalar: `open_section_torsion_constant` takes `rectangles`,
+    `composite_curved_beam_stress` takes `strips`.
+    """
+    from anvilate.analysis import (
+        asme_b313_pipe_pressure,
+        asme_b313_pipe_wall_thickness,
+        composite_curved_beam_stress,
+        leaf_spring_rate,
+        nucleate_boiling_excess_temperature,
+        nucleate_boiling_heat_flux,
+        open_section_torsion_constant,
+        rectangular_curved_beam_stress,
+        thin_open_strip_torsion_constant,
+        thin_wall_cylinder,
+        thin_wall_thickness_for_pressure,
+    )
+    from anvilate.refusal import RefusalError
+
+    water = {
+        "liquid_viscosity": _q("279e-6 Pa*s"),
+        "latent_heat": _q("2257 kJ/kg"),
+        "liquid_density": _q("957.9 kg/m^3"),
+        "vapor_density": _q("0.5956 kg/m^3"),
+        "surface_tension": _q("0.0589 N/m"),
+        "liquid_specific_heat": _q("4217 J/(kg*K)"),
+        "surface_fluid_coefficient": 0.013,
+        "prandtl_number": 1.76,
+        "fluid_exponent": 1.0,
+    }
+    square = {"width": _q("10 mm"), "thickness": _q("10 mm")}
+    outside_in = {"inner_radius": _q("100 mm"), "outer_radius": _q("50 mm")}
+    cases = (
+        ("Zuber", nucleate_boiling_heat_flux,
+         {"excess_temperature": _q("100 K"), **water}, "excess_temperature"),
+        ("Zuber", nucleate_boiling_excess_temperature,
+         {"heat_flux": _q("5 MW/m^2"), **water}, "heat_flux"),
+        ("thin-wall", thin_wall_cylinder,
+         {"pressure": _q("10 MPa"), "radius": _q("20 mm"), "wall_thickness": _q("10 mm")},
+         "radius and wall_thickness"),
+        ("thin-wall", thin_wall_thickness_for_pressure,
+         {"pressure": _q("100 MPa"), "radius": _q("500 mm"),
+          "allowable_stress": _q("138 MPa"), "required_safety_factor": 1.0},
+         "pressure, allowable_stress, and required_safety_factor"),
+        ("B31.3", asme_b313_pipe_wall_thickness,
+         {"pressure": _q("100 MPa"), "outside_diameter": _q("200 mm"),
+          "allowable_stress": _q("138 MPa")},
+         "pressure, allowable_stress, and quality_factor"),
+        ("B31.3", asme_b313_pipe_pressure,
+         {"wall_thickness": _q("80 mm"), "outside_diameter": _q("200 mm"),
+          "allowable_stress": _q("138 MPa")},
+         "wall_thickness and outside_diameter"),
+        ("b/t", thin_open_strip_torsion_constant, square, "width and thickness"),
+        ("b/t", open_section_torsion_constant,
+         {"rectangles": [(square["width"], square["thickness"])]}, "rectangles"),
+        ("radii", rectangular_curved_beam_stress,
+         {"moment": _q("1 kN*m"), "width": _q("10 mm"), **outside_in},
+         "inner_radius and outer_radius"),
+        ("leaf", leaf_spring_rate,
+         {"length": _q("0 mm"), "num_leaves": 3, "leaf_width": _q("50 mm"),
+          "leaf_thickness": _q("6 mm"), "elastic_modulus": _q("207 GPa")},
+         "length, leaf_width, and leaf_thickness"),
+        ("radii", composite_curved_beam_stress,
+         {"moment": _q("1 kN*m"),
+          "strips": [(_q("10 mm"), outside_in["inner_radius"], outside_in["outer_radius"])]},
+         "strips"),
+    )  # fmt: skip
+    # Each guard's own words, so the expectation says which refusal it is waiting for.
+    says = {
+        "Zuber": "Zuber's critical heat flux",
+        "thin-wall": "thin-wall membrane forms",
+        "B31.3": "ASME B31.3 304.1.2 scopes",
+        "b/t": "this thin-open form holds to",
+        "radii": "must exceed inner_radius",
+        "leaf": "leaf_width, and leaf_thickness must be positive",
+    }
+    for guard, function, kwargs, expected in cases:
+        with pytest.raises(RefusalError, match=says[guard]) as refused:
+            function(**kwargs)
+        subjects = [remedy.subject for remedy in refused.value.remedies]
+        assert subjects == [expected], (guard, function.__name__, subjects)
+        # ", and " before " and ": the Oxford comma leaves an empty name otherwise.
+        named = subjects[0].replace(", and ", ",").replace(" and ", ",").split(",")
+        # The signature and not this call's kwargs: a defaulted parameter the caller did
+        # not pass is still a parameter it can correct (`quality_factor` is one).
+        parameters = inspect.signature(function).parameters
+        for name in (word.strip() for word in named):
+            assert name in parameters, (function.__name__, name)
 
 
 def test_a_shared_head_form_names_the_head_the_caller_actually_has():

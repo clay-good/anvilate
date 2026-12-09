@@ -206,6 +206,22 @@ def _literal_subjects(fn: ast.AST) -> list[tuple[str, int]]:
     return found
 
 
+_A_NAME = re.compile(r"^[a-z][a-z0-9]*(?:_[a-z0-9]+)*$")
+
+
+def _all_parameters(fn: ast.AST) -> set[str]:
+    """Every parameter of a helper, positional ones included.
+
+    What a shared helper is CHECKED against, as opposed to what it is checked FOR: a
+    private helper may take its arguments positionally (`_check_thin_wall_scope(radius_mm,
+    thickness_mm, label, subject)`) and still carry a subject that has to agree with every
+    caller. Scoping the whole sweep to keyword-only functions skipped 495 of those pairs
+    and three real defects with them.
+    """
+    args = fn.args
+    return {a.arg for a in args.posonlyargs + args.args + args.kwonlyargs}
+
+
 def _keyword_only(fn: ast.AST) -> set[str] | None:
     """This library's analysis front door: every argument keyword-only, no mapping to read.
 
@@ -221,21 +237,86 @@ def _keyword_only(fn: ast.AST) -> set[str] | None:
     return {k.arg for k in args.kwonlyargs}
 
 
+def _constant_arguments(call: ast.Call, helper: ast.AST) -> set[str]:
+    """The helper parameters this call site fills with a literal.
+
+    A value the caller cannot influence is not the caller's to correct. `lead_angle` calls
+    the shared screw geometry as `_geometry(mean_diameter, lead, 0.0)`, so the friction
+    refusals in it cannot fire from there at all and a subject naming
+    `friction_coefficient` implicates nothing of the caller's. Without this the sweep
+    reports that call, and the only honest alternatives would be an allowlist or a
+    refactor of working code.
+    """
+    names = [a.arg for a in helper.args.posonlyargs + helper.args.args]
+    fixed = {
+        name
+        for name, value in zip(names, call.args, strict=False)
+        if isinstance(value, ast.Constant)
+    }
+    return fixed | {kw.arg for kw in call.keywords if kw.arg and isinstance(kw.value, ast.Constant)}
+
+
+def _defaulted_subject(fn: ast.AST) -> str | None:
+    """The literal a `subject` parameter falls back to.
+
+    Threading the caller's name down replaces a literal with `subject=subject`, which an
+    AST sweep cannot read — so without this the sweep goes blind to the defect the moment
+    it is fixed, and a caller silently dropping back to the default would pass. The
+    default is checked against exactly those callers that do not pass one.
+    """
+    args = fn.args
+    names = [a.arg for a in args.posonlyargs + args.args]
+    for name, default in zip(names[len(names) - len(args.defaults) :], args.defaults, strict=True):
+        if name == "subject" and isinstance(default, ast.Constant):
+            if isinstance(default.value, str):
+                return default.value
+    for name, default in zip([a.arg for a in args.kwonlyargs], args.kw_defaults, strict=True):
+        if name == "subject" and isinstance(default, ast.Constant):
+            if isinstance(default.value, str):
+                return default.value
+    return None
+
+
+def _supplies_subject(call: ast.Call, helper: ast.AST) -> bool:
+    positional = [a.arg for a in helper.args.posonlyargs + helper.args.args]
+    if "subject" in positional[: len(call.args)]:
+        return True
+    return any(kw.arg == "subject" for kw in call.keywords)
+
+
 def test_a_refusals_subject_names_a_parameter_the_caller_actually_has() -> None:
     """`subject=` is how an agent is told which input to correct, so a subject naming
     something the function does not take is a repair nobody can apply.
 
-    Two readings, and the second is the one that found anything. A function's own subject
-    is checked against its own parameters. A **shared private helper's** subject is checked
-    against every same-module caller's parameters, because that is where a name goes wrong
-    invisibly: the ASME head forms are shared between an ellipsoidal head, which takes a
-    `diameter`, and a torispherical one, which takes a `crown_radius`, and one guard named
-    both — so each caller was told to correct a parameter it does not have. The same shape
-    sat in `rc_beam_nominal_moment`, whose steel is `steel_area` and whose shared guard
-    said `tension_steel_area`. Both now pass the caller's own name down.
+    Two readings, and the second is the one that found everything. A function's own
+    subject is checked against its own parameters, which is clean across the library — a
+    name written beside the signature it has to agree with stays right. A **shared private
+    helper's** subject is checked against every same-module caller's parameters, which is
+    where a name goes wrong invisibly, because it is written away from that signature and
+    is right for one caller:
 
-    A dotted subject is excused: `element_params.profile` names a path in the Design Spec
-    document, which is what a reader of that document should say.
+    - the ASME head forms serve an ellipsoidal head (`diameter`) and a torispherical one
+      (`crown_radius`), and one guard named both;
+    - `rc_beam_nominal_moment` takes `steel_area` while the two sections sharing its
+      stress-block guard take `tension_steel_area`;
+    - a guard shared by a function GIVEN a quantity and one that COMPUTES it named the
+      computed one for both — the nucleate-boiling pair, and two wall sizers whose
+      critical-ratio refusal told the caller to correct the wall it had just returned;
+    - a guard shared by a function taking a scalar and one taking a COLLECTION of them
+      named the scalar: `open_section_torsion_constant` takes `rectangles`,
+      `composite_curved_beam_stress` takes `strips`, `render_plate_3mf` takes `objects`.
+
+    Each now threads the caller's own name down, beside the label most of them already
+    threaded for the message.
+
+    Three exclusions, each because the subject is then not naming an argument at all. The
+    helper is not held to being keyword-only, only its callers: a reader that takes one
+    mapping may legitimately name a key of it, while a private helper may be positional
+    and still shares a subject (scoping the whole sweep to keyword-only functions skipped
+    495 pairs and four defects). A subject token that is not an identifier is prose, and
+    `element_params.profile` is a path in the Design Spec. And a parameter the call site
+    fills with a literal is excused, because a value the caller cannot influence is not
+    the caller's to correct.
     """
     direct: list[str] = []
     shared: list[str] = []
@@ -247,24 +328,39 @@ def test_a_refusals_subject_names_a_parameter_the_caller_actually_has() -> None:
             if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef)
         }
         callers: dict[str, set[str]] = {name: set() for name in functions}
+        constant: dict[tuple[str, str], set[str]] = {}
+        takes_default: dict[str, set[str]] = {}
         for name, fn in functions.items():
             for node in ast.walk(fn):
                 if isinstance(node, ast.Call) and isinstance(node.func, ast.Name):
                     if node.func.id in callers and node.func.id != name:
                         callers[node.func.id].add(name)
+                        constant[node.func.id, name] = _constant_arguments(
+                            node, functions[node.func.id]
+                        )
+                        if not _supplies_subject(node, functions[node.func.id]):
+                            takes_default.setdefault(node.func.id, set()).add(name)
         for name, fn in functions.items():
-            params = _keyword_only(fn)
-            if params is None:
+            front_door = _keyword_only(fn)
+            if front_door is None and not name.startswith("_"):
                 continue
-            for subject, line in _literal_subjects(fn):
-                tokens = [t for t in _subject_tokens(subject) if "." not in t]
+            if front_door is None and not callers[name]:
+                continue
+            params = _all_parameters(fn) if front_door is None else front_door
+            inherited = _defaulted_subject(fn)
+            reached = [(subject, line, None) for subject, line in _literal_subjects(fn)]
+            if inherited is not None:
+                reached.append((inherited, fn.lineno, takes_default.get(name, set())))
+            for subject, line, only in reached:
+                tokens = [t for t in _subject_tokens(subject) if _A_NAME.match(t)]
                 checked += 1
                 if name.startswith("_"):
-                    for caller in sorted(callers[name]):
+                    for caller in sorted(callers[name] if only is None else only):
                         reachable = _keyword_only(functions[caller])
                         if reachable is None:
                             continue
-                        stray = [t for t in tokens if t not in params | reachable]
+                        excused = reachable | constant.get((name, caller), set())
+                        stray = [t for t in tokens if t not in excused]
                         if stray:
                             shared.append(
                                 f"{path.name}:{line} {name} called by {caller}: "

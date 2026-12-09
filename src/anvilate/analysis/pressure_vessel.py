@@ -265,8 +265,14 @@ class ThinWallStress(BaseModel):
 _THIN_WALL_RATIO_FLOOR = 10.0
 
 
-def _check_thin_wall_scope(radius_mm: float, thickness_mm: float, label: str) -> None:
-    """Refuse an r/t below the scope of the thin-wall membrane forms."""
+def _check_thin_wall_scope(radius_mm: float, thickness_mm: float, label: str, subject: str) -> None:
+    """Refuse an r/t below the scope of the thin-wall membrane forms.
+
+    `subject` because one caller is GIVEN the wall and the other computes it, and naming
+    the wall for the second told it to correct its own answer. For the sizing caller the
+    ratio is not even a function of the geometry: t = SF*p*r/S, so r/t = S/(SF*p) and the
+    radius cancels. The levers there are the pressure, the allowable stress and the factor.
+    """
     ratio = radius_mm / thickness_mm
     if ratio < _THIN_WALL_RATIO_FLOOR:
         raise _pressure_vessel_refusal(
@@ -275,7 +281,7 @@ def _check_thin_wall_scope(radius_mm: float, thickness_mm: float, label: str) ->
             f"limit of Lame and it understates the bore stress here (23% low at r/t = 2, and "
             f"the Tresca value 44% low). Use thick_wall_cylinder, which takes the same "
             f"arguments and is exact.",
-            subject="radius and wall_thickness",
+            subject=subject,
             source=_CODE_SOURCE,
         )
 
@@ -320,7 +326,10 @@ def thin_wall_cylinder(
     longitudinal = p * r / (2 * t)
     ratio = (radius.to("mm").magnitude) / (wall_thickness.to("mm").magnitude)
     _check_thin_wall_scope(
-        radius.to("mm").magnitude, wall_thickness.to("mm").magnitude, "the geometry given"
+        radius.to("mm").magnitude,
+        wall_thickness.to("mm").magnitude,
+        "the geometry given",
+        "radius and wall_thickness",
     )
     return ThinWallStress(
         hoop_stress=_as_quantity(hoop, "MPa"),
@@ -432,7 +441,10 @@ def thin_wall_thickness_for_pressure(
     thickness = required_safety_factor * pressure.pint * radius.pint / allowable_stress.pint
     sized = _as_quantity(thickness, "mm")
     _check_thin_wall_scope(
-        radius.to("mm").magnitude, sized.magnitude, "the thickness this pressure requires"
+        radius.to("mm").magnitude,
+        sized.magnitude,
+        "the thickness this pressure requires",
+        "pressure, allowable_stress, and required_safety_factor",
     )
     return sized
 
@@ -971,7 +983,12 @@ def asme_b313_pipe_wall_thickness(
                 source=_pressure_vessel_input_source(subject),
             )
     thickness = p * d / (2.0 * (s * quality_factor + p * coefficient_y))
-    _check_b313_thin_wall(thickness, d, "the thickness this pressure requires")
+    _check_b313_thin_wall(
+        thickness,
+        d,
+        "the thickness this pressure requires",
+        "pressure, allowable_stress, and quality_factor",
+    )
     return Quantity(magnitude=thickness, unit="mm")
 
 
@@ -983,8 +1000,15 @@ def asme_b313_pipe_wall_thickness(
 _B313_THICKNESS_RATIO_LIMIT = 1.0 / 6.0
 
 
-def _check_b313_thin_wall(thickness_mm: float, diameter_mm: float, label: str) -> None:
-    """Refuse a t/D past the ASME B31.3 304.1.2 scope of the straight-pipe formula."""
+def _check_b313_thin_wall(
+    thickness_mm: float, diameter_mm: float, label: str, subject: str
+) -> None:
+    """Refuse a t/D past the ASME B31.3 304.1.2 scope of the straight-pipe formula.
+
+    As with the membrane forms above: the sizing caller computes the wall, so naming it is
+    no repair, and t = p*D/(2*(S*E + p*Y)) makes t/D = p/(2*(S*E + p*Y)) — the diameter
+    cancels there too, leaving the pressure, the stress and the quality factor.
+    """
     ratio = thickness_mm / diameter_mm
     if ratio >= _B313_THICKNESS_RATIO_LIMIT:
         raise _pressure_vessel_refusal(
@@ -993,7 +1017,7 @@ def _check_b313_thin_wall(thickness_mm: float, diameter_mm: float, label: str) -
             f"formula to. Past it the straight-pipe form runs UNconservative against the "
             f"thick-wall (Lame) requirement — 14% short at t/D = 0.32 — so B31.3 304.1.2(b) "
             f"requires a thick-wall analysis instead.",
-            subject="wall_thickness and outside_diameter",
+            subject=subject,
             source=_CODE_SOURCE,
         )
 
@@ -1048,7 +1072,7 @@ def asme_b313_pipe_pressure(
             subject="outside_diameter, wall_thickness, and coefficient_y",
             source=_GEOMETRY_SOURCE,
         )
-    _check_b313_thin_wall(t, d, "wall_thickness")
+    _check_b313_thin_wall(t, d, "wall_thickness", "wall_thickness and outside_diameter")
     return Quantity(magnitude=2.0 * t * s * quality_factor / denominator, unit="MPa")
 
 

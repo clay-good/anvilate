@@ -161,3 +161,28 @@ def test_every_audited_part_exports_as_a_closed_mesh_holding_its_volume():
         assert metadata["standard"] == THREEMF_STANDARD
         built_any += 1
     assert built_any == 3
+
+
+def test_the_plate_names_its_own_objects_when_a_mesh_in_one_is_refused():
+    """The mesh checks are shared with `render_mesh_3mf`, which TAKES vertices and
+    triangles; the plate builds each mesh out of a tuple in `objects` and takes neither.
+    A subject naming them was a repair the plate's caller could not apply."""
+    from anvilate.export.threemf import render_plate_3mf
+    from anvilate.refusal import RefusalError
+
+    with pytest.raises(RefusalError, match="at least 4 vertices") as flat:
+        render_plate_3mf(
+            objects=[("cube", _CUBE_VERTICES[:3], _CUBE_TRIANGLES[:3], 1)],
+            authorization=_authorization(),
+        )
+    assert [remedy.subject for remedy in flat.value.remedies] == ["objects"]
+
+    # And the one that does take them still names them.
+    with pytest.raises(RefusalError, match="at least 4 vertices") as single:
+        render_mesh_3mf(
+            vertices=_CUBE_VERTICES[:3],
+            triangles=_CUBE_TRIANGLES[:3],
+            name="cube",
+            authorization=_authorization(),
+        )
+    assert [remedy.subject for remedy in single.value.remedies] == ["vertices and triangles"]

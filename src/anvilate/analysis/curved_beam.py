@@ -177,7 +177,11 @@ def rectangular_curved_beam_stress(
     return _winkler_stresses(m=m, area=b * h, rn=rn, rc=rc, ri=ri, ro=ro)
 
 
-def _check_radii(inner_radius: Quantity, outer_radius: Quantity) -> tuple[float, float]:
+def _check_radii(
+    inner_radius: Quantity,
+    outer_radius: Quantity,
+    subject: str = "inner_radius and outer_radius",
+) -> tuple[float, float]:
     _require(inner_radius, "[length]", "inner_radius")
     _require(outer_radius, "[length]", "outer_radius")
     ri = inner_radius.to("mm").magnitude
@@ -185,13 +189,13 @@ def _check_radii(inner_radius: Quantity, outer_radius: Quantity) -> tuple[float,
     if ri <= 0:
         raise _curved_beam_refusal(
             f"inner_radius must be positive; got {inner_radius}",
-            subject="inner_radius",
+            subject=subject,
             source=_GEOMETRY_SOURCE,
         )
     if ro <= ri:
         raise _curved_beam_refusal(
             f"outer_radius ({outer_radius}) must exceed inner_radius ({inner_radius})",
-            subject="inner_radius and outer_radius",
+            subject=subject,
             source=_GEOMETRY_SOURCE,
         )
     return ri, ro
@@ -332,7 +336,8 @@ def composite_curved_beam_stress(
             )
         width, inner_radius, outer_radius = strip
         _require(width, "[length]", f"strips[{index}] width")
-        ri, ro = _check_radii(inner_radius, outer_radius)
+        # These radii came out of `strips[index]`, which is what the caller can fix.
+        ri, ro = _check_radii(inner_radius, outer_radius, "strips")
         b = width.to("mm").magnitude
         if b <= 0:
             raise _curved_beam_refusal(

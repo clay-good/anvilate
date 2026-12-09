@@ -580,7 +580,9 @@ def _leaf_geometry(
     if ell <= 0 or b <= 0 or t <= 0:
         raise _spring_refusal(
             "length, leaf_width, and leaf_thickness must be positive",
-            subject="leaf-spring length, width, and thickness",
+            # The parameters, not a prose paraphrase of them: both callers take
+            # `leaf_width` and `leaf_thickness`, and "width and thickness" named neither.
+            subject="length, leaf_width, and leaf_thickness",
             source=_SPRING_GEOMETRY_SOURCE,
         )
     return ell, num_leaves * b, t

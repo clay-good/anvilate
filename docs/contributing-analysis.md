@@ -2292,6 +2292,25 @@ The sweep that finds this reads two ways, and only the second found anything:
 - **a private helper's literal subject against every same-module caller's parameters**,
   which is where a name can be wrong for one caller and right for another.
 
+Pointing the same sweep at the helpers it had skipped found four more, in two further
+shapes. A guard shared by a function that is **given** a quantity and one that **computes**
+it named the computed one for both: the nucleate-boiling pair drive Rohsenow from opposite
+ends, and two wall sizers told the caller to correct the `wall_thickness` they had just
+returned. There the subject is not a near miss but the wrong lever — `t = SF·p·r/S` makes
+`r/t = S/(SF·p)`, and `t = p·D/(2·(S·E + p·Y))` makes `t/D = p/(2·(S·E + p·Y))`, so the
+dimension cancels out of the ratio and cannot move it at all. And a guard shared by a
+function taking a scalar and one taking a **collection** of them named the scalar:
+`open_section_torsion_constant` takes `rectangles`, `composite_curved_beam_stress` takes
+`strips`, `render_plate_3mf` takes `objects`. A fifth, in the leaf-spring geometry, was a
+prose paraphrase — "width and thickness" for `leaf_width` and `leaf_thickness`.
+
+One trap comes with the fix. Threading the name down replaces a literal with
+`subject=subject`, which no AST sweep can read: the gate goes blind to the defect the
+moment it is repaired, and a caller that silently fell back would pass. So the sweep also
+reads a `subject` parameter's **default** and holds it against exactly those callers that
+pass none, and a runtime test pins the actual message of every front door. Mutating the
+call sites back proves both halves still have teeth.
+
 Two things the detector has to get right, and both took a draft. A subject often names a
 *relation* — `"pressure, diameter, and allowable_stress must be positive"` — so it is split
 into names rather than matched whole, and the Oxford comma leaves `"and allowable_stress"`,
@@ -2299,3 +2318,9 @@ which is the same name with a word in front. And it is scoped to functions whose
 are all keyword-only, this library's analysis front door: a document reader that takes one
 mapping may legitimately name a key of that mapping, and a dotted subject such as
 `element_params.profile` names a path in the Design Spec rather than an argument at all.
+The helper itself may be positional — only its callers are held to the front-door shape,
+since scoping the whole sweep to keyword-only functions skipped 495 pairs and four of the
+defects. And a parameter the call site fills with a **literal** is excused: `lead_angle`
+calls the shared screw geometry as `_geometry(mean_diameter, lead, 0.0)`, so its friction
+refusals cannot fire from there and name nothing the caller could correct. That rule is
+what keeps the gate free of an allowlist.

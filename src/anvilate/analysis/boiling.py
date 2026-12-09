@@ -126,8 +126,14 @@ def _check_below_critical_flux(
     vapor_density: Quantity,
     surface_tension: Quantity,
     label: str,
+    subject: str,
 ) -> None:
-    """Refuse a nucleate-boiling flux at or past Zuber's hydrodynamic maximum."""
+    """Refuse a nucleate-boiling flux at or past Zuber's hydrodynamic maximum.
+
+    `subject` because the two callers drive this from opposite ends: one is given an
+    excess temperature and returns a flux, the other is given a flux and returns the
+    temperature. A subject naming both named, for each of them, the quantity it computes.
+    """
     maximum = (
         critical_heat_flux(
             latent_heat=latent_heat,
@@ -145,7 +151,7 @@ def _check_below_critical_flux(
             f"these fluid properties. Past the boiling crisis the surface is in transition or "
             f"film boiling and the Rohsenow correlation does not apply — the real flux collapses "
             f"rather than climbing. See critical_heat_flux and film_boiling_coefficient.",
-            subject="excess_temperature and heat_flux",
+            subject=subject,
             source=_OPERATING_SOURCE,
         )
 
@@ -218,7 +224,13 @@ def nucleate_boiling_heat_flux(
     # why this refuses rather than clamps. For water at 1 atm the shipped version returned
     # 109x the hydrodynamic maximum at ΔT_e = 100 K.
     _check_below_critical_flux(
-        flux, latent_heat, liquid_density, vapor_density, surface_tension, "this excess temperature"
+        flux,
+        latent_heat,
+        liquid_density,
+        vapor_density,
+        surface_tension,
+        "this excess temperature",
+        "excess_temperature",
     )
     return Quantity(magnitude=flux, unit="W/m**2")
 
@@ -283,7 +295,13 @@ def nucleate_boiling_excess_temperature(
     # The same ceiling on the inverse. A duty above q″_max is not achievable at all, and the
     # unguarded inversion answered it with a benign-looking 33 K of superheat.
     _check_below_critical_flux(
-        q, latent_heat, liquid_density, vapor_density, surface_tension, "the requested heat flux"
+        q,
+        latent_heat,
+        liquid_density,
+        vapor_density,
+        surface_tension,
+        "the requested heat flux",
+        "heat_flux",
     )
     bracket = (q / prefactor) ** (1.0 / 3.0)
     dte = surface_fluid_coefficient * h_fg * prandtl_number**fluid_exponent / c_pl * bracket

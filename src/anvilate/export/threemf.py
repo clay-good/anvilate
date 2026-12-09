@@ -145,7 +145,9 @@ def render_mesh_3mf(
 
 
 def _checked_mesh(
-    vertices: Sequence[tuple[float, float, float]], triangles: Sequence[tuple[int, int, int]]
+    vertices: Sequence[tuple[float, float, float]],
+    triangles: Sequence[tuple[int, int, int]],
+    subject: str = "vertices and triangles",
 ) -> tuple[list[Any], list[Any]]:
     """The mesh as lists, refused with the first fault that would stop a printer."""
     points = [tuple(vertex) for vertex in vertices]
@@ -154,7 +156,7 @@ def _checked_mesh(
         raise _threemf_refusal(
             f"a closed mesh needs at least 4 vertices and 4 triangles; got {len(points)} "
             f"and {len(faces)}",
-            subject="vertices and triangles",
+            subject=subject,
             source=_MESH_SOURCE,
         )
     for index, point in enumerate(points):
@@ -163,7 +165,7 @@ def _checked_mesh(
         ):
             raise _threemf_refusal(
                 f"vertex {index} must be three finite numbers in mm; got {point}",
-                subject="vertices",
+                subject=subject,
                 source=_MESH_SOURCE,
             )
     for index, face in enumerate(faces):
@@ -172,13 +174,13 @@ def _checked_mesh(
         ):
             raise _threemf_refusal(
                 f"triangle {index} must name three of the {len(points)} vertices; got {face}",
-                subject="triangles",
+                subject=subject,
                 source=_MESH_SOURCE,
             )
         if len(set(face)) != 3:
             raise _threemf_refusal(
                 f"triangle {index} repeats a vertex {face}, so it has no area",
-                subject="triangles",
+                subject=subject,
                 source=_MESH_SOURCE,
             )
     _closed_and_oriented(faces)  # type: ignore[arg-type]
@@ -215,7 +217,8 @@ def render_plate_3mf(
             raise _threemf_refusal(f"{name} is placed {quantity!r} times; a part on a plate is "
                                    "placed at least once", subject="objects",
                                    source=_PART_MARK_SOURCE)  # fmt: skip
-        points, faces = _checked_mesh(vertices, triangles)
+        # The plate takes `objects`, and each mesh came out of one of its tuples.
+        points, faces = _checked_mesh(vertices, triangles, "objects")
         meshes.append((name.strip(), points, faces, quantity))
     return _package(meshes, authorization=authorization, gap_mm=gap_mm)
 
