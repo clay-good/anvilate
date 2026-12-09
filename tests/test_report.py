@@ -2148,6 +2148,75 @@ def test_the_status_palette_stays_distinct_under_colour_vision_deficiency():
                 )
 
 
+def test_every_colour_the_sheet_paints_text_in_is_legible_on_its_surface():
+    """The gate above checks the colours it names; this checks the colours the sheet uses.
+
+    `_stylesheet_colours` hands back the four status colours, the body ink and the accent --
+    a picked set, and the sheet paints text in more than that. `.uncertainty`, `.source`,
+    `.domain` and `.correlation` are `--ink-muted`; `--ink-faint` carries the uncertainty
+    method, the correlation record, a fallback note and the view captions. Both clear AA
+    today in both schemes, and nothing held them there, so a palette edit could have taken
+    the small print under the bar while every named colour still passed.
+
+    The variables are read from the `color:` declarations themselves, so a new one is covered
+    the moment it is used rather than when somebody remembers to add it here.
+    """
+    import re
+
+    from anvilate.report.document import _STYLESHEET, _VIEWS_STYLESHEET
+
+    sheet = _STYLESHEET + "\n" + _VIEWS_STYLESHEET
+    painted = set(re.findall(r"(?<!background-)color:\s*var\(--([a-z_-]+)\)", sheet))
+    assert len(painted) >= 7, f"the colour reader found {sorted(painted)}; it has stopped matching"
+    for theme in ("light", "dark"):
+        tokens = _theme_tokens(theme)
+        page = tokens["ground"]
+        for name in sorted(painted):
+            if name == "accent":
+                continue  # the focus outline, held to the non-text bar above
+            ratio = _contrast(tokens[name], page)
+            assert ratio >= _WCAG_AA_TEXT, (
+                f"{theme}: --{name} {tokens[name]} is {ratio:.2f}:1 against {page}, and the "
+                f"sheet paints text in it"
+            )
+
+
+def test_the_only_surface_under_the_sheets_text_is_the_page():
+    """What makes the check above complete, rather than merely true.
+
+    Every ratio there is against `--ground`. `--band` is painted on one thing, the header
+    table's label cells, and the text in them is `--ink` (17:1 light, 12:1 dark). A rule
+    that painted a second surface under coloured text would leave that check passing and
+    incomplete, which is the harder kind of stale -- so the premise is asserted, and a new
+    painted surface fails here until somebody says what text sits on it.
+    """
+    import re
+
+    from anvilate.report.document import _STYLESHEET, _VIEWS_STYLESHEET
+
+    sheet = _STYLESHEET + "\n" + _VIEWS_STYLESHEET
+    surfaces = set(re.findall(r"background:\s*var\(--([a-z_-]+)\)", sheet))
+    assert surfaces == {"ground", "band"}, sorted(surfaces)
+    assert "table.header th { background: var(--band); }" in sheet, (
+        "the banded surface has moved off the header label cells, so the text over it is no "
+        "longer just --ink: give these tests the new pairing"
+    )
+    assert not re.search(r"table\.header th[^{]*\{[^}]*[^-]color:", sheet)
+    for theme in ("light", "dark"):
+        tokens = _theme_tokens(theme)
+        assert _contrast(tokens["ink"], tokens["band"]) >= _WCAG_AA_TEXT
+
+
+def test_the_contrast_reader_agrees_with_wcags_own_worked_values():
+    """A formula that returned 21 for everything would pass every gate above."""
+    assert _contrast("#000000", "#ffffff") == pytest.approx(21.0, abs=0.01)
+    assert _contrast("#ffffff", "#ffffff") == pytest.approx(1.0, abs=0.01)
+    # 1.4.3's own examples: #777 on white is 4.48 and fails, #767676 is 4.54 and passes.
+    assert _contrast("#777777", "#ffffff") == pytest.approx(4.48, abs=0.01)
+    assert _contrast("#767676", "#ffffff") == pytest.approx(4.54, abs=0.01)
+    assert _WCAG_AA_TEXT == 4.5 and _WCAG_NON_TEXT == 3.0
+
+
 def test_every_status_the_report_colours_also_says_in_words():
     """Interaction-quality 4.1: colour is a second channel, never the only one."""
     import re

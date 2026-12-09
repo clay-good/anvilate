@@ -1952,6 +1952,29 @@ ones worth measuring rather than reading:
 Three mutations: a pragma stripped back to bare, the guard's cut-off lowered under the
 measured depth, and the first provider deleted.
 
+## A palette checked against one of its two surfaces
+
+The report sheet's colours were already held to WCAG AA in both schemes, and to ΔE ≥ 20
+apart under three colour-vision simulations -- a good gate, over a set somebody typed: the
+four status colours, the body ink, the accent. The sheet paints text in two more, the muted
+greys that carry the uncertainty note, the source line, the domain line and the view
+captions, and nothing held those. They clear the bar today at 5.2 and 5.7 to one, so a
+palette edit could have taken the small print under it while every named colour still
+passed. The variables now come from the stylesheet's own `color:` declarations.
+
+The ratios are all against the page ground, which makes them complete only because the
+banded fill is painted on exactly one thing: the header table's label cells, whose text is
+the body ink at 17:1. (Spelling those three as CSS custom properties here would read to the
+docs auditor as three command-line options that do not exist, which is its job.)
+That premise is asserted beside them. A rule painting a second surface under coloured text
+would leave the contrast check passing and incomplete, and an incomplete check is the harder
+kind of stale -- the same reason the depth of a nested-input walk is measured rather than
+believed, two sections up.
+
+A third test pins the contrast helper itself against WCAG 1.4.3's own worked values, `#777`
+on white at 4.48 and `#767676` at 4.54. A formula that returned 21 for every pair would have
+passed all three gates above, and nothing had held it.
+
 ## One reader, two branches, two vocabularies
 
 Reading the study document's variable list for the sweep above, the two branches do not

@@ -267,7 +267,7 @@ The page is restrained by a gate, not by taste:
 | Enumerated vocabulary | Every element a report renders, and every tag the renderer writes, is on a fixed list of prose, table and MathML elements. The stylesheet uses only listed properties, with no gradient, shadow, image or animation. |
 | One accent | A single accent colour draws the keyboard focus outline and nothing else. |
 | Status colours carry status | Each status colour appears only on its own status word, and every other token is a neutral grey. |
-| Contrast, both ways | In each scheme, ink reaches 7:1 and every status word 4.5:1 against its ground, and the focus outline reaches 3:1. The status words, ink and accent also stay ΔE ≥ 20 apart under three simulated colour-vision deficiencies. |
+| Contrast, both ways | In each scheme, every colour the sheet paints text in reaches 4.5:1 against the surface under it — the status words and the ink, and the muted greys the small print uses, read from the stylesheet's own `color:` declarations rather than from a list. Ink reaches 7:1, the focus outline 3:1. The only surface other than the page is the header table's banded label cells, and that is asserted, so a new painted surface has to say what text sits on it. The status words, ink and accent also stay ΔE ≥ 20 apart under three simulated colour-vision deficiencies. |
 
 Rendering is pure
 Python — no TeX, no browser, no network — and it is deterministic. The same inputs
