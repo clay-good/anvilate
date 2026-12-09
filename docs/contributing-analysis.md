@@ -2214,6 +2214,49 @@ currently has is reconciled, so the reporting branch never ran, and deleting it 
 everything. The decision is now `_is_unreconciled`, pressed on from both sides by a label the
 library does not have.
 
+## The documents a reader copies
+
+Thirty-four spec documents ship under `examples/`, and the README tells a reader to run one.
+`test_element_sign_sweep.py` sweeps the element corpus in `packs/element_examples.json`,
+which is a different artifact; nothing swept the shipped documents. They are the ones
+somebody edits.
+
+`screen_spec` answers a bad element parameter with a NOT_EVALUATED entry rather than a raised
+refusal — it declines instead of guessing. A decline that does not say *which* field is wrong
+leaves a reader with a document and no line to look at, so each of 767 ordinary corruptions
+(a negative magnitude, a unit written `mm2`, a magnitude deleted, a string where a number
+goes) now has to come back naming the field it touched. Every one of them does, and the
+sentence quotes the value and offers the repair: `width: unknown unit 'mm2': a trailing digit
+is not read as a power`.
+
+Two answers are accounted for rather than required, and both are read off the document:
+
+| Case | Why | How it is known |
+| --- | --- | --- |
+| five documents state no `constraints.min_safety_factor` | every screen of them declines on that ground before it reads a parameter | the document's own `constraints`, not the decline's wording |
+| a padeye still passes at −61 kN | a pin load is along the lug's axis whichever way the scalar is written | `test_element_sign_sweep._DIRECTION_FREE`, imported rather than restated |
+
+That second one is worth dwelling on, because it looked exactly like a defect: a lifting
+padeye with a load of −61 kN screens to `pass` with safety factors of 6.56 and 3.28, and the
+factor moving from 6.67 proves the magnitude 61 was used and the sign dropped. The repo had
+already decided it, in writing, with its cause — and for the two checks performed, net
+tension and pin bearing, both magnitude-driven, the reasoning holds. **Grep the tests for the
+symptom before calling it a bug.**
+
+Four of this gate's own drafts were wrong, and every one failed toward passing:
+
+- it read `note` on a scorecard entry. The field is `detail`. `note` is absent, so 147 of 148
+  declines "said nothing" — a detector that cannot pass, and one that cannot fail is the same
+  mistake wearing the other sign.
+- it measured the parse stage. `parse_spec` accepts a negative width by design and
+  `screen_spec` declines it; 280 corruptions read as silently accepted because the sweep
+  stopped one stage early.
+- it compared field paths part by part against a `loc` the library reports joined, so
+  `('units','value')` never matched `'units.value'`.
+- the two excuses above were branches nothing pressed on, so deleting either passed
+  everything, and the kind-coverage floor read its expected set back out of the ladder it was
+  checking — a census regenerating its own answer. The kinds are written out now.
+
 ## One reader, two branches, two vocabularies
 
 Reading the study document's variable list for the sweep above, the two branches do not
