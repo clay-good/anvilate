@@ -2257,6 +2257,39 @@ Four of this gate's own drafts were wrong, and every one failed toward passing:
   everything, and the kind-coverage floor read its expected set back out of the ladder it was
   checking — a census regenerating its own answer. The kinds are written out now.
 
+## One keystroke, and a force is reported as a moment
+
+`csv.DictReader` files everything past the header under its restkey and leaves a short row's
+tail as `None`. A reader that takes its cells by name sees neither, so a row with one field
+too many was read as though it were whole, with the extra quietly dropped.
+
+That is the shape a decimal comma makes. `1,5` written for `1.5` splits one number into two
+cells, and every column after it is then read from its neighbour — in a grid-point force
+file, a force lands under `mx` and is reported as a moment. One keystroke, no complaint, and
+the free-body balance the whole import rests on is computed from the wrong columns.
+
+The library already had the check, in one reader of four: `fmea.py` refuses with
+`if None in raw`. `read_interface_forces`, `read_region_peaks` and the compliance substance
+list did not. That is the useful shape of this find — not a discovery about CSV, but one
+reader doing it right and three not, which no test could see because each reader was tested
+on its own.
+
+`csv_row_fault` in `_models.py` names the fault and the caller raises it in its own refusal
+type:
+
+| row | answer |
+| --- | --- |
+| 13 fields under a 12-column header | `has 13 fields where its header has 12, with '0' left over; a decimal comma splits one number into two cells and shifts every column after it, so look for a '1,5' written for '1.5'` |
+| 11 fields | `ends early: it has no mz field, where its header has 12` |
+
+The short row was already refused, but as `mz '' is not a number` — which blames the one
+column the reader happened to run out at, and sends a reader looking at the wrong cell.
+
+A sweep presses all twelve columns of the force table against seven ways to break a cell, and
+pins which pairs are legitimately accepted: `case`, `interface` and `point` are labels, so a
+region named `nan` is a region. That expected set is written out rather than derived — a set
+computed from the reader would agree with whatever the reader happens to do.
+
 ## A thread the table could not find, in the library's own example
 
 ISO 261 gives one coarse pitch per nominal diameter, and the designation rule is that *that*

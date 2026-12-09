@@ -34,7 +34,14 @@ from typing import Any, Literal
 
 from pydantic import ConfigDict, Field, ValidationError, model_validator
 
-from ._models import Named, Provenance, RevalidatedModel, StatableModel, each_one
+from ._models import (
+    Named,
+    Provenance,
+    RevalidatedModel,
+    StatableModel,
+    csv_row_fault,
+    each_one,
+)
 from .derivation import DerivationAbsence, Underived
 from .product import (
     UL94_CLASSES,
@@ -349,6 +356,8 @@ def load_substance_list(
                       f"{reader.fieldnames}", subject="path")  # fmt: skip
     entries = []
     for row, line in enumerate(reader, start=2):
+        if (fault := csv_row_fault(line, len(reader.fieldnames or ()))) is not None:
+            raise _refuse(f"{path} line {row} {fault}", subject="path")
         try:
             threshold = float((line["threshold"] or "").strip())
         except ValueError as failure:

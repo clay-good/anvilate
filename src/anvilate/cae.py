@@ -37,7 +37,7 @@ from typing import Any, Literal
 
 from pydantic import ConfigDict, Field, field_validator
 
-from ._models import Named, StatableModel, each_one
+from ._models import Named, StatableModel, csv_row_fault, each_one
 from .frame import Frame, FrameMember, Freedom, _geometry_of
 from .refusal import RefusalError, Remedy
 from .scorecard import Scorecard
@@ -700,6 +700,8 @@ def read_interface_forces(
     reader.fieldnames = header
     rows: dict[str, list[tuple[str, list[float], list[float], list[float]]]] = {}
     for line, row in enumerate(reader, start=2):
+        if (fault := csv_row_fault(row, len(header))) is not None:
+            raise _refuse(f"{name} line {line} {fault}", subject="path")
         values = []
         for column in _COLUMNS[3:]:
             cell = (row.get(column) or "").strip()
@@ -1029,6 +1031,8 @@ def read_region_peaks(
     reader.fieldnames = header
     peaks = []
     for line, row in enumerate(reader, start=2):
+        if (fault := csv_row_fault(row, len(header))) is not None:
+            raise _refuse(f"{name} line {line} {fault}", subject="path")
         case, region = (row.get("case") or "").strip(), (row.get("region") or "").strip()
         quantity = (row.get("quantity") or "").strip().lower()
         cell = (row.get("value") or "").strip()

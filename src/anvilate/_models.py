@@ -828,6 +828,33 @@ class NestingError(ValueError, yaml.YAMLError):
     """
 
 
+def csv_row_fault(row: Mapping[str | None, Any], columns: int) -> str | None:
+    """Why a :class:`csv.DictReader` row has not the header's field count, or ``None``.
+
+    `DictReader` files everything past the header under its restkey and leaves a short row's
+    tail as ``None``, and a reader that takes its cells by name sees neither. So a row with
+    one field too many was read as though it were whole, with the extra dropped -- and that
+    is exactly the shape a decimal comma makes. Writing ``1,5`` where ``1.5`` was meant
+    splits one number into two cells, so every column after it is read from its neighbour:
+    in a grid-point force file, a force arrives as a moment and nothing says so.
+
+    The caller raises its own refusal around this sentence, because each reader refuses in
+    its own type.
+    """
+    extra = [cell for cell in (row.get(None) or ()) if cell is not None]
+    if extra:
+        leftover = ", ".join(repr(cell) for cell in extra[:3])
+        return (
+            f"has {columns + len(extra)} fields where its header has {columns}, with "
+            f"{leftover} left over; a decimal comma splits one number into two cells and "
+            f"shifts every column after it, so look for a '1,5' written for '1.5'"
+        )
+    ended = [name for name, cell in row.items() if name is not None and cell is None]
+    if ended:
+        return f"ends early: it has no {', '.join(ended)} field, where its header has {columns}"
+    return None
+
+
 def parse_yaml(text: str) -> Any:
     """``yaml.safe_load``, with runaway nesting refused like any other malformed document.
 
