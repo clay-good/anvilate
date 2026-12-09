@@ -745,3 +745,147 @@ def test_a_design_basis_check_names_the_citation_it_could_not_judge() -> None:
     ):
         assert entry.status is CheckStatus.NOT_EVALUATED, entry.detail
         assert [need.declaration for need in entry.needs] == declarations
+
+
+#: The modules each "<n> refusal sites" sentence on the page is about.
+#:
+#: The page's figures encode a census it never named: the count of `raise` statements in
+#: the modules the sentence lists. Twenty-six of the thirty-six matched it exactly, which
+#: is what established the definition; ten had drifted as refusals were added, by one in
+#: most cases and by eight and nine in two. Sentences cannot be mapped to modules by their
+#: own words -- "geometric-optics" is `optics.py` and "riveted-joint" is `rivet.py` -- so
+#: the mapping is written down, and the gate reads it in both directions: a sentence with
+#: no entry fails, and an entry for a sentence the page no longer makes fails too.
+_FAMILIES: dict[str, tuple[str, ...]] = {
+    "belt, roller-chain, worm-drive, and gear": ("belt", "chain", "worm", "gear"),
+    "compressible-flow": ("compressible_flow",),
+    "shaft-torsion": ("torsion",),
+    "spring-analysis": ("spring",),
+    "combustion-analysis": ("combustion",),
+    "geometric-optics": ("optics",),
+    "universal-joint": ("universal_joint",),
+    "acid-base and chemical-equilibrium": ("acid_base", "chemical_equilibrium"),
+    "Geneva and Scotch-yoke": ("geneva", "scotch_yoke"),
+    "piezoelectric and strain-gauge": ("piezoelectric", "strain_gauge"),
+    "photon, Compton-scattering, and atomic-spectra": ("photon", "compton", "atomic_spectra"),
+    "polarization and Fresnel": ("polarization", "fresnel"),
+    "adhesive-joint and coating": ("adhesive", "coating"),
+    "process-capability and tolerance-stack": ("process_capability", "tolerance_stack"),
+    "accumulator and tank-flow": ("accumulator", "tank_flow"),
+    "riveted-joint and O-ring": ("rivet", "o_ring"),
+    "mass-energy, gravitation, and circular-motion": (
+        "mass_energy",
+        "gravitation",
+        "circular_motion",
+    ),  # fmt: skip
+    "work-energy, impact, and friction": ("work_energy", "impact", "friction"),
+    "living-hinge, ball-screw, and governor": ("living_hinge", "ball_screw", "governor"),
+    "ASCE load-combination, AISC compactness, and beam-foundation": (
+        "load_combinations",
+        "aisc_compactness",
+        "beam_foundation",
+    ),  # fmt: skip
+    "casting, shear-spinning, and thermoforming": ("casting", "shear_spinning", "thermoforming"),
+    "extrusion, forging, and rolling": ("extrusion", "forging", "rolling"),
+    "injection-molding, centrifugal-casting, and casting-gating": (
+        "injection_molding",
+        "centrifugal_casting",
+        "casting_gating",
+    ),  # fmt: skip
+    "broaching, grinding, and EDM": ("broaching", "grinding", "edm"),
+    "drilling, electrochemical-machining, and laser-cutting": ("drilling", "ecm", "laser_cutting"),
+    "conventional-machining": ("machining",),
+    "weld-design, arc-welding heat-input, and resistance-welding": (
+        "weld",
+        "welding_heat",
+        "resistance_welding",
+    ),  # fmt: skip
+    "sheet-metal and wire-drawing": ("sheetmetal", "wire_drawing"),
+    "electroplating and shot-peening": ("electroplating", "shot_peening"),
+    "wear and corrosion": ("wear", "corrosion"),
+    "Hall–Petch and creep": ("hall_petch", "creep"),
+    "elastic-constant, axial-response, and stress-combination": (
+        "elastic_constants",
+        "axial",
+        "stress",
+    ),  # fmt: skip
+    "reinforced-concrete": ("reinforced_concrete",),
+    "cold-formed-steel": ("cold_formed_steel",),
+    "masonry and prestressed-concrete": ("masonry", "prestressed_concrete"),
+    "aluminum": ("aluminum",),
+    "NDS timber-analysis": ("nds_timber",),
+}
+
+#: The one sentence whose modules could not be established. `standards/timber.py` and
+#: `packs/timber.py` are 37 raise sites between them and the sentence says 19, so either
+#: the layers it names are narrower than those two files or the figure is long stale.
+#: Listed rather than guessed: a mapping invented to make a number come out is a gate that
+#: proves its own premise.
+_UNMAPPED = ("timber reference-record and beam-pack layers",)
+
+
+def _raise_sites(*modules: str) -> int:
+    import ast
+    from pathlib import Path
+
+    root = Path(__file__).parents[1] / "src" / "anvilate" / "analysis"
+    total = 0
+    for module in modules:
+        source = (root / f"{module}.py").read_text(encoding="utf-8")
+        total += sum(isinstance(node, ast.Raise) for node in ast.walk(ast.parse(source)))
+    return total
+
+
+def test_each_familys_refusal_site_count_is_the_modules_own() -> None:
+    """Every "<n> refusal sites" figure on the page, against the modules it is about.
+
+    The claim beside each figure -- that the family states its needs -- was gated from the
+    start. The figure was not, and ten of the thirty-six had drifted: shaft torsion read 39
+    against 42, the NDS timber analysis 57 against 66.
+
+    Each key is matched where it appears and the figure taken from the next "<n> refusal
+    sites" after it, because two of the sentences put the figure in the sentence AFTER the
+    one naming the family. Every figure on the page must be claimed by exactly one key, so
+    a new paragraph has to join the map or the exemption list.
+    """
+    import re
+    from pathlib import Path
+
+    words = {"two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8,
+             "nine": 9, "ten": 10, "eleven": 11, "twelve": 12}  # fmt: skip
+    page = " ".join(
+        (Path(__file__).parents[1] / "docs" / "declaration-needs.md").read_text().split()
+    )
+    figures = list(re.finditer(r"\b([\w-]+) refusal sites\b", page))
+    claimed: dict[int, str] = {}
+    stated: dict[str, str] = {}
+    for key in (*_FAMILIES, *_UNMAPPED):
+        where = page.find(key)
+        assert where >= 0, (
+            f"{key!r} is not on the page. A gate on a claim nobody makes passes forever: "
+            "either the sentence was reworded, or the entry belongs in neither list"
+        )
+        after = [f for f in figures if f.start() >= where]
+        assert after, f"{key!r} names no refusal-site figure after it"
+        figure = after[0]
+        assert figure.start() not in claimed, (
+            f"{key!r} and {claimed[figure.start()]!r} both claim the same figure; one of "
+            "them does not name its own sentence"
+        )
+        claimed[figure.start()] = key
+        stated[key] = figure.group(1)
+    unclaimed = [f.group(0) for f in figures if f.start() not in claimed]
+    assert not unclaimed, (
+        f"figures no entry claims: {unclaimed}. A sentence with no entry is a figure "
+        "nothing measures"
+    )
+    wrong = []
+    for family, modules in _FAMILIES.items():
+        said = stated[family]
+        value = words[said] if said in words else int(said)
+        measured = _raise_sites(*modules)
+        if value != measured:
+            wrong.append(f"{family}: the page says {said}, {list(modules)} hold {measured}")
+    assert not wrong, "refusal-site figures that are no longer the modules' own:\n  " + "\n  ".join(
+        wrong
+    )

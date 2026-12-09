@@ -264,7 +264,7 @@ Every shared boolean branch selector across the analytical layer is structured t
 engineering declaration that decides it: a boundary condition, load case, drawing, service
 record, manufacturer configuration, or governing design basis.
 The complete belt, roller-chain, worm-drive, and gear input families follow the same contract.
-Their 130 refusal sites identify the rejected force, speed, geometry, tooth count, material
+Their 132 refusal sites identify the rejected force, speed, geometry, tooth count, material
 property, rating factor, train layout, or operating duty and point to the drive or gearset
 drawing, manufacturer catalogue, material/traction data, rating basis, shaft-speed declaration,
 operating load case, or governing drive equation that can replace it.
@@ -272,11 +272,11 @@ The complete compressible-flow input family is structured too. Its 27 refusal si
 the rejected flow state, gas property, nozzle geometry, discharge coefficient, or shock condition
 and point to the operating case, cited thermodynamic data, nozzle drawing, or flow-test record
 that can replace it.
-The complete shaft-torsion input family follows the contract at all 39 refusal sites. Rejected
+The complete shaft-torsion input family follows the contract at all 42 refusal sites. Rejected
 loads, speeds, section dimensions, material properties, fatigue factors, and design margins point
 to the operating case, dynamometer record, shaft drawing, material certificate, or governing
 fatigue calculation that supplies the correction.
-The complete spring-analysis family is structured at all 37 refusal sites. Coil, leaf,
+The complete spring-analysis family is structured at all 38 refusal sites. Coil, leaf,
 Belleville, and spiral-spring refusals identify the rejected load, travel, rate, geometry,
 material property, or end condition and point to the operating case, spring drawing,
 manufacturer catalogue, material record, or governing spring design basis.
@@ -291,7 +291,7 @@ optical design basis.
 The complete universal-joint family follows the contract at all three refusal sites. Invalid shaft
 misalignment angles point to the driveline drawing or measured operating geometry that supplies
 the correction.
-The complete acid-base and chemical-equilibrium families follow the contract at all 10 refusal
+The complete acid-base and chemical-equilibrium families follow the contract at all 11 refusal
 sites. Buffer concentrations, thermochemical properties, and absolute temperatures point to the
 formulation, calibrated concentration record, cited property record, or reactor operating case.
 The complete Geneva and Scotch-yoke families follow the contract at all 10 refusal sites. Station
@@ -303,7 +303,7 @@ point to datasheets, certificates, drawings, calibrated records, or the bridge w
 The complete photon, Compton-scattering, and atomic-spectra families follow the contract at all 21
 refusal sites. Wavelengths, energies, optical power, scattering geometry, ion species, and quantum
 levels point to spectral requirements, calibrated sources or setups, and transition definitions.
-The complete polarization and Fresnel families follow the contract at all 14 refusal sites. Optical
+The complete polarization and Fresnel families follow the contract at all 15 refusal sites. Optical
 intensities, refractive indices, incidence angles, and total-internal-reflection conditions point to
 attenuation requirements, photometer records, glass certificates, layouts, or calibrated setups.
 The complete adhesive-joint and coating families follow the contract at all 11 refusal sites. Joint
@@ -315,7 +315,7 @@ drawings, control plans, qualified capability studies, and approved tolerance wo
 The complete accumulator and tank-flow families follow the contract at all 15 refusal sites. Vessel
 volume, pressures, duty models, tank geometry, liquid levels, and discharge coefficients point to
 catalogues, operating cases, drawings, calibrated measurements, or orifice records.
-The complete riveted-joint and O-ring families follow the contract at all 11 refusal sites. Joint
+The complete riveted-joint and O-ring families follow the contract at all 19 refusal sites. Joint
 geometry, rivet counts, material allowables, seal sizes, and gland dimensions point to drawings,
 material specifications, approved stress records, manufacturer catalogues, or gland-design tables.
 The complete mass-energy, gravitation, and circular-motion families follow the contract at all 21
@@ -367,12 +367,12 @@ The complete wear and corrosion families follow the contract at all 33 refusal s
 sliding duty, wear allowances, tribology data, coupon exposures, electrochemical tests, material and
 alloy properties, wall inspections and retirement limits, and cathodic-protection inputs point to
 operating records, drawings, test reports, certificates, integrity assessments, or approved designs.
-The complete Hall–Petch and creep families follow the contract at all 20 refusal sites. Grain size,
+The complete Hall–Petch and creep families follow the contract at all 21 refusal sites. Grain size,
 friction stress, strengthening coefficients, target yield, service temperature and duration,
 Larson–Miller master-curve data, operating spectra, and rupture-life blocks point to metallography,
 material certificates, creep tests, cited curves, approved service records, or integrity assessments.
 The complete elastic-constant, axial-response, and stress-combination families follow the contract
-at all 32 refusal sites. Elastic properties, section geometry, design factors, load-case stresses,
+at all 33 refusal sites. Elastic properties, section geometry, design factors, load-case stresses,
 stress-concentration data, and allowable strengths point to material certificates, drawings,
 verified load cases, or cited property and concentration references.
 The complete reinforced-concrete family follows the contract at all 41 refusal sites. Concrete and
@@ -383,16 +383,16 @@ The complete cold-formed-steel family follows the contract at all 21 refusal sit
 material properties, AISI coefficients, gross-section yield values, elastic buckling results, and DSM
 strength objects point to profile drawings, mill certificates, the governing AISI S100 criteria,
 approved yield calculations, or cited finite-strip analyses.
-The complete masonry and prestressed-concrete families follow the contract at all 21 refusal sites.
+The complete masonry and prestressed-concrete families follow the contract at all 22 refusal sites.
 Masonry geometry, prism strength, reinforcement, applied and allowable stresses, prestressed-section
 geometry, tendon force and profile, transfer or service actions, and rupture strength point to
 structural drawings, test reports, reinforcement and stressing records, governing analyses, or the
 cited TMS 402 criteria.
-The complete aluminum family follows the contract at all 55 refusal sites. Section geometry, alloy
+The complete aluminum family follows the contract at all 56 refusal sites. Section geometry, alloy
 and temper properties, buckling constants, ADM factors, member demands, heat-affected properties,
 and completed strength screens point to drawings, mill certificates, cited ADM tables, project and
 welding specifications, load analyses, or the governing Aluminum Design Manual criteria.
-The complete NDS timber-analysis family follows the contract at all 57 refusal sites. Member and
+The complete NDS timber-analysis family follows the contract at all 66 refusal sites. Member and
 bearing geometry, reference and adjusted design values, factor selections, applied forces and
 stresses, stability inputs, and completed interaction screens point to timber drawings, grade or
 material records, cited NDS Supplement tables, verified load analyses, or the governing NDS criteria.

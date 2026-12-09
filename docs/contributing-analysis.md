@@ -1969,3 +1969,28 @@ sentence, which had no gate at all, is read against the measured pair.
 The measured figures are 32, 13 and 46 today, so nothing was stale -- this chunk closed the
 way they could go stale without anything failing.
 
+## Eleven stale figures behind a gated claim
+
+`docs/declaration-needs.md` makes the same claim thirty-eight times, once per family of
+analysis modules: *the complete X family follows the contract at all N refusal sites*. The
+claim is gated -- every refusal in the library either states its need, is excused by name,
+or sits on a backlog the gate holds at zero. The figure N was not gated at all.
+
+The figures encode a census the page never names. Counting `raise` statements in the modules
+each sentence is about reproduced twenty-six of the thirty-six exactly, which is what
+established the definition; ten had drifted as refusals were added. Most by one. Shaft
+torsion read 39 against 42, the riveted-joint and O-ring families 11 against 19, and the NDS
+timber analysis 57 against 66. The drive families' 130 is 132.
+
+A sentence cannot be mapped to its modules by its own words -- "geometric-optics" is
+`optics.py`, "riveted-joint" is `rivet.py`, "conventional-machining" is `machining.py` -- so
+the mapping is written down and read in both directions: a sentence with no entry is a
+figure nothing measures, and an entry whose sentence has been reworded is a gate on a claim
+nobody makes.
+
+One sentence is in neither list but named in an exemption with its reason. "The timber
+reference-record and beam-pack layers follow it at all 19 refusal sites" points at layers I
+could not pin to a module set: `standards/timber.py` and `packs/timber.py` are 37 raise
+sites between them. A mapping invented to make a number come out is a gate that proves its
+own premise, so the sentence is listed as unmapped, and the gate still requires it to exist.
+
