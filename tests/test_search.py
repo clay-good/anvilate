@@ -32,6 +32,9 @@ from anvilate.search import (
 _PUBLISHED_BEST = 2996.348165
 _NAMES = ("x1", "x2", "x3", "x4", "x5", "x6", "x7")
 _BOUNDS = ((2.6, 3.6), (0.7, 0.8), (17, 28), (7.3, 8.3), (7.8, 8.3), (2.9, 3.9), (5.0, 5.5))
+#: The published best design itself, for a search that needs a feasible point in hand.
+_BEST = (3.5, 0.7, 17, 7.3, 7.8, 3.350214, 5.286683)
+_BEST_DESIGN = dict(zip(_NAMES, _BEST, strict=True))
 
 
 def _weight(x1, x2, x3, x4, x5, x6, x7):
@@ -77,7 +80,7 @@ def _reducer(**overrides) -> SearchStudy:
 
 
 def test_the_benchmark_as_written_reproduces_its_published_best():
-    x_star = (3.5, 0.7, 17, 7.3, 7.8, 3.350214, 5.286683)
+    x_star = _BEST
     assert _weight(*x_star) == pytest.approx(_PUBLISHED_BEST, abs=1e-3)
     assert max(_constraints(*x_star)) < 1e-5  # active to the source's printed precision
 
@@ -429,11 +432,18 @@ def test_a_sweep_that_covers_its_grid_says_so_on_both_surfaces():
 
 
 def test_a_sweep_cut_short_by_its_budget_claims_no_grid():
-    """Twelve points declared and four evaluated is a search, and says only that."""
+    """Twelve points declared and four evaluated is a search, and says only that.
+
+    This used to assert the label never says "grid" at all, which was the same thing while
+    the label's one grid sentence WAS the exhaustiveness claim. It is not any more: a sweep
+    the budget cuts short says so in terms of the grid it did not reach. So the assertion
+    is on the claim itself, which is the thing that must not be made.
+    """
     result = run_search(_sweep(evaluations=4), _plate)
     assert len(result.history) == 4
     assert result.exhausted and not result.exhaustive
-    assert "grid" not in result.label
+    assert "the whole declared grid was evaluated" not in result.label
+    assert "before the end of the grid" in result.label
     assert summarize(result, None).exhaustive is False
 
 
@@ -506,3 +516,183 @@ def test_a_key_the_study_document_does_not_hold_names_the_one_meant(key, said):
             document,
             spec_document={"element_params": {"thickness": {"magnitude": 12, "unit": "mm"}}},
         )
+
+
+class _Ticking:
+    """A clock that advances a fixed step every time it is read.
+
+    A wall-clock budget asserted against the real clock is a test of the machine: it would
+    pass or fail on how fast this computer evaluates a design, and it could never say WHERE
+    the search stopped. Driven by this, the stopping point is exact.
+    """
+
+    def __init__(self, step: float) -> None:
+        self.step, self.now, self.reads = step, 0.0, 0
+
+    def __call__(self) -> float:
+        value, self.now, self.reads = self.now, self.now + self.step, self.reads + 1
+        return value
+
+
+def _refusing_clock() -> float:
+    raise AssertionError("a study with no wall-clock budget must not read the clock")
+
+
+def test_a_wall_clock_budget_stops_the_search_short_and_the_label_says_which_budget_did():
+    """The point of the budget: fewer evaluations than asked, and the result says so."""
+    study = _reducer(seconds=5.0)
+    clock = _Ticking(1.0)
+    result = run_search(study, _evaluate, clock=clock)
+    assert result.timed_out is True
+    assert result.exhausted is False
+    # Four generations: the deadline is read once at 0.0 for 5.0, and the fifth reading is
+    # 5.0 itself. 30 seeded + four populations of 30.
+    assert len(result.history) == 150, len(result.history)
+    assert len(result.history) < study.evaluations
+    assert "stopped by its wall-clock budget" in result.label
+    assert "evaluation budget" not in result.label
+    # 150 evaluations of this problem find nothing feasible, and the result says BOTH
+    # things: a budget too small to look is not evidence about the design space.
+    assert result.best is None
+    assert result.label.startswith("no feasible design found in 150 evaluations, stopped by")
+
+
+def test_a_study_with_no_wall_clock_budget_never_reads_the_clock():
+    """Not an optimization: a clock read is a behavior change for every existing study."""
+    result = run_search(_reducer(evaluations=200), _evaluate, clock=_refusing_clock)
+    assert result.timed_out is False
+    assert result.exhausted is True
+    assert len(result.history) == 200
+
+
+def test_the_neighborhood_check_runs_after_the_clock_has_run_out():
+    """The budget bounds the search. The check is what makes the answer a labeled answer,
+    and skipping it would report "not locally confirmed" -- a claim about the DESIGN -- for
+    what is only a clock."""
+    # Seeded with the published best, so there IS a feasible design to check.
+    timed = run_search(_reducer(seconds=5.0), _evaluate, starts=[_BEST_DESIGN],
+                       clock=_Ticking(1.0))  # fmt: skip
+    assert timed.timed_out is True
+    assert timed.best is not None
+    # One neighbor per variable, or two where both sides are inside the declared box: a
+    # design outside the study's own bounds is not one it asked about.
+    variables = len(timed.study.variables)
+    assert variables <= len(timed.neighbors) <= 2 * variables
+    assert timed.neighbors == tuple(range(len(timed.history), len(timed.points)))
+    assert timed.confirmed is (timed.better_neighbor is None)
+    # Those evaluations are not in the history, so the budget did not pay for them.
+    assert len(timed.points) == len(timed.history) + len(timed.neighbors)
+
+
+def test_a_timed_sweep_stops_part_way_through_its_grid_and_does_not_claim_the_grid():
+    """`exhaustive` is a claim about covering the declared grid, and a clock that stops a
+    sweep must not be able to leave that claim standing."""
+    variables = (
+        SearchVariable(name="x1", low=2.6, high=3.6, step=0.05),
+        SearchVariable(name="x2", low=0.7, high=0.8, step=0.005),
+    )
+    base = _BEST_DESIGN
+    study = SearchStudy(name="grid", variables=variables, objective="weight",
+                        strategy=SearchStrategy.SWEEP, evaluations=1000, seconds=5.0)  # fmt: skip
+    result = run_search(study, lambda d: _evaluate({**base, **d}), clock=_Ticking(1.0))
+    assert result.timed_out is True
+    assert result.exhaustive is False
+    assert len(result.history) == 4 * 64, len(result.history)
+    assert "stopped by its wall-clock budget" in result.label
+    assert "the whole declared grid" not in result.label
+
+
+def test_the_evaluation_budget_is_rendered_only_where_the_search_had_more_to_do():
+    """An evolutionary search spending its whole budget is that search working as asked.
+    A sweep cut off mid-grid and a refinement still taking steps are not."""
+    evolutionary = run_search(_reducer(evaluations=200), _evaluate)
+    assert evolutionary.exhausted is True
+    assert "stopped by" not in evolutionary.label
+
+    variables = (SearchVariable(name="x1", low=2.6, high=3.6, step=0.001),)
+    base = _BEST_DESIGN
+    sweep = run_search(
+        SearchStudy(name="grid", variables=variables, objective="weight",
+                    strategy=SearchStrategy.SWEEP, evaluations=100),
+        lambda d: _evaluate({**base, **d}),
+    )  # fmt: skip
+    assert sweep.exhaustive is False
+    assert "stopped by its evaluation budget before the end of the grid" in sweep.label
+
+    refinement = run_search(
+        SearchStudy(name="refine", variables=variables, objective="weight",
+                    strategy=SearchStrategy.LOCAL, evaluations=10, start={"x1": 3.0}),
+        lambda d: _evaluate({**base, **d}),
+    )  # fmt: skip
+    assert refinement.exhausted is True
+    assert "stopped by its evaluation budget while still refining" in refinement.label
+
+
+def test_a_timed_local_refinement_stops_on_the_clock_rather_than_on_its_step_floor():
+    variables = (SearchVariable(name="x1", low=2.6, high=3.6),)
+    base = _BEST_DESIGN
+    study = SearchStudy(name="refine", variables=variables, objective="weight",
+                        strategy=SearchStrategy.LOCAL, evaluations=400, start={"x1": 3.0},
+                        seconds=3.0)  # fmt: skip
+    result = run_search(study, lambda d: _evaluate({**base, **d}), clock=_Ticking(1.0))
+    assert result.timed_out is True
+    assert len(result.history) < 400
+    assert "stopped by its wall-clock budget" in result.label
+
+
+@pytest.mark.parametrize(
+    ("seconds", "said"),
+    [
+        (0.0, "greater than 0"),
+        (-1.0, "greater than 0"),
+        (86_400.1, "less than or equal to 86400"),
+        (1e9, "less than or equal to 86400"),
+    ],
+)
+def test_a_wall_clock_budget_outside_its_bounds_is_refused(seconds, said):
+    """Each bound named, so the test can tell which end refused: a study bounded at a day
+    and one bounded at an hour both refuse 1e9, and only the message says which."""
+    with pytest.raises(ValueError, match=said):
+        _reducer(seconds=seconds)
+    # And the open end is open: the smallest positive budget is a budget.
+    assert _reducer(seconds=1e-6).seconds == 1e-6
+    assert _reducer(seconds=86_400.0).seconds == 86_400.0
+
+
+def test_the_summary_carries_both_budget_flags_beside_the_sentence():
+    """A caller that raises a budget and runs again branches on a field, not on prose."""
+    timed = summarize(run_search(_reducer(seconds=5.0), _evaluate, clock=_Ticking(1.0)), None)
+    assert (timed.timed_out, timed.exhausted) == (True, False)
+    assert "wall-clock" in timed.label
+
+    spent = summarize(run_search(_reducer(evaluations=200), _evaluate), None)
+    assert (spent.timed_out, spent.exhausted) == (False, True)
+
+
+def test_a_budget_the_clock_never_reaches_leaves_the_search_exactly_as_it_was():
+    """The field is inert until it bites: same points, same history, same verdict."""
+    without = run_search(_reducer(evaluations=200), _evaluate)
+    within = run_search(_reducer(evaluations=200, seconds=86_400.0), _evaluate,
+                        clock=_Ticking(1.0))  # fmt: skip
+    assert within.timed_out is False
+    assert [p.values for p in within.points] == [p.values for p in without.points]
+    assert within.history == without.history
+    assert within.label == without.label
+
+
+def test_a_study_document_may_declare_the_wall_clock_budget_and_a_typo_is_refused():
+    """The field has to be reachable from the surface agents and the CLI use, or it is a
+    parameter only a Python caller has. The reader forwards a fixed list of keys, so one it
+    does not forward is not "ignored": it never arrives."""
+    spec = {"anvilate_spec": "1.0.0", "element_params": {"thickness": 6.0, "width": 40.0}}
+    document = {
+        "name": "plate", "objective": "element_params.thickness", "evaluations": 8,
+        "seconds": 30.0,
+        "variables": [{"name": "element_params.thickness", "low": 4.0, "high": 8.0}],
+    }  # fmt: skip
+    study, base = study_from_document(document, spec_document=spec)
+    assert study.seconds == 30.0
+    assert base == {"element_params.thickness": 6.0}
+
+    with pytest.raises(RefusalError, match="second"):
+        study_from_document({**document, "second": 30.0}, spec_document=spec)

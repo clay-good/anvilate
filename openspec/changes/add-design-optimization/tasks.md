@@ -10,8 +10,20 @@ independent and optional.
       (`SearchStudy`: the three variable kinds, an evaluation budget, and `sweep` beside
       `evolutionary` and `local` -- the full-factorial grid of the declared steps, which
       sets `exhaustive` when it covers it, so one study document asks for either. A sweep
-      over a continuous variable with no declared step is refused. Solver-run and
-      wall-clock budgets wait on FEA in the loop)
+      over a continuous variable with no declared step is refused. THE WALL-CLOCK BUDGET
+      SHIPS: `SearchStudy.seconds`, bounded at a day, declarable in a study document so the
+      CLI and `run_study` reach it too, read between batches and never inside one -- an
+      evaluation already running belongs to the caller's function. The neighborhood check
+      runs afterwards whatever the clock says, on the same rule the evaluation budget
+      already follows, because a best design nobody checked would be labelled "not locally
+      confirmed", which is a claim about the design and not about the budget. `timed_out`
+      sits beside `exhausted` in the result and in study-summary 1.2.0, and the label says
+      which budget cut the search short -- but only where that means the search had more to
+      do, since an evolutionary search spending its whole budget is that search working as
+      asked. `run_search` takes its `clock`, because a time budget asserted against the
+      real clock is a test of the machine and cannot say where the search stopped. The
+      solver-run budget is the one still waiting on FEA in the loop: nothing here counts
+      solver invocations yet)
 - [ ] 1.2 Choice variables bound to bundled tables (preferred modules, stock thickness,
       bearing series, motor frames); refusal of unsourced values
       (`table_choice` over the bearing, NEMA frame and **gear module** tables, rows cited;

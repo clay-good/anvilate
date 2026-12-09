@@ -26,6 +26,7 @@ from concurrent.futures import ThreadPoolExecutor
 from enum import StrEnum
 from itertools import islice, product
 from math import isfinite
+from time import monotonic
 from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
@@ -262,6 +263,18 @@ class SearchStudy(StatableModel):
     cut short. ``population`` is the evolutionary search's size; ``start`` is where a local
     refinement begins, and is required for it. A sweep uses neither: it visits the declared
     grid, and ``evaluations`` is only where it stops.
+
+    ``seconds`` is a wall-clock budget, for a study whose evaluator is slow enough that a
+    count of evaluations is not what the caller is rationing. It bounds the SEARCH, on the
+    same rule as ``evaluations``: it is read between batches, never inside one -- an
+    evaluation already running belongs to the caller's own function and this library does
+    not interrupt it -- and the neighborhood check runs afterwards whatever the clock says,
+    because a best design nobody checked would be reported as "not locally confirmed",
+    which is a claim about the design rather than about the budget.
+
+    A study that declares no ``seconds`` is unchanged in every respect, including its
+    record: ``SearchResult.timed_out`` is then False for reasons that have nothing to do
+    with any clock, so two runs of the same study still digest identically.
     """
 
     model_config = ConfigDict(frozen=True, extra="forbid")
@@ -275,6 +288,8 @@ class SearchStudy(StatableModel):
     evaluations: int = Field(ge=4, le=1_000_000)
     population: int = Field(default=20, ge=4, le=1000)
     start: FrozenMap[str, float] | None = None
+    # Bounded at a day: a budget longer than that is a scheduler's job, not a field's.
+    seconds: float | None = Field(default=None, gt=0.0, le=86_400.0)
 
     @model_validator(mode="after")
     def _coherent(self) -> SearchStudy:
@@ -333,7 +348,9 @@ class SearchResult(BaseModel):
     ``best`` is ``None`` when no feasible design was found. ``history`` is the best
     feasible objective after each search evaluation (``None`` until one is found).
     ``confirmed`` is False when a neighbor of the best is feasible and better, which
-    ``better_neighbor`` names. ``exhausted`` says the evaluation budget ended the search.
+    ``better_neighbor`` names. ``exhausted`` says the evaluation budget ended the search and
+    ``timed_out`` says the wall-clock budget did; both are rendered in ``label``, because a
+    search that stopped early found the best of what it reached and not the best there is.
     ``exhaustive`` says a sweep covered the whole declared grid, which is a claim about the
     *study*, not about the design space: the grid is as fine as the steps the document
     declared, and the best of it is the best of what was declared, nothing more.
@@ -349,16 +366,33 @@ class SearchResult(BaseModel):
     confirmed: bool = False
     better_neighbor: int | None = None
     exhausted: bool = True
+    timed_out: bool = False
     exhaustive: bool = False
 
     @property
     def label(self) -> str:
-        """What the result is, in the only words it is allowed: never "optimal"."""
+        """What the result is, in the only words it is allowed: never "optimal".
+
+        A budget that cut the search short is part of what the result IS, so it is said
+        here rather than left for a reader to find in a field. A wall-clock budget always
+        cuts it short, so it is always said. The evaluation budget is said only where it
+        means the search had more to do: a sweep that did not reach the end of its declared
+        grid, or a local refinement still taking steps bigger than its floor. An
+        evolutionary search spending its whole budget is that search working as asked, and
+        saying so on every result would be noise in the one line a reader does read.
+        """
+        stopped = ""
+        if self.timed_out:
+            stopped = ", stopped by its wall-clock budget"
+        elif self.exhausted and self.study.strategy is SearchStrategy.SWEEP and not self.exhaustive:
+            stopped = ", stopped by its evaluation budget before the end of the grid"
+        elif self.exhausted and self.study.strategy is SearchStrategy.LOCAL:
+            stopped = ", stopped by its evaluation budget while still refining"
         if self.best is None:
-            return f"no feasible design found in {len(self.history)} evaluations"
+            return f"no feasible design found in {len(self.history)} evaluations{stopped}"
         state = "locally confirmed" if self.confirmed else "not locally confirmed"
         whole = ", and the whole declared grid was evaluated" if self.exhaustive else ""
-        return f"{BEST_FOUND} ({len(self.history)} evaluations), {state}{whole}"
+        return f"{BEST_FOUND} ({len(self.history)} evaluations){stopped}, {state}{whole}"
 
     def cited(self, index: int) -> tuple[str, ...]:
         """For each table-bound choice in point ``index``, the value and the row it is."""
@@ -401,6 +435,12 @@ def violation(card: Scorecard) -> float:
     return total
 
 
+#: How many grid points a timed sweep evaluates between clock readings. A sweep's natural
+#: batch is the whole remaining grid, and a wall-clock budget has to be able to stop it
+#: part way; 64 is small enough to be timely and large enough that the clock is not the
+#: cost.
+_TIMED_CHUNK = 64
+
 _PASSING = (
     CheckStatus.PASS,
     CheckStatus.OVER_MARGIN,
@@ -415,12 +455,18 @@ def run_search(
     *,
     starts: Sequence[Mapping[str, float]] = (),
     workers: int = 1,
+    clock: Callable[[], float] = monotonic,
 ) -> SearchResult:
     """Search ``study`` through the caller's ``evaluate`` and check the best design's neighbors.
 
     ``starts`` are designs to begin from, evaluated first: the base design, and the design
     its inverse repairs propose, when the caller has one. ``workers`` evaluates a batch in
     parallel; the record does not depend on it.
+
+    ``clock`` reads the wall clock for ``study.seconds``, and is a parameter so that a test
+    can drive it: a time budget asserted against the real clock is a test of the machine,
+    and would say nothing about where the search stopped. It is read only when the study
+    declares a budget, so a study without one never calls it at all.
     """
     if not isinstance(study, SearchStudy):
         raise _refuse("study must be a SearchStudy", subject="study")
@@ -494,6 +540,18 @@ def run_search(
         return tuple(v._coordinate(float(design[v.name])) for v in variables)
 
     budget = study.evaluations
+    deadline = None if study.seconds is None else clock() + study.seconds
+
+    def time_left() -> bool:
+        """Between batches: is there wall-clock budget to start another one?
+
+        A study with no budget never reads the clock. One with a budget always runs at
+        least its seeds and one batch, because a search that returned nothing would report
+        "no feasible design found" -- a claim about the design space -- for what is only a
+        budget too small to look.
+        """
+        return deadline is None or clock() < deadline
+
     seeds = [coords_of(design) for design in (*((study.start,) if study.start else ()), *starts)]
     seeds = seeds[:budget]
     seeded = evaluated(seeds, "start", count=True) if seeds else []
@@ -505,9 +563,16 @@ def run_search(
         for axis in axes:
             grid *= len(axis)
         room = max(budget - len(history), 0)
-        visited = list(islice(product(*axes), room))
-        if visited:
-            evaluated(visited, "grid", count=True)
+        # A sweep's batch is the whole remaining grid, which a time budget would have no
+        # way to interrupt, so it is walked in chunks and the clock read between them.
+        chunks = iter(islice(product(*axes), room))
+        visited: list[tuple[float, ...]] = []
+        while time_left():
+            chunk = list(islice(chunks, _TIMED_CHUNK))
+            if not chunk:
+                break
+            evaluated(chunk, "grid", count=True)
+            visited += chunk
         exhaustive = len(visited) >= grid
     elif study.strategy is SearchStrategy.EVOLUTIONARY:
         population = [points[i] for i in seeded][: study.population]
@@ -519,7 +584,7 @@ def run_search(
             for _ in range(fill)
         ]
         population += [points[i] for i in evaluated(draws, "initial", count=True)]
-        while len(history) < budget and len(population) >= 4:
+        while len(history) < budget and len(population) >= 4 and time_left():
             trials = []
             for i in range(len(population)):
                 if len(history) + len(trials) >= budget:
@@ -542,7 +607,11 @@ def run_search(
         current = points[seeded[0]]
         steps = [(v._span()[1] - v._span()[0]) / 10 for v in variables]
         floor = [(v._span()[1] - v._span()[0]) * 1e-6 for v in variables]
-        while len(history) < budget and any(s > f for s, f in zip(steps, floor, strict=True)):
+        while (
+            len(history) < budget
+            and any(s > f for s, f in zip(steps, floor, strict=True))
+            and time_left()
+        ):
             moved = False
             for d, v in enumerate(variables):
                 for direction in (-1.0, 1.0):
@@ -558,6 +627,9 @@ def run_search(
                 steps = [s / 2 for s in steps]
 
     exhausted = len(history) >= budget
+    # The clock is read once more, after the search and before the neighborhood check, so
+    # the flag says whether the budget ended the SEARCH -- the check is not budgeted.
+    timed_out = not exhausted and not time_left()
     neighbors: tuple[int, ...] = ()
     confirmed, better_neighbor = False, None
     if best is not None:
@@ -576,7 +648,7 @@ def run_search(
     return SearchResult(
         study=study, points=tuple(points), best=best, history=tuple(history),
         neighbors=neighbors, confirmed=confirmed, better_neighbor=better_neighbor,
-        exhausted=exhausted, exhaustive=exhaustive,
+        exhausted=exhausted, timed_out=timed_out, exhaustive=exhaustive,
     )  # fmt: skip
 
 
@@ -742,7 +814,7 @@ def _number(held: Any, path: str) -> float:
 
 #: What a study document holds at the top, and what a table-bound variable holds.
 _STUDY_KEYS = ("anvilate_study", "spec", "name", "objective", "sense", "strategy", "seed",
-               "evaluations", "population", "variables")  # fmt: skip
+               "evaluations", "population", "seconds", "variables")  # fmt: skip
 _TABLE_KEYS = ("name", "table", "field", "step")
 
 
@@ -813,7 +885,8 @@ def study_from_document(
     study = SearchStudy(
         name=data.get("name", ""), variables=tuple(variables),
         objective=data.get("objective", ""),
-        **{k: data[k] for k in ("sense", "strategy", "seed", "evaluations", "population")
+        **{k: data[k]
+           for k in ("sense", "strategy", "seed", "evaluations", "population", "seconds")
            if k in data},
     )  # fmt: skip
     if study.objective not in {v.name for v in study.variables}:
@@ -877,8 +950,11 @@ class StudySummary(StatableModel):
     evaluations: int = Field(ge=0)
     confirmed: bool
     # A sweep's own claim, beside the label that says it in words: a structured reader
-    # branches on a field, and the label is prose.
+    # branches on a field, and the label is prose. Same for the two budgets: a caller that
+    # raises a budget and runs again branches on these, not on the sentence.
     exhaustive: bool = False
+    exhausted: bool = True
+    timed_out: bool = False
     best: FrozenMap[str, float] | None = None
     objective: float | None = None
     governing_check: str | None = None
@@ -896,6 +972,7 @@ def summarize(result: SearchResult, diff: SearchDiff | None) -> StudySummary:
     return StudySummary(
         name=result.study.name, label=result.label, evaluations=len(result.history),
         confirmed=result.confirmed, exhaustive=result.exhaustive,
+        exhausted=result.exhausted, timed_out=result.timed_out,
         best=None if best is None else best.values,
         objective=None if best is None else best.objective,
         governing_check=None if best is None else best.governing_check,

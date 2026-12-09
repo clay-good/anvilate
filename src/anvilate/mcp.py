@@ -259,7 +259,7 @@ _NODE_CARD_REF = "urn:anvilate:schema:node-card:1.5.0"
 _NEXT_STEPS_REF = "urn:anvilate:schema:next-steps:1.1.0"
 _JOURNEY_STATE_REF = "urn:anvilate:schema:journey-state:1.0.0"
 _PROFILE_LISTING_REF = "urn:anvilate:schema:profile-listing:1.0.0"
-_STUDY_SUMMARY_REF = "urn:anvilate:schema:study-summary:1.1.0"
+_STUDY_SUMMARY_REF = "urn:anvilate:schema:study-summary:1.2.0"
 
 # The size a tool result may reach, in characters of its JSON. Claude Code warns at about
 # 10,000 tokens of tool output and caps at 25,000; Codex truncates to a token budget. A
@@ -957,7 +957,10 @@ def _catalog() -> tuple[ToolDefinition, ...]:
                 "under a budget. study names the variables by their path in the spec "
                 "(element_params.thickness) with low and high, a choices list and its "
                 "source, or a bundled table and field; the objective, one of the variables; "
-                "seed; and evaluations, at most 2000 here. Every candidate is screened by "
+                "seed; and evaluations, at most 2000 here. seconds is an optional "
+                "wall-clock budget for the search, which needs no limit of its own here "
+                "because it can only stop a call sooner than its evaluations already do. "
+                "Every candidate is screened by "
                 "the same checks run_validation runs. Returns the best design found, never "
                 "called optimal, whether its neighbors confirmed it, and the edit it proposes "
                 "to the spec, which is not changed; the full record is written to the output "
@@ -969,7 +972,7 @@ def _catalog() -> tuple[ToolDefinition, ...]:
                     "study": {
                         "type": "object",
                         "description": "the study: name, objective, seed, evaluations, "
-                        "population, sense, strategy and variables",
+                        "population, seconds, sense, strategy and variables",
                     },
                 },
                 required=["subject", "study"],

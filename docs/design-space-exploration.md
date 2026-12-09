@@ -167,6 +167,11 @@ study = SearchStudy(name="speed reducer", objective="weight", seed=7, evaluation
                                               low=17, high=28), ...))
 result = run_search(study, evaluate, starts=[base_design, repaired_design])
 print(result)   # the best design found under the stated budget (4000 evaluations), ...
+
+# A slow evaluator rations time rather than evaluations. `clock` is a parameter so a test
+# can drive it: a time budget asserted against the real clock measures the machine.
+timed = run_search(study.model_copy(update={"seconds": 120.0}), evaluate)
+print(timed.timed_out, timed.label)
 ```
 
 | Rule | What it means |
@@ -175,6 +180,8 @@ print(result)   # the best design found under the stated budget (4000 evaluation
 | Bundled tables | `table_choice("bore", table="bearings", field="bore")` binds a choice to a bundled table (`bearings`: ISO 15 bore, outer diameter, width; `nema_frames`: faceplate, bolt spacing, pilot; `gear_modules`: ISO 54:1996 Table 1, both series, where the row the standard says to avoid says so in its own citation), cited to the table's dataset record; the result names the rows that hold the chosen value (`bore = 25: 6805, 6005, 6205, 6305`) |
 | Strategy | `evolutionary` (seeded differential evolution over the whole box, feasibility first), `local` (a compass refinement of continuous variables from a declared `start`), or `sweep` (the full-factorial product of each variable's declared steps, in declared order). A sweep over a continuous variable with no `step` is refused: the 1% default the neighborhood check moves by is a step for moving, not a grid anybody asked for |
 | A covered grid | a sweep that reaches the end of its grid within the budget sets `exhaustive`, and says so in the label: *and the whole declared grid was evaluated*. It is a claim about the study, not the design space -- the grid is as fine as the steps the document declared. A sweep the budget cut short claims nothing: it is a search that happened to enumerate |
+| Two budgets | `evaluations` is how many designs the search may evaluate; `seconds` is an optional wall-clock budget, for a study whose evaluator is slow enough that a count is not what the caller is rationing. Both bound the SEARCH: each is read between batches, never inside one -- an evaluation already running belongs to your own function and this library does not interrupt it -- and the neighborhood check runs afterwards whatever the clock says, because a best design nobody checked would be reported *not locally confirmed*, a claim about the design rather than about the budget |
+| Which budget stopped it | `timed_out` and `exhausted`, and the label says it in words where it means the search had more to do: *stopped by its wall-clock budget*, *stopped by its evaluation budget before the end of the grid*, *stopped by its evaluation budget while still refining*. An evolutionary search spending its whole budget is that search working as asked, so it says nothing. A study with no `seconds` never reads the clock at all, and records identically to one run before the field existed |
 | Determinism | every candidate of a generation is drawn before any is evaluated, and results are committed in draw order, so one worker and four record the same points; another seed records other ones |
 | Feasibility | the scorecard's: a check that failed or did not run makes a point infeasible, and infeasible points are ranked by how far their safety factors fall short |
 | Starts | `starts` are evaluated first: the base design, and the design its inverse repairs propose |

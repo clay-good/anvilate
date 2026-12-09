@@ -2243,3 +2243,27 @@ catch the deletion of one: nothing inside a suite notices a gate that is no long
 The planted-site test beside the ledger is the answer to the narrower version of that
 problem -- it proves the detector still bites on each shape it claims to read, because an
 empty result and a blind detector look identical from the ledger's side.
+
+## An assertion on the absence of a word
+
+A sweep that stops part way through its grid must not claim it covered the grid, and the
+test that held that line asserted `"grid" not in result.label`. That was the same thing as
+the real property only while the label had exactly one grid sentence, and that sentence was
+the claim. Adding a wall-clock budget meant the label gained a *second* grid sentence
+saying the opposite -- *stopped by its evaluation budget before the end of the grid* -- and
+the old assertion failed on a result that is exactly what it was written to demand.
+
+A word is not a claim. The assertion now reads `"the whole declared grid was evaluated" not
+in result.label` and, beside it, that the label says the budget cut the sweep short: the
+claim that must not be made, and the one that must. This is the general shape of a gate as
+wide as one idiom -- it passes while only one form of words exists, and it is the next form
+of words that discovers which one was actually being tested.
+
+The budget beside it had a second trap. A wall-clock budget asserted against the real clock
+is a test of the machine: it passes or fails on how fast this computer evaluates a design,
+and it cannot say *where* the search stopped. `run_search` takes its `clock` as a parameter
+for that reason, and the tests drive a counter that advances a fixed step per reading, so
+the stopping point is exact and the same on every machine. The flag is read once more
+between the search and the neighborhood check, which is what makes it mean "the budget
+ended the *search*" -- the check is not budgeted, because a best design nobody checked
+would be reported *not locally confirmed*, a claim about the design rather than the clock.
