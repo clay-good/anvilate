@@ -728,3 +728,45 @@ def test_a_shaft_carrying_nothing_asks_every_check_for_the_same_loads():
             "rotating-shaft fatigue",
         },
     }
+
+
+def test_the_module_hints_name_the_module_the_standard_lists() -> None:
+    """3.71 mm clears the check and no hob cuts it.
+
+    The solved value stays the hint's value -- it is the least module that clears, and the
+    screen cannot know the gear is one ISO 54 covers, since the standard excepts the
+    automotive field and a special module is a thing a shop cuts. What the provenance adds
+    is the next module the standard lists, so the reader is not left to look it up.
+    """
+    from anvilate.standards.gear_modules import gear_modules
+
+    listed = {m.module.magnitude for m in gear_modules() if m.series == "I" and not m.avoid}
+    entries = _named(screen_gear_mesh(_mesh()))
+    for check in ("tooth-root bending", "surface pitting"):
+        hint = entries[check].repair_hint
+        assert hint is not None and hint.corrective_value is not None
+        clause = hint.provenance.split("ISO 54:1996 series I lists ")
+        assert len(clause) == 2, hint.provenance
+        named = float(clause[1].removesuffix(" mm next"))
+        assert named in listed, f"{named} is not a series I module"
+        assert named >= hint.corrective_value, (
+            f"{named} mm is under the {hint.corrective_value} mm the check needs"
+        )
+        # The least listed one: every coarser module would also clear, and naming one of
+        # those is how a reported figure stops being the one to act on.
+        assert not [m for m in listed if hint.corrective_value <= m < named]
+
+
+def test_a_module_past_the_table_is_not_clamped_to_its_last_row() -> None:
+    """ISO 54 stops at 50 mm, and a hint that said 50 for a mesh needing 60 would be wrong.
+
+    The clause is dropped instead: the solved value still stands on its own.
+    """
+    from anvilate.packs.machinery import _listed_module
+
+    assert _listed_module(49.0) == "; ISO 54:1996 series I lists 50 mm next"
+    assert _listed_module(60.0) == ""
+    # And it is series I, where the two series differ: 3.2 mm reaches 3.5 in series II and
+    # the standard asks for preference to series I. Both series answer 4.505 mm with 5, so
+    # the gear-mesh hints alone cannot tell which series the clause was read from.
+    assert _listed_module(3.2) == "; ISO 54:1996 series I lists 4 mm next"

@@ -1994,3 +1994,21 @@ could not pin to a module set: `standards/timber.py` and `packs/timber.py` are 3
 sites between them. A mapping invented to make a number come out is a gate that proves its
 own premise, so the sentence is listed as unmapped, and the gate still requires it to exist.
 
+## A module nobody cuts
+
+`screen_gear_mesh` solves its two module hints at the margin, and they are right: 3.71 mm
+for bending, 4.50 mm for pitting. Neither is a module a hob exists for. The figure is the
+one a reader acts on, and acting on it means going to look up what the standard lists.
+
+The hint keeps the solved value. It is the least module that clears the check, and this
+screen cannot know the gear is one ISO 54 covers -- the standard excepts the automotive
+field, and a shop does cut a special module -- so substituting a catalogue value would be
+the library deciding something it has no basis for. The next listed module is reported
+beside it instead: *solved at the margin; ISO 54:1996 series I lists 4 mm next*.
+
+Series I, because the standard asks for preference to it. The gear-mesh hints alone cannot
+prove the clause was read from series I -- 3.71 and 4.50 reach 4 and 5 in either series --
+so the series is gated at 3.2 mm, where series I says 4 and series II says 3.5. A module
+coarser than the table drops the clause rather than clamping to its last row: a mesh needing
+60 mm is not repaired by the 50 mm that is the table's end.
+

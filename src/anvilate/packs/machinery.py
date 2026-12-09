@@ -645,6 +645,9 @@ def _bending_entry(mesh: SpurGearMesh, required_safety_factor: float) -> Scoreca
         "tooth-root bending", computed=safety, required=required_safety_factor
     ).model_copy(update={"reference": _BENDING_REFERENCE, "derivation": derivation})
     if entry.status is CheckStatus.FAIL:
+        bending_module = (
+            mesh.module.to("mm").magnitude * (sigma * required_safety_factor / allowable) ** 0.5
+        )
         # `agma_module_for_bending_stress` is NOT the hint. It solves at a FIXED tangential
         # load, and this screen's given is the pinion TORQUE — so W_t = 2·T/(m·N₁) shrinks
         # as the module grows and the module enters the stress twice: σ ∝ 1/m². The
@@ -655,10 +658,10 @@ def _bending_entry(mesh: SpurGearMesh, required_safety_factor: float) -> Scoreca
                 "repair_hint": RepairHint.solved(
                     "module",
                     direction=Direction.INCREASE,
-                    value=mesh.module.to("mm").magnitude
-                    * (sigma * required_safety_factor / allowable) ** 0.5,
+                    value=bending_module,
                     unit="mm",
-                    provenance="σ ∝ 1/m² at a fixed pinion torque, solved at the margin",
+                    provenance="σ ∝ 1/m² at a fixed pinion torque, solved at the margin"
+                    + _listed_module(bending_module),
                 )
             }
         )
@@ -731,6 +734,7 @@ def _pitting_entry(mesh: SpurGearMesh, required_safety_factor: float) -> Scoreca
         "surface pitting", computed=safety, required=required_safety_factor
     ).model_copy(update={"reference": _PITTING_REFERENCE, "derivation": derivation})
     if entry.status is CheckStatus.FAIL:
+        pitting_module = mesh.module.to("mm").magnitude * sigma * required_safety_factor / allowable
         # W_t/d₁ = 2·T/(m·N₁)² at a fixed torque, and it is the only place the module
         # reaches, so σ_c ∝ 1/m — a FIRST power where bending is a second. That is why the
         # two checks name two different modules, and why the pitting one is the larger jump
@@ -740,16 +744,38 @@ def _pitting_entry(mesh: SpurGearMesh, required_safety_factor: float) -> Scoreca
                 "repair_hint": RepairHint.solved(
                     "module",
                     direction=Direction.INCREASE,
-                    value=mesh.module.to("mm").magnitude
-                    * sigma
-                    * required_safety_factor
-                    / allowable,
+                    value=pitting_module,
                     unit="mm",
-                    provenance="σ_c ∝ 1/m at a fixed pinion torque, solved at the margin",
+                    provenance="σ_c ∝ 1/m at a fixed pinion torque, solved at the margin"
+                    + _listed_module(pitting_module),
                 )
             }
         )
     return entry
+
+
+def _listed_module(solved_mm: float) -> str:
+    """What ISO 54 lists at or above a solved module, as a clause for the hint's provenance.
+
+    The solved value is the least module that clears the check, and it is the right number
+    for the hint to carry: it is what the arithmetic says, and this screen cannot know that
+    the gear is one ISO 54 covers -- the standard excepts the automotive field, and a
+    special module is a thing a shop cuts. So the listed module is reported beside it rather
+    than substituted for it, because 3.41 mm is a module nobody sells a hob for and a reader
+    who is not told the next one up has to go and look it up.
+
+    Series I, because the standard asks for it: *preference should be given to the use of
+    the normal modules as given in series I*. A module coarser than the table goes
+    unmentioned rather than clamped to its last row.
+    """
+    from ..refusal import RefusalError
+    from ..standards.gear_modules import next_preferred_module
+
+    try:
+        listed = next_preferred_module(Quantity(magnitude=solved_mm, unit="mm"))
+    except RefusalError:
+        return ""
+    return f"; ISO 54:1996 series I lists {listed.module.magnitude:g} mm next"
 
 
 def _elastic_coefficient(mesh: SpurGearMesh) -> float:

@@ -128,6 +128,14 @@ shortfall — 3.71 mm for bending, 4.50 mm for pitting. The library's
 `agma_module_for_bending_stress` inverts at a fixed tangential load and is **not** the hint
 here; delegating to it would name a module far past the margin.
 
+**And 3.71 mm is not a module anyone cuts.** The solved value is what the hint carries,
+because it is the least module that clears the check and this screen cannot know the gear is
+one ISO 54 covers -- the standard excepts the automotive field, and a shop does cut a special
+module. So the next listed module is reported beside it instead of replacing it: the bending
+hint's provenance reads *solved at the margin; ISO 54:1996 series I lists 4 mm next*, and the
+pitting hint's 5 mm. Series I because the standard asks for it; a module coarser than the
+table goes unmentioned rather than clamped to its last row.
+
 **The contact ratio is scale-invariant.** Every length in it is a multiple of the module, so
 a bigger gear does nothing at all. What moves it is the tooth form: the contact ratio falls
 monotonically with pressure angle across 14.5°–30° (swept in the test suite), so the hint is
