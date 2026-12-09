@@ -370,6 +370,8 @@ standards.EditionAgreement
 standards.EnAngle
 standards.EnAngleTable
 standards.EnChannel
+standards.EnUnequalAngle
+standards.EnUnequalAngleTable
 standards.EnChannelTable
 standards.ExtrusionProfile
 standards.ExtrusionTable
@@ -440,6 +442,7 @@ standards.UnknownComponentError
 standards.UnknownDowelPinError
 standards.UnknownEnAngleError
 standards.UnknownEnChannelError
+standards.UnknownEnUnequalAngleError
 standards.UnknownExtrusionError
 standards.UnknownHexBoltError
 standards.UnknownHexNutError
@@ -484,6 +487,7 @@ standards.canonical_channel_designation
 standards.canonical_designation
 standards.canonical_en_equal_angle_designation
 standards.canonical_en_hollow_designation
+standards.canonical_en_unequal_angle_designation
 standards.canonical_uk_designation
 standards.default_bearing_table
 standards.default_cap_screw_table
@@ -491,6 +495,7 @@ standards.default_clearance_table
 standards.default_components_db
 standards.default_dowel_pin_table
 standards.default_en_equal_angle_table
+standards.default_en_unequal_angle_table
 standards.default_en_channel_table
 standards.default_extrusion_table
 standards.default_hex_bolt_table
@@ -532,6 +537,10 @@ standards.en_equal_angles.EnAngle
 standards.en_equal_angles.EnAngleTable
 standards.en_equal_angles.UnknownEnAngleError
 standards.en_equal_angles.default_en_equal_angle_table
+standards.en_unequal_angles.EnUnequalAngle
+standards.en_unequal_angles.EnUnequalAngleTable
+standards.en_unequal_angles.UnknownEnUnequalAngleError
+standards.en_unequal_angles.default_en_unequal_angle_table
 standards.en_universal_beams.UniversalBeam
 standards.en_universal_beams.UniversalBeamTable
 standards.en_universal_beams.UnknownUniversalBeamError
@@ -561,6 +570,7 @@ standards.profiles.canonical_channel_designation
 standards.profiles.canonical_designation
 standards.profiles.canonical_en_equal_angle_designation
 standards.profiles.canonical_en_hollow_designation
+standards.profiles.canonical_en_unequal_angle_designation
 standards.profiles.canonical_uk_designation
 standards.profiles.default_profile_table
 standards.profiles.default_en_hollow_table

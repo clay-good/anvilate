@@ -63,7 +63,16 @@ Depends on `add-standards-effectivity` (design basis and edition) and
       model of these sections reads the geometric second moment 0.5% to 4.7% HIGH on all 192.
       `L 200x200x16` is read from British Steel's EA datasheet instead: the Orange Book's
       I_y = 2,430 cm^4 contradicts its own i_y, W_el.y and principal moments, which all give
-      ~2,345, and British Steel prints a self-consistent 2,342. Three identities gate every
+      ~2,345, and British Steel prints a self-consistent 2,342.
+      UNEQUAL ANGLES DO RESOLVE TOO: `en_unequal_angles.yaml` v0.1.0 bundles 35 rolled
+      sizes, L 100x65x7 to L 250x90x16 -- 32 from the Orange Book's unequal-leg table
+      (2023-11-08) plus L 200x150x12/15/18, which only British Steel rolls and which cite it
+      in their own rows. The published tan(alpha) is the point: an unequal angle's principal
+      axes are neither leg nor diagonal, and a sharp-cornered model reads tan(alpha) up to
+      3.1% high and I_v up to 4.4% high on 34 of the 35 while holding I_y to 1.1%. All 45
+      cells the two publishers both print agree within 0.6%. No radius of gyration is
+      bundled: 47 of 128 printed i cells miss sqrt(I/A) by more than their printed precision
+      allows, so the section computes them. Back-to-back pairs are an assembly, not here. Three identities gate every
       row (I_u + I_v = 2*I_y, W_el.y = I_y/(h - c), i = sqrt(I/A)); two printed masses
       disagree with their own areas and are named. Unequal angles are still not bundled.
       The British universal sections DO resolve now, at dataset v0.2.0 for both tables: 83

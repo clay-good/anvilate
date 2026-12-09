@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 import re
 from collections import Counter
 from collections.abc import Mapping
@@ -2795,6 +2796,7 @@ def test_every_bundled_dataset_records_a_redistributable_license():
         "thirty-four": 34,
         "thirty-five": 35,
         "thirty-six": 36,
+        "thirty-seven": 37,
     }
     assert counted[claim.group(1)] == len(datasets)
     # One sentence per licence, "<Count> is/are <SPDX>", each stating how many carry it.
@@ -3818,3 +3820,232 @@ def test_an_equal_angle_renders_the_two_figures_that_tell_one_from_another(
     assert len(same_leg) == 3
     same_thickness = {str(equal_angles.get(f"L {leg}x{leg}x10")) for leg in (90, 100, 110)}
     assert len(same_thickness) == 3
+
+
+# --- EN 10056-1 unequal-leg angles (the axis nobody can derive) ---
+
+
+@pytest.fixture(scope="module")
+def unequal_angles():
+    from anvilate.standards.en_unequal_angles import default_en_unequal_angle_table
+
+    return default_en_unequal_angle_table()
+
+
+#: The three sizes the file's own publisher does not tabulate, read from the producer that
+#: rolls them and citing it in their own rows.
+_UA_SECOND_PUBLISHER = ("L 200x150x12", "L 200x150x15", "L 200x150x18")
+
+#: The three sizes both publishers tabulate, where the two tables are compared cell by cell.
+_UA_BOTH_PUBLISHERS = ("L 200x100x10", "L 200x100x12", "L 200x100x15")
+
+
+def test_every_unequal_angle_satisfies_its_own_identities(unequal_angles) -> None:
+    """Four identities hold each row to itself, and two of them are the only check there is
+    on the published principal axis angle: rotating the principal moments back through
+    alpha has to reproduce both geometric second moments.
+
+        I_u + I_v = I_y + I_z                 the inertia tensor's trace does not rotate
+        I_y = I_u cos^2(a) + I_v sin^2(a)
+        I_z = I_u sin^2(a) + I_v cos^2(a)
+        W_el.y = I_y/(h - c_y), W_el.z = I_z/(b - c_z), and mass = A * 7.85 t/m^3
+
+    Nothing in either publisher's table states them, which is what makes them a check
+    rather than a restatement.
+    """
+    checked = 0
+    for designation in unequal_angles.designations():
+        angle = unequal_angles.get(designation)
+        long_leg, short_leg, _t = (float(n) for n in designation.removeprefix("L ").split("x"))
+        strong = angle.second_moment_strong.quantity.to("cm^4").magnitude
+        weak = angle.second_moment_weak.quantity.to("cm^4").magnitude
+        major = angle.major_principal_second_moment.quantity.to("cm^4").magnitude
+        minor = angle.minor_principal_second_moment.quantity.to("cm^4").magnitude
+        alpha = math.atan(angle.principal_axis_tangent)
+        cos, sin = math.cos(alpha), math.sin(alpha)
+
+        assert (major + minor) / (strong + weak) == pytest.approx(1, abs=_ANGLE_IDENTITY_BAND), (
+            designation
+        )
+        assert (major * cos**2 + minor * sin**2) / strong == pytest.approx(
+            1, abs=_ANGLE_IDENTITY_BAND
+        ), designation
+        assert (major * sin**2 + minor * cos**2) / weak == pytest.approx(
+            1, abs=_ANGLE_IDENTITY_BAND
+        ), designation
+        assert minor < weak < strong < major, designation
+
+        for leg, centroid, moment, modulus in (
+            (
+                long_leg,
+                angle.centroid_long.quantity.to("cm").magnitude,
+                strong,
+                angle.elastic_modulus_strong.quantity.to("cm^3").magnitude,
+            ),
+            (
+                short_leg,
+                angle.centroid_short.quantity.to("cm").magnitude,
+                weak,
+                angle.elastic_modulus_weak.quantity.to("cm^3").magnitude,
+            ),
+        ):
+            assert moment / (leg / 10 - centroid) / modulus == pytest.approx(
+                1, abs=_ANGLE_IDENTITY_BAND
+            ), designation
+        area = angle.area.quantity.to("cm^2").magnitude
+        assert area * 0.785 / angle.mass.quantity.to("kg/m").magnitude == pytest.approx(
+            1, abs=_ANGLE_IDENTITY_BAND
+        ), designation
+        checked += 1
+    assert checked == 35
+
+    # The rotation identities are not vacuous, and only one of the two does the work. A
+    # tan(alpha) 5% out moves the WEAK-axis rotation by at least 2.5% on every one of the 35
+    # rows, so the band catches it everywhere; on the strong axis the same error moves one
+    # row by 0.014%, far inside the band, because near alpha = 8 degrees I_y is at a
+    # stationary point of the rotation. It is I_z that pins the published angle. The trace
+    # identity cannot see a wrong alpha at all -- there is no alpha in it.
+    # Both sensitivities are pinned from BELOW and ABOVE, so this cannot be weakened into a
+    # claim that is merely true: a one-sided ">" here survived being replaced by "> 0".
+    least_weak, least_strong = 1.0, 1.0
+    for designation in unequal_angles.designations():
+        angle = unequal_angles.get(designation)
+        strong = angle.second_moment_strong.quantity.to("cm^4").magnitude
+        weak = angle.second_moment_weak.quantity.to("cm^4").magnitude
+        major = angle.major_principal_second_moment.quantity.to("cm^4").magnitude
+        minor = angle.minor_principal_second_moment.quantity.to("cm^4").magnitude
+        alpha = math.atan(angle.principal_axis_tangent * 1.05)
+        cos, sin = math.cos(alpha), math.sin(alpha)
+        least_weak = min(least_weak, abs((major * sin**2 + minor * cos**2) / weak - 1))
+        least_strong = min(least_strong, abs((major * cos**2 + minor * sin**2) / strong - 1))
+    # The weak-axis identity catches a 5% error in alpha on every row, by 2.5% at least.
+    assert 0.024 < least_weak < 0.030, least_weak
+    assert least_weak > 2 * _ANGLE_IDENTITY_BAND
+    # The strong-axis one is blind to it on at least one row, by two orders of magnitude.
+    assert 0.0001 < least_strong < 0.0005, least_strong
+    assert least_strong < _ANGLE_IDENTITY_BAND / 10
+
+
+def test_the_unequal_sizes_one_publisher_omits_name_the_other(unequal_angles) -> None:
+    """Three rolled sizes are absent from the file's own publisher and present in another's
+    datasheet, so those three rows carry that publisher's citation and the rest carry the
+    file's. Over the three sizes both tabulate, the two tables agree, so neither is
+    correcting the other here -- unlike the equal-angle table, where one cell had to move.
+    """
+    for designation in _UA_SECOND_PUBLISHER:
+        citations = unequal_angles.get(designation).citations()
+        assert citations, designation
+        assert all("British Steel" in c.source for c in citations.values()), designation
+    others = [
+        designation
+        for designation in unequal_angles.designations()
+        if designation not in _UA_SECOND_PUBLISHER
+        and "ArcelorMittal" not in unequal_angles.get(designation).citations()["area"].source
+    ]
+    assert others == []
+    # Every size both publishers tabulate is in the table, read from the first of them.
+    for designation in _UA_BOTH_PUBLISHERS:
+        source = unequal_angles.get(designation).citations()["area"].source
+        assert "ArcelorMittal" in source, designation
+
+
+def test_an_unequal_angles_section_carries_the_published_principal_axis(
+    unequal_angles,
+) -> None:
+    """The section a screen reads carries the published area, both geometric second moments,
+    the minor principal second moment and the published tan(alpha). Only the extreme fibre
+    is arithmetic: h - c_y, the long leg's toe from the published centroid."""
+    angle = unequal_angles.get("L 200x100x12")
+    section = angle.section()
+    assert section.area.to("cm^2").magnitude == pytest.approx(34.8)
+    assert section.second_moment.to("cm^4").magnitude == pytest.approx(1440)
+    assert section.second_moment_transverse.to("cm^4").magnitude == pytest.approx(247)
+    assert section.minor_principal_second_moment.to("cm^4").magnitude == pytest.approx(159)
+    assert section.principal_axis_tangent == pytest.approx(0.262)
+    assert section.extreme_fibre.to("mm").magnitude == pytest.approx(200 - 70.3)
+    # i_v = sqrt(I_v/A): 2.14 cm as published, computed rather than read.
+    assert section.least_radius_of_gyration.to("cm").magnitude == pytest.approx(2.14, abs=0.01)
+
+
+def test_the_sharp_cornered_model_misses_an_unequal_angles_principal_axis(
+    unequal_angles,
+) -> None:
+    """Why tan(alpha) is bundled. For an equal angle the principal axes are the diagonals
+    and the sharp-cornered model gets the orientation exactly; for an unequal one it has to
+    be derived from the legs, and against these 35 rows the model reads tan(alpha) 0.5% to
+    3.1% high and the minor principal second moment up to 4.4% high -- high on 34 of the 35,
+    which is buckling resistance over-read. On the same rows it holds the geometric second
+    moment to 1.1% and the area to 1.3%, so the error is not in the magnitudes a sharp
+    rectangle gets right; it is in the axis.
+    """
+    from anvilate.analysis.section import CrossSection
+
+    worst_tangent, worst_minor, worst_strong, high = 0.0, 0.0, 0.0, 0
+    for designation in unequal_angles.designations():
+        angle = unequal_angles.get(designation)
+        model = CrossSection.angle(
+            depth=angle.depth.quantity,
+            width=angle.width.quantity,
+            thickness=angle.thickness.quantity,
+        )
+        published = angle.section()
+        tangent = model.principal_axis_tangent / published.principal_axis_tangent - 1
+        assert tangent > 0, designation  # never low: the sharp corner always over-rotates
+        worst_tangent = max(worst_tangent, tangent)
+        minor = (
+            model.minor_principal_second_moment.magnitude
+            / published.minor_principal_second_moment.magnitude
+            - 1
+        )
+        high += minor > 0
+        worst_minor = max(worst_minor, abs(minor))
+        worst_strong = max(
+            worst_strong,
+            abs(model.second_moment.magnitude / published.second_moment.magnitude - 1),
+        )
+    assert 0.028 < worst_tangent < 0.035, worst_tangent
+    assert 0.040 < worst_minor < 0.048, worst_minor
+    assert 0.008 < worst_strong < 0.014, worst_strong
+    assert high == 34
+
+
+def test_the_unequal_angle_radii_of_gyration_are_computed_not_read(unequal_angles) -> None:
+    """The one thing these tables print that the dataset leaves out. 47 of one publisher's
+    128 radius-of-gyration cells differ from sqrt(I/A) -- on that row's own I and A, which
+    the identities above confirm -- by more than their printed precision allows; the worst
+    is i_z for L 110x70x10, printed 2.00 against 1.951. The pattern is a two-significant-
+    figure value padded to two decimals. So no i is bundled: the section computes it.
+    """
+    record = unequal_angles.get("L 110x70x10")
+    assert not any("radius of gyration" in c.condition for c in record.citations().values())
+    assert "radius_of_gyration" not in str(type(record).model_fields.keys())
+    weak = record.second_moment_weak.quantity.to("cm^4").magnitude
+    area = record.area.quantity.to("cm^2").magnitude
+    assert math.sqrt(weak / area) == pytest.approx(1.951, abs=0.002)
+    assert abs(math.sqrt(weak / area) / 2.00 - 1) > 0.02  # what the table prints
+
+
+def test_an_unequal_angle_leg_pairing_nobody_rolls_refuses(unequal_angles) -> None:
+    """A thickness between two rolled ones, or a pairing neither publisher rolls, has no
+    section, so the table refuses and names the neighbours."""
+    from anvilate.standards.en_unequal_angles import UnknownEnUnequalAngleError
+
+    with pytest.raises(UnknownEnUnequalAngleError) as exc:
+        unequal_angles.get("L 200x100x13")
+    assert exc.value.suggestions
+    with pytest.raises(UnknownEnUnequalAngleError):
+        unequal_angles.get("L 250x150x20")
+    assert "no record for unequal angle" in str(exc.value)
+
+
+def test_an_unequal_angle_renders_both_legs_and_its_axis(unequal_angles) -> None:
+    """A rendering has to carry what distinguishes these records, and for an unequal angle
+    that includes the principal axis: two sections of the same legs and thickness would
+    differ by nothing a reader can see otherwise."""
+    assert (
+        str(unequal_angles.get("L 200x100x12"))
+        == "L 200x100x12 (h 200, b 100, t 12 mm, tan a 0.262)"
+    )
+    rendered = {str(unequal_angles.get(d)) for d in unequal_angles.designations()}
+    assert len(rendered) == 35
+    assert all("tan a" in text for text in rendered)

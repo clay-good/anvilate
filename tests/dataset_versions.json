@@ -31,6 +31,9 @@
   "standards/data/en_steel_grades.yaml": {
     "0.1.0": "b0a9a70770924c2ad9d28e5f59f54c524c7f1713fde6f6f56f335cdb77665c7c"
   },
+  "standards/data/en_unequal_angles.yaml": {
+    "0.1.0": "4b5a18285893729a6e903c686c077c2f62b966eaf264976f1f15c8cb87cc0b26"
+  },
   "standards/data/en_universal_beams.yaml": {
     "0.1.0": "04a98907d85cf2865eb003aa9d9cf21b91461d40cd06a4266d8bc02a37f972c1",
     "0.2.0": "eb9cc461d23b624afa71e2dd75c7c50b7c829538dc355cc80c7b206061d6f965"

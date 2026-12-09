@@ -6048,6 +6048,7 @@ _UNBOUNDED_READERS = {
     "RolledProfile": _BUNDLED_TABLE,
     "HollowProfile": _BUNDLED_TABLE,
     "EnAngle": _BUNDLED_TABLE,
+    "EnUnequalAngle": _BUNDLED_TABLE,
     "EnChannel": _BUNDLED_TABLE,
     "UniversalColumn": _BUNDLED_TABLE,
     "UniversalBeam": _BUNDLED_TABLE,

@@ -1186,3 +1186,64 @@ def test_a_metric_equal_angle_is_drawn_as_two_legs_at_the_heel() -> None:
     assert dimensions["depth"] == pytest.approx(90)
     assert dimensions["width"] == pytest.approx(90)
     assert dimensions["thickness"] == pytest.approx(9)
+
+
+# --- Metric unequal angles through the resolver ---
+
+
+@pytest.mark.parametrize(
+    "written",
+    ["L 200x100x12", "l200x100x12", "L 200 x 100 x 12", "L_200X100X12", "L 200×100×12"],
+)
+def test_a_metric_unequal_angle_is_recognised_however_it_is_written(written) -> None:
+    from anvilate.standards import canonical_en_unequal_angle_designation
+
+    assert canonical_en_unequal_angle_designation(written) == "L 200x100x12"
+
+
+@pytest.mark.parametrize(
+    "written",
+    [
+        "L 100x200x12",  # the long leg is written first, always
+        "L 200x200x16",  # equal legs: the other table
+        "L6X3-1/2X1/2",  # AISC, in inches
+        "L 8x4x1",  # AISC too: neither leg reaches 20 mm
+        "L 200x100",  # no thickness
+        "UB 457x191x82",
+    ],
+)
+def test_what_is_not_a_metric_unequal_angle_is_not_read_as_one(written) -> None:
+    from anvilate.standards import canonical_en_unequal_angle_designation
+
+    assert canonical_en_unequal_angle_designation(written) is None
+
+
+def test_an_unequal_angle_resolves_to_its_published_principal_axis() -> None:
+    """The resolver hands back the published record, whose principal axis is read rather
+    than derived -- the one number a sharp-cornered model of an unequal angle cannot get."""
+    from anvilate.standards import resolve_profile
+
+    angle = resolve_profile("L 150x90x12")
+    assert angle.designation == "L 150x90x12"
+    section = angle.section()
+    assert section.principal_axis_tangent == pytest.approx(angle.principal_axis_tangent)
+    assert section.principal_axis_tangent != 1.0  # an equal angle's, and not this one's
+    model = CrossSection.angle(
+        depth=angle.depth.quantity,
+        width=angle.width.quantity,
+        thickness=angle.thickness.quantity,
+    )
+    assert model.principal_axis_tangent > section.principal_axis_tangent
+
+
+def test_a_metric_unequal_angle_is_drawn_as_its_two_legs() -> None:
+    """The pattern path picks an angle out by its ``thickness``, so an unequal angle must
+    reach the angle outline with both legs, not the long one twice."""
+    pytest.importorskip("build123d")
+    from anvilate._patterns_screened import _angle_outline
+    from anvilate.standards import resolve_profile
+
+    _outline, dimensions = _angle_outline(resolve_profile("L 150x90x12"))
+    assert dimensions["depth"] == pytest.approx(150)
+    assert dimensions["width"] == pytest.approx(90)
+    assert dimensions["thickness"] == pytest.approx(12)

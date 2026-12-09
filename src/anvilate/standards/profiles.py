@@ -36,6 +36,7 @@ from .records import PropertyCitation, QuantityProperty, dimensioned
 
 if TYPE_CHECKING:  # the equal-angle table imports this module, so only the name is needed
     from .en_equal_angles import EnAngle
+    from .en_unequal_angles import EnUnequalAngle
 
 _DESIGNATION_SOURCE = "the structural drawing's member schedule designation"
 _AISC_SOURCE = "the pinned AISC Shapes Database v16.0 workbook, fetched with consent"
@@ -69,6 +70,7 @@ __all__ = [
     "canonical_channel_designation",
     "canonical_designation",
     "canonical_en_equal_angle_designation",
+    "canonical_en_unequal_angle_designation",
     "canonical_uk_designation",
     "cached_aisc_profile_table",
     "default_profile_table",
@@ -382,6 +384,38 @@ _EN_EQUAL_ANGLE = re.compile(
 )
 
 
+def _metric_angle_legs(text: str) -> tuple[int, int, float] | None:
+    """The two legs and the thickness of a metric angle name, or ``None``.
+
+    Both legs must be at least 20 mm, which is what separates these names from AISC's: an
+    AISC angle is written in inches, so its legs never reach 20, and its mixed fractions
+    (``L6X3-1/2X1/2``) do not match the pattern at all.
+    """
+    match = _EN_EQUAL_ANGLE.fullmatch(text)
+    if match is None:
+        return None
+    first, second, thickness = match.groups()
+    if int(first) < 20 or int(second) < 20:
+        return None
+    return int(first), int(second), float(thickness)
+
+
+def canonical_en_unequal_angle_designation(text: str) -> str | None:
+    """``L 200x100x12`` for any spacing or case of it, or ``None`` for something else.
+
+    The long leg is written first, as every publisher of these sections writes it, so
+    ``L 100x200x12`` is not a designation and is not read as one. Equal legs belong to
+    :func:`canonical_en_equal_angle_designation`.
+    """
+    legs = _metric_angle_legs(text)
+    if legs is None:
+        return None
+    long_leg, short_leg, thickness = legs
+    if long_leg <= short_leg:
+        return None
+    return f"L {long_leg}x{short_leg}x{thickness:g}"
+
+
 def canonical_en_equal_angle_designation(text: str) -> str | None:
     """``L 100x100x10`` for any spacing or case of it, or ``None`` for something else.
 
@@ -390,13 +424,13 @@ def canonical_en_equal_angle_designation(text: str) -> str | None:
     fractions (``L6X3-1/2X1/2``) do not match here at all. An unequal metric angle is not
     one of these either -- that table is not bundled -- so it still reaches the AISC path.
     """
-    match = _EN_EQUAL_ANGLE.fullmatch(text)
-    if match is None:
+    legs = _metric_angle_legs(text)
+    if legs is None:
         return None
-    first, second, thickness = match.groups()
-    if first != second or int(first) < 20:
+    long_leg, short_leg, thickness = legs
+    if long_leg != short_leg:
         return None
-    return f"L {int(first)}x{int(second)}x{float(thickness):g}"
+    return f"L {long_leg}x{short_leg}x{thickness:g}"
 
 
 def canonical_angle_designation(text: str) -> str | None:
@@ -1134,7 +1168,7 @@ def fetch_aisc_profile_table(
 
 def resolve_profile(
     designation: str, *, cache_dir: str | Path | None = None
-) -> RolledProfile | HollowProfile | ChannelProfile | AngleProfile | EnAngle:
+) -> RolledProfile | HollowProfile | ChannelProfile | AngleProfile | EnAngle | EnUnequalAngle:
     """Resolve a bundled EN profile or a fetched AISC shape, never fetching implicitly."""
     if canonical_designation(designation) is not None:
         return default_profile_table().get(designation)
@@ -1144,6 +1178,12 @@ def resolve_profile(
         from .en_equal_angles import default_en_equal_angle_table
 
         return default_en_equal_angle_table().get(angle)
+    if (unequal := canonical_en_unequal_angle_designation(designation)) is not None:
+        # An unequal angle's principal axis is published, because a sharp-cornered model
+        # puts it up to 3.1% away and the minor principal moment 4.4% high.
+        from .en_unequal_angles import default_en_unequal_angle_table
+
+        return default_en_unequal_angle_table().get(unequal)
     if (uk := canonical_uk_designation(designation)) is not None:
         # A British universal beam or column: the same rolled I, from the EN 10365 table
         # that holds its dimensions. Imported here because that table's module builds its

@@ -2181,3 +2181,27 @@ the same two figures, so the reading was sound and the tables disagreed with the
 Here the second publisher disagreed, and three of the row's own numbers agreed with it, so
 the cell is simply wrong and the row moves publisher. A disagreement is only evidence once
 you know which side the rest of the row is on.
+
+## Which half of the check is doing the work
+
+The unequal angles needed a gate on a number no identity obviously touches: `tan(α)`, the
+published angle between the geometric axis and the principal one. Two identities reach it —
+rotating the principal moments back through α must reproduce `I_y` and must reproduce `I_z`
+— so the first draft asserted a wrong α fails them. It did not. On `L 200x100x14` a
+`tan(α)` 10% out moved the strong-axis rotation by 0.62%, inside the 1% band the rounding
+needs.
+
+Measuring the sensitivity instead of assuming it gave the useful fact. A 5% error in α moves
+the weak-axis rotation by at least 2.5% on all 35 rows, and the strong-axis one by as little
+as 0.014%: near α ≈ 8°, `I_y` is at a stationary point of the rotation, because the
+derivative carries a factor of `sin(2α)`. So `I_z` is what pins the angle, and the gate says
+so — it asserts the weak-axis identity catches the error everywhere AND that at least one
+row's strong-axis identity does not, which is what keeps the sentence honest when someone
+reorders the table.
+
+This is the second time in three chunks that one of two symmetric-looking checks turned out
+to carry all of it. The universal-beam root radius was the first: a 0.5 mm error shows in
+`I_y` on all 116 sizes and in `I_z` on none, because the fillets sit beside the web. The
+lesson generalizes to any gate written over a pair: measure both halves before claiming the
+pair, and write down which half is blind, because that is the half a later change will be
+tempted to rely on.

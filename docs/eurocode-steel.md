@@ -421,6 +421,50 @@ area is the figure the row's own `I_y/i_y²` confirms, so the area is what a scr
 the mass is kept as printed, named rather than quietly recomputed. Unequal angles are not
 bundled: `L 150x90x10` still refuses.
 
+## An unequal angle, and the axis nobody can derive
+
+```python
+from anvilate.standards import resolve_profile
+
+angle = resolve_profile("L 200x100x12")
+section = angle.section()
+print(section.principal_axis_tangent)                 # 0.262, as published
+print(section.least_radius_of_gyration.to("cm"))      # 2.14 cm, about the minor axis
+```
+
+35 rolled unequal sizes, `L 100x65x7` to `L 250x90x16`, resolve offline. The equal-angle
+table above is bundled because a sharp-cornered model reads the magnitudes high. This one is
+bundled for a different reason: the **axis**.
+
+An equal angle's principal axes are its diagonals, at 45° to both legs, which geometry
+settles exactly — the sharp model gets `tan(α)` right to the last digit. An unequal angle's
+are neither a leg nor the diagonal, and the axis it buckles about is the minor principal
+one, so the orientation is part of the answer. Against these 35 rows the sharp model reads
+`tan(α)` 0.5% to 3.1% high and the minor principal second moment up to 4.4% high — high on
+34 of the 35 — while holding the geometric second moment to 1.1% and the area to 1.3%. The
+error moved from the magnitudes to the axis, which is where a strut check spends it.
+
+Four identities hold each row to itself, and two of them are the only check there is on the
+published angle: rotating the principal moments back through α has to reproduce both
+geometric second moments. One of those two does all the work. A `tan(α)` 5% out moves the
+**weak-axis** rotation by at least 2.5% on every row, and the strong-axis one by as little
+as 0.014% — near α ≈ 8° `I_y` sits at a stationary point of the rotation, so it cannot see
+the error at all. The trace identity (`I_u + I_v = I_y + I_z`) has no α in it and never
+could.
+
+Two publishers: 32 rows from the Orange Book, and three sizes (`L 200x150x12`, `15`, `18`)
+that only British Steel rolls, each citing it in its own row. Over the three sizes both
+tabulate, **all 45 compared cells agree within 0.6%** — so unlike the equal angles, neither
+table is correcting the other here.
+
+What is deliberately absent is every radius of gyration. 47 of the Orange Book's 128 `i`
+cells differ from `√(I/A)` — on that row's own `I` and `A`, which the four identities
+confirm — by more than their printed precision allows; the worst is `i_z` for
+`L 110x70x10`, printed `2.00` against 1.951. The pattern is a two-significant-figure value
+padded to two decimals. A radius of gyration is arithmetic from figures that are bundled, so
+anvilate computes it rather than reading it. The back-to-back pairs are not here either:
+that is an assembly, not a section.
+
 ## What the pack is checked against
 
 Classification, resistance and buckling are read from a public document, and they are checked
