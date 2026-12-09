@@ -1,0 +1,61 @@
+# Normal modules for cylindrical gears (schema: standards-data).
+#
+# ISO 54:1996 Table 1 — the normal modules for straight and helical gears in
+# general and heavy engineering, read from the publisher's own preview of the
+# second edition. Series I is the preferred series: "Preference should be given
+# to the use of the normal modules as given in series I in table 1." Series II
+# fills between its values, and the standard says the module 6,5 of series II
+# should be avoided, which is why that row carries `avoid: true` and is
+# parenthesised in the table itself.
+#
+# The standard does not apply to gears used in the automotive field, and it says
+# nothing below m 1; a fine-pitch module is a different standard's (DIN 780-1),
+# not this one's, so none is recorded here rather than extrapolated.
+#
+# Only the values are recorded. The source standard is not redistributed.
+dataset:
+  name: anvilate-gear-modules
+  version: "0.1.0"
+  source: "ISO 54:1996 Table 1, normal modules for cylindrical gears (series I and II)"
+  license: "CC0-1.0 (dimension values only; source standard not redistributed)"
+  retrieved: "2026-12-08"
+
+# designation: {module (m, mm), series, avoid}. `avoid` is the standard's own
+# word for 6,5, not a judgement made here.
+modules:
+  "m1":     {module: 1,     series: I}
+  "m1.125": {module: 1.125, series: II}
+  "m1.25":  {module: 1.25,  series: I}
+  "m1.375": {module: 1.375, series: II}
+  "m1.5":   {module: 1.5,   series: I}
+  "m1.75":  {module: 1.75,  series: II}
+  "m2":     {module: 2,     series: I}
+  "m2.25":  {module: 2.25,  series: II}
+  "m2.5":   {module: 2.5,   series: I}
+  "m2.75":  {module: 2.75,  series: II}
+  "m3":     {module: 3,     series: I}
+  "m3.5":   {module: 3.5,   series: II}
+  "m4":     {module: 4,     series: I}
+  "m4.5":   {module: 4.5,   series: II}
+  "m5":     {module: 5,     series: I}
+  "m5.5":   {module: 5.5,   series: II}
+  "m6":     {module: 6,     series: I}
+  "m6.5":   {module: 6.5,   series: II, avoid: true}
+  "m7":     {module: 7,     series: II}
+  "m8":     {module: 8,     series: I}
+  "m9":     {module: 9,     series: II}
+  "m10":    {module: 10,    series: I}
+  "m11":    {module: 11,    series: II}
+  "m12":    {module: 12,    series: I}
+  "m14":    {module: 14,    series: II}
+  "m16":    {module: 16,    series: I}
+  "m18":    {module: 18,    series: II}
+  "m20":    {module: 20,    series: I}
+  "m22":    {module: 22,    series: II}
+  "m25":    {module: 25,    series: I}
+  "m28":    {module: 28,    series: II}
+  "m32":    {module: 32,    series: I}
+  "m36":    {module: 36,    series: II}
+  "m40":    {module: 40,    series: I}
+  "m45":    {module: 45,    series: II}
+  "m50":    {module: 50,    series: I}

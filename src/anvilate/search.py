@@ -668,10 +668,16 @@ def apply_search_diff(document: Mapping[str, object], diff: SearchDiff) -> dict[
 
 
 #: The bundled tables a choice variable can be bound to, and the numeric fields each has.
+#: Each bundled table a choice can bind to: the key its records sit under, and the numeric
+#: fields a variable may take values from. The record key was an `if table == "bearings"`
+#: with an else in `table_choice`, which is a two-entry dispatch written as a condition:
+#: the third table had nowhere to say its own.
 TABLES: dict[str, tuple[str, ...]] = {
     "bearings": ("bore", "outer_diameter", "width"),
     "nema_frames": ("faceplate_width", "bolt_spacing", "pilot_diameter"),
+    "gear_modules": ("module",),
 }
+_RECORDS = {"bearings": "bearings", "nema_frames": "frames", "gear_modules": "modules"}
 
 
 def table_choice(name: str, *, table: str, field: str, step: float | None = None) -> SearchVariable:
@@ -680,8 +686,13 @@ def table_choice(name: str, *, table: str, field: str, step: float | None = None
     The source is the table's own dataset record (name, version and the standard it was
     read from), and each value carries the rows that hold it (``6005, 6205`` for a 25 mm
     bore), so a result cites the row it chose. Values are in the table's unit, millimetres
-    for both tables today. A table or field that does not exist is refused, naming the
+    for every table today. A table or field that does not exist is refused, naming the
     ones that do.
+
+    A row the source standard says to avoid is offered with the warning attached to it
+    rather than dropped: ISO 54 lists the module 6,5 and says it should be avoided, so a
+    search that picks it cites a row that says so. Deleting the row would make the table
+    disagree with its own source, and a study that wanted it would have no way to ask.
     """
     from importlib.resources import files
 
@@ -695,12 +706,13 @@ def table_choice(name: str, *, table: str, field: str, step: float | None = None
                       f"{list(TABLES[table])}", subject="field")  # fmt: skip
     text = (files("anvilate.standards") / "data" / f"{table}.yaml").read_text("utf-8")
     document = parse_yaml(text)
-    records = document["bearings"] if table == "bearings" else document["frames"]
+    records = document[_RECORDS[table]]
     found: dict[float, list[str]] = {}
     for row, record in records.items():
         cell = record[field]
         value = float(cell["quantity"]["magnitude"] if isinstance(cell, dict) else cell)
-        found.setdefault(value, []).append(str(row))
+        label = f"{row} (the source says to avoid it)" if record.get("avoid") else str(row)
+        found.setdefault(value, []).append(label)
     dataset = document["dataset"]
     source = (f"{table}.yaml ({dataset['name']} {dataset['version']}), "
               f"{dataset['source']}: {field}")  # fmt: skip

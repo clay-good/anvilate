@@ -35,6 +35,9 @@
   "extrusions.yaml": {
     "0.1.0": "2529fc21369611d932d992526dc9670ec1b6bb54832e9ace58123213c88d9e92"
   },
+  "gear_modules.yaml": {
+    "0.1.0": "b198144317c0667a5cb74c65824613817146b937a49fe8faffc41d61e1c68058"
+  },
   "hex_bolts.yaml": {
     "0.1.0": "9b3b3f10f33cd7f5be2d57e6a90caed015d924776f66137628fcc5c43381197b"
   },

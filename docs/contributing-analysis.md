@@ -1888,3 +1888,29 @@ instead of being told it nearly spelled the other.
 Four mutations, including the suggestion cutoff raised until nothing matches, which is the
 way a did-you-mean quietly stops working.
 
+## A table the backlog said was missing
+
+`add-design-optimization` 1.2 asks for choice variables bound to bundled tables, and its
+note said the preferred-module and stock-thickness tables were not bundled. The modules are
+ISO 54's, which is a paid standard -- and the publisher's own preview PDF of the 1996 second
+edition carries the whole of Table 1, the way the IEC 60072 frames were read.
+
+Reading it had one trap worth recording. `pdftotext -layout` returned the table truncated:
+series I ending at 32, series II at 36. Rendering the page and looking at it shows three
+more rows -- 40, 45, 50 -- and the values are 1996 OCR of a scan, so `15F`, `259`, `495` and
+`(675)` in the text layer are 1,5, 2,5, 4,5 and (6,5) on the page. A web search for the
+table, run first, returned three different truncations of it from secondary sources. The
+picture settled all of it.
+
+The module 6,5 carries the standard's own word: *the module 6,5 of series II should be
+avoided*. It is recorded with `avoid: true` rather than dropped, because deleting it would
+make the table disagree with its source and leave a study that wanted it no way to ask. A
+search variable bound to the table offers it with the warning in the row it cites, and
+`next_preferred_module` -- which rounds a sizing calculation up to a module somebody sells a
+hob for -- skips it: from 6.1 mm it answers 7, not 6,5.
+
+Wiring the third table also retired a two-entry dispatch written as a condition:
+`document["bearings"] if table == "bearings" else document["frames"]` had nowhere for a
+third table's record key to go, so the key moved into a map beside `TABLES`, and a test
+walks every table and field there and resolves it.
+

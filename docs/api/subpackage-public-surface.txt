@@ -375,6 +375,7 @@ standards.FatigueCurve
 standards.FatigueRecord
 standards.FatigueSegment
 standards.Fit
+standards.GearModule
 standards.HexBolt
 standards.HexBoltTable
 standards.HexNut
@@ -399,6 +400,11 @@ standards.WORST_ENVIRONMENT
 standards.GalvanicCouple
 standards.GalvanicEnvironment
 standards.GalvanicVerdict
+standards.gear_modules
+standards.gear_modules.GearModule
+standards.gear_modules.gear_modules
+standards.gear_modules.next_preferred_module
+standards.next_preferred_module
 standards.screen_galvanic_couple
 standards.series_position
 standards.MAX_CONNECTION_LOAD_DURATION

@@ -14,8 +14,11 @@ independent and optional.
       wall-clock budgets wait on FEA in the loop)
 - [ ] 1.2 Choice variables bound to bundled tables (preferred modules, stock thickness,
       bearing series, motor frames); refusal of unsourced values
-      (`table_choice` over the bearing and NEMA frame tables, rows cited; unsourced
-      values refused. No preferred-module or stock-thickness table is bundled yet)
+      (`table_choice` over the bearing, NEMA frame and **gear module** tables, rows cited;
+      unsourced values refused. The modules are ISO 54:1996 Table 1, both series, read
+      2026-12-08 from the publisher's preview; `standards.next_preferred_module` rounds a
+      sizing calculation up to one. No stock-thickness table is bundled yet: the free
+      sources found give a maker's stock list, not a standard's)
 - [x] 1.3 Seeded evolutionary search (pymoo, optional extra) and local refinement (SciPy
       COBYQA); deterministic commit order under parallel evaluation
       (`anvilate.search`: differential evolution and a compass refinement in pure Python,

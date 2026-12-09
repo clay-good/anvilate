@@ -112,6 +112,7 @@ from .galvanic import (
     screen_galvanic_couple,
     series_position,
 )
+from .gear_modules import GearModule, gear_modules, next_preferred_module
 from .hexbolts import (
     HexBolt,
     HexBoltTable,
@@ -221,6 +222,9 @@ from .weld_fatigue import (
 __all__ = [
     "DatasetVersion",
     "bundled_datasets",
+    "GearModule",
+    "gear_modules",
+    "next_preferred_module",
     "EditionChange",
     "EditionComparison",
     "EditionDifference",

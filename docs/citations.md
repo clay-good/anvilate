@@ -236,11 +236,11 @@ is `not_evaluated` with the reason, never an extrapolation.
 ## Every bundled table says what it may be redistributed under
 
 A table bundled in the package travels with it, so whatever the data is licensed under, a
-redistributor inherits. Each of the thirty-four bundled datasets — the dimension tables, the six industry profiles, the
+redistributor inherits. Each of the thirty-five bundled datasets — the dimension tables, the six industry profiles, the
 materials seed, the MIL-HDBK-5J allowables pack, the welded-joint fatigue pack, the ISO 286
 and ISO 2768 tolerance tables, the process-capability estimates — declares a name, a
 version, the source it was read from, an SPDX licence identifier, and the date it was
-retrieved. Thirty-three are CC0-1.0: the *values* are facts, and no source standard is
+retrieved. Thirty-four are CC0-1.0: the *values* are facts, and no source standard is
 redistributed. MIL-HDBK-5J is itself a US Government work approved for public release.
 One is CC-BY-4.0: the welded-joint fatigue pack, whose test points come from a CC BY
 compilation. Its one condition is credit, and every record it yields carries the dataset's
@@ -281,6 +281,7 @@ build rather than going stale in a document.
 | `standards/data/en_profiles.yaml` | EN 10365:2017 hot-rolled I and H section dimensions, as tabulated by eurocodeapplied.com (IPE, HEB, HEM) and prontubeam.com (HEA) | 0.2.0 | CC0-1.0 | 2026-12-01 |
 | `standards/data/en_steel_grades.yaml` | EN 1993-1-1:2005 Table 3.1 nominal values of yield strength f_y and ultimate strength f_u for hot rolled structural steel, as tabulated by eurocodeapplied.com | 0.1.0 | CC0-1.0 | 2026-12-01 |
 | `standards/data/extrusions.yaml` | T-slot profile geometry (Bosch Rexroth / Misumi HFS common metric convention) | 0.1.0 | CC0-1.0 | 2026-07-08 |
+| `standards/data/gear_modules.yaml` | ISO 54:1996 Table 1, normal modules for cylindrical gears (series I and II) | 0.1.0 | CC0-1.0 | 2026-12-08 |
 | `standards/data/hex_bolts.yaml` | ISO 4014 / ISO 4017 hexagon-head bolt and screw head dimensions | 0.1.0 | CC0-1.0 | 2026-07-08 |
 | `standards/data/hex_nuts.yaml` | ISO 4032 style-1 hexagon nut dimensions | 0.1.0 | CC0-1.0 | 2026-07-08 |
 | `standards/data/iec_flanges.yaml` | IEC 60072-1:2022 Table 2 flange-mounting dimensions | 0.1.0 | CC0-1.0 | 2026-12-01 |
