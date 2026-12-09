@@ -480,6 +480,7 @@ standards.canonical_angle_designation
 standards.canonical_channel_designation
 standards.canonical_designation
 standards.canonical_en_hollow_designation
+standards.canonical_uk_designation
 standards.default_bearing_table
 standards.default_cap_screw_table
 standards.default_clearance_table
@@ -550,6 +551,7 @@ standards.profiles.canonical_angle_designation
 standards.profiles.canonical_channel_designation
 standards.profiles.canonical_designation
 standards.profiles.canonical_en_hollow_designation
+standards.profiles.canonical_uk_designation
 standards.profiles.default_profile_table
 standards.profiles.default_en_hollow_table
 standards.profiles.fetch_aisc_profile_table

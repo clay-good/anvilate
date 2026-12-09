@@ -1235,6 +1235,344 @@ def test_universal_column_unknown_designation_surfaces_gap(universal_columns) ->
     assert exc.value.suggestions
 
 
+# --- What the universal sections' root radii make: a cross-section (EN 10365 + a datasheet) ---
+#
+# The anchor: the second moments a producer's own datasheet prints for every bundled UB and
+# UC size whose root radius was read from that datasheet, (I_y, I_z) in cm^4 and as printed,
+# so a test can tell a disagreement from the publisher's own rounding. The datasheet is
+# British Steel's "Sections: dimensions and properties" of 2026-07-20. Computing the section
+# from the bundled dimensions and this radius reproduces both, which is what makes the radius
+# -- the one dimension EN 10365 does not specify -- evidence rather than a guess.
+_UK_PUBLISHED_I = {
+    "UB 127x76x13": ("473", "56"),
+    "UB 152x89x16": ("834", "90"),
+    "UB 178x102x19": ("1356", "137"),
+    "UB 203x102x23": ("2105", "164"),
+    "UB 203x133x25": ("2340", "308"),
+    "UB 203x133x30": ("2896", "385"),
+    "UB 254x102x22": ("2841", "119"),
+    "UB 254x102x25": ("3415", "149"),
+    "UB 254x102x28": ("4005", "179"),
+    "UB 254x146x31": ("4413", "448"),
+    "UB 254x146x37": ("5537", "571"),
+    "UB 254x146x43": ("6544", "677"),
+    "UB 305x102x25": ("4455", "123"),
+    "UB 305x102x28": ("5366", "155"),
+    "UB 305x102x33": ("6501", "194"),
+    "UB 305x127x37": ("7171", "336"),
+    "UB 305x127x42": ("8196", "389"),
+    "UB 305x127x48": ("9575", "461"),
+    "UB 305x165x40": ("8503", "764"),
+    "UB 305x165x46": ("9899", "896"),
+    "UB 305x165x54": ("11696", "1063"),
+    "UB 356x171x45": ("12195", "811"),
+    "UB 356x171x51": ("14265", "969"),
+    "UB 356x171x57": ("16168", "1109"),
+    "UB 356x171x67": ("19592", "1362"),
+    "UB 406x140x39": ("12679", "410"),
+    "UB 406x140x46": ("15856", "538"),
+    "UB 406x178x54": ("18893", "1022"),
+    "UB 406x178x60": ("21767", "1203"),
+    "UB 406x178x67": ("24502", "1365"),
+    "UB 406x178x74": ("27481", "1546"),
+    "UB 457x152x52": ("21586", "645"),
+    "UB 457x152x60": ("25717", "795"),
+    "UB 457x152x67": ("29144", "913"),
+    "UB 457x152x74": ("32891", "1047"),
+    "UB 457x152x82": ("36806", "1185"),
+    "UB 457x191x67": ("29597", "1452"),
+    "UB 457x191x74": ("33536", "1672"),
+    "UB 457x191x82": ("37268", "1871"),
+    "UB 457x191x89": ("41232", "2090"),
+    "UB 457x191x98": ("45944", "2348"),
+    "UB 533x210x82": ("47539", "2007"),
+    "UB 533x210x92": ("55227", "2389"),
+    "UB 533x210x101": ("61519", "2692"),
+    "UB 533x210x109": ("66822", "2943"),
+    "UB 533x210x122": ("76043", "3388"),
+    "UB 610x229x101": ("77398", "2917"),
+    "UB 610x229x113": ("88936", "3437"),
+    "UB 610x229x125": ("100228", "3935"),
+    "UB 610x229x140": ("113395", "4509"),
+    "UB 610x305x149": ("126738", "9309"),
+    "UB 610x305x179": ("153886", "11410"),
+    "UB 610x305x238": ("210333", "15839"),
+    "UB 686x254x125": ("119448", "4385"),
+    "UB 686x254x140": ("137723", "5186"),
+    "UB 686x254x152": ("151811", "5786"),
+    "UB 686x254x170": ("171782", "6633"),
+    "UB 762x267x134": ("152061", "4790"),
+    "UB 762x267x147": ("169871", "5457"),
+    "UB 762x267x173": ("206651", "6852"),
+    "UB 762x267x197": ("241326", "8177"),
+    "UB 838x292x176": ("247120", "7800"),
+    "UB 838x292x194": ("280274", "9068"),
+    "UB 838x292x226": ("340802", "11361"),
+    "UB 914x305x201": ("325254", "9423"),
+    "UB 914x305x224": ("376414", "11236"),
+    "UB 914x305x253": ("436305", "13301"),
+    "UB 914x305x271": ("471633", "14518"),
+    "UB 914x305x289": ("504187", "15597"),
+    "UB 914x305x313": ("548297", "17039"),
+    "UB 914x305x345": ("625645", "19515"),
+    "UB 914x305x381": ("697408", "21975"),
+    "UB 914x419x343": ("625780", "39156"),
+    "UB 914x419x388": ("719635", "45438"),
+    "UB 1016x305x222": ("407961", "9546"),
+    "UB 1016x305x249": ("481192", "11754"),
+    "UB 1016x305x272": ("553974", "14004"),
+    "UB 1016x305x314": ("644063", "16232"),
+    "UB 1016x305x350": ("722965", "18460"),
+    "UB 1016x305x393": ("807503", "20496"),
+    "UB 1016x305x415": ("853121", "21707"),
+    "UB 1016x305x494": ("1027960", "26824"),
+    "UB 1016x305x584": ("1246072", "33433"),
+    "UC 152x152x23": ("1250", "400"),
+    "UC 152x152x30": ("1748", "560"),
+    "UC 152x152x37": ("2210", "706"),
+    "UC 203x203x46": ("4605", "1549"),
+    "UC 203x203x52": ("5296", "1778"),
+    "UC 203x203x60": ("6162", "2065"),
+    "UC 203x203x71": ("7655", "2538"),
+    "UC 203x203x86": ("9486", "3128"),
+    "UC 254x254x73": ("11643", "3910"),
+    "UC 254x254x89": ("14504", "4860"),
+    "UC 254x254x107": ("17747", "5931"),
+    "UC 254x254x132": ("22765", "7535"),
+    "UC 254x254x167": ("30234", "9875"),
+    "UC 305x305x97": ("22504", "7310"),
+    "UC 305x305x118": ("27927", "9061"),
+    "UC 305x305x137": ("33070", "10702"),
+    "UC 305x305x158": ("39002", "12572"),
+    "UC 305x305x198": ("51159", "16303"),
+    "UC 305x305x240": ("64458", "20319"),
+    "UC 305x305x283": ("79127", "24641"),
+    "UC 356x368x129": ("40591", "14613"),
+    "UC 356x368x153": ("48935", "17556"),
+    "UC 356x368x177": ("57464", "20532"),
+    "UC 356x368x202": ("66607", "23692"),
+    "UC 356x406x235": ("79431", "30997"),
+    "UC 356x406x287": ("100221", "38682"),
+    "UC 356x406x340": ("122889", "46859"),
+    "UC 356x406x393": ("146964", "55374"),
+    "UC 356x406x467": ("183349", "67842"),
+    "UC 356x406x509": ("204886", "75411"),
+    "UC 356x406x551": ("227284", "82681"),
+    "UC 356x406x592": ("250519", "90184"),
+    "UC 356x406x634": ("275191", "98138"),
+}
+
+# The seven comparisons that fall outside the datasheet's own printing, and why. On the two
+# deepest UB families the standard's depth and the datasheet's differ: 951.0 mm against
+# 950.7 on UB 914x305x381, 970.0 against 970.3 on UB 1016x305x222, and 0.1 mm on the rest of
+# the UB 1016x305 range. The section computed from the bundled depth is therefore not quite
+# the section the datasheet tabulated, and the gap is bounded here rather than widening the
+# band for all 232 comparisons.
+_UK_DEPTH_GAPS = {
+    ("UB 914x305x381", "I_y"): 1e-4,
+    ("UB 914x305x381", "I_z"): 3e-3,
+    ("UB 1016x305x222", "I_y"): 1e-3,
+    ("UB 1016x305x249", "I_y"): 3e-4,
+    ("UB 1016x305x272", "I_y"): 3e-4,
+    ("UB 1016x305x314", "I_y"): 3e-4,
+    ("UB 1016x305x393", "I_y"): 3e-4,
+}
+
+# The sizes with no bundled radius: EN 10365 lists them, the datasheet does not.
+_NO_RADIUS = (
+    "UB 356x127x33",
+    "UB 356x127x39",
+    "UB 914x305x425",
+    "UB 914x305x474",
+    "UB 914x305x521",
+    "UB 914x305x576",
+    "UB 914x305x238",
+    "UB 1016x305x438",
+    "UC 356x406x677",
+    "UC 356x406x744",
+    "UC 356x406x818",
+    "UC 356x406x900",
+    "UC 356x406x990",
+    "UC 356x406x1086",
+    "UC 356x406x1202",
+    "UC 356x406x1299",
+)
+
+
+def _uk_records(universal_beams, universal_columns):
+    """Every bundled UB and UC record, the two families read the same way."""
+    for table in (universal_beams, universal_columns):
+        for designation in table.designations():
+            yield designation, table.get(designation)
+
+
+def _printed_band(text: str) -> float:
+    """What the last digit the datasheet printed could be hiding: half of it, and a little
+    over, so a figure rounded at exactly half agrees."""
+    places = len(text.split(".")[1]) if "." in text else 0
+    return 0.6 * 10.0**-places
+
+
+def test_every_universal_section_with_a_radius_reproduces_the_published_second_moments(
+    universal_beams, universal_columns
+) -> None:
+    """The bundled dimensions plus the datasheet's radius give the datasheet's own I_y and
+    I_z, to the last digit it prints -- 225 of the 232 comparisons, with the other seven
+    named and bounded above. A mistyped radius moves I_z by more than the printing hides.
+    """
+    checked = 0
+    for designation, record in _uk_records(universal_beams, universal_columns):
+        if record.root_radius is None:
+            continue
+        section = record.section()
+        strong, weak = _UK_PUBLISHED_I[designation]
+        for axis, computed, printed in (
+            ("I_y", section.second_moment.to("cm^4").magnitude, strong),
+            ("I_z", section.second_moment_transverse.to("cm^4").magnitude, weak),
+        ):
+            published = float(printed)
+            gap = _UK_DEPTH_GAPS.get((designation, axis))
+            if gap is None:
+                assert abs(computed - published) <= _printed_band(printed), (
+                    designation,
+                    axis,
+                    computed,
+                    printed,
+                )
+            else:
+                assert abs(computed - published) / published <= gap, (designation, axis)
+            checked += 1
+    assert checked == 232
+
+
+def test_the_published_band_is_tight_enough_to_catch_a_wrong_radius(
+    universal_beams, universal_columns
+) -> None:
+    """The gate above is worth only as much as its band, so here is what the band rejects:
+    no bundled radius could be half a millimetre small -- less than the step between two
+    tabulated radii -- without the strong-axis comparison failing, on any of the 116 sizes.
+
+    Only I_y is asked. The fillets sit beside the web, where they add almost nothing to I_z:
+    on UB 457x191x82 half a millimetre moves I_z by 0.15 cm^4 against a figure printed to
+    the nearest 1, so the weak axis cannot see a radius error at all.
+    """
+    from anvilate.analysis.section import CrossSection
+    from anvilate.units import Quantity
+
+    checked = 0
+    for designation, record in _uk_records(universal_beams, universal_columns):
+        if record.root_radius is None:
+            continue
+        radius = record.root_radius.quantity.to("mm").magnitude
+        wrong = CrossSection.rolled_i_section(
+            depth=record.height.quantity,
+            flange_width=record.flange_width.quantity,
+            flange_thickness=record.flange_thickness.quantity,
+            web_thickness=record.web_thickness.quantity,
+            root_radius=Quantity(magnitude=radius - 0.5, unit="mm"),
+        )
+        printed = _UK_PUBLISHED_I[designation][0]
+        computed = wrong.second_moment.to("cm^4").magnitude
+        assert abs(computed - float(printed)) > _printed_band(printed), (designation, printed)
+        checked += 1
+    assert checked == 116
+
+
+def test_the_published_second_moments_cover_the_bundled_radii_both_ways(
+    universal_beams, universal_columns
+) -> None:
+    """Every size with a radius has a published row to be held to, and every published row
+    belongs to a size that has one: a row that stops matching a designation would otherwise
+    drop out of the gate in silence."""
+    with_radius = {
+        designation
+        for designation, record in _uk_records(universal_beams, universal_columns)
+        if record.root_radius is not None
+    }
+    assert with_radius == set(_UK_PUBLISHED_I)
+    assert len(with_radius) == 116
+    without = {
+        designation
+        for designation, record in _uk_records(universal_beams, universal_columns)
+        if record.root_radius is None
+    }
+    assert without == set(_NO_RADIUS)
+    assert set(_UK_DEPTH_GAPS) <= {(d, axis) for d in with_radius for axis in ("I_y", "I_z")}
+
+
+def test_a_universal_section_without_a_radius_refuses_rather_than_guessing_the_fillet(
+    universal_beams, universal_columns
+) -> None:
+    """A rolled I is not three rectangles, so a section with no radius is refused, not
+    estimated: on an IPE 200 the four fillets are 4% of the area. The refusal names the
+    lever a caller can move."""
+    from anvilate.refusal import RefusalError
+
+    for designation in _NO_RADIUS:
+        table = universal_beams if designation.startswith("UB ") else universal_columns
+        record = table.get(designation)
+        assert record.root_radius is None
+        with pytest.raises(RefusalError) as exc:
+            record.section()
+        assert "no root root" not in str(exc.value)
+        assert "root radius" in str(exc.value)
+        assert [r.subject for r in exc.value.remedies] == ["element_params.profile"]
+
+
+def test_the_universal_section_area_is_the_tabulated_one_not_the_geometric_one(
+    universal_columns,
+) -> None:
+    """UC 254x254x73's nominal dimensions and four fillets come out 2.2% heavier than the
+    area EN 10365 tabulates, and there the geometry disagrees with the mass: the tabulated
+    area times steel's density is the tabulated mass per metre, the geometric area is 2.2%
+    above it. An area 2% high is a compression capacity 2% high, so the section carries the
+    mass-consistent one. This pins that choice, which a reader would otherwise call a bug.
+    """
+    from anvilate.analysis.section import CrossSection
+
+    record = universal_columns.get("UC 254x254x73")
+    tabulated = record.area.quantity.to("cm^2").magnitude
+    assert tabulated == pytest.approx(93.1)
+    geometric = CrossSection.rolled_i_section(
+        depth=record.height.quantity,
+        flange_width=record.flange_width.quantity,
+        flange_thickness=record.flange_thickness.quantity,
+        web_thickness=record.web_thickness.quantity,
+        root_radius=record.root_radius.quantity,
+    ).area.to("cm^2")
+    assert geometric.magnitude / tabulated == pytest.approx(1.022, abs=0.001)
+    section = record.section()
+    assert section.area.to("cm^2").magnitude == pytest.approx(tabulated)
+    # Mass per metre is the tabulated area times steel's density, not the geometric area's.
+    mass = record.mass.quantity.to("kg/m").magnitude
+    assert tabulated * 7.85 / 10 == pytest.approx(mass, rel=2e-3)
+    assert geometric.magnitude * 7.85 / 10 / mass == pytest.approx(1.022, abs=0.001)
+    # tau_max = k*V/A is V over the web area, so the form factor is formed from the same A.
+    web = (
+        record.height.quantity.to("mm").magnitude * record.web_thickness.quantity.to("mm").magnitude
+    )
+    assert section.shear_form_factor == pytest.approx(tabulated * 100 / web)
+
+
+def test_the_root_radius_cites_the_datasheet_and_not_the_standard(
+    universal_beams, universal_columns
+) -> None:
+    """EN 10365 does not specify r, so the standard's citation cannot carry it. Every
+    radius cites the producer's datasheet it was read from, and says so, while every other
+    dimension still cites the standard."""
+    for designation, record in _uk_records(universal_beams, universal_columns):
+        citations = record.citations()
+        assert "EN 10365" in citations["height"].source, designation
+        if record.root_radius is None:
+            assert "root_radius" not in citations, designation
+            continue
+        radius = citations["root_radius"]
+        assert "British Steel" in radius.source, designation
+        assert "2026-07-20" in radius.source, designation
+        assert radius.source != citations["height"].source, designation
+        assert "EN 10365 does not specify" in radius.condition, designation
+
+
 # --- Parallel dowel pins (ISO 2338) ---
 
 

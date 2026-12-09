@@ -1439,13 +1439,13 @@ _quantity_magnitudes_are_sane: {name} must not be negative; got {value}. It is a
 _quantity_magnitudes_are_sane: {name} must be greater than zero; got {value}. The screen has no answer to give for a zero {name.replace('_', ' ')}
 
 [packs/eurocode.py]
+_rolled_i_profile: profile {designation} is not a bundled IPE, HEA, HEB, HEM, UB or UC section: {unknown.args[0]}
 _a_beam_this_pack_can_screen: {field} must be a {dimension} quantity; got {value.dimensionality}
 _a_beam_this_pack_can_screen: declare the steel exactly once: either yield_strength (the nominal f_y) or grade (an EN 1993-1-1 Table 3.1 grade, whose f_y is read at the profile's flange thickness)
 _a_beam_this_pack_can_screen: yield_strength is {self.yield_strength}, and {_STANDARD} covers steels up to S460 ({_MAX_YIELD_MPA} MPa)
 _a_beam_this_pack_can_screen: critical_moment is declared on a continuously restrained beam, which does not buckle laterally, so the two declarations contradict each other
 _a_beam_this_pack_can_screen: {' and '.join(overridden)} replaces a recommended value, so annex_source must cite the National Annex clause it came from
 _a_beam_this_pack_can_screen: annex_source cites a National Annex, and neither gamma_m0 nor gamma_m1 is taken from it, so it would have no effect
-_rolled: profile {self.profile} is not a bundled IPE, HEA, HEB or HEM section: {unknown.args[0]}
 _yield_strength: <built elsewhere>
 _a_section_this_pack_can_screen: {field} must be a {dimension} quantity; got {value.dimensionality}
 _a_section_this_pack_can_screen: declare the steel exactly once: either yield_strength (the nominal f_y) or grade (an EN 1993-1-1 Table 3.1 grade, whose f_y is read at the section's wall thickness)
@@ -1464,7 +1464,6 @@ _a_column_this_pack_can_screen: {field} is an equivalent uniform moment factor a
 _a_column_this_pack_can_screen: {', '.join(present)} is for a beam-column, but no design_major_moment is declared, so the member is a pure strut and they would have no effect
 _a_column_this_pack_can_screen: {' and '.join(overridden)} replaces a recommended value, so annex_source must cite the National Annex clause it came from
 _a_column_this_pack_can_screen: annex_source cites a National Annex, and neither gamma_m0 nor gamma_m1 is taken from it, so it would have no effect
-_rolled: profile {self.profile} is not a bundled IPE, HEA, HEB or HEM section: {unknown.args[0]}
 _yield_strength: <built elsewhere>
 
 [packs/geotechnical.py]
@@ -2016,6 +2015,7 @@ section: <built elsewhere>
 get: no record for EN channel {designation}{hint}
 
 [standards/en_universal_beams.py]
+_uk_rolled_profile: {designation} has no root radius in the bundled table, and a rolled I-section is not three rectangles: its four root fillets are several percent of the area and move both second moments. EN 10365 does not specify r, so it is read from a producer's datasheet, and no bundled datasheet tabulates this size. Declare the member's own section properties, or screen a size that has a radius
 get: no record for universal beam {designation}{hint}
 
 [standards/en_universal_columns.py]

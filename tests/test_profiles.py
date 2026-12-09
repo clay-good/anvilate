@@ -1035,3 +1035,86 @@ def test_a_section_dimension_that_is_not_a_size_is_refused(label, build):
     section of its magnitude, because both terms are even powers of d."""
     with pytest.raises(ValueError, match="must be positive"):
         build()
+
+
+# --- British universal sections through the resolver ---
+
+
+@pytest.mark.parametrize(
+    "written",
+    ["UB 457x191x82", "ub457x191x82", "UB 457 x 191 x 82", "UB_457X191X82", "uB 457×191×82"],
+)
+def test_a_universal_beam_is_recognised_however_it_is_written(written) -> None:
+    """A member schedule's spelling of a serial size, canonicalised to the one the table
+    keys on, so a card does not have to guess the separator or the case."""
+    from anvilate.standards import canonical_uk_designation
+
+    assert canonical_uk_designation(written) == "UB 457x191x82"
+
+
+@pytest.mark.parametrize(
+    "written",
+    ["UB 457x191", "UB 457x191x82x5", "UB 457x191x82.0", "IPE 200", "W16X26", "UBP 203x203x45"],
+)
+def test_what_is_not_a_universal_section_name_is_not_read_as_one(written) -> None:
+    """The recognisers are a chain, so one that answers a name it does not own takes it from
+    the table that does. A mass with a decimal point is not a serial size, and the bearing
+    piles are a family this table does not hold."""
+    from anvilate.standards import canonical_uk_designation
+
+    assert canonical_uk_designation(written) is None
+
+
+def test_resolving_a_universal_section_gives_the_tabulated_area_not_the_geometric_one() -> None:
+    """The resolver hands the screens a rolled I whose dimensions are EN 10365's and whose
+    area is EN 10365's too: on UC 254x254x73 the nominal dimensions and four fillets come
+    out 2.2% heavier than the standard's own area, and 2.2% of area is 2.2% of compression
+    capacity. The published second moment comes from the geometry, and matches."""
+    from anvilate.standards import resolve_profile
+
+    beam = resolve_profile("UB 457x191x82")
+    assert beam.designation == "UB 457x191x82"
+    assert beam.root_radius.quantity.to("mm").magnitude == pytest.approx(12.7)
+    assert beam.section().area.to("cm^2").magnitude == pytest.approx(104.5)
+    assert beam.section().second_moment.to("cm^4").magnitude == pytest.approx(37268, rel=1e-4)
+
+    column = resolve_profile("uc 254 x 254 x 73")
+    geometric = CrossSection.rolled_i_section(
+        depth=column.depth.quantity,
+        flange_width=column.flange_width.quantity,
+        flange_thickness=column.flange_thickness.quantity,
+        web_thickness=column.web_thickness.quantity,
+        root_radius=column.root_radius.quantity,
+    )
+    assert column.section().area.to("cm^2").magnitude == pytest.approx(93.1)
+    assert geometric.area.to("cm^2").magnitude == pytest.approx(95.2, abs=0.1)
+    assert column.section().second_moment == geometric.second_moment
+    assert column.section().second_moment_transverse == geometric.second_moment_transverse
+
+
+def test_a_profile_with_no_tabulated_area_still_takes_the_geometric_one() -> None:
+    """An IPE carries no tabulated area, because EN 10365's and the geometry's agree to
+    0.03%. The override has to leave those profiles exactly as they were, or every
+    continental section would move the day the British ones arrived."""
+    from anvilate.standards import resolve_profile
+
+    ipe = resolve_profile("IPE 200")
+    assert ipe.tabulated_area is None
+    assert ipe.section() == CrossSection.rolled_i_section(
+        depth=ipe.depth.quantity,
+        flange_width=ipe.flange_width.quantity,
+        flange_thickness=ipe.flange_thickness.quantity,
+        web_thickness=ipe.web_thickness.quantity,
+        root_radius=ipe.root_radius.quantity,
+    )
+    assert ipe.section().area.to("mm^2").magnitude == pytest.approx(2848, rel=5e-4)
+
+
+def test_a_universal_size_with_no_tabulated_radius_refuses_through_the_resolver() -> None:
+    """The gap travels: a size whose root radius no bundled datasheet gives refuses at the
+    resolver, where a card reaches it, and not only on the record."""
+    from anvilate.refusal import RefusalError
+    from anvilate.standards import resolve_profile
+
+    with pytest.raises(RefusalError, match="root radius"):
+        resolve_profile("UC 356x406x1299")

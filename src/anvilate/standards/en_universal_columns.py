@@ -2,10 +2,12 @@
 
 A universal column's section depth, flange width, web and flange thickness, area
 and mass per metre are standardized by EN 10365, so a member schedule designs
-against them directly. They are retrieved from this table, not recalled. Root
-radii and second moments are set or derived elsewhere, so this is a dimension
-reference, not a section builder, mirroring the "mount, not body" rule the
-bearing and channel tables follow.
+against them directly. They are retrieved from this table, not recalled.
+
+EN 10365 does not specify the root radius r, so each size's radius is read from a
+producer's own datasheet and cited to it. A size that has one builds the
+cross-section the structural screens read (:meth:`UniversalColumn.section`); a size
+that has none refuses, because a guessed fillet is a guessed section.
 """
 
 from __future__ import annotations
@@ -17,6 +19,13 @@ from typing import Annotated
 from pydantic import ConfigDict
 
 from .._models import RevalidatedModel, parse_yaml
+from ..analysis.section import CrossSection
+
+# A column is the same rolled I as a beam, so the two families share one profile builder
+# and one refusal: see
+# :func:`anvilate.standards.en_universal_beams._uk_rolled_profile`.
+from .en_universal_beams import _uk_rolled_profile
+from .profiles import RolledProfile
 from .records import PropertyCitation, QuantityProperty, dimensioned
 
 __all__ = [
@@ -45,7 +54,10 @@ class UniversalColumn(RevalidatedModel):
     ``height`` is the section depth h, ``flange_width`` the flange width b,
     ``web_thickness`` the web thickness s and ``flange_thickness`` the flange
     thickness t; ``area`` is the cross-sectional area A and ``mass`` the mass per
-    metre G, both as the standard tabulates them.
+    metre G, both as the standard tabulates them. ``root_radius`` is the fillet
+    radius r, which EN 10365 does not specify and which a producer's datasheet
+    does, so it carries that datasheet's citation and is ``None`` for a size no
+    bundled datasheet covers.
     """
 
     model_config = ConfigDict(extra="forbid", frozen=True)
@@ -56,8 +68,33 @@ class UniversalColumn(RevalidatedModel):
     flange_width: Length
     web_thickness: Length
     flange_thickness: Length
+    root_radius: Length | None = None
     area: Area
     mass: LinearMass
+
+    def rolled_profile(self) -> RolledProfile:
+        """This column as the rolled I-profile the structural screens resolve, or a refusal
+        if no bundled datasheet tabulates its root radius."""
+        return _uk_rolled_profile(
+            designation=self.designation,
+            height=self.height,
+            flange_width=self.flange_width,
+            web_thickness=self.web_thickness,
+            flange_thickness=self.flange_thickness,
+            root_radius=self.root_radius,
+            area=self.area,
+        )
+
+    def section(self) -> CrossSection:
+        """The cross-section the structural screens read, or a refusal without a radius.
+
+        A universal column is the same rolled I as a universal beam, so this is
+        :meth:`anvilate.standards.UniversalBeam.section`: second moments from the
+        dimensions and the root radius, area as EN 10365 tabulates it. The widest
+        geometry-against-mass gap in either family is UC 254x254x73's, which is why the
+        area is the tabulated one.
+        """
+        return self.rolled_profile().section()
 
     def citations(self) -> dict[str, PropertyCitation]:
         """Every value's citation, keyed by property name — the evidence trail,
@@ -134,10 +171,24 @@ def _load_columns(text: str, *, bundled: bool = True) -> dict[str, UniversalColu
         return {
             "quantity": {"magnitude": float(value), "unit": unit},
             "citation": {
-                "source": dataset["source"],
+                "source": dataset["dimensions_source"],
                 "condition": f"EN 10365 {kind}",
                 "license": dataset["license"],
                 "retrieved": dataset["retrieved"],
+            },
+        }
+
+    def _radius(value: float) -> dict:
+        """The root radius cites the datasheet it was read from, not the standard: EN
+        10365 leaves r to the producer, so the standard's citation cannot carry it."""
+        return {
+            "quantity": {"magnitude": float(value), "unit": "mm"},
+            "citation": {
+                "source": dataset["root_radius_source"],
+                "condition": "root radius r, which this producer tabulates and EN 10365 "
+                "does not specify",
+                "license": dataset["license"],
+                "retrieved": dataset["root_radius_retrieved"],
             },
         }
 
@@ -151,6 +202,7 @@ def _load_columns(text: str, *, bundled: bool = True) -> dict[str, UniversalColu
                 "flange_width": _prop(row["flange_width"], "mm", "flange width b"),
                 "web_thickness": _prop(row["web_thickness"], "mm", "web thickness s"),
                 "flange_thickness": _prop(row["flange_thickness"], "mm", "flange thickness t"),
+                "root_radius": (_radius(row["root_radius"]) if "root_radius" in row else None),
                 "area": _prop(row["area"], "cm^2", "area A"),
                 "mass": _prop(row["mass"], "kg/m", "mass per metre G"),
             }

@@ -2114,3 +2114,38 @@ identity that confirms the stored value, rather than folded into a band wide eno
 it -- and the band each family keeps is its own, 0.2% for UPE and 0.5% for UPN, which is
 what the mutation that widened a centroid offset ran into.
 
+
+## The dimension the standard leaves out
+
+EN 10365 holds the British universal beams and columns beside the continental IPE and HE
+series, and the bundled tables had held their dimensions for a week without any of the 132
+sizes being screenable. The missing piece was one number: the root radius r, which EN 10365
+does not specify, because it varies between producers. Without it there is no section --
+a rolled I is not three rectangles, and its four root fillets are 4% of an IPE 200's area.
+
+A producer's own dimensions-and-properties datasheet gives r, and gives it next to the I_y
+and I_z that check it: the bundled dimensions plus that radius reproduce the datasheet's own
+second moments to the last digit it prints, in 225 of 232 comparisons. That is what makes a
+radius read from a datasheet evidence rather than a guess, and it is why the published
+figures are stored as the strings the datasheet prints -- the precision is a property of the
+printed text, so a test can tell a disagreement from a rounding. The seven comparisons that
+fall outside the printing are the two deepest UB families, where the standard's depth and
+the datasheet's differ by 0.1 to 0.3 mm; each is bounded on its own rather than widening the
+band for all 232.
+
+The second finding came from the same table. The datasheet publishes an area column too,
+and for a dozen sizes it is up to 2.2% above the one EN 10365 tabulates -- on
+`UC 254x254x73`, 95.2 cm^2 against 93.1. Neither publisher made a transcription error: the
+datasheet's column is the geometric area, and the standard's is mass-consistent. Area times
+steel's density reproduces the tabulated mass per metre to 0.05%, and the geometric area
+runs up to 2.2% above it. An area 2% high is a compression capacity 2% high, so a universal
+section carries its tabulated area and `RolledProfile.section` reads that, while the second
+moments stay the geometry's -- each number from whichever source its own evidence supports.
+Nothing moved for the continental profiles, which carry no tabulated area because there the
+geometry reproduces the standard's to 0.03%, and a test pins that too: an IPE's section is
+still exactly `rolled_i_section`'s.
+
+The sizes no bundled datasheet covers have no radius, and refuse. The refusal is the
+chunk's third gate, because it is the one a card meets: it reaches `resolve_profile` and the
+Eurocode pack as a refusal naming `element_params.profile`, not as a section built on an
+estimated fillet.

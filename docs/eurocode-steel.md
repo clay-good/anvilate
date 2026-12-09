@@ -147,8 +147,8 @@ of a joint layout this module does not model.
 
 ## A beam on a card
 
-`anvilate.packs.eurocode` screens a bundled IPE, HEA, HEB or HEM as the `eurocode_beam` element. It
-takes design effects, so each check passes at a factor of one.
+`anvilate.packs.eurocode` screens a bundled IPE, HEA, HEB, HEM, UB or UC as the `eurocode_beam`
+element. It takes design effects, so each check passes at a factor of one.
 
 ```python
 from anvilate.packs.eurocode import EurocodeBeam, screen_eurocode_beam
@@ -208,7 +208,7 @@ SHS as a box.
 
 ## A column on a card
 
-`anvilate.packs.eurocode` screens a bundled IPE, HEA, HEB or HEM as a compressed member — the
+`anvilate.packs.eurocode` screens a bundled IPE, HEA, HEB, HEM, UB or UC as a compressed member — the
 `eurocode_column` element. You declare the axial force and the two buckling lengths (`k·L` for
 the end restraints, which EN 1993-1-1 gives no formula for); the screen does the buckling.
 
@@ -328,6 +328,57 @@ be used for any other purpose". Detail a cope or a weld access hole from somewhe
 No properties are bundled for `UPE 80`, `UPE 100`, `UPN 50`, `UPN 65` or `UPN 80`: the
 tables read start at UPE 120 and UPN 100, and the dimensions those sizes carry are the
 standard's own.
+
+## A British universal beam on the same card
+
+EN 10365 holds the British universal beams and columns beside the continental IPE and HE
+series, and EN 1993-1-1 screens them the same way, so `UB 457x191x82` and `UC 254x254x73`
+go on a card exactly as `IPE 300` does:
+
+```python
+from anvilate.packs.eurocode import EurocodeBeam, screen_eurocode_beam
+from anvilate.units import Quantity
+
+card = screen_eurocode_beam(
+    EurocodeBeam(
+        name="B1",
+        profile="UB 457x191x82",     # or "ub 457 x 191 x 82"
+        grade="S355",
+        design_moment=Quantity.parse("300 kN*m"),
+        design_shear=Quantity.parse("250 kN"),
+    )
+)
+```
+
+Two things were needed before that worked, and both are worth knowing.
+
+**The root radius is the producer's, not the standard's.** EN 10365 tabulates the depth,
+the flange, the two thicknesses, the area and the mass -- and not r, which varies between
+producers. A rolled I is not three rectangles: its four root fillets are 4% of an IPE 200's
+area and they move both second moments, so without a radius there is no section to screen.
+Each size's radius is therefore read from a producer's own dimensions-and-properties
+datasheet, cited to that datasheet rather than to the standard, and checked: the bundled
+dimensions plus that radius reproduce the datasheet's own I_y and I_z to the last digit it
+prints, in 225 of 232 comparisons. The other seven are on the two deepest UB families,
+where the standard's depth and the datasheet's differ by 0.1 to 0.3 mm, and each is bounded
+in the test rather than absorbed into a wider band.
+
+A size no bundled datasheet covers has no radius, and refuses rather than guessing one:
+`UB 356x127x33`, `UB 356x127x39`, `UB 914x305x238`, the UB 914x305 sizes above 425 kg/m,
+`UB 1016x305x438`, and the UC 356x406 sizes above 463 kg/m. The refusal names the lever --
+`element_params.profile` -- so a card gets a gap, not a number.
+
+**The area is the standard's, not the geometry's.** For most sizes the two agree to 0.4%,
+but for a dozen of them the nominal dimensions plus four fillets come out heavy: on
+`UC 254x254x73` the geometry gives 95.2 cm^2 where EN 10365 tabulates 93.1, a gap of 2.2%.
+There the geometry is what disagrees with the mass. The tabulated area times steel's
+density reproduces the tabulated mass per metre to 0.05%; the geometric area runs up to
+2.2% above it. An area 2% high is a compression capacity 2% high, so a universal section
+carries its tabulated area and the screens read that, while the second moments -- which the
+publisher's own columns confirm -- stay the geometry's.
+
+Nothing changed for the continental profiles: an IPE, HEA, HEB or HEM carries no tabulated
+area, because there the geometry reproduces the standard's to 0.03%.
 
 ## What the pack is checked against
 

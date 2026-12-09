@@ -276,8 +276,8 @@ build rather than going stale in a document.
 | `standards/data/edition_differences.yaml` | AISC, Comparison of ANSI/AISC 360-22 to ANSI/AISC 360-16 (Desch and Gudhibandi), https://www.aisc.org/media/myzl4doa/2022-to-2016-spec-comparison.pdf | 0.1.0 | CC0-1.0 | 2026-10-08 |
 | `standards/data/en_channels.yaml` | EN 10365:2017 Tables 11 and 13 channel dimensions; UPE 120-400 and UPN 100-400 single-channel section properties as tabulated by Stahlwerk Thueringen | 0.3.0 | CC0-1.0 | 2026-12-01 |
 | `standards/data/en_hollow_sections.yaml` | EN 10210-2:2019 circular, square and rectangular hollow section dimensions (hot finished, Annex A/§A.3), as tabulated by eurocodeapplied.com | 0.3.0 | CC0-1.0 | 2026-12-01 |
-| `standards/data/en_universal_beams.yaml` | EN 10365:2017 Table 7 universal beam dimensions | 0.1.0 | CC0-1.0 | 2026-12-01 |
-| `standards/data/en_universal_columns.yaml` | EN 10365:2017 Table 8 universal column dimensions | 0.1.0 | CC0-1.0 | 2026-12-01 |
+| `standards/data/en_universal_beams.yaml` | EN 10365:2017 Table 7 universal beam dimensions, with the root radius, which EN 10365 does not specify, read from a producer's own datasheet | 0.2.0 | CC0-1.0 | 2026-12-01 |
+| `standards/data/en_universal_columns.yaml` | EN 10365:2017 Table 8 universal column dimensions, with the root radius, which EN 10365 does not specify, read from a producer's own datasheet | 0.2.0 | CC0-1.0 | 2026-12-01 |
 | `standards/data/en_profiles.yaml` | EN 10365:2017 hot-rolled I and H section dimensions, as tabulated by eurocodeapplied.com (IPE, HEB, HEM) and prontubeam.com (HEA) | 0.2.0 | CC0-1.0 | 2026-12-01 |
 | `standards/data/en_steel_grades.yaml` | EN 1993-1-1:2005 Table 3.1 nominal values of yield strength f_y and ultimate strength f_u for hot rolled structural steel, as tabulated by eurocodeapplied.com | 0.1.0 | CC0-1.0 | 2026-12-01 |
 | `standards/data/extrusions.yaml` | T-slot profile geometry (Bosch Rexroth / Misumi HFS common metric convention) | 0.1.0 | CC0-1.0 | 2026-07-08 |

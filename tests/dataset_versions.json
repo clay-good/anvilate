@@ -29,10 +29,12 @@
     "0.1.0": "b0a9a70770924c2ad9d28e5f59f54c524c7f1713fde6f6f56f335cdb77665c7c"
   },
   "standards/data/en_universal_beams.yaml": {
-    "0.1.0": "04a98907d85cf2865eb003aa9d9cf21b91461d40cd06a4266d8bc02a37f972c1"
+    "0.1.0": "04a98907d85cf2865eb003aa9d9cf21b91461d40cd06a4266d8bc02a37f972c1",
+    "0.2.0": "eb9cc461d23b624afa71e2dd75c7c50b7c829538dc355cc80c7b206061d6f965"
   },
   "standards/data/en_universal_columns.yaml": {
-    "0.1.0": "472c94b31b525049e78d42aedbeda4e0cefccd33b3b25414a8c1892b63bd966e"
+    "0.1.0": "472c94b31b525049e78d42aedbeda4e0cefccd33b3b25414a8c1892b63bd966e",
+    "0.2.0": "703747e4da1373dd09c1b802b5d36cec3bf6bb0e9b9f7ce7780ca1e3849ed52f"
   },
   "standards/data/extrusions.yaml": {
     "0.1.0": "2529fc21369611d932d992526dc9670ec1b6bb54832e9ace58123213c88d9e92"

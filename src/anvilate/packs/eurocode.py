@@ -36,6 +36,7 @@ minor-axis bending, axial force and torsion.
 from __future__ import annotations
 
 from math import isfinite, pi
+from typing import cast
 
 from pydantic import ConfigDict, model_validator
 
@@ -94,6 +95,7 @@ from ..standards.profiles import (
     HollowProfile,
     RolledProfile,
     UnknownProfileError,
+    canonical_uk_designation,
     default_en_hollow_table,
     default_profile_table,
 )
@@ -123,7 +125,10 @@ _MAX_YIELD_MPA = 460.0
 #: Steel's modulus of elasticity, EN 1993-1-1 §3.2.6: E = 210 000 N/mm².
 _STEEL_E = Quantity(magnitude=210000.0, unit="MPa")
 
-_PROFILE_SOURCE = "the member schedule's EN 10365 IPE, HEA, HEB or HEM designation"
+_PROFILE_SOURCE = (
+    "the member schedule's EN 10365 designation: an IPE, HEA, HEB or HEM section, or a "
+    "British universal beam or column"
+)
 _HOLLOW_SOURCE = "the member schedule's EN 10210 CHS, SHS or RHS designation"
 _SHEAR_ALREADY_FAILED = "the shear check has already failed, so there is nothing to compute"
 _STEEL_SOURCE = "the product standard's yield strength at the flange's thickness"
@@ -161,6 +166,32 @@ def _refuse(message: str, *, subject: str, source: str) -> _EurocodePackInputErr
     return _EurocodePackInputError(
         message, remedies=(Remedy(action="replace", subject=subject, source=source),)
     )
+
+
+def _rolled_i_profile(designation: str) -> RolledProfile:
+    """The declared section as the rolled I or H profile the checks read.
+
+    EN 10365 covers the continental IPE and HE series and the British universal beams and
+    columns alike, and EN 1993-1-1 screens all of them the same way, so both tables are
+    tried. A universal section's root radius is the one dimension EN 10365 leaves to the
+    producer: a size whose radius no bundled datasheet tabulates refuses from the table
+    itself rather than arriving here with a guessed fillet.
+    """
+    if (uk := canonical_uk_designation(designation)) is not None:
+        from ..standards import resolve_profile
+
+        # The UK families resolve to a rolled I; the resolver's wider return type covers the
+        # hollow, channel and angle tables it also serves.
+        return cast(RolledProfile, resolve_profile(uk))
+    try:
+        return default_profile_table().get(designation)
+    except UnknownProfileError as unknown:
+        raise _refuse(
+            f"profile {designation!r} is not a bundled IPE, HEA, HEB, HEM, UB or UC "
+            f"section: {unknown.args[0]}",
+            subject="profile",
+            source=_PROFILE_SOURCE,
+        ) from unknown
 
 
 class EurocodeBeam(GuardedInputs):
@@ -272,15 +303,7 @@ class EurocodeBeam(GuardedInputs):
         return national_annex("user-supplied National Annex values", overrides=overrides)
 
     def _rolled(self) -> RolledProfile:
-        try:
-            return default_profile_table().get(self.profile)
-        except UnknownProfileError as unknown:
-            raise _refuse(
-                f"profile {self.profile!r} is not a bundled IPE, HEA, HEB or HEM section: "
-                f"{unknown.args[0]}",
-                subject="profile",
-                source=_PROFILE_SOURCE,
-            ) from unknown
+        return _rolled_i_profile(self.profile)
 
     def _yield_strength(self) -> Quantity:
         """The nominal f_y: the declared value, or the grade's at the profile's flange thickness.
@@ -593,15 +616,7 @@ class EurocodeColumn(GuardedInputs):
         return national_annex("user-supplied National Annex values", overrides=overrides)
 
     def _rolled(self) -> RolledProfile:
-        try:
-            return default_profile_table().get(self.profile)
-        except UnknownProfileError as unknown:
-            raise _refuse(
-                f"profile {self.profile!r} is not a bundled IPE, HEA, HEB or HEM section: "
-                f"{unknown.args[0]}",
-                subject="profile",
-                source=_PROFILE_SOURCE,
-            ) from unknown
+        return _rolled_i_profile(self.profile)
 
     def _yield_strength(self) -> Quantity:
         """The nominal f_y: the declared value, or the grade's at the profile's flange thickness."""

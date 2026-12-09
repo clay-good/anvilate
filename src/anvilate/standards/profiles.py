@@ -65,6 +65,7 @@ __all__ = [
     "canonical_angle_designation",
     "canonical_channel_designation",
     "canonical_designation",
+    "canonical_uk_designation",
     "cached_aisc_profile_table",
     "default_profile_table",
     "fetch_aisc_profile_table",
@@ -73,6 +74,7 @@ __all__ = [
 
 
 Length = Annotated[QuantityProperty, dimensioned("[length]", "profile dimension")]
+Area = Annotated[QuantityProperty, dimensioned("[area]", "profile area")]
 
 # A designation as people write it: the series, a separator or none, the nominal depth —
 # and EN 10365's own spelling of the H series, ``HE 200 A`` for ``HEA 200`` (likewise B and
@@ -80,6 +82,15 @@ Length = Annotated[QuantityProperty, dimensioned("[length]", "profile dimension"
 _SEP = r"[\s_-]{0,8}"
 _DESIGNATION = re.compile(
     rf"\s{{0,8}}(?:(IPE|HEA|HEB|HEM){_SEP}(\d{{2,4}})|HE{_SEP}(\d{{2,4}}){_SEP}([ABM]))\s{{0,8}}",
+    re.IGNORECASE,
+)
+# A British universal section as a member schedule writes it: the family, then the serial
+# size's three figures — nominal depth, nominal flange width and mass per metre, as in
+# ``UB 457x191x82`` or ``UC 254 x 254 x 73``. Bounded on every count, because a spec field
+# is a free string.
+_UK_DESIGNATION = re.compile(
+    rf"\s{{0,8}}(UB|UC){_SEP}(\d{{2,4}})\s{{0,8}}[xX×]\s{{0,8}}(\d{{2,4}})\s{{0,8}}"
+    rf"[xX×]\s{{0,8}}(\d{{1,4}})\s{{0,8}}",
     re.IGNORECASE,
 )
 _AISC_DESIGNATION = re.compile(
@@ -181,15 +192,46 @@ class RolledProfile(RevalidatedModel):
     web_thickness: Length
     flange_thickness: Length
     root_radius: Length
+    #: The area A as the profile's own table publishes it, where that table publishes one
+    #: and the geometry disagrees with it. ``None`` -- every EN 10365 IPE, HEA, HEB and HEM
+    #: profile, whose tabulated area the geometry reproduces to 0.03% -- means the area the
+    #: fillets give. See :meth:`section`.
+    tabulated_area: Area | None = None
 
     def section(self) -> CrossSection:
-        """The cross-section the structural screens take, bending about the strong axis."""
-        return CrossSection.rolled_i_section(
+        """The cross-section the structural screens take, bending about the strong axis.
+
+        The second moments and the extreme fibre are the rolled geometry's: depth, flange,
+        web and the four root fillets. The area is too, unless the profile carries a
+        ``tabulated_area``, which wins.
+
+        It wins because a publisher's area is mass-consistent and the geometry is not always
+        so. On the British universal sections the nominal dimensions plus four fillets come
+        out up to 2.2% heavy -- UC 254x254x73 is the widest gap -- while the tabulated area
+        times steel's density reproduces the tabulated mass per metre to 0.05%. An area 2%
+        high is a compression capacity 2% high, so the tabulated one is the one screened,
+        and the shear form factor A/(h*t_w) is formed from the same A so that tau_max =
+        k*V/A stays V over the web area.
+        """
+        rolled = CrossSection.rolled_i_section(
             depth=self.depth.quantity,
             flange_width=self.flange_width.quantity,
             flange_thickness=self.flange_thickness.quantity,
             web_thickness=self.web_thickness.quantity,
             root_radius=self.root_radius.quantity,
+        )
+        if self.tabulated_area is None:
+            return rolled
+        area = self.tabulated_area.quantity.to("mm**2").magnitude
+        web = (
+            self.depth.quantity.to("mm").magnitude * self.web_thickness.quantity.to("mm").magnitude
+        )
+        return CrossSection(
+            area=Quantity(magnitude=area, unit="mm**2"),
+            second_moment=rolled.second_moment,
+            extreme_fibre=rolled.extreme_fibre,
+            second_moment_transverse=rolled.second_moment_transverse,
+            shear_form_factor=area / web,
         )
 
     def citations(self) -> dict[str, PropertyCitation]:
@@ -220,6 +262,17 @@ _HSS_DESIGNATION = re.compile(r"HSS[\d./-]{1,12}(?:X[\d./-]{1,12}){1,2}")
 #: recalled: an outside corner radius of twice the design wall reproduces every tabulated
 #: area within 0.4% and second moment within 1%, over all 525 rectangular rows.
 _HSS_CORNER_RADIUS_WALLS = 2.0
+
+
+def canonical_uk_designation(text: str) -> str | None:
+    """``UB 457x191x82`` for any spacing or case of it (likewise the UC columns), or
+    ``None`` for something else. The serial size is three whole numbers, so a mass written
+    ``82.0`` is not one of these names."""
+    match = _UK_DESIGNATION.fullmatch(text)
+    if match is None:
+        return None
+    family, depth, width, mass = match.groups()
+    return f"{family.upper()} {int(depth)}x{int(width)}x{int(mass)}"
 
 
 def canonical_hss_designation(text: str) -> str | None:
@@ -1055,6 +1108,17 @@ def resolve_profile(
     """Resolve a bundled EN profile or a fetched AISC shape, never fetching implicitly."""
     if canonical_designation(designation) is not None:
         return default_profile_table().get(designation)
+    if (uk := canonical_uk_designation(designation)) is not None:
+        # A British universal beam or column: the same rolled I, from the EN 10365 table
+        # that holds its dimensions. Imported here because that table's module builds its
+        # profiles out of this one's :class:`RolledProfile`.
+        if uk.startswith("UB "):
+            from .en_universal_beams import default_universal_beam_table
+
+            return default_universal_beam_table().get(uk).rolled_profile()
+        from .en_universal_columns import default_universal_column_table
+
+        return default_universal_column_table().get(uk).rolled_profile()
     if canonical_en_hollow_designation(designation) is not None:
         return default_en_hollow_table().get(designation)
     if (

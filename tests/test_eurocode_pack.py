@@ -474,7 +474,7 @@ def test_a_column_annex_override_needs_a_source():
 
 
 def test_an_unknown_column_profile_is_refused():
-    with pytest.raises(ValidationError, match="not a bundled IPE, HEA, HEB or HEM"):
+    with pytest.raises(ValidationError, match="not a bundled IPE, HEA, HEB, HEM, UB or UC"):
         EurocodeColumn(
             name="C1",
             profile="HEB 999",
@@ -895,3 +895,60 @@ def test_the_published_beam_column_screens_through_the_front_door():
     checks = {e.name: e.check_id for e in card.entries if e.name.startswith("C1 ")}
     assert len(checks) == 3 and all(checks.values()), checks
     assert any("Eq 6.61" in name for name in checks)
+
+
+def test_a_british_universal_beam_screens_like_any_other_rolled_i():
+    """EN 10365 holds the British universal sections beside the continental ones and EN
+    1993-1-1 screens them the same way, so a UB on a card is screened rather than refused.
+    The shear resistance is read off the tabulated area, so this is also where the 2.2%
+    the tabulated area protects would show up as capacity."""
+    card = screen_eurocode_beam(
+        EurocodeBeam(
+            name="B1",
+            profile="UB 457x191x82",
+            grade="S355",
+            design_moment=Q("300 kN*m"),
+            design_shear=Q("250 kN"),
+        )
+    )
+    checks = {entry.name.split(maxsplit=1)[1]: entry for entry in card.entries}
+    assert checks["section class"].status is CheckStatus.PASS
+    assert checks["bending"].status is CheckStatus.PASS
+    assert checks["shear"].status is CheckStatus.PASS
+    # The resistance says the section is the published one: S355 reads 355 MPa at a 16 mm
+    # flange, and M_Rd / f_y is 1,841.6 cm3 against the datasheet's own W_pl.y of 1,842.
+    resistance = checks["bending"].derivation.inputs[0]
+    assert resistance.symbol == "M_Rd"
+    plastic_modulus = resistance.value.to("N*mm").magnitude / 355.0
+    assert plastic_modulus / 1e3 == pytest.approx(1842, rel=1e-3)
+
+
+def test_a_british_universal_column_screens_like_any_other_rolled_i():
+    card = screen_eurocode_column(
+        EurocodeColumn(
+            name="C1",
+            profile="UC 254x254x73",
+            grade="S275",
+            design_axial=Q("900 kN"),
+            buckling_length_major=Q("4 m"),
+            buckling_length_minor=Q("4 m"),
+        )
+    )
+    statuses = {entry.name.split(maxsplit=1)[1]: entry.status for entry in card.entries}
+    assert statuses["section class"] is CheckStatus.PASS
+    assert statuses["compression"] is CheckStatus.PASS
+    assert statuses["major-axis (y-y) buckling"] is CheckStatus.PASS
+    assert statuses["minor-axis (z-z) buckling"] is CheckStatus.PASS
+
+
+def test_a_universal_size_with_no_tabulated_radius_is_refused_on_a_card():
+    """The gap reaches the card as a refusal naming the lever, not as a section built on a
+    guessed fillet."""
+    with pytest.raises(ValidationError, match="root radius"):
+        EurocodeBeam(
+            name="B1",
+            profile="UB 356x127x33",
+            grade="S355",
+            design_moment=Q("100 kN*m"),
+            design_shear=Q("100 kN"),
+        )

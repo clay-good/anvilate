@@ -55,7 +55,20 @@ Depends on `add-standards-effectivity` (design basis and edition) and
       be screened for bending alone. The source says the same from the other end -- its
       plastic modulus is a PAIRED section's, so none is bundled. What is left for a channel
       screen is the torsion, not the properties.
-      UPE 80/100, UPN 50/65/80, and the angles have no properties tabulation yet.)
+      UPE 80/100, UPN 50/65/80, and the angles have no properties tabulation yet.
+      The British universal sections DO resolve now, at dataset v0.2.0 for both tables: 83
+      of 91 UB and 33 of 41 UC sizes carry the root radius EN 10365 does not specify, read
+      2026-12-08 from British Steel's own dimensions-and-properties datasheet of 2026-07-20
+      and cited to it. The bundled dimensions plus that radius reproduce the datasheet's own
+      I_y and I_z to the last digit it prints in 225 of 232 comparisons, the other seven
+      being the two deepest UB families, where the two publishers' depths differ by 0.1 to
+      0.3 mm. A universal section carries its TABULATED area, not the geometry's: for a
+      dozen sizes the nominal dimensions plus four fillets come out up to 2.2% heavy
+      (UC 254x254x73: 95.2 against 93.1 cm^2) and there the geometry disagrees with the
+      mass, so `RolledProfile.tabulated_area` overrides it and the continental profiles,
+      which carry none, are untouched. `UB 457x191x82` and `UC 254x254x73` screen as
+      `eurocode_beam` and `eurocode_column`; the 16 sizes with no bundled radius refuse
+      naming `element_params.profile` rather than guess a fillet.)
 
 ## 2. Members (EN 1993-1-1)
 

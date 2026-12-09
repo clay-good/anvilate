@@ -2,108 +2,115 @@
 #
 # EN 10365:2017 Table 7 — the section depth h, flange width b, web thickness
 # s, flange thickness t, cross-sectional area A and mass per metre G of the
-# British universal beam (UB) parallel-flange I-sections. Root radii and second
-# moments are set or derived elsewhere and not tabulated here, so this is a
-# dimension reference, not a section builder. The source standard is not
-# redistributed — only the dimension table.
+# British universal beam (UB) parallel-flange I-sections, and the root radius r
+# of each size a producer's own datasheet tabulates. EN 10365 does not specify r,
+# so that column's source is named separately; UB 356x127x33 and x39, the UB 914x305
+# sizes above 425 kg/m and UB 1016x305x438 have no radius here, and a section built on
+# them is refused rather than guessed. The second moments are derived from these
+# dimensions, not tabulated. The source standard is not redistributed — only the
+# dimension table.
 dataset:
   name: anvilate-en-ub-seed
-  version: "0.1.0"
-  source: "EN 10365:2017 Table 7 universal beam dimensions"
+  version: "0.2.0"
+  source: "EN 10365:2017 Table 7 universal beam dimensions, with the root radius, which EN 10365 does not specify, read from a producer's own datasheet"
+  dimensions_source: "EN 10365:2017 Table 7 universal beam dimensions"
+  root_radius_source: "British Steel, Sections: dimensions and properties (Advance UK Beams, Columns and Bearing Piles), datasheet of 2026-07-20, dimensions and properties to BS EN 10365:2017"
+  root_radius_retrieved: "2026-12-08"
   license: "CC0-1.0 (dimension values only; source standard not redistributed)"
   retrieved: "2026-12-01"
 
 # designation: {height (h), flange_width (b), web_thickness (s),
-# flange_thickness (t), area (A, cm^2), mass (G, kg/m)}; h/b/s/t in mm.
+# flange_thickness (t), root_radius (r, where a producer tabulates it), area (A, cm^2),
+# mass (G, kg/m)}; h/b/s/t/r in mm.
 beams:
-  "UB 127x76x13": {height: 127.0, flange_width: 76.0, web_thickness: 4.0, flange_thickness: 7.6, area: 16.5, mass: 13.0}
-  "UB 152x89x16": {height: 152.4, flange_width: 88.7, web_thickness: 4.5, flange_thickness: 7.7, area: 20.3, mass: 16.0}
-  "UB 178x102x19": {height: 177.8, flange_width: 101.2, web_thickness: 4.8, flange_thickness: 7.9, area: 24.3, mass: 19.0}
-  "UB 203x102x23": {height: 203.2, flange_width: 101.8, web_thickness: 5.4, flange_thickness: 9.3, area: 29.4, mass: 23.1}
-  "UB 203x133x25": {height: 203.2, flange_width: 133.2, web_thickness: 5.7, flange_thickness: 7.8, area: 32.0, mass: 25.1}
-  "UB 203x133x30": {height: 206.8, flange_width: 133.9, web_thickness: 6.4, flange_thickness: 9.6, area: 38.2, mass: 30.0}
-  "UB 254x102x22": {height: 254.0, flange_width: 101.6, web_thickness: 5.7, flange_thickness: 6.8, area: 28.0, mass: 22.0}
-  "UB 254x102x25": {height: 257.2, flange_width: 101.9, web_thickness: 6.0, flange_thickness: 8.4, area: 32.0, mass: 25.2}
-  "UB 254x102x28": {height: 260.4, flange_width: 102.2, web_thickness: 6.3, flange_thickness: 10.0, area: 36.1, mass: 28.3}
-  "UB 254x146x31": {height: 251.4, flange_width: 146.1, web_thickness: 6.0, flange_thickness: 8.6, area: 39.7, mass: 31.1}
-  "UB 254x146x37": {height: 256.0, flange_width: 146.4, web_thickness: 6.3, flange_thickness: 10.9, area: 47.2, mass: 37.0}
-  "UB 254x146x43": {height: 259.6, flange_width: 147.3, web_thickness: 7.2, flange_thickness: 12.7, area: 54.8, mass: 43.0}
-  "UB 305x102x25": {height: 305.1, flange_width: 101.6, web_thickness: 5.8, flange_thickness: 7.0, area: 31.6, mass: 24.8}
-  "UB 305x102x28": {height: 308.7, flange_width: 101.8, web_thickness: 6.0, flange_thickness: 8.8, area: 35.9, mass: 28.2}
-  "UB 305x102x33": {height: 312.7, flange_width: 102.4, web_thickness: 6.6, flange_thickness: 10.8, area: 41.8, mass: 32.8}
-  "UB 305x127x37": {height: 304.4, flange_width: 123.4, web_thickness: 7.1, flange_thickness: 10.7, area: 47.2, mass: 37.0}
-  "UB 305x127x42": {height: 307.2, flange_width: 124.3, web_thickness: 8.0, flange_thickness: 12.1, area: 53.4, mass: 41.9}
-  "UB 305x127x48": {height: 311.0, flange_width: 125.3, web_thickness: 9.0, flange_thickness: 14.0, area: 61.2, mass: 48.1}
-  "UB 305x165x40": {height: 303.4, flange_width: 165.0, web_thickness: 6.0, flange_thickness: 10.2, area: 51.3, mass: 40.3}
-  "UB 305x165x46": {height: 306.6, flange_width: 165.7, web_thickness: 6.7, flange_thickness: 11.8, area: 58.7, mass: 46.1}
-  "UB 305x165x54": {height: 310.4, flange_width: 166.9, web_thickness: 7.9, flange_thickness: 13.7, area: 68.8, mass: 54.0}
+  "UB 127x76x13": {height: 127.0, flange_width: 76.0, web_thickness: 4.0, flange_thickness: 7.6, root_radius: 7.6, area: 16.5, mass: 13.0}
+  "UB 152x89x16": {height: 152.4, flange_width: 88.7, web_thickness: 4.5, flange_thickness: 7.7, root_radius: 7.6, area: 20.3, mass: 16.0}
+  "UB 178x102x19": {height: 177.8, flange_width: 101.2, web_thickness: 4.8, flange_thickness: 7.9, root_radius: 7.6, area: 24.3, mass: 19.0}
+  "UB 203x102x23": {height: 203.2, flange_width: 101.8, web_thickness: 5.4, flange_thickness: 9.3, root_radius: 7.6, area: 29.4, mass: 23.1}
+  "UB 203x133x25": {height: 203.2, flange_width: 133.2, web_thickness: 5.7, flange_thickness: 7.8, root_radius: 7.6, area: 32.0, mass: 25.1}
+  "UB 203x133x30": {height: 206.8, flange_width: 133.9, web_thickness: 6.4, flange_thickness: 9.6, root_radius: 7.6, area: 38.2, mass: 30.0}
+  "UB 254x102x22": {height: 254.0, flange_width: 101.6, web_thickness: 5.7, flange_thickness: 6.8, root_radius: 7.6, area: 28.0, mass: 22.0}
+  "UB 254x102x25": {height: 257.2, flange_width: 101.9, web_thickness: 6.0, flange_thickness: 8.4, root_radius: 7.6, area: 32.0, mass: 25.2}
+  "UB 254x102x28": {height: 260.4, flange_width: 102.2, web_thickness: 6.3, flange_thickness: 10.0, root_radius: 7.6, area: 36.1, mass: 28.3}
+  "UB 254x146x31": {height: 251.4, flange_width: 146.1, web_thickness: 6.0, flange_thickness: 8.6, root_radius: 7.6, area: 39.7, mass: 31.1}
+  "UB 254x146x37": {height: 256.0, flange_width: 146.4, web_thickness: 6.3, flange_thickness: 10.9, root_radius: 7.6, area: 47.2, mass: 37.0}
+  "UB 254x146x43": {height: 259.6, flange_width: 147.3, web_thickness: 7.2, flange_thickness: 12.7, root_radius: 7.6, area: 54.8, mass: 43.0}
+  "UB 305x102x25": {height: 305.1, flange_width: 101.6, web_thickness: 5.8, flange_thickness: 7.0, root_radius: 7.6, area: 31.6, mass: 24.8}
+  "UB 305x102x28": {height: 308.7, flange_width: 101.8, web_thickness: 6.0, flange_thickness: 8.8, root_radius: 7.6, area: 35.9, mass: 28.2}
+  "UB 305x102x33": {height: 312.7, flange_width: 102.4, web_thickness: 6.6, flange_thickness: 10.8, root_radius: 7.6, area: 41.8, mass: 32.8}
+  "UB 305x127x37": {height: 304.4, flange_width: 123.4, web_thickness: 7.1, flange_thickness: 10.7, root_radius: 8.9, area: 47.2, mass: 37.0}
+  "UB 305x127x42": {height: 307.2, flange_width: 124.3, web_thickness: 8.0, flange_thickness: 12.1, root_radius: 8.9, area: 53.4, mass: 41.9}
+  "UB 305x127x48": {height: 311.0, flange_width: 125.3, web_thickness: 9.0, flange_thickness: 14.0, root_radius: 8.9, area: 61.2, mass: 48.1}
+  "UB 305x165x40": {height: 303.4, flange_width: 165.0, web_thickness: 6.0, flange_thickness: 10.2, root_radius: 8.9, area: 51.3, mass: 40.3}
+  "UB 305x165x46": {height: 306.6, flange_width: 165.7, web_thickness: 6.7, flange_thickness: 11.8, root_radius: 8.9, area: 58.7, mass: 46.1}
+  "UB 305x165x54": {height: 310.4, flange_width: 166.9, web_thickness: 7.9, flange_thickness: 13.7, root_radius: 8.9, area: 68.8, mass: 54.0}
   "UB 356x127x33": {height: 349.0, flange_width: 125.4, web_thickness: 6.0, flange_thickness: 8.5, area: 42.1, mass: 33.1}
   "UB 356x127x39": {height: 353.4, flange_width: 126.0, web_thickness: 6.6, flange_thickness: 10.7, area: 49.8, mass: 39.1}
-  "UB 356x171x45": {height: 351.4, flange_width: 171.1, web_thickness: 7.0, flange_thickness: 9.7, area: 57.3, mass: 45.0}
-  "UB 356x171x51": {height: 355.0, flange_width: 171.5, web_thickness: 7.4, flange_thickness: 11.5, area: 64.9, mass: 51.0}
-  "UB 356x171x57": {height: 358.0, flange_width: 172.2, web_thickness: 8.1, flange_thickness: 13.0, area: 72.6, mass: 57.0}
-  "UB 356x171x67": {height: 363.4, flange_width: 173.2, web_thickness: 9.1, flange_thickness: 15.7, area: 85.5, mass: 67.1}
-  "UB 406x140x39": {height: 398.0, flange_width: 141.8, web_thickness: 6.4, flange_thickness: 8.6, area: 49.7, mass: 39.0}
-  "UB 406x140x46": {height: 403.2, flange_width: 142.2, web_thickness: 6.8, flange_thickness: 11.2, area: 58.6, mass: 46.0}
-  "UB 406x178x54": {height: 402.6, flange_width: 177.7, web_thickness: 7.7, flange_thickness: 10.9, area: 69.0, mass: 54.1}
-  "UB 406x178x60": {height: 406.4, flange_width: 177.9, web_thickness: 7.9, flange_thickness: 12.8, area: 76.5, mass: 60.1}
-  "UB 406x178x67": {height: 409.4, flange_width: 178.8, web_thickness: 8.8, flange_thickness: 14.3, area: 85.5, mass: 67.1}
-  "UB 406x178x74": {height: 412.8, flange_width: 179.5, web_thickness: 9.5, flange_thickness: 16.0, area: 94.5, mass: 74.2}
-  "UB 457x152x52": {height: 449.8, flange_width: 152.4, web_thickness: 7.6, flange_thickness: 10.9, area: 66.6, mass: 52.3}
-  "UB 457x152x60": {height: 454.6, flange_width: 152.9, web_thickness: 8.1, flange_thickness: 13.3, area: 76.2, mass: 59.8}
-  "UB 457x152x67": {height: 458.0, flange_width: 153.8, web_thickness: 9.0, flange_thickness: 15.0, area: 85.6, mass: 67.2}
-  "UB 457x152x74": {height: 462.0, flange_width: 154.4, web_thickness: 9.6, flange_thickness: 17.0, area: 94.5, mass: 74.2}
-  "UB 457x152x82": {height: 465.8, flange_width: 155.3, web_thickness: 10.5, flange_thickness: 18.9, area: 104.5, mass: 82.1}
-  "UB 457x191x67": {height: 453.4, flange_width: 189.9, web_thickness: 8.5, flange_thickness: 12.7, area: 85.5, mass: 67.1}
-  "UB 457x191x74": {height: 457.0, flange_width: 190.4, web_thickness: 9.0, flange_thickness: 14.5, area: 94.6, mass: 74.3}
-  "UB 457x191x82": {height: 460.0, flange_width: 191.3, web_thickness: 9.9, flange_thickness: 16.0, area: 104.5, mass: 82.0}
-  "UB 457x191x89": {height: 463.4, flange_width: 191.9, web_thickness: 10.5, flange_thickness: 17.7, area: 113.8, mass: 89.3}
-  "UB 457x191x98": {height: 467.2, flange_width: 192.8, web_thickness: 11.4, flange_thickness: 19.6, area: 125.3, mass: 98.3}
-  "UB 533x210x82": {height: 528.3, flange_width: 208.8, web_thickness: 9.6, flange_thickness: 13.2, area: 104.7, mass: 82.2}
-  "UB 533x210x92": {height: 533.1, flange_width: 209.3, web_thickness: 10.1, flange_thickness: 15.6, area: 117.4, mass: 92.1}
-  "UB 533x210x101": {height: 536.7, flange_width: 210.0, web_thickness: 10.8, flange_thickness: 17.4, area: 128.7, mass: 101}
-  "UB 533x210x109": {height: 539.5, flange_width: 210.8, web_thickness: 11.6, flange_thickness: 18.8, area: 138.9, mass: 109}
-  "UB 533x210x122": {height: 544.5, flange_width: 211.9, web_thickness: 12.7, flange_thickness: 21.3, area: 155.4, mass: 122}
-  "UB 610x229x101": {height: 602.6, flange_width: 227.6, web_thickness: 10.5, flange_thickness: 14.8, area: 128.9, mass: 101}
-  "UB 610x229x113": {height: 607.6, flange_width: 228.2, web_thickness: 11.1, flange_thickness: 17.3, area: 143.9, mass: 113}
-  "UB 610x229x125": {height: 612.2, flange_width: 229.0, web_thickness: 11.9, flange_thickness: 19.6, area: 159.3, mass: 125}
-  "UB 610x229x140": {height: 617.2, flange_width: 230.2, web_thickness: 13.1, flange_thickness: 22.1, area: 178.2, mass: 140}
-  "UB 610x305x149": {height: 612.4, flange_width: 304.8, web_thickness: 11.8, flange_thickness: 19.7, area: 190.0, mass: 149}
-  "UB 610x305x179": {height: 620.2, flange_width: 307.1, web_thickness: 14.1, flange_thickness: 23.6, area: 228.1, mass: 179}
-  "UB 610x305x238": {height: 635.8, flange_width: 311.4, web_thickness: 18.4, flange_thickness: 31.4, area: 303.3, mass: 238}
-  "UB 686x254x125": {height: 677.9, flange_width: 253.0, web_thickness: 11.7, flange_thickness: 16.2, area: 159.5, mass: 125}
-  "UB 686x254x140": {height: 683.5, flange_width: 253.7, web_thickness: 12.4, flange_thickness: 19.0, area: 178.4, mass: 140}
-  "UB 686x254x152": {height: 687.5, flange_width: 254.5, web_thickness: 13.2, flange_thickness: 21.0, area: 194.1, mass: 152}
-  "UB 686x254x170": {height: 692.9, flange_width: 255.8, web_thickness: 14.5, flange_thickness: 23.7, area: 216.8, mass: 170}
-  "UB 762x267x134": {height: 750.0, flange_width: 264.4, web_thickness: 12.0, flange_thickness: 15.5, area: 170.6, mass: 134}
-  "UB 762x267x147": {height: 754.0, flange_width: 265.2, web_thickness: 12.8, flange_thickness: 17.5, area: 187.2, mass: 147}
-  "UB 762x267x173": {height: 762.2, flange_width: 266.7, web_thickness: 14.3, flange_thickness: 21.6, area: 220.4, mass: 173}
-  "UB 762x267x197": {height: 769.8, flange_width: 268.0, web_thickness: 15.6, flange_thickness: 25.4, area: 250.6, mass: 197}
-  "UB 838x292x176": {height: 834.9, flange_width: 291.7, web_thickness: 14.0, flange_thickness: 18.8, area: 224.0, mass: 176}
-  "UB 838x292x194": {height: 840.7, flange_width: 292.4, web_thickness: 14.7, flange_thickness: 21.7, area: 246.8, mass: 194}
-  "UB 838x292x226": {height: 850.9, flange_width: 293.8, web_thickness: 16.1, flange_thickness: 26.8, area: 288.6, mass: 226}
-  "UB 914x305x201": {height: 903.0, flange_width: 303.3, web_thickness: 15.1, flange_thickness: 20.2, area: 255.9, mass: 201}
-  "UB 914x305x224": {height: 910.4, flange_width: 304.1, web_thickness: 15.9, flange_thickness: 23.9, area: 285.6, mass: 224}
+  "UB 356x171x45": {height: 351.4, flange_width: 171.1, web_thickness: 7.0, flange_thickness: 9.7, root_radius: 12.7, area: 57.3, mass: 45.0}
+  "UB 356x171x51": {height: 355.0, flange_width: 171.5, web_thickness: 7.4, flange_thickness: 11.5, root_radius: 12.7, area: 64.9, mass: 51.0}
+  "UB 356x171x57": {height: 358.0, flange_width: 172.2, web_thickness: 8.1, flange_thickness: 13.0, root_radius: 12.7, area: 72.6, mass: 57.0}
+  "UB 356x171x67": {height: 363.4, flange_width: 173.2, web_thickness: 9.1, flange_thickness: 15.7, root_radius: 12.7, area: 85.5, mass: 67.1}
+  "UB 406x140x39": {height: 398.0, flange_width: 141.8, web_thickness: 6.4, flange_thickness: 8.6, root_radius: 12.7, area: 49.7, mass: 39.0}
+  "UB 406x140x46": {height: 403.2, flange_width: 142.2, web_thickness: 6.8, flange_thickness: 11.2, root_radius: 12.7, area: 58.6, mass: 46.0}
+  "UB 406x178x54": {height: 402.6, flange_width: 177.7, web_thickness: 7.7, flange_thickness: 10.9, root_radius: 12.7, area: 69.0, mass: 54.1}
+  "UB 406x178x60": {height: 406.4, flange_width: 177.9, web_thickness: 7.9, flange_thickness: 12.8, root_radius: 12.7, area: 76.5, mass: 60.1}
+  "UB 406x178x67": {height: 409.4, flange_width: 178.8, web_thickness: 8.8, flange_thickness: 14.3, root_radius: 12.7, area: 85.5, mass: 67.1}
+  "UB 406x178x74": {height: 412.8, flange_width: 179.5, web_thickness: 9.5, flange_thickness: 16.0, root_radius: 12.7, area: 94.5, mass: 74.2}
+  "UB 457x152x52": {height: 449.8, flange_width: 152.4, web_thickness: 7.6, flange_thickness: 10.9, root_radius: 12.7, area: 66.6, mass: 52.3}
+  "UB 457x152x60": {height: 454.6, flange_width: 152.9, web_thickness: 8.1, flange_thickness: 13.3, root_radius: 12.7, area: 76.2, mass: 59.8}
+  "UB 457x152x67": {height: 458.0, flange_width: 153.8, web_thickness: 9.0, flange_thickness: 15.0, root_radius: 12.7, area: 85.6, mass: 67.2}
+  "UB 457x152x74": {height: 462.0, flange_width: 154.4, web_thickness: 9.6, flange_thickness: 17.0, root_radius: 12.7, area: 94.5, mass: 74.2}
+  "UB 457x152x82": {height: 465.8, flange_width: 155.3, web_thickness: 10.5, flange_thickness: 18.9, root_radius: 12.7, area: 104.5, mass: 82.1}
+  "UB 457x191x67": {height: 453.4, flange_width: 189.9, web_thickness: 8.5, flange_thickness: 12.7, root_radius: 12.7, area: 85.5, mass: 67.1}
+  "UB 457x191x74": {height: 457.0, flange_width: 190.4, web_thickness: 9.0, flange_thickness: 14.5, root_radius: 12.7, area: 94.6, mass: 74.3}
+  "UB 457x191x82": {height: 460.0, flange_width: 191.3, web_thickness: 9.9, flange_thickness: 16.0, root_radius: 12.7, area: 104.5, mass: 82.0}
+  "UB 457x191x89": {height: 463.4, flange_width: 191.9, web_thickness: 10.5, flange_thickness: 17.7, root_radius: 12.7, area: 113.8, mass: 89.3}
+  "UB 457x191x98": {height: 467.2, flange_width: 192.8, web_thickness: 11.4, flange_thickness: 19.6, root_radius: 12.7, area: 125.3, mass: 98.3}
+  "UB 533x210x82": {height: 528.3, flange_width: 208.8, web_thickness: 9.6, flange_thickness: 13.2, root_radius: 12.7, area: 104.7, mass: 82.2}
+  "UB 533x210x92": {height: 533.1, flange_width: 209.3, web_thickness: 10.1, flange_thickness: 15.6, root_radius: 12.7, area: 117.4, mass: 92.1}
+  "UB 533x210x101": {height: 536.7, flange_width: 210.0, web_thickness: 10.8, flange_thickness: 17.4, root_radius: 12.7, area: 128.7, mass: 101}
+  "UB 533x210x109": {height: 539.5, flange_width: 210.8, web_thickness: 11.6, flange_thickness: 18.8, root_radius: 12.7, area: 138.9, mass: 109}
+  "UB 533x210x122": {height: 544.5, flange_width: 211.9, web_thickness: 12.7, flange_thickness: 21.3, root_radius: 12.7, area: 155.4, mass: 122}
+  "UB 610x229x101": {height: 602.6, flange_width: 227.6, web_thickness: 10.5, flange_thickness: 14.8, root_radius: 20.0, area: 128.9, mass: 101}
+  "UB 610x229x113": {height: 607.6, flange_width: 228.2, web_thickness: 11.1, flange_thickness: 17.3, root_radius: 20.0, area: 143.9, mass: 113}
+  "UB 610x229x125": {height: 612.2, flange_width: 229.0, web_thickness: 11.9, flange_thickness: 19.6, root_radius: 20.0, area: 159.3, mass: 125}
+  "UB 610x229x140": {height: 617.2, flange_width: 230.2, web_thickness: 13.1, flange_thickness: 22.1, root_radius: 20.0, area: 178.2, mass: 140}
+  "UB 610x305x149": {height: 612.4, flange_width: 304.8, web_thickness: 11.8, flange_thickness: 19.7, root_radius: 20.0, area: 190.0, mass: 149}
+  "UB 610x305x179": {height: 620.2, flange_width: 307.1, web_thickness: 14.1, flange_thickness: 23.6, root_radius: 20.0, area: 228.1, mass: 179}
+  "UB 610x305x238": {height: 635.8, flange_width: 311.4, web_thickness: 18.4, flange_thickness: 31.4, root_radius: 20.0, area: 303.3, mass: 238}
+  "UB 686x254x125": {height: 677.9, flange_width: 253.0, web_thickness: 11.7, flange_thickness: 16.2, root_radius: 20.0, area: 159.5, mass: 125}
+  "UB 686x254x140": {height: 683.5, flange_width: 253.7, web_thickness: 12.4, flange_thickness: 19.0, root_radius: 20.0, area: 178.4, mass: 140}
+  "UB 686x254x152": {height: 687.5, flange_width: 254.5, web_thickness: 13.2, flange_thickness: 21.0, root_radius: 20.0, area: 194.1, mass: 152}
+  "UB 686x254x170": {height: 692.9, flange_width: 255.8, web_thickness: 14.5, flange_thickness: 23.7, root_radius: 20.0, area: 216.8, mass: 170}
+  "UB 762x267x134": {height: 750.0, flange_width: 264.4, web_thickness: 12.0, flange_thickness: 15.5, root_radius: 20.0, area: 170.6, mass: 134}
+  "UB 762x267x147": {height: 754.0, flange_width: 265.2, web_thickness: 12.8, flange_thickness: 17.5, root_radius: 20.0, area: 187.2, mass: 147}
+  "UB 762x267x173": {height: 762.2, flange_width: 266.7, web_thickness: 14.3, flange_thickness: 21.6, root_radius: 20.0, area: 220.4, mass: 173}
+  "UB 762x267x197": {height: 769.8, flange_width: 268.0, web_thickness: 15.6, flange_thickness: 25.4, root_radius: 20.0, area: 250.6, mass: 197}
+  "UB 838x292x176": {height: 834.9, flange_width: 291.7, web_thickness: 14.0, flange_thickness: 18.8, root_radius: 20.0, area: 224.0, mass: 176}
+  "UB 838x292x194": {height: 840.7, flange_width: 292.4, web_thickness: 14.7, flange_thickness: 21.7, root_radius: 20.0, area: 246.8, mass: 194}
+  "UB 838x292x226": {height: 850.9, flange_width: 293.8, web_thickness: 16.1, flange_thickness: 26.8, root_radius: 20.0, area: 288.6, mass: 226}
+  "UB 914x305x201": {height: 903.0, flange_width: 303.3, web_thickness: 15.1, flange_thickness: 20.2, root_radius: 19.1, area: 255.9, mass: 201}
+  "UB 914x305x224": {height: 910.4, flange_width: 304.1, web_thickness: 15.9, flange_thickness: 23.9, root_radius: 19.1, area: 285.6, mass: 224}
   "UB 914x305x238": {height: 915.0, flange_width: 305.0, web_thickness: 16.5, flange_thickness: 25.9, area: 303.5, mass: 238}
-  "UB 914x305x253": {height: 918.4, flange_width: 305.5, web_thickness: 17.3, flange_thickness: 27.9, area: 322.8, mass: 253}
-  "UB 914x305x271": {height: 923.0, flange_width: 307.0, web_thickness: 18.4, flange_thickness: 30.0, area: 346.1, mass: 271}
-  "UB 914x305x289": {height: 926.6, flange_width: 307.7, web_thickness: 19.5, flange_thickness: 32.0, area: 368.3, mass: 289}
-  "UB 914x305x313": {height: 932.0, flange_width: 309.0, web_thickness: 21.1, flange_thickness: 34.5, area: 398.4, mass: 313}
-  "UB 914x305x345": {height: 943.0, flange_width: 308.0, web_thickness: 22.1, flange_thickness: 39.9, area: 439.7, mass: 345}
-  "UB 914x305x381": {height: 951.0, flange_width: 310.0, web_thickness: 24.4, flange_thickness: 43.9, area: 485.9, mass: 381}
+  "UB 914x305x253": {height: 918.4, flange_width: 305.5, web_thickness: 17.3, flange_thickness: 27.9, root_radius: 19.1, area: 322.8, mass: 253}
+  "UB 914x305x271": {height: 923.0, flange_width: 307.0, web_thickness: 18.4, flange_thickness: 30.0, root_radius: 19.1, area: 346.1, mass: 271}
+  "UB 914x305x289": {height: 926.6, flange_width: 307.7, web_thickness: 19.5, flange_thickness: 32.0, root_radius: 19.1, area: 368.3, mass: 289}
+  "UB 914x305x313": {height: 932.0, flange_width: 309.0, web_thickness: 21.1, flange_thickness: 34.5, root_radius: 19.1, area: 398.4, mass: 313}
+  "UB 914x305x345": {height: 943.0, flange_width: 308.0, web_thickness: 22.1, flange_thickness: 39.9, root_radius: 19.1, area: 439.7, mass: 345}
+  "UB 914x305x381": {height: 951.0, flange_width: 310.0, web_thickness: 24.4, flange_thickness: 43.9, root_radius: 20.0, area: 485.9, mass: 381}
   "UB 914x305x425": {height: 961.0, flange_width: 313.0, web_thickness: 26.9, flange_thickness: 49.0, area: 542.0, mass: 425}
   "UB 914x305x474": {height: 971.0, flange_width: 316.0, web_thickness: 30.0, flange_thickness: 54.1, area: 603.9, mass: 474}
   "UB 914x305x521": {height: 981.0, flange_width: 319.0, web_thickness: 33.0, flange_thickness: 58.9, area: 663.7, mass: 521}
   "UB 914x305x576": {height: 993.0, flange_width: 322.0, web_thickness: 36.1, flange_thickness: 65.0, area: 733.2, mass: 576}
-  "UB 914x419x343": {height: 911.8, flange_width: 418.5, web_thickness: 19.4, flange_thickness: 32.0, area: 437.3, mass: 343}
-  "UB 914x419x388": {height: 921.0, flange_width: 420.5, web_thickness: 21.4, flange_thickness: 36.6, area: 494.2, mass: 388}
-  "UB 1016x305x222": {height: 970.0, flange_width: 300.0, web_thickness: 16.0, flange_thickness: 21.1, area: 282.8, mass: 222}
-  "UB 1016x305x249": {height: 980.0, flange_width: 300.0, web_thickness: 16.5, flange_thickness: 26.0, area: 316.8, mass: 249}
-  "UB 1016x305x272": {height: 990.0, flange_width: 300.0, web_thickness: 16.5, flange_thickness: 31.0, area: 346.8, mass: 272}
-  "UB 1016x305x314": {height: 1000.0, flange_width: 300.0, web_thickness: 19.1, flange_thickness: 35.9, area: 400.4, mass: 314}
-  "UB 1016x305x350": {height: 1008.0, flange_width: 302.0, web_thickness: 21.1, flange_thickness: 40.0, area: 445.1, mass: 350}
-  "UB 1016x305x393": {height: 1016.0, flange_width: 303.0, web_thickness: 24.4, flange_thickness: 43.9, area: 500.2, mass: 393}
-  "UB 1016x305x415": {height: 1020.0, flange_width: 304.0, web_thickness: 26.0, flange_thickness: 46.0, area: 528.7, mass: 415}
+  "UB 914x419x343": {height: 911.8, flange_width: 418.5, web_thickness: 19.4, flange_thickness: 32.0, root_radius: 24.1, area: 437.3, mass: 343}
+  "UB 914x419x388": {height: 921.0, flange_width: 420.5, web_thickness: 21.4, flange_thickness: 36.6, root_radius: 24.1, area: 494.2, mass: 388}
+  "UB 1016x305x222": {height: 970.0, flange_width: 300.0, web_thickness: 16.0, flange_thickness: 21.1, root_radius: 30.0, area: 282.8, mass: 222}
+  "UB 1016x305x249": {height: 980.0, flange_width: 300.0, web_thickness: 16.5, flange_thickness: 26.0, root_radius: 30.0, area: 316.8, mass: 249}
+  "UB 1016x305x272": {height: 990.0, flange_width: 300.0, web_thickness: 16.5, flange_thickness: 31.0, root_radius: 30.0, area: 346.8, mass: 272}
+  "UB 1016x305x314": {height: 1000.0, flange_width: 300.0, web_thickness: 19.1, flange_thickness: 35.9, root_radius: 30.0, area: 400.4, mass: 314}
+  "UB 1016x305x350": {height: 1008.0, flange_width: 302.0, web_thickness: 21.1, flange_thickness: 40.0, root_radius: 30.0, area: 445.1, mass: 350}
+  "UB 1016x305x393": {height: 1016.0, flange_width: 303.0, web_thickness: 24.4, flange_thickness: 43.9, root_radius: 30.0, area: 500.2, mass: 393}
+  "UB 1016x305x415": {height: 1020.0, flange_width: 304.0, web_thickness: 26.0, flange_thickness: 46.0, root_radius: 30.0, area: 528.7, mass: 415}
   "UB 1016x305x438": {height: 1026.0, flange_width: 305.0, web_thickness: 26.9, flange_thickness: 49.0, area: 556.3, mass: 438}
-  "UB 1016x305x494": {height: 1036.0, flange_width: 309.0, web_thickness: 31.0, flange_thickness: 54.0, area: 629.1, mass: 494}
-  "UB 1016x305x584": {height: 1056.0, flange_width: 314.0, web_thickness: 36.0, flange_thickness: 64.0, area: 743.7, mass: 584}
+  "UB 1016x305x494": {height: 1036.0, flange_width: 309.0, web_thickness: 31.0, flange_thickness: 54.0, root_radius: 30.0, area: 629.1, mass: 494}
+  "UB 1016x305x584": {height: 1056.0, flange_width: 314.0, web_thickness: 36.0, flange_thickness: 64.0, root_radius: 30.0, area: 743.7, mass: 584}
