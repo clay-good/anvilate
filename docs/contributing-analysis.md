@@ -2257,6 +2257,43 @@ Four of this gate's own drafts were wrong, and every one failed toward passing:
   everything, and the kind-coverage floor read its expected set back out of the ladder it was
   checking — a census regenerating its own answer. The kinds are written out now.
 
+## A thread the table could not find, in the library's own example
+
+ISO 261 gives one coarse pitch per nominal diameter, and the designation rule is that *that*
+pitch may be omitted: `M4` and `M4x0.7` are one thread. The bundled table keyed only the
+short form, so the long form — which is what a drawing usually carries — raised
+`UnknownThreadSizeError` for a thread sitting in the table.
+
+`examples/standoff.spec.yaml` writes `thread: M4x0.7`. The library could not resolve its own
+shipped example, and nothing noticed, because `Standoff.thread` is a free string no check
+reads. Both of its neighbours say so in a comment — `PipeRun.designation` and
+`RollingBearing.designation` each record "no check reads it… the drawing asks for it" — and
+both of those *are* resolved by the geometry, which refuses a designation naming no bundled
+pipe or bearing. The standoff's thread is read by nothing at all, so it was the one place a
+bad designation could sit unchallenged, and a bad one was already sitting there.
+
+`MetricThreadTable.get` now tries the exact key first and then the coarse-pitch spelling, so:
+
+| asked | resolves to | why |
+| --- | --- | --- |
+| `M4`, `M4x0.7`, `M4x0.70` | `M4` | one thread, pitch stated or omitted |
+| `M12x1.5` | `M12x1.5` | an exact key wins; the fine entry is not shadowed |
+| `M12x1.75` | `M12` | M12's coarse pitch, written out |
+| `M4x0.75` | refused | no M4 at that pitch |
+
+No fine entry in the table restates a coarse pitch (M12's coarse 1.75 against fine 1.25 and
+1.5; M8's 1.25 against fine 1.0), so the two rules cannot collide.
+
+**The refusal needed its own correction.** My first wording told a caller asking for
+`M4x0.5` to "write M4 or M4x0.7", which reads as *your pitch is not a thread*. M4×0.5 is a
+real fine thread in ISO 261; this table just does not carry it. It now says what the table
+holds — "this table carries M4 at its ISO 261 coarse pitch 0.7 mm… and no other M4 pitch" —
+and claims nothing about the pitch asked for. A refusal is a claim like any other.
+
+Deliberately not changed: `M10X1.5` with a capital X is still refused. The anchor here is
+the pitch-omission rule, and a case-folding rule is a separate question with its own
+evidence; widening a lookup on a hunch is how a table starts accepting things nobody checked.
+
 ## Two refusals out of one door, and only one of them translated
 
 A product definition and a combination part each carry a whole DesignSpec. `parse_spec`
