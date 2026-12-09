@@ -33,8 +33,11 @@ from anvilate import analysis
 from anvilate.refusal import RefusalError
 from anvilate.units import Quantity
 from conftest import parsed_source
+from test_remedy_subject_leaks import _is_unreconciled, _phantom_subject_names
 
 _ANALYSIS = Path(__file__).parents[1] / "src/anvilate/analysis"
+
+
 _SI = {
     "[length]": "m",
     "[time]": "s",
@@ -307,6 +310,10 @@ def test_every_out_of_range_argument_meets_a_structured_refusal_or_a_number() ->
             continue
         tally["swept"] += 1
         parameters = set(inspect.signature(function).parameters)
+        # Note `parameters` comes from the SIGNATURE, not from the arguments the binder
+        # bound: a parameter with a default is absent from the call and present in the
+        # function, and reading the call instead reported eight functions as naming a
+        # keyword they do have.
         for argument, value in kwargs.items():
             for magnitude in (-1.0, 0.0, math.nan, math.inf):
                 moved = _moved(value, dimensions[name].get(argument), magnitude)
@@ -322,6 +329,19 @@ def test_every_out_of_range_argument_meets_a_structured_refusal_or_a_number() ->
                         failures.append(f"{label}: remedy names no parameter: {named}")
                     elif not math.isfinite(magnitude) and argument not in named:
                         failures.append(f"{label}: NaN refused without naming {argument}")
+                    # `named & parameters` is satisfied by one right name, so three right
+                    # ones hide a fourth the caller cannot pass. Every name in a list-style
+                    # subject has to belong to the signature that was CALLED.
+                    stray = _phantom_subject_names(refusal, parameters)
+                    # Keyed as `module.function`, like the ledger: `analysis.__all__` is a
+                    # flat namespace, and a bare function name there can collide.
+                    qualified = f"{function.__module__.rsplit('.', 1)[-1]}.{name}"
+                    if _is_unreconciled(qualified, stray):
+                        failures.append(
+                            f"{label}: remedy names {stray}, which {name} has no parameter "
+                            f"for; a caller cannot act on a keyword that is not there"
+                        )
+
                 except Exception as slip:  # noqa: BLE001 - the class is the thing under test
                     failures.append(f"{label}: {type(slip).__name__}: {str(slip)[:80]}")
                 else:

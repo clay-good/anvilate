@@ -2158,6 +2158,62 @@ restore by checksum. And zsh does not word-split an unquoted parameter, so a `-k
 passed as one argument became one nonexistent path and the run collected nothing; a run with
 no summary line now says so instead of printing an empty verdict.
 
+## A remedy naming a keyword the caller cannot pass
+
+`Remedy`'s three fields exist so a caller can act on a refusal "without parsing prose". The
+guard sweep already required that a subject name *some* parameter of the function — and one
+right name satisfies that while a second is wrong, so three correct names hide a fourth.
+
+Two gates already read these subjects statically — `test_remedy_subjects.py` outside
+`analysis/`, `test_refusal_remedies_analysis.py` inside it — and both ask whether a subject
+resolves *where it is written*. Neither can ask whether it resolves for the caller who
+received it, which is a different function.
+
+Over the wider population (every function `_uniformly_callable` can build a succeeding call
+for, each argument pushed negative and to zero, 4,374 refusals), exactly three subjects name
+something the called function has no parameter for, and all three are one shape: a refusal
+raised inside a helper and left to escape. `round_hole_punching_force(hole_diameter=…)`
+delegates to `shear_cutting_force(cut_length=…)`, so a bad thickness comes back naming
+`cut_length`; `window_pressure_focus_shift(differential=…)` delegates to the circular-plate
+deflection, whose argument is `pressure`; the aluminium local-buckling helper names
+`elastic_modulus`, which this caller supplies inside `properties`. A helper cannot know its
+caller's spelling. The three are recorded, downward-only, and a fourth fails the run.
+
+**Two premises of mine were wrong before they were right, and both failed quietly.**
+
+The first was backwards. "A subject should name every parameter its message blames" reported
+526 refusals across 218 functions — and the idiom it flagged is the right one:
+
+```python
+for subject, magnitude in (("velocity", v), ("characteristic_length", d)):
+    if magnitude <= 0:
+        raise _refusal(
+            "velocity and characteristic_length must be positive",
+            subject=subject,
+            source=_vortex_shedding_input_source(subject),
+        )
+```
+
+The message states the shared **rule**; the subject names the one input that **broke** it.
+That is the better design, and it is what a caller acting on the structured field needs. The
+property worth holding is the opposite one, and the library already keeps it: break exactly
+one argument and the subject names that argument, in 4,400 of 4,410 measured refusals. The
+ten exceptions are pair orderings (`hot must exceed cold`) and overflow levers, where there
+is no single violator to name.
+
+The second read the parameter list off the **bound arguments** instead of the signature. A
+parameter with a default is absent from the call and present in the function, so eight
+functions were reported as naming a keyword they do have. Three kinds of subject also look
+like a list of names and are not one, each now pinned by its own words: one carrying the
+offending value (`the lead_angle value -2.0`), one that is an unpunctuated noun phrase
+(`carbon mass fraction`), and one naming no parameter at all (`the bundled table and its
+edition`). A list is punctuated — that is what tells it from a phrase.
+
+And the new gate had the flaw this file described a day earlier. Every phantom the library
+currently has is reconciled, so the reporting branch never ran, and deleting it passed
+everything. The decision is now `_is_unreconciled`, pressed on from both sides by a label the
+library does not have.
+
 ## One reader, two branches, two vocabularies
 
 Reading the study document's variable list for the sweep above, the two branches do not
