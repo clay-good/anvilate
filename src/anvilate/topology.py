@@ -170,7 +170,11 @@ _DETERMINES_LOAD_DIVISION: dict[RedundancyMechanism, bool] = {
     RedundancyMechanism.ASSEMBLY_SEQUENCE: False,
     RedundancyMechanism.MACHINED_AT_ASSEMBLY: False,
 }
-if set(_DETERMINES_LOAD_DIVISION) != set(RedundancyMechanism):  # pragma: no cover
+# A total map checked at import: a mechanism missing from it fails this import rather than
+# a screening, so there is no run in which this branch is reached and the library works.
+if set(_DETERMINES_LOAD_DIVISION) != set(
+    RedundancyMechanism
+):  # pragma: no cover - import-time totality
     raise RuntimeError("a redundancy mechanism with no load-division ruling")
 
 

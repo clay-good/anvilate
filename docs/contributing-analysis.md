@@ -1924,6 +1924,34 @@ the transport and not at module scope. The claim was about import-time side effe
 detector was a spelling. It now holds every line mentioning `urllib` to being indented,
 which is the claim, and is indifferent to which function does the importing.
 
+## An excused line's reason, and the two that were measurements
+
+The suppression above was a lint; the same question asked of coverage found fifty-one
+`# pragma: no cover` lines, four of them bare. A bare directive is a check argued away with
+no argument at all, so every one now carries a reason on its own line -- two words is the
+floor, because *annotations only* is a whole argument for a `TYPE_CHECKING` block and one
+word is not an argument for anything.
+
+Two of the reasons were not about their own line but about a population, and those are the
+ones worth measuring rather than reading:
+
+- `packs/_guarded.py` walks a nested input model refusing negative and non-finite
+  quantities, and stops at depth 4 because *no input model nests this deep*. True today
+  with two levels of spare: the deepest registered element is a plate at 2, `outline` then
+  `holes`. Past the cut-off the walk returns and checks nothing, which is how this guard
+  has already failed once -- it tested `BaseModel` before `Quantity`, recursed into the
+  quantity and checked everything to no effect. A test now measures the registry's deepest
+  element against the cut-off read out of the function's own source.
+- `evidence.py` raises `AssertionError("unreachable")` after its component-provider loop.
+  It is unreachable, and not for the reason the line suggests: the fallback calls
+  `components.get(ref)`, and `components` is the FIRST provider, whose `has_component` is
+  the same dict lookup. A ref `get` would return was returned by the loop. The argument is
+  an ordering, so a test holds `providers[0]` to that database -- reorder or drop the
+  triple and a known component crashes where it used to resolve.
+
+Three mutations: a pragma stripped back to bare, the guard's cut-off lowered under the
+measured depth, and the first provider deleted.
+
 ## One reader, two branches, two vocabularies
 
 Reading the study document's variable list for the sweep above, the two branches do not

@@ -166,7 +166,10 @@ def psd_level(
         if f1 <= f <= f2:
             n = log(a2 / a1) / log(f2 / f1)
             return Quantity(magnitude=a1 * exp(n * log(f / f1)), unit="1/Hz")
-    raise AssertionError("unreachable: f lies inside [low, high]")  # pragma: no cover
+    # f was refused outside the breakpoints above, so some consecutive pair brackets it.
+    raise AssertionError(
+        "unreachable: f inside [low, high]"
+    )  # pragma: no cover - a pair brackets f
 
 
 def _miles(fn: float, quality: float, asd: float) -> float:

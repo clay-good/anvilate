@@ -152,7 +152,10 @@ def _component_source(
                 sources=_distinct_sources(record.citations()),
             )
     components.get(ref)  # no table matched → raise UnknownComponentError with near-misses
-    raise AssertionError("unreachable")  # pragma: no cover
+    # `has_component` and `get` are the same dict lookup, so a ref the line above could
+    # return was returned by the loop already. The argument is the ORDERING, not this line,
+    # and a test holds providers[0] to this same database so it cannot be reordered away.
+    raise AssertionError("unreachable")  # pragma: no cover - `components` is providers[0]
 
 
 def _named_sections(params: Mapping[str, Any]) -> list[str]:

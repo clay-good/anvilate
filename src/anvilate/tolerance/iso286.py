@@ -260,7 +260,10 @@ def _fundamental_dev(key: str, letter: str, nominal_mm: float) -> float:
     for row in _deviation_table()["ranges"]:
         if nominal_mm <= float(row["up_to_mm"]):
             return float(row[key][letter]) / 1000.0
-    raise AssertionError("nominal beyond deviation table")  # pragma: no cover
+    # The caller refuses a nominal past the table's last range, so a row always matches.
+    raise AssertionError(
+        "nominal beyond deviation table"
+    )  # pragma: no cover - a row always matches
 
 
 def _delta_correction(letter: str, grade: int, nominal: Quantity) -> float:
