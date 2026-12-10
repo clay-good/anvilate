@@ -43,7 +43,11 @@ class Capability(StatableModel):
 CAPABILITIES: tuple[Capability, ...] = (
     Capability(name="geometry kernel", extra="geometry", module="build123d",
                purpose="building solids, viewport images, STEP, 3MF and reading STEP"),
-    Capability(name="DXF writer", extra="export", module="ezdxf",
+    # Named for both directions, because it serves both: the `purpose` beside it has always
+    # said "writing and reading", and `install_remedy` renders the NAME. So `anvilate read`
+    # on a DXF without the extra told the reader that a WRITER was missing -- true of half
+    # the capability, and the wrong half for what they were doing.
+    Capability(name="DXF reader and writer", extra="export", module="ezdxf",
                purpose="writing and reading DXF drawings"),
     Capability(name="IFC writer", extra="ifc", module="ifcopenshell",
                purpose="exporting structural parts as IFC"),

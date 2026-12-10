@@ -3162,7 +3162,7 @@ def test_doctor_reports_every_required_runtime_area_and_a_fix_for_each_failure()
         "MCP server",
         "viewport prerequisites",
         "database integrity",
-        "DXF writer",
+        "DXF reader and writer",
         "IFC writer",
         "PDF reader",
     }
@@ -5821,7 +5821,7 @@ def test_doctor_reports_a_missing_optional_capability_and_still_passes(monkeypat
     assert kernel["remedy"].rstrip(".").lower() == install_remedy("geometry").lower()
     assert by_name["IFC writer"]["status"] == "optional"
     assert "anvilate[ifc]" in by_name["IFC writer"]["remedy"]
-    assert by_name["DXF writer"]["status"] == "pass"
+    assert by_name["DXF reader and writer"]["status"] == "pass"
 
 
 def test_check_reads_the_item_class_the_spec_declares(tmp_path):

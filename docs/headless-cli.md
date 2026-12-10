@@ -347,7 +347,7 @@ result shape is published at
 
 `anvilate doctor` checks the five runtime areas the onboarding contract names: FEA solver,
 geometry kernel, MCP server, viewport prerequisites, and bundled database
-integrity, then the optional DXF writer, IFC writer and PDF reader. Each gets its own line,
+integrity, then the optional DXF reader and writer, IFC writer and PDF reader. Each gets its own line,
 and every failure carries a concrete next action. An optional extra that is not installed
 reads `optional`, with the one command that installs it on this platform and through the
 channel this copy came from (`pip`, `pipx` or `uv tool`); it does not fail the report, and

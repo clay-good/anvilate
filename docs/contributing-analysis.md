@@ -2257,6 +2257,31 @@ Four of this gate's own drafts were wrong, and every one failed toward passing:
   everything, and the kind-coverage floor read its expected set back out of the ladder it was
   checking — a census regenerating its own answer. The kinds are written out now.
 
+## A capability named after half of what it does
+
+The record said both things at once:
+
+```python
+Capability(name="DXF writer", extra="export", module="ezdxf",
+           purpose="writing and reading DXF drawings")
+```
+
+`install_remedy` renders the **name**, so `anvilate read` on a DXF without the extra said
+"DXF writer is an optional capability, not installed" to someone who was reading. Half true,
+and the wrong half for what they were doing -- a reader could fairly conclude the message was
+about some other feature and that reading ought to work. The `purpose` field has said
+"writing and reading" since it was written, but only `anvilate doctor` renders that one.
+
+Fixed by naming it for both. The gate is a rule over all four records: a capability whose own
+name claims one direction must not have the other in its purpose. One of the four was wrong;
+`geometry kernel` claims no direction, and `IFC writer` and `PDF reader` each do only what
+they say.
+
+The meta-test matters more than usual here, because the rule has two ways to pass without
+meaning anything: a name claiming no direction, and a name claiming both. It checks the
+known-bad record, a one-way record, and a neutral one. A third test pins the premise the rule
+rests on -- that it is `name` and not `purpose` that reaches a refusal.
+
 ## One file, one missing kernel, two exit codes
 
 With the geometry kernel absent and one sound STEP file:
