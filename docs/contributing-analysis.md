@@ -3457,6 +3457,38 @@ between the search and the neighborhood check, which is what makes it mean "the 
 ended the *search*" -- the check is not budgeted, because a best design nobody checked
 would be reported *not locally confirmed*, a claim about the design rather than the clock.
 
+## A correct function with nothing defending it
+
+The two fixes above came from asking where a character class stands in for identity. The
+same sweep reached the PDF writer, and there the code was **already right** -- which is
+worth saying, because the interesting part is what was missing anyway.
+
+`calculation-reports.md` promises that no character is lost: one this package has never
+written draws as an empty box and still reads back as itself through a ToUnicode map. That
+is what makes a part named in another script identifiable in a report at all -- the page is
+boxes, and the text layer is the only place the name survives. Measured, the promise holds:
+Japanese, Cyrillic, a character above U+FFFF, a combining pair, and 300 distinct CJK
+characters spanning two 256-glyph Type 3 fonts all read back verbatim through pdfminer.
+
+Then the gate was attacked rather than trusted. `_utf16be` is
+
+    cleaned.encode("utf-16-be").hex().upper()
+
+and the spelling most people would write instead is `f"{ord(char):04X}"` -- shorter, looks
+right, and wrong above U+FFFF, where a CMap counts in pairs and U+1F600 is `D83D DE00` and
+not `1F600`. **That substitution passed every other test in the PDF file.** The repo already
+gates surrogate pairs on the JSON wire and gates the lone-surrogate half of this very
+function's docstring; the astral half had nothing.
+
+Two tests, no production change: one pins the pair for `U+1F600` and `U+20000` at both the
+function and the text layer, one pins the readback for a name in another script and for 300
+distinct characters, which also holds the font paging. The paging mutation
+(`extras[:256]`) was caught before and now fails two tests instead of one.
+
+The lesson is the ordering. "Is the code right?" and "would I find out if it stopped being
+right?" are different questions, and a clean answer to the first is the easiest way to
+forget to ask the second.
+
 ## The same erasure, one module over
 
 `safe_stem` was not the only place a character class stood in for identity.

@@ -357,7 +357,10 @@ screen reader all get `σ`, not a glyph number. A character this package has nev
 written is printed as an empty box, and it still reads back as itself.
 `tests/test_report_pdf.py` reads every PDF back with pdfminer, an independent parser. It
 requires every character in the package's own strings to have a real glyph, and it holds
-each print rule above.
+each print rule above. It also holds the readback for text the package has never written --
+a part name in another script, a character above U+FFFF as its surrogate pair, and enough
+distinct characters to need a second Type 3 font -- because that text layer is where such a
+name's identity survives when the page itself is boxes.
 
 **For typeset math, print the HTML.** The HTML report typesets formulas in MathML. A
 browser's print dialog turns that into a PDF with the math set properly. That PDF is not

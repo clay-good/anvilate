@@ -212,6 +212,62 @@ def test_more_extra_characters_than_one_type3_font_holds_all_read_back():
     assert sum(char in extracted for char in characters) == 600
 
 
+def test_an_astral_character_reads_back_as_itself_and_not_as_its_low_half():
+    """The other half of `_utf16be`'s promise, and the half nothing defended.
+
+    A ToUnicode CMap is UTF-16BE, so a character above U+FFFF is TWO code units -- U+1F600
+    is `D83D DE00`. `cleaned.encode("utf-16-be").hex()` gets that right. The spelling most
+    people would write, `f"{ord(char):04X}"`, looks right, is shorter, and silently emits
+    `1F600`: five hex digits where the CMap counts in pairs, so every astral character in
+    the text layer reads back as some other character entirely.
+
+    Measured 2026-12-10: that substitution passes every other test in this file. The lone
+    surrogate below pins one half of the docstring; this pins the other.
+    """
+    from anvilate.report._pdf import _utf16be
+
+    assert _utf16be("\U0001f600") == "D83DDE00"
+    assert _utf16be("A") == "0041"
+
+    pdf = render(
+        [Block(("emoji \U0001f600 here", "ext-B \U00020000 here"))],
+        title="t",
+        identity=None,
+        dated=None,
+        producer="t",
+    )
+    extracted = extract_text(io.BytesIO(pdf))
+    assert "\U0001f600" in extracted, "an astral character came back as something else"
+    assert "\U00020000" in extracted
+
+
+def test_a_name_in_another_script_reads_back_though_it_draws_as_boxes():
+    """The glyph census covers the package's own strings. A part name is not one of those.
+
+    `calculation-reports.md` promises "no character is lost": a character this package has
+    never written draws as an empty box and still reads back as itself. For a part named in
+    Japanese every character is one of those, so the page is boxes and the text layer is
+    the only place the part's identity survives -- which is what makes two such parts
+    distinguishable in a report at all.
+
+    Three hundred distinct characters also crosses the 256-glyph Type 3 font boundary, so
+    this holds the paging as well as the mapping.
+    """
+    name = "\u57fa\u6ff1\u30d6\u30e9\u30b1\u30c3\u30c8"
+    for char in name:
+        assert not _glyphs.drawing(char)[1], "this test is pointless if these now draw"
+
+    pdf = render([Block((f"Part: {name}",))], title="t", identity=None, dated=None, producer="t")
+    assert name in extract_text(io.BytesIO(pdf))
+
+    many = "".join(chr(0x4E00 + index) for index in range(300))
+    spread = extract_text(
+        io.BytesIO(render([Block((many,))], title="t", identity=None, dated=None, producer="t"))
+    )
+    missing = [f"U+{ord(char):04X}" for char in many if char not in spread]
+    assert not missing, missing
+
+
 def test_a_lone_surrogate_from_a_reloaded_record_prints_as_the_replacement_character():
     """JSON can carry `"\\ud800"`, which no UTF-16 encoder accepts. It used to raise."""
     from anvilate.report import CalculationReport
