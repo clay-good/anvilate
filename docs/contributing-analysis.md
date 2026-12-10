@@ -2257,6 +2257,44 @@ Four of this gate's own drafts were wrong, and every one failed toward passing:
   everything, and the kind-coverage floor read its expected set back out of the ladder it was
   checking — a census regenerating its own answer. The kinds are written out now.
 
+## A page whose arithmetic was consistent and whose every number was wrong
+
+`docs/failure-mode-coverage.md` said:
+
+> Six of the 29 element classes this build screens reach a catalogued mode. The other 23 are
+> listed in `docs/api/uncatalogued-elements.txt`
+
+Twelve of 53 reach one, and 41 are listed. **All three numbers were stale**, and the reason
+nobody caught it is the reason it is worth writing down: 6 + 23 = 29, so the sentence was
+internally consistent the whole time. A reader checking it against itself would have found
+nothing wrong. The ledger beside it is held to the registry both ways by a ratchet, and the
+ratchet's own comment records the list rising 23 -> 38 -> 42 while the prose kept saying 23.
+
+Found by mutation, which is the only instrument that answers "is this gated?". Every number
+in the docs that looked like a count of something countable, changed one at a time, with the
+tests that read that page:
+
+| claim | page | gated? |
+| --- | --- | --- |
+| `Six ... 29 ... 23` | failure-mode-coverage | **no** — and all three wrong |
+| `these 192 rows` | eurocode-steel | **no** — correct today |
+| `32 rows from the Orange Book` | eurocode-steel | **no** — correct today |
+| `132 checks` | discipline-modules | yes |
+| `32 multi-lever cards across 13 element types` | repair-feedback | yes |
+| `108 rows over 18 nominal sizes` | process-piping | yes |
+
+Most candidates the regex offered were not counts at all: `ISO 286`, `Chapter 12 tables`, a
+`part-in-10^12` guard, `15978` as a module code. The ones that survived reading are above.
+
+Three numbers corrected, and three gates added where there were none — the two angle counts
+as well, which are right today. That is the point: so was the coverage page once.
+
+The coverage gate checks the three counts against the registry, the catalogue and the ledger
+separately, and then checks the page's own arithmetic as well, with a comment saying that the
+arithmetic is the weaker claim and cannot replace the other three. The angle gate reads the
+unequal count as a split by publisher, the way the page states it, so a row moving between
+the Orange Book and British Steel cannot hide in an unchanged total.
+
 ## Five lenses on the newest screens, and why four of them were weak
 
 Nine screens were added in the last thirty days, so they have had the least adversarial

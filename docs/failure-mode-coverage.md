@@ -66,7 +66,7 @@ declares the mode it addresses:
 
 A screened shaft, gear mesh, bearing or spring therefore reports its mode as addressed.
 
-Six of the 29 element classes this build screens reach a catalogued mode. The other 23 are
+Twelve of the 53 element classes this build screens reach a catalogued mode. The other 41 are
 listed in `docs/api/uncatalogued-elements.txt`, and a test holds that list to the element
 registry both ways and caps its length. It may only shrink: the fix for a line there is a
 cited mode.

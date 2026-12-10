@@ -3854,6 +3854,42 @@ def unequal_angles():
     return default_en_unequal_angle_table()
 
 
+def test_the_eurocode_page_counts_the_angle_rows_it_describes(equal_angles, unequal_angles) -> None:
+    """Both angle counts the page states, against the tables.
+
+    Neither was held by anything: mutating each left the suite green. They were right when
+    this was written, which is the only reason this lands as a gate rather than a fix -- the
+    page that said "Six of the 29 element classes" was right once too, and all three of its
+    numbers were stale by the time anyone looked.
+
+    The unequal count is stated as a split by publisher, so it is checked that way: the
+    three British Steel sizes are the ones the page names, and a row moving between the two
+    publishers would leave the total untouched.
+    """
+    import re
+
+    page = (Path(__file__).resolve().parents[1] / "docs" / "eurocode-steel.md").read_text(
+        encoding="utf-8"
+    )
+
+    equal_claim = re.search(r"against\s+these (\d+) rows", page, re.S)
+    assert equal_claim is not None, "the page no longer states the equal-angle row count"
+    assert int(equal_claim.group(1)) == len(list(equal_angles.designations()))
+
+    split_claim = re.search(r"(\d+) rows from the Orange Book, and three sizes", page)
+    assert split_claim is not None, "the page no longer states the unequal-angle split"
+    publishers: dict[str, int] = {}
+    for designation in unequal_angles.designations():
+        citation = unequal_angles.get(designation).citations()["minor_principal_second_moment"]
+        key = "orange" if "Orange Book" in citation.source else "british"
+        publishers[key] = publishers.get(key, 0) + 1
+    assert publishers["orange"] == int(split_claim.group(1))
+    assert publishers["british"] == 3, (
+        f"the page names three British Steel sizes; the table cites {publishers['british']}"
+    )
+    assert sum(publishers.values()) == len(list(unequal_angles.designations()))
+
+
 #: The three sizes the file's own publisher does not tabulate, read from the producer that
 #: rolls them and citing it in their own rows.
 _UA_SECOND_PUBLISHER = ("L 200x150x12", "L 200x150x15", "L 200x150x18")

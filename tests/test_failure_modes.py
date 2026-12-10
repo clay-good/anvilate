@@ -530,6 +530,67 @@ def _uncatalogued() -> list[str]:
     ]
 
 
+_WORDS = {
+    "Six": 6,
+    "Seven": 7,
+    "Eight": 8,
+    "Nine": 9,
+    "Ten": 10,
+    "Eleven": 11,
+    "Twelve": 12,
+    "Thirteen": 13,
+    "Fourteen": 14,
+    "Fifteen": 15,
+    "Sixteen": 16,
+    "Seventeen": 17,
+    "Eighteen": 18,
+    "Nineteen": 19,
+    "Twenty": 20,
+}
+
+
+def test_the_coverage_page_counts_what_the_registry_and_the_ledger_hold() -> None:
+    """The page's three numbers, against the library rather than against each other.
+
+    They were "Six of the 29 element classes ... The other 23" while the library held twelve
+    of fifty-three with forty-one recorded: every one of the three stale, and the page's own
+    arithmetic consistent throughout, because 6 + 23 = 29. A reader cannot tell the
+    difference, and nothing here could -- mutating each number left the suite green, which
+    is why they drifted. The ratchet below holds the LEDGER to the registry; this holds the
+    PROSE to both.
+    """
+    import re
+
+    from anvilate.screening import element_registry
+
+    page = (Path(__file__).resolve().parents[1] / "docs" / "failure-mode-coverage.md").read_text(
+        encoding="utf-8"
+    )
+    claim = re.search(
+        r"(\w+) of the (\d+) element classes this build screens reach a catalogued mode\. "
+        r"The other (\d+) are",
+        page,
+    )
+    assert claim is not None, "the coverage page no longer states the three counts"
+
+    elements = sorted(element_registry())
+    reached = sorted(e for e in elements if DEFAULT_CATALOG.applicable({"element": e}))
+    recorded = _uncatalogued()
+
+    assert _WORDS[claim.group(1)] == len(reached), (
+        f"the page says {claim.group(1)} element classes reach a mode; {len(reached)} do"
+    )
+    assert int(claim.group(2)) == len(elements), (
+        f"the page says {claim.group(2)} element classes ship; the registry holds {len(elements)}"
+    )
+    assert int(claim.group(3)) == len(recorded), (
+        f"the page says {claim.group(3)} are recorded as debt; the ledger lists {len(recorded)}"
+    )
+    # And the page's own arithmetic, which stayed self-consistent while all three were wrong:
+    # it is a weaker claim than the three above and cannot replace them.
+    assert len(reached) + len(recorded) == len(elements)
+
+
 def test_every_shipped_element_reaches_a_mode_or_is_recorded_as_debt() -> None:
     """Task 4.3: a floor per element class, as a ratchet that only shrinks.
 
