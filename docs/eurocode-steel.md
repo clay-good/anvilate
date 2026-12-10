@@ -488,7 +488,11 @@ could.
 Two publishers: 32 rows from the Orange Book, and three sizes (`L 200x150x12`, `15`, `18`)
 that only British Steel rolls, each citing it in its own row. Over the three sizes both
 tabulate, **all 45 compared cells agree within 0.6%** — so unlike the equal angles, neither
-table is correcting the other here.
+table is correcting the other here. That comparison is a record of the extraction, not a
+claim a test can re-check: one value is bundled per cell, the British Steel one for these
+three sizes, so the Orange Book figures it was compared against are not in the repository.
+The band on the sharp model above is checked against all 192 rows, because both sides of
+that one are here.
 
 What is deliberately absent is every radius of gyration. 47 of the Orange Book's 128 `i`
 cells differ from `√(I/A)` — on that row's own `I` and `A`, which the four identities

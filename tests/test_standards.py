@@ -3854,6 +3854,70 @@ def unequal_angles():
     return default_en_unequal_angle_table()
 
 
+def test_the_sharp_angle_model_reads_high_within_the_band_the_page_states(
+    equal_angles,
+) -> None:
+    """ "0.5% to 4.7% high -- high on every one of them", over all 192 rows.
+
+    The page's reason for bundling the table rather than deriving it, and the strongest
+    quantitative claim on it. Nothing held it: only one row, `L 90x90x9`, was asserted, and
+    only for the DIRECTION. The band and the universal were prose.
+
+    Three assertions, because the interval and the universal are different claims and a wide
+    interval can be true without saying anything:
+
+    * every row reads high, which is what makes the sharp model unsafe here rather than
+      merely imprecise -- a second moment read high is capacity a bending check would spend;
+    * the stated band contains the measured one, 0.5337% to 4.6994%;
+    * the stated band is not loose by more than half a point at either end, so the page
+      cannot be made right by widening it.
+    """
+    import re
+
+    from anvilate.analysis.section import CrossSection
+    from anvilate.standards import resolve_profile
+
+    page = (Path(__file__).resolve().parents[1] / "docs" / "eurocode-steel.md").read_text(
+        encoding="utf-8"
+    )
+    band = re.search(r"it reads the geometric second moment \*\*([\d.]+)% to ([\d.]+)% high", page)
+    assert band is not None, "the page no longer states the sharp model's error band"
+    stated_low, stated_high = float(band.group(1)), float(band.group(2))
+
+    errors = {}
+    for designation in equal_angles.designations():
+        profile = resolve_profile(designation)
+        published = profile.section().second_moment.to("cm**4").magnitude
+        sharp = CrossSection.angle(
+            depth=profile.depth.quantity,
+            width=profile.width.quantity,
+            thickness=profile.thickness.quantity,
+        )
+        errors[designation] = (
+            (sharp.second_moment.to("cm**4").magnitude - published) / published * 100.0
+        )
+
+    assert len(errors) == 192
+    low_side = sorted(d for d, e in errors.items() if e <= 0.0)
+    assert not low_side, f"the page says high on every one; these are not: {low_side[:5]}"
+
+    measured_low, measured_high = min(errors.values()), max(errors.values())
+    assert stated_low <= measured_low, (
+        f"the page's floor {stated_low}% is above the smallest error {measured_low:.4f}%"
+    )
+    assert measured_high <= stated_high, (
+        f"the page's ceiling {stated_high}% is below the largest error {measured_high:.4f}%"
+    )
+    # A tenth of a point at each end: the page states the measured band to one decimal, so
+    # that is the whole slack there is. The first draft of this allowed half a point, which
+    # let a floor of 0.1% through against a measured 0.53% -- a claim an order of magnitude
+    # weaker than the one the page makes, and still "true".
+    assert measured_low - stated_low <= 0.1 and stated_high - measured_high <= 0.1, (
+        f"the stated band {stated_low}-{stated_high}% is loose around the measured "
+        f"{measured_low:.4f}-{measured_high:.4f}%, so it would hold for a weaker model"
+    )
+
+
 def test_the_eurocode_page_counts_the_angle_rows_it_describes(equal_angles, unequal_angles) -> None:
     """Both angle counts the page states, against the tables.
 
