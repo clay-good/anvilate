@@ -3638,6 +3638,7 @@ _PAGES_WHOSE_NUMBERS_ARE_EXTERNAL = frozenset(
         "research/2026-12-10-mesher-licences.md",  # PyPI licence metadata
         "research/2026-12-10-open-task-census.md",  # task counts, read on the date
         "research/2026-12-10-compile-spec-removal.md",  # MCP problem counts, measured
+        "research/2026-12-10-issue-14-dfm-modules.md",  # surface and schema counts
     }
 )
 

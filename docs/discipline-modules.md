@@ -203,6 +203,21 @@ a list of plain JSON entries: `name`, `status` (`pass`, `fail`, `not_evaluated`,
 | Every result is marked | Each entry carries `origin`: the module, its version, its path and the SHA-256 of the source that ran. `check` prints it under the verdict and counts it; the part sheet and report print it; the evidence bundle embeds it. A module edited after it was enabled is not run. |
 | It is never validation | A card that passes on a third-party entry exports only watermarked, the way a failing one does. Its word is evidence for a reader to weigh. |
 
+### What a module is given, and what it cannot see
+
+A screen receives the document's `element_params` as plain JSON and nothing else: the
+declared quantities for that element, each a `{magnitude, unit}` pair, plus
+`required_safety_factor`. `examples/third_party_module/hanger_rod.py` reads `diameter`,
+`pitch`, `load` and `yield_strength` and has no other input.
+
+It is not given the part's geometry, a STEP file, a path to one, or the rest of the Design
+Spec, and the confinement above means it could not read a file it was handed anyway: file
+access outside its own directory, the Python installation and a scratch directory is
+refused. So a check whose evidence is the solid -- a wall thickness, a draft angle, a tool
+reach, a feature interaction -- cannot be written as a discipline module today, whatever
+its subject. The crossing a geometry-reading checker needs is a different one from
+`--module`, and this library does not publish it yet.
+
 **Confinement is not trust.** The audit hook stops a module's mistakes and ordinary
 misbehaviour. A compiled extension can get around it. Enable only modules whose source you
 have read, which is what the SHA-256 in the mark lets a reviewer check.
