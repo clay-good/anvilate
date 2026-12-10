@@ -97,7 +97,9 @@ def test_the_gate_has_something_to_hold():
     copies = _copies()
     assert len(overrides) >= 13, f"overrides block shrank to {len(overrides)} entries"
     assert len(copies) >= 300, f"lockfile lists only {len(copies)} packages"
-    nested = [path for paths in copies.values() for path, _ in paths if path.count("node_modules/") > 1]
+    nested = [
+        path for paths in copies.values() for path, _ in paths if path.count("node_modules/") > 1
+    ]
     assert nested, "no nested copy in the lockfile: the nested half of this gate is untested"
 
 
@@ -130,4 +132,6 @@ def test_every_copy_of_an_overridden_package_satisfies_its_pin():
             below = core < floor or (core == floor and _is_prerelease(version))
             if below or core[0] != floor[0]:
                 violations.append(f"{path} is {version}, override wants {spec}")
-    assert not violations, "lockfile copies that escape their override:\n  " + "\n  ".join(violations)
+    assert not violations, "lockfile copies that escape their override:\n  " + "\n  ".join(
+        violations
+    )
