@@ -4048,6 +4048,64 @@ def test_every_unequal_angle_satisfies_its_own_identities(unequal_angles) -> Non
     assert least_strong < _ANGLE_IDENTITY_BAND / 10
 
 
+def test_the_page_states_the_two_sensitivities_the_test_above_measures(
+    unequal_angles,
+) -> None:
+    """The page's "at least 2.5%" and "as little as 0.014%", against the same computation.
+
+    The sensitivities themselves are already pinned above, from below and above, and that
+    gate was already attacked once -- its comment records a one-sided ">" surviving being
+    replaced by "> 0". What nothing held was the PAGE's restatement of them, which is a
+    separate claim: the numbers in the test and the numbers a reader sees could drift apart.
+
+    Worth a comment on what is measured, because it is easy to compute the wrong thing here.
+    This is the identity RESIDUAL -- the rotation at a wrong alpha against the PUBLISHED
+    value -- not how far the rotation moves from its own true-alpha value. Those differ,
+    because the published figure is rounded and the two errors partly cancel: the movement
+    on the blind row is 0.21%, fifteen times the residual, and reading the page against the
+    movement makes its 0.014% look wrong by an order of magnitude.
+    """
+    import re
+
+    page = (Path(__file__).resolve().parents[1] / "docs" / "eurocode-steel.md").read_text(
+        encoding="utf-8"
+    )
+    claim = re.search(
+        r"moves the\s+\*\*weak-axis\*\* rotation by at least ([\d.]+)% on every row, and the "
+        r"strong-axis one by as little\s+as ([\d.]+)%",
+        page,
+    )
+    assert claim is not None, "the page no longer states the two rotation sensitivities"
+    stated_weak, stated_strong = float(claim.group(1)), float(claim.group(2))
+
+    least_weak, least_strong = 1.0, 1.0
+    for designation in unequal_angles.designations():
+        angle = unequal_angles.get(designation)
+        strong = angle.second_moment_strong.quantity.to("cm^4").magnitude
+        weak = angle.second_moment_weak.quantity.to("cm^4").magnitude
+        major = angle.major_principal_second_moment.quantity.to("cm^4").magnitude
+        minor = angle.minor_principal_second_moment.quantity.to("cm^4").magnitude
+        alpha = math.atan(angle.principal_axis_tangent * 1.05)
+        cos, sin = math.cos(alpha), math.sin(alpha)
+        least_weak = min(least_weak, abs((major * sin**2 + minor * cos**2) / weak - 1))
+        least_strong = min(least_strong, abs((major * cos**2 + minor * sin**2) / strong - 1))
+
+    # "at least X% on every row": a floor, so the measured least may not fall below it, and
+    # the page may not understate it by so much that a weaker model would satisfy it too.
+    assert least_weak * 100 >= stated_weak, (
+        f"the page claims at least {stated_weak}% on every row; one row moves "
+        f"{least_weak * 100:.4f}%"
+    )
+    assert least_weak * 100 - stated_weak <= 0.1, (
+        f"the page's {stated_weak}% is loose against the measured {least_weak * 100:.4f}%"
+    )
+    # "as little as Y%": the blind row, stated to two significant figures.
+    assert round(least_strong * 100, 3) == pytest.approx(stated_strong, abs=0.0005), (
+        f"the page says the strong axis moves as little as {stated_strong}%; the least is "
+        f"{least_strong * 100:.4f}%"
+    )
+
+
 def test_the_unequal_sizes_one_publisher_omits_name_the_other(unequal_angles) -> None:
     """Three rolled sizes are absent from the file's own publisher and present in another's
     datasheet, so those three rows carry that publisher's citation and the rest carry the

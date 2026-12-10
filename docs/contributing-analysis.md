@@ -2257,6 +2257,41 @@ Four of this gate's own drafts were wrong, and every one failed toward passing:
   everything, and the kind-coverage floor read its expected set back out of the ladder it was
   checking — a census regenerating its own answer. The kinds are written out now.
 
+## The claim I nearly reported as wrong by an order of magnitude
+
+Continuing the sweep from counts to quantitative claims, one on `docs/eurocode-steel.md`
+looked wrong:
+
+> A `tan(α)` 5% out moves the **weak-axis** rotation by at least 2.5% on every row, and the
+> strong-axis one by as little as 0.014%
+
+I rotated the published principal moments through α and through 1.05·α and measured how far
+the result moved. The weak axis came out at 2.95%, comfortably over the claimed 2.5%. The
+strong axis came out at **0.21%, fifteen times the claimed 0.014%** — and the page's own
+explanation, that `I_y` "sits at a stationary point of the rotation" near α ≈ 8°, is not
+true of `I_y = I_u cos²α + I_v sin²α`, whose derivative is `(I_v − I_u)·sin(2α)` and is zero
+only at 0° and 90°. Two independent reasons to think the page was wrong.
+
+It is not. **I measured the wrong thing.** The page is about the identity that holds each
+published row to itself, and what it states is that identity's RESIDUAL: the rotation at a
+wrong α against the row's **published** `I_y`, not against the rotation at the true α. Those
+differ, because the published figure is rounded and the two errors partly cancel. Under the
+right model: 2.5242% and 0.0136%, which is "at least 2.5%" and "as little as 0.014%" to the
+digits the page prints.
+
+What saved it was reading the repo's own implementation of the identity rather than trusting
+my formula. The existing test does exactly this computation, with two-sided bounds, and its
+comment records that it had already been attacked — a one-sided `>` there survived being
+replaced by `> 0`. So the claim was well held; what nothing held was the page's restatement
+of it, the numbers in the test and the numbers a reader sees being free to drift apart. That
+link is the only thing added, with a comment on which of the two quantities is meant, because
+computing the other one makes the page look wrong by an order of magnitude.
+
+Two lessons, and the second is the one I keep relearning: a quantity named in prose can be
+one of several things a reader could compute, so find the code that computes it before
+calling it wrong; and when the numbers disagree, the instrument is the first suspect, not the
+claim.
+
 ## A page whose arithmetic was consistent and whose every number was wrong
 
 `docs/failure-mode-coverage.md` said:
