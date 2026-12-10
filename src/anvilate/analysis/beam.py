@@ -1506,8 +1506,16 @@ def aisc_minor_axis_flexural_strength(
     edition = {"2016": "16", "2022": "22"}.get(edition, edition)
     if edition not in _F6_4_MULTIPLIER:
         raise _beam_refusal(
-            f"edition must be one of {sorted(_F6_4_MULTIPLIER)} (AISC 360-16 or 360-22, "
-            f"also written 2016 or 2022); got {edition!r}",
+            # The accepted spellings, then the standard each names. The parenthetical used
+            # to read "(AISC 360-16 or 360-22, also written 2016 or 2022)", which reads as a
+            # list of acceptable inputs -- and `edition="360-16"`, the form the message
+            # itself printed, was refused. "16" and "22" are the library's own tokens
+            # (`EditionDifference.from_edition`); "AISC 360-16" is a citation designation,
+            # which is a different thing and not an edition.
+            f"edition must be written {' or '.join(repr(e) for e in sorted(_F6_4_MULTIPLIER))}"
+            f" ({sorted(_F6_4_MULTIPLIER)[0]!r} or '20{sorted(_F6_4_MULTIPLIER)[0]}' for "
+            f"AISC 360-{sorted(_F6_4_MULTIPLIER)[0]}, likewise for "
+            f"{sorted(_F6_4_MULTIPLIER)[1]!r}); got {edition!r}",
             subject="edition",
             source="the AISC 360 edition the design basis pins",
         )

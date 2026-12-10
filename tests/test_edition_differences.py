@@ -180,8 +180,40 @@ def test_a_check_implemented_under_both_editions_reports_both_results():
 
 
 def test_an_edition_the_check_does_not_implement_is_refused():
-    with pytest.raises(ValueError, match="edition must be one of"):
+    with pytest.raises(ValueError, match="edition must be written"):
         _minor_axis("10")
+
+
+def test_every_spelling_the_edition_refusal_quotes_is_one_it_accepts():
+    """A refusal that names a spelling is a promise that the spelling works.
+
+    This one printed "(AISC 360-16 or 360-22, also written 2016 or 2022)" -- which reads as
+    a list of acceptable inputs, the "also written" clause making the earlier items look
+    like spellings too. `edition="360-16"`, the form the message itself printed, was refused.
+    "16" and "22" are the library's own tokens (`EditionDifference.from_edition`); "AISC
+    360-16" is a citation designation, which is a different thing and not an edition.
+
+    So the message now quotes only what it takes, and this reads the quoted spellings back
+    out of it and feeds each one in. Nothing here hardcodes "16" or "2016": a message that
+    starts naming a third spelling has to make that spelling work.
+    """
+    import re
+
+    with pytest.raises(ValueError, match="edition must be written") as refused:
+        _minor_axis("360-16")
+    message = str(refused.value)
+    quoted = re.findall(r"'([^']+)'", message)
+    offered = [q for q in quoted if q != "360-16"]
+    assert offered, f"the refusal quotes no spelling at all: {message}"
+
+    for spelling in offered:
+        _minor_axis(spelling)  # raises if the message offered something it will not take
+
+    # The rule is "quote only what you accept", so the standard's own name may still appear
+    # as a gloss -- unquoted, as "for AISC 360-16". An earlier draft of this test also
+    # asserted the absence of "AISC" from a punctuation-stripped copy of the message, which
+    # tested the comma rather than the property.
+    assert "360-16" not in offered, f"the message offers the form it refuses: {message}"
 
 
 def _cited_en_1993_1_1_citations() -> set[str]:
