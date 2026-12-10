@@ -14,6 +14,7 @@ import hashlib
 import os
 import re
 import tempfile
+import unicodedata
 from pathlib import Path
 
 from .refusal import RefusalError, Remedy
@@ -56,9 +57,41 @@ def output_folder() -> Path | None:
 
 
 def safe_stem(name: str) -> str:
-    """A part name as a file stem: letters, digits, dot, dash and underscore only."""
-    stem = _SAFE.sub("-", name).strip("-.")
-    return stem[:80] or "part"
+    """A part name as a file stem: letters, digits, dot, dash and underscore only.
+
+    Two things the plain substitution got wrong, because every file a tool writes is named
+    from this and :func:`write_output` replaces a file of the same name.
+
+    **A name in another script became the same stem as every other one.** A part named in
+    Japanese, Chinese, Korean, Cyrillic or Greek holds not one character in the safe set, so
+    each name reduced to the empty string and then to `part` -- and two such parts wrote
+    `part.step`, `part-iso.png` and `part.review.manifest.json` over each other, silently,
+    the second build leaving no trace of the first. A name a user writes in their own script
+    is not a mistake. So where a name carries a letter or a digit in any script and nothing
+    survives the substitution, the stem is `part-` and eight hex of the name's digest:
+    distinct per name, and the same on every rebuild of the same part.
+
+    A name with nothing to identify it -- blank, or only separators -- is still `part`,
+    because two of those are not two parts.
+
+    **An accent was dropped rather than folded.** A name ending in an acute e became the
+    stem without it, which is both less legible and the stem a part spelled without the
+    accent already has, so the two collided. The name is NFKD-folded first, which keeps the
+    letter and drops the combining mark, and folds a full-width letter to its ASCII one.
+    Pure ASCII is unchanged by it. `tests/test_mcp_outputs.py` holds the examples, where a
+    non-ASCII character is not also a glyph this package must learn to print.
+    """
+    folded = "".join(
+        character
+        for character in unicodedata.normalize("NFKD", name)
+        if not unicodedata.combining(character)
+    )
+    stem = _SAFE.sub("-", folded).strip("-.")[:80]
+    if stem:
+        return stem
+    if any(character.isalnum() for character in name):
+        return f"part-{hashlib.sha256(name.encode('utf-8')).hexdigest()[:8]}"
+    return "part"
 
 
 def write_output(name: str, data: bytes) -> dict[str, object]:

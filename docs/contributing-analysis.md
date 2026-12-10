@@ -3457,6 +3457,49 @@ between the search and the neighborhood check, which is what makes it mean "the 
 ended the *search*" -- the check is not budgeted, because a best design nobody checked
 would be reported *not locally confirmed*, a claim about the design rather than the clock.
 
+## A part named in another script wrote over its neighbour
+
+Every file a tool writes is named from the part: `safe_stem(built.name)` gives the stem for
+the render, the STEP, the study record, the review manifest and the part sheet, and
+`write_output` replaces a file of the same name on purpose, so a rebuild updates its outputs
+instead of accumulating them.
+
+`safe_stem` substituted anything outside `[A-Za-z0-9._-]` and fell back to `part` when
+nothing was left. For a name written in another script, nothing is ever left:
+
+| name | stem, before | stem, now |
+| --- | --- | --- |
+| `基板ブラケット` | `part` | `part-b88eea50` |
+| `歯車ケース` | `part` | `part-eedba215` |
+| `Крепление` | `part` | `part-b6cbeb84` |
+| `轴承座` | `part` | `part-f6e27ba4` |
+| `Lamé` | `Lam` | `Lame` |
+| `bracket` | `bracket` | `bracket` |
+
+So two parts named in Japanese wrote `part.step`, `part-iso.png` and
+`part.review.manifest.json` over each other, and the second build left no trace of the
+first. Nothing refused and nothing warned: each call reported the path it wrote, and both
+reported the same one. A name a user writes in their own script is not a mistake — this
+suite screens a part called `基板ブラケット` on purpose, two sections up.
+
+Two changes, each gated on its own:
+
+- Where a name carries **a letter or a digit in any script** and nothing survives the
+  substitution, the stem is `part-` and eight hex of the name's digest. Distinct per name,
+  and identical on every rebuild of the same part, which is what "stable names replaced on
+  rebuild" has to mean.
+- The name is **NFKD-folded** first, so an accent is folded rather than dropped: `Lamé` is
+  `Lame`, not `Lam`, which was also the stem a part actually called `Lam` would get. A
+  full-width `Ａ` folds to `A`, and pure ASCII is unchanged.
+
+A name with nothing to identify it — blank, whitespace, only dots or dashes — is still
+`part`, because two of those are not two parts. `_` survives as itself: it is in the safe
+set, `strip("-.")` does not take it, and that was its stem before this change too.
+
+One consequence worth stating: an accented name's stem changes once, so the next build
+writes `Lame.step` and leaves any old `Lam.step` behind. Nothing reads those files by name
+except a person.
+
 ## Exit 5 is a promise about whose fault it is
 
 `parse_yaml` wraps `RecursionError` and nothing else, so every other YAML error passes

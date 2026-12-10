@@ -246,3 +246,53 @@ def test_the_overview_is_one_picture_with_the_part_its_size_material_and_verdict
     # The iso view has no true length to label, and the agent is told which views do.
     iso = _call("render_viewport", {"subject": built, "view": "iso", "dimensions": True})
     assert "front, top or right" in str(iso.get("error") or iso["result"]), iso
+
+
+def test_two_parts_named_in_another_script_do_not_write_over_each_other(out):
+    """The stem is the file name, and a name in another script left nothing of it.
+
+    `基板ブラケット` and `歯車ケース` hold not one character `_SAFE` keeps, so each reduced to
+    the empty string and then to the same `part`. Every file both parts wrote — the sheet,
+    the render, the STEP, the review manifest — landed on one name, and the second build
+    replaced the first's silently, because `write_output` replaces a file of the same name
+    by design. A name a user writes in their own script is not a mistake, and this suite
+    screens a part called `基板ブラケット` elsewhere on purpose.
+    """
+    first, second = "基板ブラケット", "歯車ケース"
+    assert _outputs.safe_stem(first) != _outputs.safe_stem(second), "the stems still collide"
+    assert _outputs.safe_stem(first) == _outputs.safe_stem(first), "the stem is not stable"
+
+    written: list[Path] = []
+    for name in (first, second):
+        spec = _spec("padeye")
+        spec["name"] = name
+        screened = _call("run_validation", {"spec": spec})
+        if "error" in screened:  # the spec's own name rule may refuse it first
+            pytest.skip("the spec's name rule refuses a non-Latin name, so no file is written")
+        handle = screened["result"]["structuredContent"]["subject"]
+        sheet = _call("export_artifact", {"subject": handle, "format": "part_sheet"})["result"]
+        path = Path(sheet["structuredContent"]["file"]["path"])
+        assert path.parent == out.resolve()
+        written.append(path)
+
+    assert written[0] != written[1], (
+        f"both parts wrote {written[0].name}; the second build replaced the first's sheet"
+    )
+    assert all(path.exists() for path in written), "a file written earlier is gone"
+
+
+def test_an_accent_is_folded_into_the_stem_and_not_dropped():
+    """`Lamé` became `Lam`: less legible, and the stem a part called `Lam` already has."""
+    assert _outputs.safe_stem("Lamé") == "Lame"
+    assert _outputs.safe_stem("Lamé") != _outputs.safe_stem("Lam")
+    assert _outputs.safe_stem("Ａ-plate") == "A-plate", "a full-width letter is not folded"
+    assert _outputs.safe_stem("bracket") == "bracket", "NFKD changed a pure-ASCII stem"
+
+
+def test_a_name_with_nothing_to_identify_it_is_still_part():
+    """Two blanks are not two parts, so these share a stem and that is right."""
+    for empty in ("", "  ", "...", "---", "/", "\u3000"):
+        assert _outputs.safe_stem(empty) == "part", f"{empty!r} earned a digest it cannot fill"
+    # `_` is in the safe set and `strip("-.")` does not take it, so it survives as itself.
+    # That is a stem, not a blank, and it is what this function did before the digest too.
+    assert _outputs.safe_stem("_") == "_"
