@@ -59,9 +59,10 @@ def _needs(element: str, field: str, what: str) -> GeometryError:
 
 def build_lifting_lug(lug: LiftingLug, name: str, params: Mapping[str, Any]) -> BuiltGeometry:
     """A plate standing on z = 0 with a round top concentric with its pin hole."""
+    geometry._kernel()
+
     from build123d import Align, Box, Cylinder, Pos, Rot
 
-    geometry._kernel()
     tag = "lifting_lug"
     if lug.hole_height is None:
         raise _needs(tag, "hole_height", "the height of its pin hole above its base")
@@ -108,9 +109,10 @@ def build_lifting_lug(lug: LiftingLug, name: str, params: Mapping[str, Any]) -> 
 
 def build_shaft_key(key: ShaftKey, name: str, params: Mapping[str, Any]) -> BuiltGeometry:
     """A parallel key lying on z = 0: its length along x, its width along y."""
+    geometry._kernel()
+
     from build123d import Box
 
-    geometry._kernel()
     tag = "shaft_key"
     width, height = _mm(key.key_width, "key_width", tag), _mm(key.key_height, "key_height", tag)
     length = _mm(key.key_length, "key_length", tag)
@@ -209,9 +211,10 @@ def _outlined(tag: str, areas: Any) -> Any:
     """
 
     def build(element: Any, name: str, params: Mapping[str, Any]) -> BuiltGeometry:
+        geometry._kernel()
+
         from build123d import Box
 
-        geometry._kernel()
         outline = element.outline
         if outline is None:
             raise _needs(tag, "outline", "its outline: a width, a length and a thickness")
@@ -288,11 +291,12 @@ def build_pipe_run(pipe: PipeRun, name: str, params: Mapping[str, Any]) -> Built
     import difflib
     import re
 
+    geometry._kernel()
+
     from build123d import Circle, Plane, extrude
 
     from .standards.pipe import default_pipe_schedule_table
 
-    geometry._kernel()
     tag = "pipe_run"
     if pipe.designation is None:
         raise _needs(tag, "designation", "its nominal size and schedule, such as NPS 2 SCH 40")
@@ -340,9 +344,10 @@ def build_gear_mesh(mesh: SpurGearMesh, name: str, params: Mapping[str, Any]) ->
     Standard full-depth proportions: tip diameter m(z + 2), root diameter m(z - 2.5), and a
     centre distance of m(z1 + z2)/2. The tooth form is not modelled.
     """
+    geometry._kernel()
+
     from build123d import Cylinder, Pos
 
-    geometry._kernel()
     tag = "spur_gear_mesh"
     module = _mm(mesh.module, "module", tag)
     face = _mm(mesh.face_width, "face_width", tag)
@@ -557,9 +562,10 @@ def _rolled_section(
 
 def _member(tag: str, upright: bool):
     def build(member: Any, name: str, params: Mapping[str, Any]) -> BuiltGeometry:
+        geometry._kernel()
+
         from build123d import Plane, extrude
 
-        geometry._kernel()
         outline, dimensions = _rolled_section(tag, params, member.section)
         length = _mm(member.length, "length", tag)
         # A beam lies along y with its web vertical; a column stands along z.

@@ -1829,7 +1829,7 @@ def build_combination(combination: Combination) -> BuiltCombination:
     mates. A mismatch between mated holes is not a refusal: the parts are placed as near as
     they go and the mismatch is a failing entry, so the picture shows what is wrong.
     """
-    from .geometry import GeometryError, build_spec
+    from .geometry import GeometryError, GeometryUnavailable, build_spec
     from .patterns import pattern_for
     from .screening import screen_spec
     from .spec import SpecValidationError, UnsupportedSchemaVersion, parse_spec
@@ -1845,6 +1845,14 @@ def build_combination(combination: Combination) -> BuiltCombination:
         # CLI as "internal error: UnsupportedSchemaVersion" and exit 5 -- the code reserved
         # for a bug in this library -- for a mistake that gets exit 3 and the field's name
         # when the same spec is read on its own.
+        except GeometryUnavailable:
+            # Not the document. `GeometryUnavailable` is a `GeometryError`, so it was caught
+            # by the line below and restated as "part 'x' cannot be built" -- a document
+            # defect, reaching an MCP client as INVALID_PARAMS and the CLI as a bad request.
+            # The remedy is to install the geometry extra, which no edit to `parts[].spec`
+            # will do. `build_spec` already lets it through for exactly this reason, and
+            # `build_part` answers TOOL_UNAVAILABLE for it; this sibling path did not.
+            raise
         except (SpecValidationError, UnsupportedSchemaVersion, GeometryError) as failure:
             raise _refuse(
                 f"part '{part.id}' cannot be built: {failure}", subject="parts[].spec"

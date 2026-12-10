@@ -249,9 +249,10 @@ def _inside(inner: float, outer: float, *, element: str, inner_field: str, outer
 
 def build_mounting_plate(plate: parts.MountingPlate) -> BuiltGeometry:
     """A rectangular plate lying on z = 0, with its holes and slots cut from the top."""
+    geometry._kernel()
+
     from build123d import Box
 
-    geometry._kernel()
     tag = "mounting_plate"
     width, length = _mm(plate.width, "width", tag), _mm(plate.length, "length", tag)
     thickness = _mm(plate.thickness, "thickness", tag)
@@ -285,9 +286,10 @@ def build_mounting_plate(plate: parts.MountingPlate) -> BuiltGeometry:
 
 def build_angle_bracket(bracket: parts.AngleBracket) -> BuiltGeometry:
     """An L: the base leg along +x on z = 0, the upright along +z at x = 0."""
+    geometry._kernel()
+
     from build123d import Align, Box, Plane, Polygon, Pos, extrude
 
-    geometry._kernel()
     tag = "angle_bracket"
     base = _mm(bracket.base_length, "base_length", tag)
     height = _mm(bracket.upright_height, "upright_height", tag)
@@ -368,9 +370,10 @@ def build_angle_bracket(bracket: parts.AngleBracket) -> BuiltGeometry:
 
 def build_plate_flange(flange: parts.PlateFlange) -> BuiltGeometry:
     """A disc on z = 0 with its bore and bolt circle cut from the top."""
+    geometry._kernel()
+
     from build123d import Cylinder
 
-    geometry._kernel()
     tag = "plate_flange"
     outer = _mm(flange.outer_diameter, "outer_diameter", tag)
     bore = _mm(flange.bore_diameter, "bore_diameter", tag)
@@ -441,9 +444,10 @@ def build_bushing(bushing: parts.Bushing) -> BuiltGeometry:
 
 def build_standoff(standoff: parts.Standoff) -> BuiltGeometry:
     """A hexagonal prism standing on z = 0 with a hole along its axis."""
+    geometry._kernel()
+
     from build123d import RegularPolygon, extrude
 
-    geometry._kernel()
     tag = "standoff"
     flats = _mm(standoff.across_flats, "across_flats", tag)
     length = _mm(standoff.length, "length", tag)
@@ -493,9 +497,10 @@ def build_shaft_collar(collar: parts.ShaftCollar) -> BuiltGeometry:
 
 def build_stepped_shaft(shaft: parts.SteppedShaft) -> BuiltGeometry:
     """Cylinders end to end along +z from the drive end, keyways milled on the +x side."""
+    geometry._kernel()
+
     from build123d import Align, Axis, Box, Cylinder, Pos, chamfer
 
-    geometry._kernel()
     tag = "stepped_shaft"
     steps = [
         (
@@ -566,9 +571,10 @@ def build_stepped_shaft(shaft: parts.SteppedShaft) -> BuiltGeometry:
 
 def build_pulley(pulley: parts.Pulley) -> BuiltGeometry:
     """A disc on z = 0 turned about z, with one V groove centred in its rim."""
+    geometry._kernel()
+
     from build123d import Axis, Plane, Polygon, revolve
 
-    geometry._kernel()
     tag = "pulley"
     outer = _mm(pulley.outer_diameter, "outer_diameter", tag)
     bore = _mm(pulley.bore, "bore", tag)
@@ -615,9 +621,10 @@ def build_pulley(pulley: parts.Pulley) -> BuiltGeometry:
 
 def build_clevis(clevis: parts.Clevis) -> BuiltGeometry:
     """A block on z = 0 slotted from the top along y, with a pin hole along x through both ears."""
+    geometry._kernel()
+
     from build123d import Align, Box, Pos
 
-    geometry._kernel()
     tag = "clevis"
     width, gap = _mm(clevis.width, "width", tag), _mm(clevis.gap, "gap", tag)
     depth, height = _mm(clevis.depth, "depth", tag), _mm(clevis.height, "height", tag)
@@ -663,9 +670,10 @@ def build_tube(tube: parts.Tube) -> BuiltGeometry:
     Along ``z`` it stands on z = 0 with ``width`` along x. Laid along ``x`` or ``y`` it is
     turned a quarter about the other horizontal axis, with ``height`` kept vertical.
     """
+    geometry._kernel()
+
     from build123d import Box, Rot
 
-    geometry._kernel()
     tag = "tube"
     wall, length = _mm(tube.wall, "wall", tag), _mm(tube.length, "length", tag)
     if tube.shape == "round":
@@ -696,11 +704,12 @@ def build_t_slot_extrusion(profile: parts.TSlotExtrusion) -> BuiltGeometry:
     The module width and the slot's mouth are tabulated; the slot's inside is the vendor's,
     so the groove is drawn one mouth-width deep to show where the slot is and no more.
     """
+    geometry._kernel()
+
     from build123d import Align, Box, Pos, Rot
 
     from .standards.extrusions import default_extrusion_table
 
-    geometry._kernel()
     tag = "t_slot_extrusion"
     table = default_extrusion_table()
     if not table.has_profile(profile.designation):
@@ -731,9 +740,10 @@ _WALKS = {"L": ((1.0, 0.0), (1,)), "U": ((0.0, -1.0), (1, 1)), "Z": ((1.0, 0.0),
 
 def build_sheet_metal_bracket(bracket: parts.SheetMetalBracket) -> BuiltGeometry:
     """The formed bracket: flat flanges joined by quarter bends of the stated inside radius."""
+    geometry._kernel()
+
     from build123d import Align, Circle, Location, Plane, Pos, Rectangle, extrude
 
-    geometry._kernel()
     tag = "sheet_metal_bracket"
     thickness = _mm(bracket.thickness, "thickness", tag)
     radius = _mm(bracket.inside_radius, "inside_radius", tag)
@@ -818,9 +828,10 @@ def build_sheet_metal_bracket(bracket: parts.SheetMetalBracket) -> BuiltGeometry
 
 def build_enclosure(box: parts.Enclosure) -> BuiltGeometry:
     """An open-topped box on z = 0, its floor holes cut from the inside."""
+    geometry._kernel()
+
     from build123d import Box, Pos
 
-    geometry._kernel()
     tag = "enclosure"
     width, length = _mm(box.width, "width", tag), _mm(box.length, "length", tag)
     height, wall = _mm(box.height, "height", tag), _mm(box.wall, "wall", tag)
@@ -866,9 +877,10 @@ def build_enclosure(box: parts.Enclosure) -> BuiltGeometry:
 
 def build_enclosure_lid(lid: parts.EnclosureLid) -> BuiltGeometry:
     """A plate with its lip, if it has one, below it on z = 0; holes cut from the top."""
+    geometry._kernel()
+
     from build123d import Box, Pos
 
-    geometry._kernel()
     tag = "enclosure_lid"
     width, length = _mm(lid.width, "width", tag), _mm(lid.length, "length", tag)
     thickness = _mm(lid.thickness, "thickness", tag)

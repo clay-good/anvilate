@@ -2257,6 +2257,68 @@ Four of this gate's own drafts were wrong, and every one failed toward passing:
   everything, and the kind-coverage floor read its expected set back out of the ladder it was
   checking — a census regenerating its own answer. The kinds are written out now.
 
+## A guard called one line too late, twenty times
+
+`geometry._kernel()` exists to answer a core install. It imports the extra inside a `try` and
+raises `GeometryUnavailable` carrying `pip install 'anvilate[geometry]'`. Twenty of the
+twenty-one builders that call it looked like this:
+
+```python
+def build_plate_flange(flange: parts.PlateFlange) -> BuiltGeometry:
+    """A disc on z = 0 with its bore and bolt circle cut from the top."""
+    from build123d import Cylinder
+
+    geometry._kernel()
+```
+
+The import is on the line above the guard, so it raises `ModuleNotFoundError` first and the
+guard never speaks. `anvilate combine` answered:
+
+```text
+anvilate combine: internal error: ModuleNotFoundError: build123d
+```
+
+and **exit 5**, the code reserved for a defect in this library, for an install the project
+documents as supported: `dependencies` is pint, pydantic and pyyaml, `geometry` is an extra,
+and the comment above that extra says the core stays dependency-light. It now answers exit 4
+and the install command, which is what `anvilate build` always did.
+
+`_kernel()` is marked `# pragma: no cover - exercised without the geometry extra`. That
+pragma is the whole explanation. The guard was written, called in twenty-one places, and in
+twenty of them could not fire — and nothing failed, because the one configuration that would
+have shown it is the one configuration no test ran.
+
+**A second, quieter half.** With the order fixed, `build_combination` still disagreed with
+`build_part`: TOOL_UNAVAILABLE from one and INVALID_PARAMS from the other, for the same
+missing extra. `GeometryUnavailable` is a `GeometryError`, so it was caught by
+
+```text
+except (SpecValidationError, UnsupportedSchemaVersion, GeometryError) as failure:
+```
+
+whose own comment says "both are the user's document being wrong" — true of the two named
+beside it, and false of the one that arrives by inheritance. `build_spec` already lets
+`GeometryUnavailable` through for exactly this reason, with a comment saying the remedy is to
+install the extra and not to edit the spec. The lesson was learned once and not carried to
+the sibling path. No edit to `parts[].spec` installs a dependency.
+
+**How this one was found.** Not by the detector that found the last one, but by following its
+negative. Chasing an unguarded `parse_combination` led to `_built_combination`, which turned
+out to be protected by content addressing — the store verifies a hash, so a hand-edited
+record cannot resolve at all. That closed the route and left one live question: what *does*
+reach a pattern builder without the extra? Sweeping all thirteen MCP tools on a blocked
+install gave exactly one `-32603`, and its traceback named the line.
+
+The gate is keyed on **the order of the two lines**, not on whether the guard is called. All
+twenty were calling it. A gate asserting the call's presence would have been green on every
+one of them.
+
+Two gates, because either alone is weak. The static sweep reads cheaply over every module and
+would catch a twenty-first builder written the old way. The behaviour tests run the CLI and
+the MCP tools in a subprocess with the extra blocked at `sys.meta_path`, which is the only
+way to see the bug in a suite that has build123d installed — and they are what proves the
+static rule is about something. Reverting one builder's two lines fails all three.
+
 ## The draft in the folder, blamed on the document you asked about
 
 A product document can reference another product, so both `check` and `combine` read every
