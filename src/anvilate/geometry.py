@@ -3033,7 +3033,7 @@ def _write_step_shape(
         from OCP.gp import gp_Pnt  # type: ignore[import-untyped]
         from OCP.IFSelect import IFSelect_ReturnStatus  # type: ignore[import-untyped]
         from OCP.Interface import Interface_Static  # type: ignore[import-untyped]
-        from OCP.Message import Message, Message_Gravity  # type: ignore[import-untyped]
+        from OCP.Message import Message  # type: ignore[import-untyped]
         from OCP.STEPCAFControl import (  # type: ignore[import-untyped]
             STEPCAFControl_Controller,
             STEPCAFControl_Writer,
@@ -3088,27 +3088,31 @@ def _write_step_shape(
                     subject=f"STEP schema {schema.upper()}",
                     source="a geometry kernel supporting the requested STEP schema",
                 )
-            messenger = Message.DefaultMessenger_s()
-            for printer in messenger.Printers():
-                printer.SetTraceLevel(Message_Gravity.Message_Fail)
-            writer = STEPCAFControl_Writer(XSControl_WorkSession(), False)
-            writer.SetNameMode(True)
-            writer.SetPropsMode(True)
-            writer.SetDimTolMode(bool(tolerances))
-            if not writer.Transfer(document, STEPControl_StepModelType.STEPControl_AsIs):
-                raise _ExchangeGeometryError(
-                    "STEP writer could not transfer the built solid",
-                    action="repair",
-                    subject=f"the {built.name} solid supplied to the STEP writer",
-                    source="valid transferable B-Rep geometry from the audited pattern",
-                )
-            if writer.Write(str(path)) != IFSelect_ReturnStatus.IFSelect_RetDone:
-                raise _ExchangeGeometryError(
-                    "STEP writer could not write the built solid",
-                    action="make writable",
-                    subject=f"the STEP output {path}",
-                    source="the requested output path and filesystem permissions",
-                )
+            # The same guard the readers use, rather than lowering every printer's severity
+            # and leaving it lowered: this is the single-part twin of the assembly writer,
+            # and both set the level without putting it back, so one write downgraded the
+            # OCCT logging of whatever application had imported this library. Severity is
+            # also the weaker tool -- a failure still prints, onto descriptor 1, where the
+            # caller's JSON goes.
+            with _kernel_printers_off(Message):
+                writer = STEPCAFControl_Writer(XSControl_WorkSession(), False)
+                writer.SetNameMode(True)
+                writer.SetPropsMode(True)
+                writer.SetDimTolMode(bool(tolerances))
+                if not writer.Transfer(document, STEPControl_StepModelType.STEPControl_AsIs):
+                    raise _ExchangeGeometryError(
+                        "STEP writer could not transfer the built solid",
+                        action="repair",
+                        subject=f"the {built.name} solid supplied to the STEP writer",
+                        source="valid transferable B-Rep geometry from the audited pattern",
+                    )
+                if writer.Write(str(path)) != IFSelect_ReturnStatus.IFSelect_RetDone:
+                    raise _ExchangeGeometryError(
+                        "STEP writer could not write the built solid",
+                        action="make writable",
+                        subject=f"the STEP output {path}",
+                        source="the requested output path and filesystem permissions",
+                    )
         except BaseException:
             # BaseException, not Exception: a Ctrl-C mid-write is a KeyboardInterrupt, and
             # it used to leave a truncated STEP file at the path a finished one belongs at.

@@ -453,3 +453,30 @@ def test_the_population_gate_can_see_an_unguarded_reader():
         "        return reader.ReadFile(path)\n"
     )
     assert unguarded_lines(paired) == [], "the detector missed the lock-and-guard pairing"
+
+
+def test_the_library_lowers_no_printer_severity_anywhere():
+    """Severity is the weaker tool, and both users of it left it lowered for good.
+
+    `SetTraceLevel` changes a C++ singleton the host application shares. Both STEP writers
+    set every printer to `Message_Fail` and neither restored it, so importing this library
+    and writing one file downgraded that application's OCCT logging permanently. It is also
+    the weaker of the two mechanisms: a failure still prints, and a failure is exactly what
+    lands on the descriptor a caller parses.
+
+    `_kernel_printers_off` does the same job and puts the printers back, so there is no
+    remaining reason to reach for severity. A new one has to answer this test, which is the
+    point: the value is process-global, and the two sites that set it both forgot it.
+    """
+    offenders = []
+    for path in sorted((_REPO / "src" / "anvilate").rglob("*.py")):
+        source = path.read_text(encoding="utf-8")
+        if "SetTraceLevel" not in source:
+            continue
+        for number, line in enumerate(source.splitlines(), start=1):
+            if "SetTraceLevel" in line:
+                offenders.append(f"{path.relative_to(_REPO)}:{number} {line.strip()[:70]}")
+    assert offenders == [], (
+        "this lowers an OCCT printer's severity, which is process-global and was twice left "
+        "lowered; use `_kernel_printers_off`, which restores:\n  " + "\n  ".join(offenders)
+    )

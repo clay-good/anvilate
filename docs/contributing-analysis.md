@@ -2257,6 +2257,36 @@ Four of this gate's own drafts were wrong, and every one failed toward passing:
   everything, and the kind-coverage floor read its expected set back out of the ladder it was
   checking — a census regenerating its own answer. The kinds are written out now.
 
+## The twin of the thing I had just fixed
+
+Having fixed the assembly writer's unrestored trace level, the honest next move was to sweep
+for the shape rather than trust that one instance was all of it. A pass over every mutation
+of process-global state in the library — OCCT's `Interface_Static` and messenger, the C
+locale, the recursion limit, warnings filters, logging, numpy's error state, the RNG seed,
+`os.environ`, `sys.path` — turned up twelve, five of them with nothing putting them back.
+
+Four were fine, and saying why matters as much as the find:
+
+| site | verdict |
+|---|---|
+| `cli.py` and `mcp.py` `main` | `dup2` to the null device in a `BrokenPipeError` handler, as the process exits |
+| `units/registry.py` `build_registry` | `define` on a registry the function has just constructed, not a shared one |
+| `_kernel_printers_off` itself | the restoring guard; the detector flagged its own `RemovePrinter` |
+
+The fifth was real: **`_write_step_shape`, the single-part STEP writer, had the identical
+unrestored trace level.** I had fixed one writer and left its twin, in the commit directly
+before, having written down "grep for the operation, not the wrapper" as the lesson of the
+commit before that. Measured the same way: `['Message_Info']` before `write_step`,
+`['Message_Fail']` after.
+
+Both writers now use the guard, and `SetTraceLevel` appears nowhere in the library. That is
+what the new gate asserts — zero occurrences, naming `_kernel_printers_off` as the thing to
+use instead. A population gate is cheap to write when the answer is "none", and this one
+exists because the two sites that set this value both forgot it.
+
+The per-writer tests are each written beside the schema test they mirror, since the asymmetry
+between a restored value and an unrestored one on adjacent lines is the whole signal.
+
 ## Two globals set, one put back
 
 The assembly writer set two pieces of process-global state and restored one of them. The

@@ -366,6 +366,38 @@ def test_step_integrity_verifier_detects_a_tampered_property(tmp_path):
         verify_step_integrity(path)
 
 
+def test_step_writer_restores_the_kernels_trace_level(tmp_path):
+    """The neighbour of the value the test below restores, which was left changed.
+
+    Both STEP writers set every OCCT printer's trace level to `Message_Fail` and neither put
+    it back, so one write downgraded the logging of whatever application had imported this
+    library for the life of its process. The schema beside it was always restored, and that
+    asymmetry inside one `try` is what found this.
+
+    Written the way the schema test is written: set a value the library does not use, write,
+    and require it still to be there.
+    """
+    from OCP.Message import Message, Message_Gravity
+
+    printers = list(Message.DefaultMessenger_s().Printers())
+    assert printers, "no OCCT printer to observe"
+    original = [printer.GetTraceLevel() for printer in printers]
+    try:
+        for printer in printers:
+            printer.SetTraceLevel(Message_Gravity.Message_Warning)
+        write_step(build_base_plate(_plate()), tmp_path / "base.step", authorization=_STEP_AUTH)
+        left = [printer.GetTraceLevel() for printer in printers]
+        assert left == [Message_Gravity.Message_Warning] * len(printers), (
+            f"the write changed the kernel's trace level and did not put it back: {left}"
+        )
+        # And back on the messenger, not merely at the right level: the guard removes them
+        # for the duration, so a guard that forgot to re-add them leaves this list short.
+        assert list(Message.DefaultMessenger_s().Printers()) == printers
+    finally:
+        for printer, level in zip(printers, original, strict=True):
+            printer.SetTraceLevel(level)
+
+
 def test_step_writer_restores_the_process_global_schema(tmp_path):
     from OCP.Interface import Interface_Static
     from OCP.STEPControl import STEPControl_Controller
