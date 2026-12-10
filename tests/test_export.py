@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import sys
+from pathlib import Path
+
 import pytest
 
 from anvilate.export.dxf import Hole, Slot, export_plate_dxf, render_geometry_dxf
@@ -748,3 +751,166 @@ def test_a_vertical_slot_cannot_be_drawn_off_the_plate_the_check_let_it_onto(tmp
         assert max(p.x for p in points) <= 100.05
         assert min(p.y for p in points) >= -0.05
         assert max(p.y for p in points) <= 100.05
+
+
+# --- Reproducibility of every published artifact -----------------------------------------
+#
+# `test_the_same_tolerances_give_the_same_bytes` in tests/test_geometry.py writes a STEP
+# twice in ONE process and compares the bytes. The attestation suite says why that is not
+# the claim anyone cares about: "Comparing two digests inside one process is nearly a
+# tautology: it shares the module state, the dict insertion orders, and one PYTHONHASHSEED."
+# Three surfaces are already held across processes -- the attestation digest, a bundle
+# digest, and a report -- and the exported FILES were not, in any format.
+
+
+def _artifact_digests(out_dir: Path) -> dict[str, str]:
+    """Export every published artifact once, as ``{artifact: sha256}``.
+
+    Run in a subprocess by the test below, so the digests come from a fresh interpreter
+    with its own hash seed. Keyed on the CLI's own ``_ARTIFACTS``, so a format added there
+    joins this sweep rather than being quietly left out of it.
+    """
+    import contextlib
+    import hashlib
+    import io
+    import sys
+
+    from anvilate.cli import _ARTIFACTS, main
+
+    #: Which artifacts `--output` names a path for, and the extension each demands. The
+    #: rest are refused an `--output` and carry their content in the result document.
+    written = {"step": ".step", "3mf": ".3mf", "ifc": ".ifc", "review-package": ""}
+    spec = "examples/base_plate.spec.yaml"
+
+    def digest_of(path: Path) -> str:
+        if path.is_dir():
+            running = hashlib.sha256()
+            for found in sorted(p for p in path.rglob("*") if p.is_file()):
+                running.update(str(found.relative_to(path)).encode())
+                running.update(found.read_bytes())
+            return running.hexdigest()
+        return hashlib.sha256(path.read_bytes()).hexdigest()
+
+    digests: dict[str, str] = {}
+    for artifact in sorted(_ARTIFACTS):
+        argv = ["anvilate", "export", spec, "--artifact", artifact]
+        target: Path | None = None
+        if artifact in written:
+            target = out_dir / f"{artifact}{written[artifact]}"
+            argv += ["--output", str(target)]
+        else:
+            argv += ["--format", "json"]
+        printed = io.StringIO()
+        saved = sys.argv
+        sys.argv = argv
+        try:
+            with contextlib.redirect_stdout(printed):
+                try:
+                    main()
+                except SystemExit:
+                    pass
+        finally:
+            sys.argv = saved
+        if target is not None:
+            digests[artifact] = digest_of(target) if target.exists() else "WROTE NOTHING"
+        else:
+            # The DXF text and the QIF document are carried in the result document -- the
+            # bytes are in there, so hashing it hashes the artifact.
+            digests[artifact] = hashlib.sha256(printed.getvalue().encode()).hexdigest()
+    return digests
+
+
+def test_every_published_artifact_reproduces_across_hash_seeds():
+    """Identical inputs, two interpreters, two hash seeds, same bytes for every format.
+
+    Python randomizes string hashing per process, so anything that walks a set or an
+    unordered mapping on its way into a file writes a different file each run. These files'
+    digests are recorded in manifests and bundles, which makes byte reproducibility a
+    property the library's own provenance depends on.
+
+    The three writers that embed a time pin it (`export/ifc.py` `_TIMESTAMP`,
+    `export/threemf.py` `_EPOCH`, and the STEP `FILE_NAME` header), which is what makes
+    this answerable at all; the test below holds those pins directly, because two runs
+    seconds apart can agree on a clock by luck and that is a race, not a gate.
+    """
+    import json
+    import os
+    import subprocess
+    import sys
+
+    from anvilate.cli import _ARTIFACTS
+
+    script = (
+        "import json, pathlib, sys, tempfile; sys.path.insert(0, 'tests');"
+        "from test_export import _artifact_digests;"
+        "print(json.dumps(_artifact_digests(pathlib.Path(tempfile.mkdtemp()))))"
+    )
+    root = Path(__file__).resolve().parent.parent
+    runs = []
+    for seed in ("911", "70003"):
+        done = subprocess.run(
+            [sys.executable, "-c", script],
+            capture_output=True,
+            text=True,
+            check=True,
+            cwd=str(root),
+            env=os.environ | {"PYTHONHASHSEED": seed, "PYTHONPATH": "src"},
+        )
+        runs.append(json.loads(done.stdout.strip().splitlines()[-1]))
+
+    first, second = runs
+    # The population, before the claim about it: every published format, each one actually
+    # written. A sweep that exported nothing would otherwise pass by agreeing on nothing.
+    assert set(first) == set(_ARTIFACTS), (
+        f"the sweep covered {sorted(first)}, the CLI publishes {sorted(_ARTIFACTS)}"
+    )
+    empty = sorted(name for name, value in first.items() if value == "WROTE NOTHING")
+    assert not empty, f"these artifacts wrote nothing, so their digest proves nothing: {empty}"
+
+    differing = sorted(name for name in first if first[name] != second[name])
+    assert not differing, (
+        "these artifacts depend on the interpreter's hash seed, so their recorded digest "
+        f"cannot be reproduced: {differing}"
+    )
+
+
+def test_the_writers_that_embed_a_time_pin_it(tmp_path):
+    """A pinned clock, held where a byte comparison would be a race.
+
+    Two exports seconds apart can land in the same second and agree by luck, so the test
+    above cannot be trusted to catch a writer that switched to the wall clock. These are
+    the sentinels themselves: STEP and IFC name a fixed instant in their header, and every
+    3MF zip entry carries the ZIP epoch. If a writer starts stamping `datetime.now()`, the
+    sentinel goes missing and this fails on the first run, whatever the clock said.
+    """
+    import zipfile
+
+    from anvilate.cli import main
+
+    pinned = "2000-01-01T00:00:00"
+    for artifact, suffix in (("step", ".step"), ("ifc", ".ifc"), ("3mf", ".3mf")):
+        target = tmp_path / f"part{suffix}"
+        argv = [
+            "anvilate", "export", "examples/base_plate.spec.yaml",
+            "--artifact", artifact, "--output", str(target),
+        ]  # fmt: skip
+        saved = sys.argv
+        sys.argv = argv
+        try:
+            try:
+                main()
+            except SystemExit:
+                pass
+        finally:
+            sys.argv = saved
+        assert target.exists(), f"{artifact} wrote nothing, so this proves nothing"
+        if artifact == "3mf":
+            with zipfile.ZipFile(target) as bundle:
+                stamps = {entry.date_time for entry in bundle.infolist()}
+            assert stamps == {(1980, 1, 1, 0, 0, 0)}, (
+                f"a 3MF entry carries a live clock, not the ZIP epoch: {sorted(stamps)}"
+            )
+        else:
+            assert pinned in target.read_text(errors="replace"), (
+                f"the {artifact} header no longer carries the pinned instant {pinned}"
+            )

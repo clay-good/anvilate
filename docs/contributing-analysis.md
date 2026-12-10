@@ -3457,6 +3457,44 @@ between the search and the neighborhood check, which is what makes it mean "the 
 ended the *search*" -- the check is not budgeted, because a best design nobody checked
 would be reported *not locally confirmed*, a claim about the design rather than the clock.
 
+## Three surfaces were reproducible across processes, and the files were not
+
+The library pins every clock it writes, so that identical content is identical bytes: STEP's
+`FILE_NAME` header and `export/ifc.py`'s `_TIMESTAMP` both name the fixed instant
+`2000-01-01T00:00:00`, and every 3MF zip entry carries the ZIP epoch (`export/threemf.py`,
+`_EPOCH`). That is deliberate, and the reason byte reproducibility is answerable here at all.
+
+It was also almost entirely ungated. What held it before:
+
+- the attestation digest, a bundle digest and a report, each re-derived in a separate
+  interpreter under three hash seeds;
+- `test_the_same_tolerances_give_the_same_bytes`, which writes a STEP twice and compares the
+  bytes — in **one** process.
+
+The attestation suite says itself why the second is weak: "Comparing two digests inside one
+process is nearly a tautology: it shares the module state, the dict insertion orders, and one
+PYTHONHASHSEED." Nothing held the pins, and nothing held the other six published formats,
+whose digests are recorded in manifests and bundles — so the provenance depended on a property
+no test asserted.
+
+`test_every_published_artifact_reproduces_across_hash_seeds` exports all seven formats in two
+interpreters under different hash seeds and compares the bytes. It is keyed on the CLI's own
+`_ARTIFACTS`, so a format added there joins the sweep instead of being quietly left out, and
+it asserts that separately from the agreement — a sweep that exported nothing would otherwise
+pass by agreeing on nothing. Cost: 5.2 s, two subprocesses rather than fourteen, because
+interpreter startup is most of an export.
+
+**The pins need their own test, and this is the interesting part.** A byte comparison cannot
+be trusted to catch a writer that switched to the wall clock: two exports seconds apart can
+land in the same second and agree by luck, which is a race and not a gate.
+`test_the_writers_that_embed_a_time_pin_it` therefore looks for the sentinels themselves — the
+fixed instant in the STEP and IFC headers, and `(1980, 1, 1, 0, 0, 0)` on every 3MF zip entry.
+Switching either writer to `datetime.now()` fails it on the first run, whatever the clock said.
+
+Four mutations, each caught: the IFC timestamp made live; the 3MF entries given
+`time.localtime()`; the sweep's population narrowed to one format; and a per-process `hash()`
+value spliced into the STEP header, which is the dependence the whole thing exists to find.
+
 ## Every test file passes alone
 
 The suite has only ever run in one order. `pytest-randomly` is not a dependency of this
