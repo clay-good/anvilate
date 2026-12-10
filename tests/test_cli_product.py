@@ -101,3 +101,75 @@ def test_a_sub_product_missing_from_the_folder_is_a_bad_request(tmp_path):
     (tmp_path / "drive.product.yaml").unlink()
     code, _out, err = run_cli("check", str(path))
     assert code == EXIT_BAD_REQUEST and "the library does not hold" in err
+
+
+#: A product document that stops before its first definition is complete -- the shape a
+#: half-finished draft left in the folder actually has.
+_HALF_WRITTEN = {
+    "anvilate_product": "1.0.0",
+    "name": "draft",
+    "definitions": [{"id": "wip"}],
+}
+
+
+def _with_a_broken_sibling(folder: Path) -> Path:
+    """A sound product, and beside it a draft that cannot be read."""
+    path = _write(folder)
+    (folder / "draft.product.yaml").write_text(yaml.safe_dump(_HALF_WRITTEN), encoding="utf-8")
+    return path
+
+
+@pytest.mark.parametrize("command", ("check", "combine"))
+def test_a_broken_sibling_is_named_and_not_the_document_asked_about(command, tmp_path):
+    """Every `*.product.yaml` in the folder is read, so a neighbour can be the one that fails.
+
+    `load_product` names the field but not the file, and both callers labelled whatever the
+    load raised with the path the caller asked about. So a half-finished draft left beside a
+    sound document was reported as a defect in the sound one, at a field it got right:
+
+        anvilate check: .../stage.product.yaml: the product document is not valid
+                        at definitions.0.identity: Field required
+
+    `stage.product.yaml` has that field. Someone reading that goes looking in the wrong file.
+    """
+    path = _with_a_broken_sibling(tmp_path)
+    extra = (
+        ["--output", str(tmp_path / "out.step"), "--unvalidated"] if command == "combine" else []
+    )
+    code, _out, err = run_cli(command, str(path), *extra)
+
+    assert code == EXIT_BAD_REQUEST
+    assert "draft.product.yaml" in err, f"the broken sibling is not named: {err!r}"
+    assert "beside it" in err, f"it does not say the fault is a neighbour's: {err!r}"
+    # The field is still reported, since that is what the reader has to fix.
+    assert "definitions.0.identity" in err
+
+
+@pytest.mark.parametrize("command", ("check", "combine"))
+def test_a_broken_document_still_names_itself(command, tmp_path):
+    """The counter-test: relabelling everything as a neighbour's fault would pass the above.
+
+    Here the document asked about is the broken one and there is no sibling at all, so the
+    message must name it and must NOT call it a neighbour.
+    """
+    path = tmp_path / "stage.product.yaml"
+    path.write_text(yaml.safe_dump(_HALF_WRITTEN), encoding="utf-8")
+    extra = (
+        ["--output", str(tmp_path / "out.step"), "--unvalidated"] if command == "combine" else []
+    )
+    code, _out, err = run_cli(command, str(path), *extra)
+
+    assert code == EXIT_BAD_REQUEST
+    assert "stage.product.yaml" in err
+    assert "beside it" not in err, f"its own defect is reported as a neighbour's: {err!r}"
+    assert "definitions.0.identity" in err
+
+
+def test_a_sound_sibling_is_still_read_as_the_library(tmp_path):
+    """The floor. A product references another product through exactly this sweep, so a
+    change that stopped reading siblings, or refused on the first one, would break the
+    feature rather than the bug. `stage` resolves `drive` only because it is read here."""
+    code, out, err = run_cli("check", str(_write(tmp_path)))
+    assert code == EXIT_FAILED, err
+    assert out.splitlines()[0].startswith("stage: fail")
+    assert "beside it" not in err

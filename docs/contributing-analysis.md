@@ -2257,6 +2257,49 @@ Four of this gate's own drafts were wrong, and every one failed toward passing:
   everything, and the kind-coverage floor read its expected set back out of the ladder it was
   checking — a census regenerating its own answer. The kinds are written out now.
 
+## The draft in the folder, blamed on the document you asked about
+
+A product document can reference another product, so both `check` and `combine` read every
+`*.product.yaml` beside the one named on the command line. `load_product` reports the field
+that is wrong but not the file it read, and both callers label whatever the load raises with
+the path the caller asked about. Leave a half-finished draft in the folder and:
+
+```text
+anvilate check: .../stage.product.yaml: the product document is not valid
+                at definitions.0.identity: Field required
+```
+
+`stage.product.yaml` has that field. The broken file is `draft.product.yaml`, which is not
+named anywhere, and the reader goes looking in the wrong document for a defect it does not
+have. Not a crash, and not a wrong exit code — a refusal that points at the wrong file,
+which costs the same time to chase.
+
+The sibling is now named where it is known, in the sweep that reads it, so the message says
+whose fault it is and still gives the field to fix.
+
+**How this one was found.** The lens that produced today's other defects was *one caller of N
+doing it right*, so rather than keep applying it by hand I wrote it down as a detector:
+functions called at three or more sites in the library where most call sites sit inside a
+`try` and one or two do not. The asymmetry does not say which is wrong, only that the callers
+disagree about whether the call can fail — which is enough to know what to read. Fourteen
+functions came back; `load_product`, with two callers catching
+`(ProductError, yaml.YAMLError, OSError, UnicodeDecodeError)` and a third catching nothing,
+was this.
+
+Worth recording what the same detector got wrong, because it sets the price. `render_ifc`
+had the strongest signal of the fourteen — three guarded callers, one bare — and the bare one
+is reachable only by a product whose every element has an IFC mapping, which no shipped
+document is, because a better pre-check in that very function enumerates the unmapped ones
+first. The gap there is real but latent, and demonstrating it would mean authoring a
+two-hundred-line fixture to show a missing-optional-dependency path, so it is recorded here
+rather than fixed on spec.
+
+The counter-test is the other half, as usual: a broken document with no sibling at all must
+still name itself and must **not** be called a neighbour's fault. Relabelling every refusal
+would otherwise pass the first test. And a third test holds the floor, since this sweep is
+how a product resolves another product: stop reading siblings, or refuse on the first one,
+and the feature breaks rather than the bug.
+
 ## The twin of the thing I had just fixed
 
 Having fixed the assembly writer's unrestored trace level, the honest next move was to sweep

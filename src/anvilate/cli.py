@@ -4270,13 +4270,35 @@ def _product_document(paths: list[Path]) -> tuple[Path, dict[str, Any]] | None:
 
 
 def _product_library(path: Path) -> dict[str, Any]:
-    """The products beside ``path``, the ``*.product.yaml`` files, by name, with theirs."""
-    from .product import load_product
+    """The products beside ``path``, the ``*.product.yaml`` files, by name, with theirs.
+
+    Every sibling is read, so a document the caller did not ask about can be the one that
+    fails. `load_product` names the field but not the file, and both callers label whatever
+    this raises with the path the caller DID ask about -- so a half-finished draft left in
+    the folder was reported as a defect in the document being checked, at a field that
+    document got right. The sibling is named here, where it is known.
+    """
+    import yaml
+
+    from .product import ProductError, load_product
+    from .refusal import Remedy
 
     library: dict[str, Any] = {}
     for sibling in sorted(path.parent.glob("*.product.y*ml")):
         if sibling.resolve() != path.resolve():
-            sub, below = load_product(sibling)
+            try:
+                sub, below = load_product(sibling)
+            except (ProductError, yaml.YAMLError, OSError, UnicodeDecodeError) as refused:
+                raise ProductError(
+                    f"a product document beside it cannot be read: {sibling}: {refused}",
+                    remedies=(
+                        Remedy(
+                            action="correct or move",
+                            subject=str(sibling),
+                            source="the *.product.yaml files in the folder being read",
+                        ),
+                    ),
+                ) from refused
             library.update(below)
             library[sub.name] = sub
     return library
