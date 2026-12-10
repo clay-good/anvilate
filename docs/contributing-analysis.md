@@ -3540,6 +3540,34 @@ Three mutations: the last resort raising instead of returning, the fallback leak
 character it cannot encode, and `_degrade_gracefully` not reaching the real streams. The last
 is what proves the end-to-end case tests the wiring and not just the handler.
 
+
+### The JSON path does not degrade, and two things see to that
+
+The asymmetry is the point: a person reading text is better served by `Sec.J8` than by an
+exception, while an agent parsing JSON needs the characters back. The same spec that prints
+`??????? -- Lame` as text returns `基板ブラケット — Lamé` exactly under `--format json`, with
+pure ASCII on the wire.
+
+Two independent mechanisms hold that, and which one does the work was worth measuring rather
+than assuming:
+
+* `json.dumps` defaults `ensure_ascii` to true, so the document is all `\u` escapes before any
+  stream handler sees it. Instrumenting `json.dumps` showed one call on this path, at
+  `cli.py`'s `payload` dump, taking the default.
+* `anvilate-json` would escape a document that arrived unescaped.
+
+Breaking the first alone leaves the test passing; the gate fails only when the handler is taken
+off the stream too. So the end-to-end test is on the outcome, and the handler is pinned
+separately -- necessarily, because with `ensure_ascii` in place nothing in production reaches
+it. `_surrogates` had no test at all, and an astral character is the half worth having one:
+JSON has no single `\u` for U+1F600, so it goes out as the surrogate pair a parser reassembles.
+
+Three attempts at the "both guards broken" experiment were invalid before one was not, and the
+reason outlives the result: the first regex matched `json.dumps(document, ...)` while this path
+calls `json.dumps(payload, ...)`, and the text anchor for that line matches nine places in this
+file. **A mutation that did not apply reports as a passing test, which reads exactly like a
+property that holds.** Instrument the call to find the site, then patch the line by number.
+
 ## The package root imports nothing, and that is worth a gate
 
 Measured on this machine, three numbers:

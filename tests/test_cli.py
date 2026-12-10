@@ -6327,3 +6327,77 @@ def test_a_part_named_in_another_script_still_reports(tmp_path):
     assert completed.returncode == EXIT_OK, completed.stderr.decode("ascii", "replace")
     assert "PASS" in out
     assert "-- Lame:" in out, out.splitlines()[:2]
+
+
+def test_the_json_document_is_lossless_on_a_stream_that_cannot_carry_it(tmp_path):
+    """The text path degrades and the JSON path does not, which is the right way round.
+
+    A reader of the text output is a person, better served by `Sec.J8` than by an exception.
+    A reader of the JSON is an agent, and a part name it gets back altered is a wrong answer
+    rather than a degraded one. So the same spec that prints `??????? -- Lame` as text
+    returns `基板ブラケット — Lamé` exactly when asked for JSON, on the same ASCII-only
+    stream, with pure ASCII on the wire.
+
+    Two independent things hold it, which is why this gate is on the OUTCOME rather than on
+    a mechanism. `json.dumps` defaults `ensure_ascii` to true, so the document is already all
+    `\\u` escapes before any stream handler sees it; and `anvilate-json` would escape a
+    document that arrived unescaped. Measured, by breaking each: with `ensure_ascii=False` at
+    the one call site this path uses (`cli.py`'s `payload` dump) the test still passes, and it
+    fails only when the handler is taken off the stream as well.
+
+    So neither mechanism is pinned here. The astral-character test below is what pins the
+    handler, since with `ensure_ascii` in place nothing in production reaches it.
+    """
+    name = "基板ブラケット — Lamé"
+    source = (_REPO / "examples" / "base_plate.spec.yaml").read_text(encoding="utf-8")
+    spec = tmp_path / "jp.spec.yaml"
+    spec.write_text(re.sub(r"(?m)^name:.*$", f"name: {name}", source, count=1), encoding="utf-8")
+
+    completed = subprocess.run(
+        [sys.executable, "-m", "anvilate.cli", "check", "--format", "json", str(spec)],
+        capture_output=True,
+        cwd=_REPO,
+        env={
+            "PYTHONPATH": str(_REPO / "src"),
+            "PATH": "/usr/bin:/bin",
+            "LC_ALL": "C",
+            "LANG": "C",
+            "PYTHONUTF8": "0",
+            "PYTHONCOERCECLOCALE": "0",
+        },
+        timeout=180,
+        check=False,
+    )
+    assert completed.returncode == EXIT_OK, completed.stderr.decode("ascii", "replace")
+    assert all(byte < 128 for byte in completed.stdout), "the wire bytes are not ASCII"
+
+    document = json.loads(completed.stdout.decode("ascii"))
+    # Re-serialised without escapes, so the assertion is about the characters the agent gets
+    # back and not about how they were spelled on the way.
+    assert name in json.dumps(document, ensure_ascii=False), (
+        "the name did not survive the round trip, so the document was changed rather than escaped"
+    )
+
+
+def test_the_json_handler_carries_an_astral_character_as_a_surrogate_pair():
+    """`_surrogates` is correct and nothing in production can reach it.
+
+    The CLI builds its document with `json.dumps`, whose `ensure_ascii` defaults to true, so
+    every non-ASCII character is already a `\\u` escape before the stream sees it and the
+    `anvilate-json` handler never fires. It is depth rather than dead weight -- one
+    `ensure_ascii=False` anywhere upstream and it is the only thing standing between an agent
+    and a `UnicodeEncodeError` -- but depth nothing exercises is a branch nobody has run.
+
+    A character above the BMP is the half worth pinning: JSON has no single `\\u` for it, so
+    it has to go out as the surrogate pair a parser reassembles.
+    """
+    stream = io.TextIOWrapper(io.BytesIO(), encoding="ascii", errors="anvilate-json")
+    payload = {"name": "基板 — Lamé", "emoji": "😀", "math": "𝐀"}
+    stream.write(json.dumps(payload, ensure_ascii=False))
+    stream.flush()
+
+    wire = stream.buffer.getvalue().decode("ascii")
+    assert "\\ud83d\\ude00" in wire, wire  # U+1F600 as its surrogate pair
+    assert "\\ud835\\udc00" in wire, wire  # U+1D400
+    assert "\\u57fa" in wire, wire  # a BMP character stays one escape
+    assert json.loads(wire) == payload
