@@ -3457,6 +3457,45 @@ between the search and the neighborhood check, which is what makes it mean "the 
 ended the *search*" -- the check is not budgeted, because a best design nobody checked
 would be reported *not locally confirmed*, a claim about the design rather than the clock.
 
+## The package root imports nothing, and that is worth a gate
+
+Measured on this machine, three numbers:
+
+| invocation | cost |
+| --- | --- |
+| `python -c pass` | 14 ms |
+| `import anvilate` | 14 ms |
+| `import anvilate.cli` | 471 ms |
+
+`src/anvilate/__init__.py` is 220 lines of module map, `from __future__ import annotations`,
+and `__version__`. It imports nothing, so the package root is free, and a caller that only
+wants the version never pays for the model graph. `anvilate.cli` is where the cost lives:
+`-X importtime` puts it at `cli` -> `_cli_output` -> `attestation` -> `evidence` -> `spec.ir`,
+which pulls `anvilate.units` (114 ms, pint 51 ms of it) and the analysis package.
+
+That 471 ms was examined for a lazy-import fix and left alone. The one suspicious edge --
+`spec/ir.py` importing `analysis.duty_cycle` -- is load-bearing: `DutyEvent` and
+`BasquinCurve` are pydantic field annotations, which pydantic resolves when the class is
+built, and `MeanStressCorrection.NONE` is a field default. Deferring them means
+`model_rebuild()` and a fragile two-phase model graph. The cost is the price of defining the
+models, not a defect, and anything else is an owner's architectural call.
+
+What did come out of the measurement is that the free root is an unguarded property.
+`test_importing_the_package_root_pulls_in_nothing` holds it, by asserting which modules land
+in `sys.modules` rather than by timing anything -- a duration assertion measures the machine
+it runs on. It needs a subprocess, because by the time the suite reaches that file nearly
+everything is already imported.
+
+Adding one line to `__init__.py`, the kind that reads as a courtesy:
+
+    from .spec import DesignSpec
+
+pulls in **295 submodules** -- nearly every `anvilate.analysis.*` module, through `spec.ir` --
+and takes `import anvilate` from 14 ms to 291 ms. Every consumer pays it, including one that
+imports the package only to read `__version__`, and pint and pydantic land in their process
+whether they touch a quantity or not. The failure names eight of the 295 and counts the rest,
+because a traceback carrying all of them buries the fact the reader needs.
+
 ## A parametrized gate with no cases
 
 `tests/conftest.py` already says the principle, and enforces half of it: "A gate that skips

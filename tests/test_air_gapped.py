@@ -32,10 +32,12 @@ nobody thought to blocklist fails anyway; and no import is smuggled past both as
 from __future__ import annotations
 
 import ast
+import os
 import pathlib
 import re
 import runpy
 import socket
+import subprocess
 import sys
 import tomllib
 from collections.abc import Iterator
@@ -417,3 +419,58 @@ def test_no_declared_dependency_is_a_direct_reference_to_a_checkout():
         "a topology extra exists; docs/research/2026-12-09-topology-seed-libraries.md says "
         "why there was none, and either it is now wrong or this is the wrong way in"
     )
+
+
+def test_importing_the_package_root_pulls_in_nothing() -> None:
+    """`import anvilate` costs what a bare interpreter costs, and that is load-bearing.
+
+    `src/anvilate/__init__.py` is 220 lines of module map, `from __future__ import
+    annotations`, and `__version__`. It imports nothing, so `import anvilate` is 14 ms here
+    against 14 ms for `python -c pass`, while `import anvilate.cli` is 471 ms: the model
+    graph and pint are most of that, and they are paid only by a caller that needs them.
+
+    One convenience re-export in `__init__.py` -- `from .spec import DesignSpec`, the kind
+    of thing that looks like a courtesy -- would move that 400 ms onto every consumer,
+    including anything that imports the package only to read `__version__`, and would pull
+    pint and pydantic into their process whether they touch a quantity or not.
+
+    Asserted as "which modules are in `sys.modules`" rather than as a duration, because a
+    timing assertion measures the machine it runs on. A subprocess is required: by the time
+    this file runs, the suite has imported nearly everything.
+    """
+    probe = (
+        "import sys; before = set(sys.modules);"
+        "import anvilate;"
+        "mine = sorted(m for m in sys.modules if m.startswith('anvilate.'));"
+        "heavy = sorted({m.split('.')[0] for m in sys.modules} - before - {'anvilate'});"
+        "print(repr((mine, heavy)))"
+    )
+    done = subprocess.run(
+        [sys.executable, "-c", probe],
+        capture_output=True,
+        text=True,
+        check=True,
+        cwd=str(_REPO),
+        env=os.environ | {"PYTHONPATH": "src"},
+    )
+    submodules, newly_imported = ast.literal_eval(done.stdout.strip().splitlines()[-1])
+
+    # Named few-and-counted rather than listed: one `from .spec import DesignSpec` in
+    # `__init__.py` pulls in about 290 modules, and a traceback holding all of them buries
+    # the one fact the reader needs.
+    assert submodules == [], (
+        f"importing the package root now pulls in {len(submodules)} submodules, so every "
+        f"consumer pays for them: {submodules[:8]}" + (" ..." if len(submodules) > 8 else "")
+    )
+    # `__future__` is free and is what the module itself imports. Anything else arriving
+    # here came in behind it.
+    assert set(newly_imported) <= {"__future__"}, (
+        f"importing the package root now pulls in third-party or stdlib modules: "
+        f"{sorted(set(newly_imported) - {'__future__'})}"
+    )
+
+    # The property is only interesting while the root still has something to offer: a
+    # version a caller can read without paying for the model graph.
+    import anvilate
+
+    assert anvilate.__version__, "the root exports no version, so there is nothing to import it for"
