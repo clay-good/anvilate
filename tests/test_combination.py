@@ -1204,3 +1204,45 @@ def test_a_joint_welded_from_one_side_is_advised_that_it_will_pull():
     assert "welded weld distortion" not in {
         e.name for e in _built("lug_on_base_plate", grooved).card.entries
     }
+
+
+def test_the_assembly_writer_leaves_the_kernel_printers_as_it_found_them(tmp_path):
+    """Two process-global values were set for the write; only one was put back.
+
+    The schema is restored in a `finally`, and
+    `test_step_writer_restores_the_process_global_schema` has held that since it was written.
+    Its neighbour, every printer's trace level, was set to `Message_Fail` and left there for
+    the life of the process -- so one assembly write quietly downgraded the OCCT logging of
+    whatever application had imported this library.
+
+    Asserted the way the schema test asserts: set a value the library does not use, write,
+    and require it still to be there afterwards.
+    """
+    from OCP.Message import Message, Message_Gravity
+
+    from anvilate.export.gate import authorize_export
+
+    built = _built("flange_pair")
+    printers = list(Message.DefaultMessenger_s().Printers())
+    assert printers, "no OCCT printer to observe"
+    original = [printer.GetTraceLevel() for printer in printers]
+    try:
+        for printer in printers:
+            printer.SetTraceLevel(Message_Gravity.Message_Warning)
+        write_step_assembly(
+            built,
+            tmp_path / "pair.step",
+            authorization=authorize_export(built.card, override=True),
+        )
+        left = [printer.GetTraceLevel() for printer in printers]
+        assert left == [Message_Gravity.Message_Warning] * len(printers), (
+            "the assembly write changed the kernel's trace level and did not put it back; "
+            f"it is now {left}"
+        )
+        # And the printers themselves are back on the messenger, not merely at the right
+        # level: the guard removes them for the duration, so a guard that forgot to re-add
+        # them would leave this list short rather than wrong.
+        assert list(Message.DefaultMessenger_s().Printers()) == printers
+    finally:
+        for printer, level in zip(printers, original, strict=True):
+            printer.SetTraceLevel(level)

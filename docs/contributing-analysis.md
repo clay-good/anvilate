@@ -2257,6 +2257,34 @@ Four of this gate's own drafts were wrong, and every one failed toward passing:
   everything, and the kind-coverage floor read its expected set back out of the ladder it was
   checking — a census regenerating its own answer. The kinds are written out now.
 
+## Two globals set, one put back
+
+The assembly writer set two pieces of process-global state and restored one of them. The
+STEP schema is put back in a `finally`, and a test has held that since it was written. Its
+neighbour, two lines above, set every OCCT printer's trace level to `Message_Fail` and left
+it there for the life of the process:
+
+```text
+before the write: ['Message_Info']
+after  the write: ['Message_Fail']
+```
+
+This is a library. One assembly write quietly downgraded the OCCT logging of whatever
+application had imported it, and nothing put it back. The tell was the asymmetry: the same
+`try` block carefully restores the value on the line above.
+
+It was also the weaker of two mechanisms for one job. Lowering the severity still lets a
+failure through, and a failure is exactly what prints — onto descriptor 1, where the caller's
+JSON-RPC or `--format json` document goes. So rather than add a second restore, the write now
+uses the guard the rest of the library uses, which takes the printers away and puts them
+back. A sound write printed nothing either way, measured at the descriptor, and the file it
+produces is byte-for-byte the same size.
+
+The test is written the way the schema test is written, which is the point of finding it this
+way: set a value the library does not use, write, and require it still to be there. It also
+checks the printers are back **on** the messenger and not merely at the right level, since a
+guard that forgot to re-add them would leave that list short rather than wrong.
+
 ## A refusal filed as a verdict
 
 `anvilate verify` has three things it can say, and it used to give the wrong one for a broken

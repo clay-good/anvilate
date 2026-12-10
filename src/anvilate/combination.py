@@ -2160,7 +2160,7 @@ def _write_assembly(
     from OCP.GProp import GProp_GProps  # type: ignore[import-untyped]
     from OCP.IFSelect import IFSelect_ReturnStatus  # type: ignore[import-untyped]
     from OCP.Interface import Interface_Static  # type: ignore[import-untyped]
-    from OCP.Message import Message, Message_Gravity  # type: ignore[import-untyped]
+    from OCP.Message import Message  # type: ignore[import-untyped]
     from OCP.Quantity import (  # type: ignore[import-untyped]
         Quantity_Color,
         Quantity_TypeOfColor,
@@ -2262,15 +2262,27 @@ def _write_assembly(
         STEPCAFControl_Controller.Init_s()
         STEPControl_Controller.Init_s()
         previous = Interface_Static.CVal_s("write.step.schema")
+        # Two process-global values were set here and only one was put back: the schema is
+        # restored below, and every printer's trace level was left at `Message_Fail` for the
+        # life of the process. This is a library, so one assembly write quietly downgraded
+        # the OCCT logging of whatever application had imported it.
+        #
+        # It was also the weaker of two mechanisms for one job. Lowering the severity still
+        # lets a failure through, and a failure is exactly what prints -- onto descriptor 1,
+        # where the caller's JSON-RPC or `--format json` document goes. The guard the rest of
+        # the library uses takes the printers away and puts them back, so the write uses that
+        # instead and leaves nothing behind.
         try:
             Interface_Static.SetCVal_s("write.step.schema", "AP242DIS")
-            for printer in Message.DefaultMessenger_s().Printers():
-                printer.SetTraceLevel(Message_Gravity.Message_Fail)
-            writer = STEPCAFControl_Writer(XSControl_WorkSession(), False)
-            writer.SetNameMode(True)
-            writer.SetPropsMode(validated)
-            done = writer.Transfer(document, STEPControl_StepModelType.STEPControl_AsIs)
-            if not done or writer.Write(str(staging)) != IFSelect_ReturnStatus.IFSelect_RetDone:
+            with geometry._kernel_printers_off(Message):
+                writer = STEPCAFControl_Writer(XSControl_WorkSession(), False)
+                writer.SetNameMode(True)
+                writer.SetPropsMode(validated)
+                done = writer.Transfer(document, STEPControl_StepModelType.STEPControl_AsIs)
+                written = done and (
+                    writer.Write(str(staging)) == IFSelect_ReturnStatus.IFSelect_RetDone
+                )
+            if not written:
                 raise _refuse(
                     "the STEP writer could not write the assembly", subject="path", action="retry"
                 )
