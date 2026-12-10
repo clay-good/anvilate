@@ -51,6 +51,48 @@ def _screened(path: Path, params: dict | None = None) -> list:
     return enable_module(path).screen("widget", params or {})
 
 
+def test_a_screen_is_given_its_declared_params_and_nothing_else(tmp_path, monkeypatch):
+    """`docs/discipline-modules.md` tells a module author a screen receives the document's
+    `element_params` and `required_safety_factor` and nothing else -- no geometry, no STEP
+    file, no path to one -- and issue #14 turns on that claim, because a manufacturability
+    check reads the solid. Nothing held it: a fifth key could join the request and the page
+    would go quietly false.
+
+    Both halves, because they can drift apart: what crosses the process boundary, and what
+    the function is called with.
+    """
+    seen = {}
+
+    def _capture(path, request):
+        seen.update(request)
+        return {"ok": True, "result": [{"name": "widget", "status": "pass", "detail": "fine"}]}
+
+    # Enabled first, with the real `_run`: `enable_module` reads the MANIFEST through it too,
+    # so patching before this point answers the manifest read with a screen's reply.
+    module = enable_module(_module(tmp_path, _PASSING))
+    monkeypatch.setattr(thirdparty, "_run", _capture)
+    declared = {"diameter": {"magnitude": 12.0, "unit": "mm"}}
+    module.screen("widget", declared, 2.0)
+    assert set(seen) == {"op", "tag", "params", "required_safety_factor"}, (
+        f"something new crosses into a module: {sorted(set(seen))}"
+    )
+    assert seen["params"] == declared, "a module is given the declared params, unchanged"
+
+    # And the call itself, run confined for real. The module reports what it was handed.
+    monkeypatch.undo()
+    reporting = """
+def screen_widget(params, required_safety_factor=None):
+    return [{
+        "name": "widget",
+        "status": "pass",
+        "detail": f"{sorted(params)} rsf={required_safety_factor}",
+    }]
+"""
+    entries = enable_module(_module(tmp_path, reporting)).screen("widget", declared, 2.0)
+    assert len(entries) == 1, [entry.detail for entry in entries]
+    assert entries[0].detail == "['diameter'] rsf=2.0", entries[0].detail
+
+
 def test_a_module_runs_and_every_entry_names_where_it_came_from(tmp_path):
     path = _module(tmp_path, _PASSING)
     module = enable_module(path)
