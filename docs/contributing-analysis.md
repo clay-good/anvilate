@@ -2257,6 +2257,50 @@ Four of this gate's own drafts were wrong, and every one failed toward passing:
   everything, and the kind-coverage floor read its expected set back out of the ladder it was
   checking — a census regenerating its own answer. The kinds are written out now.
 
+## Five lenses on the newest screens, and why four of them were weak
+
+Nine screens were added in the last thirty days, so they have had the least adversarial
+attention: the three Eurocode ones, the four walking-working ones, the galvanic couple and
+the timber connection. Five lenses, in order, and **no library defect**. Recording them
+because the instruments were the interesting part -- four of the five could have returned
+zero for the wrong reason, and a future session re-running one and believing it is the risk.
+
+**1. Can a gate's population dry up?** Both halves of the core-install gate had passed while
+sweeping almost nothing, so: 35 tests in this suite assert that a swept list is empty. A
+pytest plugin traced the first line of each sweep's loop body and counted executions. All 35
+visit a non-empty population today, 0 visited nothing. Clean, and the measurement is the only
+reason that sentence is worth anything.
+
+**2. Does a value the declaration accepts break the arithmetic?** From a good call for each
+screen, every numeric field pushed to 1e300, 1e12, 1e-300, 0 and -1. 100 attempts, 46 refused
+by the declaration, **54 ran a screen to completion**, 0 crashes. The tally is the point: a
+sweep where the declaration refuses everything finds nothing and looks identical to this.
+
+**3. Is a declared field one no check reads?** Push a field to an absurd value; if no verdict
+moves, nothing reads it. 24 pushes left every verdict unchanged -- and **not one is a
+finding**. Most are correct by construction: a vanishingly small load still passes, more
+clearance still passes. The instructive one was `fixed_ladder.height`, inert at huge, big and
+tiny. `height` is read, and does drive a FAIL above 24 ft -- but only when
+`fall_protection` is NONE, and the base ladder declares a system. **A push cannot move a
+verdict another field already satisfies**, so this lens says nothing unless the base is the
+one where the rule is live. That makes it much weaker than it looks.
+
+**4. The same question statically.** Every declared field of every element model against the
+names the library reads. First draft counted a field as read if its name appeared in any
+string anywhere, which almost anything satisfies -- near-vacuous. Tightened to attribute
+reads, it found four: `Clevis.pin_allowable_shear`, `Clevis.allowable_tension`,
+`SheetMetalBracket.flange_a` and `flange_b`. All four are live, reached through a tuple of
+names and `getattr` (`_FLANGES`, `not_lengths`, and `_clevis_check(allowable=...)`).
+**Dynamic access defeats an attribute census**, which is this lens's standing false positive.
+
+**5. A rule with only one end.** `stair.riser_height` at 1e-300 moved nothing. A standard
+stair has `MAX_RISER` and no minimum, which is faithful to 1910.25(c)(2); a ship stair has a
+band, 6.5 to 12 in. Checked both ends on a ship stair: 2 in fails, 20 in fails, 8 in passes,
+and 2 in on a standard stair passes. The asymmetry is deliberate and the code says why.
+
+No change shipped. A gate for a problem that is not there would answer the question the next
+person should go and ask, which is the mistake two sections below this one.
+
 ## Four of fourteen commands never reached their work
 
 The MCP half of the core-install gate had been vacuous for seven of thirteen tools. The CLI
