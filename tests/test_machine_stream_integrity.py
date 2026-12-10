@@ -455,28 +455,149 @@ def test_the_population_gate_can_see_an_unguarded_reader():
     assert unguarded_lines(paired) == [], "the detector missed the lock-and-guard pairing"
 
 
-def test_the_library_lowers_no_printer_severity_anywhere():
-    """Severity is the weaker tool, and both users of it left it lowered for good.
+#: Every call that changes the process-global printer state. Read off `OCP.Message` rather
+#: than guessed at: `Message_Printer` has exactly one setter, and `Message_Messenger` has
+#: exactly these four printer operations. Keyed on the whole family because the first version
+#: of this gate named `SetTraceLevel` alone -- and `RemovePrinters()` without a restore is the
+#: same bug in a spelling that gate could not see.
+_PRINTER_STATE_CALLS = (
+    "SetTraceLevel",
+    "AddPrinter",
+    "RemovePrinter",
+    "RemovePrinters",
+    "ChangePrinters",
+)
 
-    `SetTraceLevel` changes a C++ singleton the host application shares. Both STEP writers
-    set every printer to `Message_Fail` and neither restored it, so importing this library
-    and writing one file downgraded that application's OCCT logging permanently. It is also
-    the weaker of the two mechanisms: a failure still prints, and a failure is exactly what
-    lands on the descriptor a caller parses.
+#: The one function allowed to touch it, because it is the one that puts it back.
+_PRINTER_GUARD = "_kernel_printers_off"
 
-    `_kernel_printers_off` does the same job and puts the printers back, so there is no
-    remaining reason to reach for severity. A new one has to answer this test, which is the
-    point: the value is process-global, and the two sites that set it both forgot it.
+#: Severity is allowed nowhere at all, guard included. `_kernel_printers_off` removes the
+#: printers outright, so it has no use for severity either, and the rule this replaces said
+#: "anywhere" -- exempting the guard would have quietly weakened it while widening the rest.
+_SEVERITY_CALL = "SetTraceLevel"
+
+
+def _printer_state_is_permitted(call: str, function: str) -> bool:
+    """Whether this call, in this function, is allowed to change printer state.
+
+    One copy of the rule, called by the gate and by its meta-tests. An earlier draft stated
+    it twice -- the gate and the test each with their own line -- so mutating the gate's copy
+    left every test green, which is the failure mode these meta-tests exist to catch.
+    """
+    return function == _PRINTER_GUARD and call != _SEVERITY_CALL
+
+
+def _printer_state_sites(tree: ast.AST) -> list[tuple[int, str, str]]:
+    """Every call that changes printer state, as (line, call, the function holding it)."""
+    holder: dict[int, str] = {}
+    for node in ast.walk(tree):
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            for inner in ast.walk(node):
+                if isinstance(inner, ast.Call):
+                    name = getattr(inner.func, "attr", None) or getattr(inner.func, "id", "")
+                    if name in _PRINTER_STATE_CALLS:
+                        # The innermost function wins: `walk` reaches outer ones first, so a
+                        # later write is the nested definition that really holds the call.
+                        holder[inner.lineno] = node.name
+    sites = []
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Call):
+            name = getattr(node.func, "attr", None) or getattr(node.func, "id", "")
+            if name in _PRINTER_STATE_CALLS:
+                sites.append((node.lineno, name, holder.get(node.lineno, "<module>")))
+    return sorted(sites)
+
+
+def test_the_process_global_printer_state_is_touched_in_one_place():
+    """One chokepoint for a C++ singleton the host application shares.
+
+    `SetTraceLevel` lowers a printer's severity; `RemovePrinter` and its three siblings take
+    the printers away. Both are process-global, and both STEP writers once left the severity
+    lowered for good -- importing this library and writing one file downgraded the host
+    application's OCCT logging permanently.
+
+    `_kernel_printers_off` does the whole job and puts the printers back in a `finally`, so a
+    call anywhere else is either that bug again or a second mechanism for one piece of state.
+    The rule is the function it sits in, not the file: a sibling in `geometry.py` doing its
+    own removal would pass a rule about which module may touch this.
     """
     offenders = []
     for path in sorted((_REPO / "src" / "anvilate").rglob("*.py")):
-        source = path.read_text(encoding="utf-8")
-        if "SetTraceLevel" not in source:
-            continue
-        for number, line in enumerate(source.splitlines(), start=1):
-            if "SetTraceLevel" in line:
-                offenders.append(f"{path.relative_to(_REPO)}:{number} {line.strip()[:70]}")
+        for line, call, function in _printer_state_sites(parsed_source(path)):
+            if not _printer_state_is_permitted(call, function):
+                offenders.append(f"{path.relative_to(_REPO)}:{line} {call}() in {function}()")
     assert offenders == [], (
-        "this lowers an OCCT printer's severity, which is process-global and was twice left "
-        "lowered; use `_kernel_printers_off`, which restores:\n  " + "\n  ".join(offenders)
+        "this changes process-global OCCT printer state outside "
+        f"`{_PRINTER_GUARD}`, which is the one site that restores it:\n  " + "\n  ".join(offenders)
     )
+
+
+def test_the_one_place_puts_the_printers_back_in_a_finally():
+    """The chokepoint's own audit. A single permitted site that leaked would satisfy the rule
+    above perfectly, so the rule is worth nothing without this.
+
+    An earlier draft of a different fix in this library called `__enter__()` with no
+    `__exit__`, which would never have restored anything -- worse than the bug it replaced.
+    """
+    tree = parsed_source(_REPO / "src" / "anvilate" / "geometry.py")
+    guard = next(
+        node
+        for node in ast.walk(tree)
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name == _PRINTER_GUARD
+    )
+    restores = [
+        node.lineno
+        for block in ast.walk(guard)
+        if isinstance(block, ast.Try)
+        for statement in block.finalbody
+        for node in ast.walk(statement)
+        if isinstance(node, ast.Call)
+        and (getattr(node.func, "attr", None) or getattr(node.func, "id", "")) == "AddPrinter"
+    ]
+    assert restores, (
+        f"`{_PRINTER_GUARD}` does not add the printers back inside a `finally`, so a raise "
+        "between removal and restoration leaves the host application without them"
+    )
+
+
+@pytest.mark.parametrize("call", _PRINTER_STATE_CALLS)
+def test_the_printer_state_gate_sees_every_spelling(call):
+    """The meta-test, one case per call, because the gate above asserts an EMPTY list.
+
+    A zero-occurrence rule passes just as well when its pattern is wrong as when the library
+    is clean, and the first version of this one named a single call out of five.
+    """
+    offending = ast.parse(f"def writes():\n    messenger.{call}(printer)\n")
+    sites = _printer_state_sites(offending)
+    assert [(c, f) for _line, c, f in sites] == [(call, "writes")], (
+        f"the gate cannot see {call}() at all"
+    )
+
+
+def test_the_printer_state_gate_allows_the_guard_and_nothing_else():
+    """The other half of the meta-test: the same call inside the permitted function passes."""
+    permitted = ast.parse(f"def {_PRINTER_GUARD}():\n    messenger.RemovePrinter(printer)\n")
+    sites = _printer_state_sites(permitted)
+    assert [f for _line, _call, f in sites] == [_PRINTER_GUARD]
+    assert all(_printer_state_is_permitted(c, f) for _line, c, f in sites), (
+        "taking the printers away inside the guard is the one permitted case"
+    )
+    # And an unrelated call is not swept up by a loose name match.
+    assert _printer_state_sites(ast.parse("def f():\n    writer.SetNameMode(True)\n")) == []
+
+
+def test_severity_is_refused_even_inside_the_guard():
+    """The rule this gate replaces said severity is lowered nowhere, full stop.
+
+    Widening a rule is only a strengthening if the old claim survives it, so the one function
+    exempted for taking printers away is not exempted for lowering severity.
+    """
+    source = "def " + _PRINTER_GUARD + "():\n    printer." + _SEVERITY_CALL + "(gravity)\n"
+    sites = _printer_state_sites(ast.parse(source))
+
+    assert [(call, function) for _line, call, function in sites] == [
+        (_SEVERITY_CALL, _PRINTER_GUARD)
+    ], "the gate cannot even see severity inside the guard"
+    assert [_printer_state_is_permitted(call, function) for _line, call, function in sites] == [
+        False
+    ], "severity inside the guard would be allowed through"

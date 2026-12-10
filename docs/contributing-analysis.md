@@ -2257,6 +2257,45 @@ Four of this gate's own drafts were wrong, and every one failed toward passing:
   everything, and the kind-coverage floor read its expected set back out of the ladder it was
   checking — a census regenerating its own answer. The kinds are written out now.
 
+## A zero-occurrence gate, and the rule it stated twice
+
+Having found one gate of mine exercising six of thirteen tools, the next question was which
+of the others were worth as little. The shape most likely to be: a gate asserting a count of
+**zero**. It passes identically when the library is clean and when its pattern is wrong, and
+it had no meta-test.
+
+```python
+if "SetTraceLevel" not in source:
+    continue
+```
+
+The pattern turned out to be right -- `Message_Printer` has exactly one setter, which I
+checked by reading `dir(Message_Printer)` rather than trusting the memory of writing it. But
+the rule was too narrow. `Message_Messenger` has four printer operations, `AddPrinter`,
+`RemovePrinter`, `RemovePrinters` and `ChangePrinters`, and a `RemovePrinters()` with no
+restore is exactly the bug that gate was written for, in a spelling it could not see.
+
+So the rule is now a chokepoint over the whole family read off the API: these five calls
+appear nowhere in the library except inside `_kernel_printers_off`, which is the one function
+that puts the state back. Keyed on the enclosing **function**, not the file -- a sibling in
+`geometry.py` doing its own removal would pass a rule about which module may touch this.
+
+Three things make it mean something:
+
+- **The chokepoint's own audit.** A single permitted site that leaked would satisfy the rule
+  perfectly, so one test walks `_kernel_printers_off` and asserts the restore is inside a
+  `finally`. An earlier fix in this library once called `__enter__()` with no `__exit__`,
+  which would never have restored anything -- worse than the bug it replaced.
+- **A meta-test per spelling**, five of them, because the rule asserts an empty list.
+- **Severity stays banned everywhere, guard included.** Widening a rule is only a
+  strengthening if the old claim survives it, and the old claim was "nowhere, full stop".
+
+**And then the meta-test was wrong in the same way the gate had been.** My first version
+stated the permission rule twice -- once in the gate, once inline in the test -- so mutating
+the gate's copy left every test green. The mutation reported no verdict and I nearly read
+that as noise. One function holds the rule now, called by both, and mutating it fails the
+meta-test. A test that re-implements what it is checking is checking itself.
+
 ## My thirteen-tool sweep exercised six
 
 Two commits ago I replaced a hand-written list of two commands with a population read off the
