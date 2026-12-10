@@ -3457,6 +3457,70 @@ between the search and the neighborhood check, which is what makes it mean "the 
 ended the *search*" -- the check is not budgeted, because a best design nobody checked
 would be reported *not locally confirmed*, a claim about the design rather than the clock.
 
+## What a character becomes on a stream that cannot carry it
+
+The CLI installs a codec error handler, so a terminal that can encode only ASCII still gets
+readable output instead of an exception: `§J8` becomes `Sec.J8`, an em dash becomes `--`. The
+table's own comment states the standard it is held to -- "Spellings a reader understands, not
+`?`" -- and it had drifted from what the package prints.
+
+Four failures under `LANG=C`, all from the library's own rendered output:
+
+| printed | was | now |
+| --- | --- | --- |
+| `MPa⁰⋅⁵` (a unit) | `MPa??5` | `MPa^0.5` |
+| `0.85·f′c` (ACI) | `0.85*f?c` | `0.85*f'c` |
+| `χ_LT` (EN 1993) | `?_LT` | `chi_LT` |
+| `drop the Ø` (a GD&T refusal) | `drop the ?` | `drop the dia` |
+
+The last one is the reason this is worth fixing rather than noting: a refusal that cannot name
+the character it is asking the caller to remove has stopped being a refusal.
+
+The gaps were family-shaped rather than random. `²` and `³` were spelled and `⁴` was not,
+which is a moment of inertia. Subscripts were absent entirely. Of the Greek alphabet only `π`
+and `Δ` were there. `·` was spelled and `⋅` was not.
+
+**Getting the population right took three tries, and the repo already had the answer.**
+Scanning the source for non-ASCII found 133 unmapped characters and was useless: nearly all
+of them are in comments, which nothing prints. Reading the committed renderings under
+`docs/api` -- the library's own output -- found 26, of which 14 were unmapped, and that is
+what produced the table above. But `tests/test_report_pdf.py` already defines the right
+population, in `_package_characters()`: string constants plus shipped data, which is what the
+package can actually emit. Its gate,
+`test_every_character_the_package_writes_has_a_real_glyph`, requires every one of them to draw
+as a real glyph in the PDF rather than as the visible box.
+
+That gate is what failed on the first draft of this change, and it was right to. The draft
+listed two dozen Greek capitals that this library never prints; a table entry is a string
+constant, so each one entered the census and demanded a PDF glyph. `⇒` and `∕` were caught the
+same way -- both live only in comments, and tabling them claimed the package prints them. So
+Greek is now a rule over `unicodedata` names rather than a table, which spells the whole
+alphabet while adding no character to the package, and combining marks are a rule too.
+
+`test_every_character_the_package_writes_has_an_ascii_spelling` is the twin of the glyph gate,
+over the same population: 168 characters, every one spelled. The rendered-output gate stays
+beside it, because the package's own constants are not the whole surface -- `µ` arrives from
+pint and `θ` from a screen's card, and neither is a constant in this package.
+
+Three things the implementation forced:
+
+* **A run is one exponent.** The handler is given the whole unencodable run, so `MPa⁰⋅⁵`
+  spells as `MPa^0.5`. Per character it would be `MPa^0*5`, a product where there is an
+  exponent, and a misleading rendering is worse than a missing one.
+* **The dot operator is ambiguous**, a decimal point inside an exponent and a product in
+  `a⋅b`, so a run counts as an exponent only when it holds a character that can be nothing
+  else. A first version required a digit instead, which spelled `Iₓₓ` as `I_x_x`.
+* **Two characters that look identical.** `∆` U+2206 INCREMENT is not `Δ` U+0394 GREEK
+  CAPITAL LETTER DELTA, and the package writes both. The same trap as the two micro signs,
+  which the table had always handled, and the two dot operators, which it had not.
+
+Two of my own errors are worth recording. A docstring claimed `σ₀₂` spelled as `sigma_02`
+while the code produced `sigma_0_2`; the code was fixed, since grouping was the better
+behaviour, but the docstring had asserted it first. And the Greek rule silently swallowed
+`μ`: U+03BC was in the table as `u` because `μm` is micrometres, and a rule that spells every
+Greek letter by name turned it into `mum`. An entry removed by a sweep is not the same as an
+entry nothing needed.
+
 ## The package root imports nothing, and that is worth a gate
 
 Measured on this machine, three numbers:

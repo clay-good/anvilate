@@ -39,6 +39,7 @@ from anvilate.cli import (
     EXIT_NOT_EVALUATED,
     EXIT_OK,
     EXIT_UNBUILT,
+    _spelled,
     run,
 )
 from anvilate.scorecard import CheckStatus
@@ -6133,3 +6134,133 @@ def test_a_study_nobody_interrupts_says_so_in_the_same_field(tmp_path):
     payload = StudyOutput.model_validate(json.loads(raw))
     assert code == 0 and payload.interrupted is False
     assert "stopped because the caller asked it to" not in payload.label
+
+
+def _ascii_stream() -> io.TextIOWrapper:
+    """A stream that can encode nothing but ASCII, with the library's handler installed."""
+    return io.TextIOWrapper(io.BytesIO(), encoding="ascii", errors="anvilate-ascii")
+
+
+def test_every_character_the_library_renders_has_an_ascii_spelling():
+    """The fallback table, held against the characters the library actually prints.
+
+    `_ASCII_SPELLINGS` is a hand-written table, and its own comment says what it is for:
+    "Spellings a reader understands, not `?`". Nothing held it against the text this package
+    emits, and it had grown out of step with it. The population here is the library's own
+    rendered output -- the committed renderings under `docs/api`, which the audit tools
+    generate from the package -- and not a scan of source literals, most of which live in
+    docstrings that never reach a stream.
+
+    What that population caught, before this gate existed: `MPa⁰⋅⁵` is a unit this library
+    prints and every character of it was unmapped, so `LANG=C` got `MPa??5`. ACI's `f′c`
+    printed as `f?c`. The Eurocode factor `χ_LT` printed as `?_LT`. And a GD&T refusal that
+    reads "drop the Ø" printed as "drop the ?", which is a refusal that cannot name the
+    character it is asking the caller to remove.
+    """
+    renderings = sorted((_REPO / "docs" / "api").glob("*.txt"))
+    assert len(renderings) >= 25, f"the rendering corpus has shrunk to {len(renderings)}"
+
+    emitted = {
+        char for path in renderings for char in path.read_text(encoding="utf-8") if ord(char) > 127
+    }
+
+    # The renderings are not the whole surface: `θ` reaches a card from a screen and appears
+    # in no rendering at all, so a corpus of files alone would have missed the character that
+    # sent me looking here. Both streams, because a refusal is printed on stderr.
+    specs = sorted((_REPO / "examples").glob("*.yaml"))
+    assert specs, "no example specs: this gate has lost half its population"
+    for spec in specs:
+        for argv in (("check", str(spec)), ("check", "--format", "json", str(spec))):
+            _code, out, err = _run(*argv)
+            emitted |= {char for char in out + err if ord(char) > 127}
+
+    assert len(emitted) >= 20, (
+        f"only {len(emitted)} non-ASCII characters found in the renderings and the example "
+        "runs, so this gate is no longer reading the output it claims to"
+    )
+
+    stream = _ascii_stream()
+    stream.write("".join(sorted(emitted)))
+    stream.flush()
+    spelled = stream.buffer.getvalue().decode("ascii")
+    assert "?" not in spelled, (
+        "these characters appear in the library's rendered output and have no ASCII "
+        "spelling, so a reader on an ASCII stream gets `?`: "
+        + ", ".join(
+            f"{char!r} (U+{ord(char):04X})" for char in sorted(emitted) if "?" in _spelled(char)
+        )
+    )
+
+
+def test_an_exponent_and_an_index_are_spelled_as_one_run():
+    """Per-character spelling would turn a unit into a product.
+
+    `MPa⁰⋅⁵` is `MPa^0.5`. Spelled one character at a time it is `MPa^0*5`, which reads as a
+    multiplication, and the doctrine here is that a misleading rendering is worse than a
+    missing one. The dot operator is the character that forces the distinction: inside an
+    exponent it is a decimal point, and on its own in `a⋅b` it is the product it looks like.
+    """
+    stream = _ascii_stream()
+    for line in ("MPa⁰⋅⁵", "a⋅b", "mm⁴", "x⁻¹", "σ₀₂", "Iₓₓ", "0.85·f′c", "⌀0.05", "θ=30°"):
+        stream.write(line + "\n")
+    stream.flush()
+    assert stream.buffer.getvalue().decode("ascii").splitlines() == [
+        "MPa^0.5",
+        "a*b",
+        "mm^4",
+        "x^-1",
+        "sigma_02",
+        "I_xx",
+        "0.85*f'c",
+        "dia0.05",
+        "theta=30 deg",
+    ]
+
+
+def test_an_accented_name_keeps_its_letters_without_a_table_entry():
+    """A citation's author is written with the letter they use, and there are too many to list.
+
+    NFKD strips the mark and leaves the letter. It is the last layer rather than the first
+    because it would otherwise decompose `²` to `2`, losing the exponent, and `½` through a
+    FRACTION SLASH to `12`.
+    """
+    stream = _ascii_stream()
+    stream.write("Lamé Ćurković Timoshenko Müller ½ ²\n")
+    stream.flush()
+    assert stream.buffer.getvalue().decode("ascii").strip() == (
+        "Lame Curkovic Timoshenko Muller 1/2 ^2"
+    )
+
+
+def test_every_character_the_package_writes_has_an_ascii_spelling():
+    """The twin of `test_every_character_the_package_writes_has_a_real_glyph`.
+
+    That gate holds the PDF report: every character the package can write must draw as a
+    real glyph rather than the visible box. This one holds the text streams, over the same
+    population -- the package's string constants and its shipped data -- so a character that
+    can reach a page can also reach a terminal without becoming `?`.
+
+    The population is shared on purpose, and it is not the one a first draft used. Scanning
+    the source for non-ASCII found 133 unmapped characters, nearly all of them in comments,
+    which nothing prints; `_package_characters` reads string constants and so counts what the
+    package can actually emit. Two characters of mine were caught by its PDF twin for the
+    opposite reason: `⇒` and `∕` live only in comments, and putting them in the table made
+    them constants, claiming the package prints what it does not.
+
+    `test_every_character_the_library_renders_has_an_ascii_spelling` is still worth keeping
+    beside this: it reads real output, which catches what the package's own constants cannot
+    -- `µ` arrives from pint, and `θ` from a screen's card.
+    """
+    from test_report_pdf import _package_characters
+
+    characters = _package_characters()
+    assert len(characters) >= 140, (
+        f"the character census has fallen to {len(characters)}, so this gate and its PDF twin "
+        "are reading a population that has lost most of its subject"
+    )
+    unspelled = sorted(char for char in characters if "?" in _spelled(char))
+    # U+FFFD already means "a character that could not be carried", so `?` is its spelling.
+    assert unspelled == ["�"], (
+        "these characters can reach a page or a stream and have no ASCII spelling: "
+        + ", ".join(f"{char!r} (U+{ord(char):04X})" for char in unspelled if char != "�")
+    )

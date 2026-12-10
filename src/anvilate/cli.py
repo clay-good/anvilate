@@ -78,6 +78,7 @@ import shutil
 import sys
 import textwrap
 import time
+import unicodedata
 from collections import Counter
 from contextvars import ContextVar
 from pathlib import Path
@@ -5072,40 +5073,232 @@ def _worst_status(cards):
 # What a character this library prints becomes on a stream that cannot encode it — a dumb
 # terminal, `LANG=C`, a CI log opened as ASCII. Spellings a reader understands, not `?`: a
 # clause sign read as "Sec." still sends them to the clause.
+#: Greek letters are spelled from their Unicode names instead, by `_spelled`.
+_GREEK_LETTER = re.compile(r"^GREEK (SMALL|CAPITAL) LETTER (?:FINAL )?([A-Z]+)$")
+
 _ASCII_SPELLINGS = {
     "§": "Sec.",
     "→": "->",
     "←": "<-",
+    "↔": "<->",
     "≤": "<=",
     "≥": ">=",
     "≠": "!=",
+    "≈": "~=",
+    "≪": "<<",
+    "≫": ">>",
+    "≲": "<~",
+    "≳": ">~",
+    "≷": "><",
+    "∝": "prop.to",
+    "∞": "inf",
     "±": "+/-",
+    "∓": "-/+",
     "×": "x",
     "·": "*",
+    "⋅": "*",
+    "÷": "/",
     "−": "-",
     "–": "-",
     "—": "--",
     "µ": "u",
     "μ": "u",
     "°": " deg",
-    "²": "^2",
-    "³": "^3",
     "√": "sqrt",
-    "π": "pi",
-    "Δ": "delta ",
     "…": "...",
     "‘": "'",
     "’": "'",
     "“": '"',
     "”": '"',
+    # Feet and inches, and the prime that ACI's `f'c` is written with.
+    "′": "'",
+    "″": '"',
+    # Vulgar fractions are spelled rather than left to the NFKD layer below, which
+    # decomposes them through a FRACTION SLASH and would render one half as "12".
+    "½": "1/2",
+    "¼": "1/4",
+    "¾": "3/4",
+    "⅓": "1/3",
+    "⅔": "2/3",
+    # The diameter sign, and the stroked O a GD&T refusal uses for it. A refusal that says
+    # "drop the Ø" has to be able to name the character it is asking about.
+    "⌀": "dia",
+    "Ø": "dia",
+    "ø": "o",
+    # GD&T: the characteristic symbols and the material-condition modifiers. No font
+    # fallback reaches these, and a geometric tolerance printed as `?` says nothing.
+    "⊥": "perp",
+    "∥": "parallel",
+    "∠": "angle",
+    "⌖": "position",
+    "⌭": "cylindricity",
+    "⌯": "symmetry",
+    "⌓": "profile",
+    "⌒": "arc",
+    "⌰": "total-runout",
+    "○": "circularity",
+    "◎": "concentricity",
+    "▱": "flatness",
+    "↗": "runout",
+    "Ⓜ": "(M)",
+    "Ⓟ": "(P)",
+    "Ⓣ": "(T)",
+    "Ⓛ": "(L)",
+    "Ⓕ": "(F)",
+    "Ⓢ": "(S)",
+    # Operators that appear in a printed derivation.
+    "∂": "d",
+    "∇": "grad",
+    "∫": "integral",
+    "∏": "product",
+    "∈": "in",
+    "⌈": "ceil(",
+    "⌉": ")",
+    "⌊": "floor(",
+    "⌋": ")",
+    "⟨": "<",
+    "⟩": ">",
+    "〈": "<",
+    "〉": ">",
+    "ℏ": "hbar",
+    "ℓ": "l",
+    "Å": "Angstrom",
+    # U+2206 INCREMENT is not U+0394 GREEK CAPITAL LETTER DELTA, which the Greek rule
+    # spells; the package writes both, and the two look identical in a diff. The same trap
+    # as the two micro signs above and the two dot operators.
+    "∆": "delta ",
+    # The replacement character already means "a character that could not be carried", so
+    # the question mark is its spelling rather than the fallback's shrug. Stated, so the
+    # completeness gate reads it as a decision.
+    "\ufffd": "?",
+    # A byte-order mark marks nothing a reader can see. Combining marks are handled by a
+    # rule in `_spelled` rather than listed one by one.
+    "\ufeff": "",
 }
 
 
+#: Superscript characters, and the dot a superscript decimal is written with. `MPa⁰⋅⁵` is a
+#: unit this library prints, and spelling it character by character would give `MPa^0*5` --
+#: a product where there is an exponent. A run is read as one exponent instead.
+_SUPERSCRIPTS = {
+    "⁰": "0",
+    "¹": "1",
+    "²": "2",
+    "³": "3",
+    "⁴": "4",
+    "⁵": "5",
+    "⁶": "6",
+    "⁷": "7",
+    "⁸": "8",
+    "⁹": "9",
+    "⁻": "-",
+    "⁺": "+",
+    "ⁿ": "n",
+    "⋅": ".",
+    "ᵀ": "T",
+    "ᵖ": "p",
+    "ᵗ": "t",
+    "ᶠ": "f",
+}
+
+#: Subscripts, read as one index for the same reason: `σ₀₂` is `sigma_02`, not `sigma_0_2`.
+_SUBSCRIPTS = {
+    "₀": "0",
+    "₁": "1",
+    "₂": "2",
+    "₃": "3",
+    "₄": "4",
+    "₅": "5",
+    "₆": "6",
+    "₇": "7",
+    "₈": "8",
+    "₉": "9",
+    "ᵢ": "i",
+    "ₐ": "a",
+    "ₓ": "x",
+    "ₛ": "s",
+    "ₜ": "t",
+    "ₙ": "n",
+    "ₕ": "h",
+}
+
+
+def _spelled(char: str) -> str:
+    """One character's ASCII spelling: the table, then an exponent or index, then NFKD.
+
+    Greek is a rule rather than two dozen table entries, and deliberately so: a table entry
+    is a character in this file, every character in this package has to draw as a real glyph
+    in the PDF report, and `test_every_character_the_package_writes_has_a_real_glyph` is what
+    said so -- it failed on the Greek capitals a first draft listed here, none of which this
+    library ever prints. `unicodedata` already knows their names.
+
+    The NFKD layer is what keeps accented letters out of the table. A citation's author is
+    written with the letter they use -- `Lamé`, `Ćurković` -- and decomposition strips the
+    mark and leaves the letter, which is the spelling a reader wants and not one worth
+    hand-listing per name. It is tried last because it would otherwise turn `²` into `2`,
+    losing the exponent, and `½` into `12`.
+    """
+    if char in _ASCII_SPELLINGS:
+        return _ASCII_SPELLINGS[char]
+    if char in _SUPERSCRIPTS:
+        return f"^{_SUPERSCRIPTS[char]}"
+    if char in _SUBSCRIPTS:
+        return f"_{_SUBSCRIPTS[char]}"
+    if unicodedata.combining(char):
+        return ""
+    greek = _GREEK_LETTER.match(unicodedata.name(char, ""))
+    if greek is not None:
+        word = greek.group(2).lower()
+        return word.capitalize() if greek.group(1) == "CAPITAL" else word
+    decomposed = unicodedata.normalize("NFKD", char)
+    if decomposed != char:
+        return "".join(c if ord(c) < 128 else _spelled(c) for c in decomposed)
+    return "?"
+
+
+#: The one superscript character that means something else on its own. `⁰⋅⁵` is an exponent's
+#: decimal point, while the `⋅` in `a⋅b` is a product, so a run of nothing but these is not
+#: read as an exponent and falls through to the table, which spells it `*`.
+_AMBIGUOUS_SCRIPTS = frozenset({"⋅"})
+
+
+def _run_length(text: str, start: int, table: dict[str, str]) -> int:
+    """How many characters from `start` form one exponent or index.
+
+    Zero unless the run holds a character that can only be a superscript or a subscript, so
+    that a lone dot operator is spelled as the product it is.
+    """
+    end = start
+    while end < len(text) and text[end] in table:
+        end += 1
+    if not any(char not in _AMBIGUOUS_SCRIPTS for char in text[start:end]):
+        return 0
+    return end - start
+
+
 def _ascii_spelling(error: UnicodeError) -> tuple[str, int]:
-    """Transliterate what the stream cannot encode, falling back to `?` for the rest."""
+    """Transliterate what the stream cannot encode, falling back to `?` for the rest.
+
+    The handler is given the whole unencodable run, so an exponent or an index arrives
+    intact and is spelled with one marker rather than one per digit -- `σ₀₂` is `sigma_02`.
+    """
     assert isinstance(error, UnicodeEncodeError)
     text = error.object[error.start : error.end]
-    return "".join(_ASCII_SPELLINGS.get(char, "?") for char in text), error.end
+    spelled: list[str] = []
+    index = 0
+    while index < len(text):
+        for table, marker in ((_SUPERSCRIPTS, "^"), (_SUBSCRIPTS, "_")):
+            length = _run_length(text, index, table)
+            if length:
+                spelled.append(
+                    marker + "".join(table[char] for char in text[index : index + length])
+                )
+                index += length
+                break
+        else:
+            spelled.append(_spelled(text[index]))
+            index += 1
+    return "".join(spelled), error.end
 
 
 def _json_escape(error: UnicodeError) -> tuple[str, int]:
