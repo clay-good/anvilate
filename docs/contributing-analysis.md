@@ -3521,6 +3521,25 @@ behaviour, but the docstring had asserted it first. And the Greek rule silently 
 Greek letter by name turned it into `mum`. An entry removed by a sweep is not the same as an
 entry nothing needed.
 
+
+### The text is the caller's, not ours
+
+A part name, a material name and a note are free text in a Design Spec, so the stream this
+library degrades carries words nobody here chose. Two properties hold over the whole Basic
+Multilingual Plane and a few astral characters: a spelling is always pure ASCII, and it never
+raises. The second is the one worth stating, because this code runs while the CLI is printing
+a verdict, and an exception there loses a run that had already finished.
+
+A spec named `基板ブラケット — Lamé` on an ASCII stream reports
+`??????? -- Lame: PASS` and exits 0. The Japanese has no ASCII spelling and is not supposed
+to; `?` is the documented last resort, reached by returning rather than by throwing. The em
+dash and the accented letter still come through. A part name outside Latin-1 is a Tuesday,
+not an attack.
+
+Three mutations: the last resort raising instead of returning, the fallback leaking the
+character it cannot encode, and `_degrade_gracefully` not reaching the real streams. The last
+is what proves the end-to-end case tests the wiring and not just the handler.
+
 ## The package root imports nothing, and that is worth a gate
 
 Measured on this machine, three numbers:

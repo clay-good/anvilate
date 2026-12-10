@@ -22,6 +22,7 @@ import os
 import re
 import subprocess
 import sys
+import unicodedata
 from pathlib import Path
 from xml.etree import ElementTree as ET
 
@@ -6264,3 +6265,65 @@ def test_every_character_the_package_writes_has_an_ascii_spelling():
         "these characters can reach a page or a stream and have no ASCII spelling: "
         + ", ".join(f"{char!r} (U+{ord(char):04X})" for char in unspelled if char != "�")
     )
+
+
+def test_the_spelling_of_any_character_is_ascii_and_never_raises():
+    """The handler runs on a caller's own text, which this project does not choose.
+
+    A part name, a material name and a note are free text in a Design Spec, so the stream
+    this library degrades is carrying words nobody here picked. Two properties hold over the
+    whole Basic Multilingual Plane and a few astral characters: the spelling is always pure
+    ASCII, and it never raises. The second matters more than it looks -- this code runs while
+    the CLI is reporting a verdict, so an exception here would lose a completed run.
+
+    `?` is the documented last resort and is what a character with no spelling gets. The
+    point is that it is reached by returning, not by throwing.
+    """
+    checked = 0
+    for code in (*range(0x20, 0x11000), 0x1D400, 0x1F600, 0xE0001, 0x10FFFF):
+        char = chr(code)
+        if unicodedata.category(char) == "Cs":
+            continue  # a lone surrogate cannot be encoded by any codec, so none reaches here
+        spelling = _spelled(char)
+        assert all(ord(c) < 128 for c in spelling), (
+            f"U+{code:04X} spells as {spelling!r}, which is not ASCII"
+        )
+        checked += 1
+    assert checked > 60_000, f"the sweep only reached {checked} characters"
+
+
+def test_a_part_named_in_another_script_still_reports(tmp_path):
+    """A spec named in Japanese, on a stream that can carry none of it.
+
+    The characters have no ASCII spelling and are not supposed to: what matters is that the
+    run completes and the verdict arrives. This is the ordinary case rather than a hostile
+    one -- a part name outside Latin-1 is a Tuesday, not an attack -- and the failure it
+    guards against is a `UnicodeEncodeError` raised while printing a scorecard that had
+    already been computed.
+    """
+    source = (_REPO / "examples" / "base_plate.spec.yaml").read_text(encoding="utf-8")
+    spec = tmp_path / "jp.spec.yaml"
+    spec.write_text(
+        re.sub(r"(?m)^name:.*$", "name: 基板ブラケット — Lamé", source, count=1), encoding="utf-8"
+    )
+
+    completed = subprocess.run(
+        [sys.executable, "-m", "anvilate.cli", "check", str(spec)],
+        capture_output=True,
+        cwd=_REPO,
+        env={
+            "PYTHONPATH": str(_REPO / "src"),
+            "PATH": "/usr/bin:/bin",
+            # What a container with no locale configured gives the process.
+            "LC_ALL": "C",
+            "LANG": "C",
+            "PYTHONUTF8": "0",
+            "PYTHONCOERCECLOCALE": "0",
+        },
+        timeout=180,
+        check=False,
+    )
+    out = completed.stdout.decode("ascii")  # raises if a single byte escaped the handler
+    assert completed.returncode == EXIT_OK, completed.stderr.decode("ascii", "replace")
+    assert "PASS" in out
+    assert "-- Lame:" in out, out.splitlines()[:2]
