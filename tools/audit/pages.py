@@ -103,6 +103,9 @@ _NAMED_AS_ABSENT = frozenset(
         ("headless-cli.md", "command frobnicate"),  # the example of a command nobody has
         ("headless-cli.md", "option --override"),  # "There is no `--override`."
         ("quality-interchange.md", "option --override"),  # "and there is no `--override`."
+        # "`unrecognized arguments: --list` -- no such flag exists": the gate's own mistake,
+        # written down because a sweep passing it was how four commands went unexercised.
+        ("contributing-analysis.md", "option --list"),
     }
 )
 

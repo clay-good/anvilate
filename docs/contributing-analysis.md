@@ -2257,6 +2257,47 @@ Four of this gate's own drafts were wrong, and every one failed toward passing:
   everything, and the kind-coverage floor read its expected set back out of the ladder it was
   checking — a census regenerating its own answer. The kinds are written out now.
 
+## Four of fourteen commands never reached their work
+
+The MCP half of the core-install gate had been vacuous for seven of thirteen tools. The CLI
+half, in the same file, was never checked. It was vacuous for four of fourteen:
+
+| command | the gate passed | what the library said |
+| --- | --- | --- |
+| `study` | the spec | `the following arguments are required: study` |
+| `fetch` | `--list` | `unrecognized arguments: --list` -- no such flag exists |
+| `read` | a path outside the context folder | `'plate.dxf' is not a file` |
+| `view` | `--output v.png` | `the sheet is HTML; name it .html` |
+
+Each is a BAD REQUEST, exit 3, which the sweep accepted: it asserted only that no command
+answers exit 5 or leaks a `ModuleNotFoundError`, and a command that refuses the arguments
+does neither. Three more (`parts`, given a path where it wants an element type) were the same
+shape.
+
+What fixes it is not better invocations -- it is a test that can tell. **An invocation that
+is a bad request with the extra INSTALLED is a mistake in the test file, not a fact about the
+library**, because exit 3 there can only mean the arguments were wrong. So each invocation is
+now run twice: once with everything installed, where it must not be a bad request, and once
+with the kernel blocked, which is the question the gate exists to ask.
+
+That premise test is cheap to state and it found all four. It also means the next person to
+add a subcommand cannot satisfy the gate with an invocation the command rejects.
+
+Two further things the rewrite needed:
+
+- **`confirm` cannot be swept at all.** It refuses anywhere but an interactive terminal,
+  because a confirmation is a person's. It is named in a `_NOT_SWEPT` map with that reason
+  rather than quietly dropped, so the coverage test still accounts for every subcommand the
+  parser has.
+- **The output directory had to stop being shared.** With one folder for the whole module,
+  the second test to write `b.step` was refused for "output already exists" -- the gate
+  failing on its own leftovers. The context root is shared; the output path is per-test. I
+  had made this exact mistake in a throwaway probe earlier and still wrote it into the gate.
+
+No library defect came out of any of this. `anvilate view` on a core install writes the HTML
+sheet and reports `bp1: pass (not drawn)`, which is the right answer; `parts` needs no
+geometry at all.
+
 ## A zero-occurrence gate, and the rule it stated twice
 
 Having found one gate of mine exercising six of thirteen tools, the next question was which

@@ -121,14 +121,16 @@ def test_the_order_gate_can_see_a_guard_that_comes_too_late():
 
 
 def _without_the_extra(
-    body: str, modules: tuple[str, ...] = ("build123d", "OCP")
+    body: str,
+    modules: tuple[str, ...] = ("build123d", "OCP"),
+    context: str = "/tmp",
 ) -> subprocess.CompletedProcess[str]:
     return subprocess.run(  # noqa: S603
         [sys.executable, "-c", _BLOCKER.format(modules=modules) + body],
         capture_output=True,
         text=True,
         cwd=ROOT,
-        env={"PYTHONPATH": str(SRC), "PATH": "/usr/bin:/bin", "ANVILATE_CONTEXT": "/tmp"},
+        env={"PYTHONPATH": str(SRC), "PATH": "/usr/bin:/bin", "ANVILATE_CONTEXT": context},
         timeout=300,
     )
 
@@ -148,17 +150,21 @@ _CLI_INVOCATIONS = {
     "check": ("{product}",),
     "combine": ("{combination}", "--output", "{out}/c.step", "--unvalidated"),
     "export": ("{spec}", "--artifact", "step", "--output", "{out}/e.step"),
-    "parts": ("{spec}",),
-    "view": ("{spec}", "--output", "{out}/v.png"),
-    "study": ("{spec}",),
+    "parts": ("base_plate",),
+    "view": ("{spec}", "--output", "{out}/v.html"),
+    "study": ("{study}",),
     "doctor": (),
     "diff": ("{spec}", "{spec}"),
-    "fetch": ("--list",),
-    "interfaces": ("{out}/sound.step",),
-    "verify": ("{out}/sound.step",),
-    "read": ("{out}/sound.step",),
-    "confirm": ("{spec}",),
+    "fetch": (),
+    "interfaces": ("{step}",),
+    "verify": ("{step}",),
+    "read": ("{dxf}",),
 }
+
+#: `confirm` cannot be swept: it refuses anywhere but an interactive terminal, because a
+#: confirmation is a person's. Named here with the reason rather than left out, so the
+#: coverage test below still accounts for every subcommand the parser has.
+_NOT_SWEPT = {"confirm": "runs only at an interactive terminal"}
 
 _SPEC = "examples/base_plate.spec.yaml"
 _COMBINATION = "examples/combinations/flange_pair.combination.yaml"
@@ -179,9 +185,98 @@ def test_every_subcommand_has_an_invocation_in_this_gate():
     """The population. Two commands were fixed by hand and a third, `check` on a product,
     was still answering exit 5 -- because the gate named the two that had been found rather
     than asking the parser what there was to cover."""
-    assert set(_commands()) == set(_CLI_INVOCATIONS), (
-        "add an invocation for each new subcommand so the core-install gate covers it: "
-        f"{set(_commands()) ^ set(_CLI_INVOCATIONS)}"
+    assert set(_commands()) == set(_CLI_INVOCATIONS) | set(_NOT_SWEPT), (
+        "add an invocation for each new subcommand so the core-install gate covers it, or "
+        "name it in _NOT_SWEPT with the reason: "
+        f"{set(_commands()) ^ (set(_CLI_INVOCATIONS) | set(_NOT_SWEPT))}"
+    )
+
+
+def _invocation(
+    command: str, *, folder: str, step: str, dxf: str, study: str, out: str
+) -> list[str]:
+    """The arguments for one command. `out` is per-test and `folder` is the shared context.
+
+    Separated because they were one directory at first, so the second test to write `b.step`
+    was refused for "output already exists" -- the gate failing on its own leftovers rather
+    than on anything the library did.
+    """
+    return [
+        argument.format(
+            spec=_SPEC,
+            combination=_COMBINATION,
+            product=_PRODUCT,
+            out=out,
+            step=step,
+            dxf=dxf,
+            study=study,
+        )
+        for argument in _CLI_INVOCATIONS[command]
+    ]
+
+
+@pytest.mark.parametrize("command", sorted(_CLI_INVOCATIONS))
+def test_each_invocation_is_a_real_one_when_the_extra_is_installed(command, swept_inputs, tmp_path):
+    """The premise, and the reason the sweep below means anything.
+
+    An invocation that is a BAD REQUEST with the extra present is a mistake in this file, not
+    a fact about the library -- the command refuses the arguments and never reaches the work
+    the core-install sweep is about. Four of the fourteen were exactly that: `study` with no
+    study document, `fetch --list` where no such flag exists, `read` on a path outside the
+    context folder, and `view` asked for a `.png` when the sheet is HTML.
+
+    Checked with the extra INSTALLED, where exit 3 can only mean the arguments were wrong.
+    """
+    folder, step, dxf, study = swept_inputs
+    arguments = _invocation(
+        command, folder=folder, step=step, dxf=dxf, study=study, out=str(tmp_path)
+    )
+    done = subprocess.run(  # noqa: S603
+        [sys.executable, "-c",
+         "import sys\nfrom anvilate.cli import main\n"
+         f"sys.argv = ['anvilate', {command!r}] + {arguments!r}\n"
+         "raise SystemExit(main())"],
+        capture_output=True,
+        text=True,
+        cwd=ROOT,
+        env={"PYTHONPATH": str(SRC), "PATH": "/usr/bin:/bin", "ANVILATE_CONTEXT": folder},
+        timeout=600,
+    )  # fmt: skip
+
+    assert done.returncode != 3, (
+        f"the gate's own invocation of `anvilate {command}` is a bad request even with the "
+        f"extra installed, so the core-install sweep never reaches its work: "
+        f"{done.stderr[-300:]}"
+    )
+
+
+@pytest.fixture(scope="module")
+def swept_inputs(tmp_path_factory, sound_step) -> tuple[str, str, str, str]:
+    """A folder that is the context root, holding everything the swept commands are given."""
+    folder = tmp_path_factory.mktemp("swept")
+    shutil.copy(ROOT / "examples/context/plate.dxf", folder / "plate.dxf")
+    shutil.copy(ROOT / _SPEC, folder / "base_plate.spec.yaml")
+    shutil.copy(sound_step, folder / "sound.step")
+    study = folder / "plate.study.yaml"
+    study.write_text(
+        yaml.safe_dump(
+            {
+                "anvilate_study": 1,
+                "spec": "base_plate.spec.yaml",
+                "name": "thinner plate",
+                "objective": "element_params.plate_thickness",
+                "seed": 7,
+                "evaluations": 6,
+                "variables": [{"name": "element_params.plate_thickness", "low": 10, "high": 30}],
+            }
+        ),
+        encoding="utf-8",
+    )
+    return (
+        str(folder),
+        str(folder / "sound.step"),
+        str(folder / "plate.dxf"),
+        str(study),
     )
 
 
@@ -217,27 +312,28 @@ def sound_step(tmp_path_factory) -> Path:
     )
 
 
-@pytest.mark.parametrize("command", _commands())
-def test_no_subcommand_reports_a_core_install_as_a_defect(command, sound_step, tmp_path):
+@pytest.mark.parametrize("command", sorted(_CLI_INVOCATIONS))
+def test_no_subcommand_reports_a_core_install_as_a_defect(command, swept_inputs, tmp_path):
     """`anvilate check` on a product answered `internal error: ModuleNotFoundError` and exit 5.
 
     Every command is swept, not the ones already known to be wrong. What each command should
     answer differs -- 4 for a capability it needs, 3 for a request it cannot serve, 0 where
     geometry was never required -- so this gate asserts only the one answer none of them may
     give, and that no raw import error reaches the user.
+
+    The invocations are the ones the test above proves are real with the extra installed.
     """
-    folder = str(sound_step.parent)
-    arguments = [
-        a.format(spec=_SPEC, combination=_COMBINATION, product=_PRODUCT, out=folder)
-        for a in _CLI_INVOCATIONS[command]
-    ]
+    folder, step, dxf, study = swept_inputs
+    arguments = _invocation(
+        command, folder=folder, step=step, dxf=dxf, study=study, out=str(tmp_path)
+    )
     body = (
         "import sys\n"
         "from anvilate.cli import main\n"
         f"sys.argv = ['anvilate', {command!r}] + {arguments!r}\n"
         "raise SystemExit(main())\n"
     )
-    done = _without_the_extra(body)
+    done = _without_the_extra(body, context=folder)
 
     assert done.returncode != _EXIT_INTERNAL_ERROR, (
         f"anvilate {command} reports a supported install as a defect in anvilate: "
@@ -251,23 +347,23 @@ def test_no_subcommand_reports_a_core_install_as_a_defect(command, sound_step, t
     ("command", "expected"),
     (("build", _EXIT_UNBUILT), ("combine", _EXIT_UNBUILT), ("check", _EXIT_UNBUILT)),
 )
-def test_a_command_that_needs_geometry_names_the_extra(command, expected, tmp_path):
+def test_a_command_that_needs_geometry_names_the_extra(command, expected, swept_inputs, tmp_path):
     """The three that cannot do their work at all without it say which extra, and how.
 
     `check` is here because it was the one the first version of this gate missed: it placed a
     product, which builds its leaves, and answered exit 5.
     """
-    arguments = [
-        a.format(spec=_SPEC, combination=_COMBINATION, product=_PRODUCT, out=str(tmp_path))
-        for a in _CLI_INVOCATIONS[command]
-    ]
+    folder, step, dxf, study = swept_inputs
+    arguments = _invocation(
+        command, folder=folder, step=step, dxf=dxf, study=study, out=str(tmp_path)
+    )
     body = (
         "import sys\n"
         "from anvilate.cli import main\n"
         f"sys.argv = ['anvilate', {command!r}] + {arguments!r}\n"
         "raise SystemExit(main())\n"
     )
-    done = _without_the_extra(body)
+    done = _without_the_extra(body, context=folder)
 
     assert done.returncode == expected, done.stderr[-300:]
     assert "anvilate[geometry]" in done.stderr, done.stderr[-300:]
