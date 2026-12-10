@@ -1377,3 +1377,71 @@ def test_a_label_with_no_letter_or_digit_is_still_unparsed():
     assert draft.values == ()
     assert len(draft.unparsed) == 1
     assert "empty field name" in draft.unparsed[0].reason
+
+
+def test_the_summary_says_releasable_exactly_when_release_works():
+    """`summary` is the cheap read and `release` is the real one; they must not disagree.
+
+    `release` refuses a draft for four reasons. Three of them -- unconfirmed values, a field
+    carrying disagreeing values, a field carrying two bounds -- have a count in `summary`,
+    and the comments there say why: a summary printing "releasable" over a draft `release`
+    refuses is worse than either on its own, because the reader believes the cheap one.
+
+    The fourth had no count. An empty draft -- nothing extracted, or every value rejected,
+    or every one informational -- clears all three gates and `release` still refuses it, for
+    its own reason: a pipeline handed `{}` cannot tell "there is nothing here" from
+    "everything checked out". So `summary` read "releasable" over a draft that cannot be
+    released, which is exactly the failure its own comments describe.
+
+    This holds the agreement itself rather than the one case, so a fifth gate added to
+    `release` without a matching word in `summary` fails here.
+    """
+    from anvilate.ingest import ConfirmationState
+
+    def draft(text: str, confirms: tuple[str, ...] = (), rejects: tuple[str, ...] = ()):
+        spec = extract_requirements(text, document="rfq.txt")
+        for field in confirms:
+            spec = spec.with_confirmation(field, by="A. Person")
+        for field in rejects:
+            spec = spec.with_confirmation(field, by="A. Person", state=ConfirmationState.REJECTED)
+        return spec
+
+    shapes = {
+        "nothing extracted": draft("prose with no labelled requirement\n"),
+        "one unconfirmed": draft("Design load: 50 kN\n"),
+        "one confirmed": draft("Design load: 50 kN\n", confirms=("design_load",)),
+        "every value rejected": draft("Design load: 50 kN\n", rejects=("design_load",)),
+        "a field with two values": draft(
+            "Max load: 50 kN\nMax load: 60 kN\n", confirms=("max_load",)
+        ),
+        "a field with two bounds": draft(
+            "Load: 50 kN maximum\nLoad: 10 kN minimum\n", confirms=("load",)
+        ),
+        "an unconfirmed environment": draft(
+            "Design load: 50 kN\nEnvironment: marine\n", confirms=("design_load",)
+        ),
+    }
+
+    disagreed = []
+    for label, spec in shapes.items():
+        summary = spec.summary()
+        says_releasable = "releasable" in summary and "blocked" not in summary
+        try:
+            spec.release()
+            releases = True
+        except ValueError:
+            releases = False
+        if says_releasable != releases:
+            disagreed.append(f"{label}: summary={summary!r} release_works={releases}")
+    assert not disagreed, disagreed
+
+    # The premise: these shapes must actually reach both answers, or the loop above holds
+    # nothing. Exactly one releases cleanly and the other six are blocked, each by a
+    # different gate -- this count was wrong on the first writing, which is what it is for.
+    releasable = [
+        label
+        for label, spec in shapes.items()
+        if "releasable" in spec.summary() and "blocked" not in spec.summary()
+    ]
+    assert releasable == ["one confirmed"], releasable
+    assert len(shapes) - len(releasable) == 6

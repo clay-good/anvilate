@@ -921,14 +921,21 @@ class DraftSpec(BaseModel):
             e.environment for e in self.environments if e.state is not ConfirmationState.REJECTED
         }
         conflicts += len(stated) > 1
-        gate = (
-            "releasable"
-            if not outstanding and not conflicts and not split
-            else (
+        if outstanding or conflicts or split:
+            gate = (
                 f"blocked: {outstanding} unconfirmed, {conflicts} conflicting, "
                 f"{split} split across two bounds"
             )
-        )
+        elif not self.confirmed():
+            # The fourth gate, and it was missing. `release` refuses an empty draft for a
+            # reason of its own -- a pipeline handed `{}` cannot tell "there is nothing here"
+            # from "everything checked out" -- and that refusal has no count among the three
+            # above, so a draft with nothing in it cleared all of them and read "releasable"
+            # while `release` raised. Which is the failure the comments above describe: the
+            # reader believes the cheap one.
+            gate = "blocked: nothing confirmed to release"
+        else:
+            gate = "releasable"
         environments = f", {len(self.environments)} environment(s)" if self.environments else ""
         return (
             f"{len(self.values)} values{environments} from {len(self.documents)} document(s), "

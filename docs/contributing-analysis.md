@@ -3457,6 +3457,47 @@ between the search and the neighborhood check, which is what makes it mean "the 
 ended the *search*" -- the check is not budgeted, because a best design nobody checked
 would be reported *not locally confirmed*, a claim about the design rather than the clock.
 
+## The cheap answer and the real one disagreed
+
+`DraftSpec.summary()` is one line a reader gets for free; `DraftSpec.release()` is the call
+that actually hands values to a pipeline. `release` refuses for four reasons, and `summary`
+counted three of them -- unconfirmed values, a field with disagreeing values, a field with
+two bounds. Its own comments say why it bothers: a summary printing "releasable" over a
+draft `release` refuses is worse than either on its own, "because the reader believes the
+cheap one".
+
+The fourth reason has no count. `release` ends with
+
+    released = {v.field: v.quantity for v in self.confirmed()}
+    if not released:
+        raise ...  # "That is not a clean sheet, it is an empty one"
+
+An empty draft -- a document of prose where nothing was labelled, or every value rejected,
+or every one informational -- clears all three counted gates, because zero unconfirmed, zero
+conflicting and zero split is what "clean" looks like from the outside. So:
+
+| | before | after |
+| --- | --- | --- |
+| `summary()` | `0 values ... 0 confirmed ... releasable` | `... blocked: nothing confirmed to release` |
+| `release()` | refuses | refuses |
+
+The fix is the fourth gate, placed after the other three so the summary names the same
+reason `release` would raise first.
+
+What is worth more than the fix is the gate shape. A test for the empty draft would hold
+one case; the test written instead holds **the agreement**, across seven drafts that between
+them trip every gate -- nothing extracted, one unconfirmed, one confirmed, every value
+rejected, a field with two values, a field with two bounds, an unconfirmed environment --
+and asserts `"releasable" in summary()` exactly when `release()` succeeds. A fifth gate
+added to `release` without a matching word in `summary` fails it.
+
+Its premise assertion was wrong on the first writing: it claimed two of the seven release
+cleanly, and one does. The shape meant to trip the split gate had been written with two
+different field names (`load_min`, `load_max`), which is two ordinary fields and no split at
+all; a field carries two bounds only when the constraint is on the value side (`Load: 50 kN
+maximum`). The count is now the list, so the next person to add a shape has to say which
+answer it reaches.
+
 ## How far a gate reaches, measured rather than assumed
 
 `to_html` escapes user text at about twenty places and gets every one right: a report whose
