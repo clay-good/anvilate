@@ -3472,10 +3472,21 @@ it.
 
 So it was measured directly, which is stronger than shuffling: **all 236 test files pass
 alone**, each in its own process. A file that passed in the full run and failed by itself
-would be a file that needs something an earlier file left behind; there are none. Within-file
-ordering is not covered by this, and neither is a reordering CI job — at roughly a quarter of
-an hour for 236 processes, whether that belongs in CI is the owner's call, not a thing to add
-quietly.
+would be a file that needs something an earlier file left behind; there are none.
+
+That leaves which test runs first *inside* a file, and the whole suite reversed answers both
+at once: `tools/reverse_order.py` is a pytest plugin that reverses the collected order, opted
+into with `-p reverse_order` and needing nothing installed.
+
+    PYTHONPATH=$PWD/src:$PWD/tools .venv/bin/python -m pytest -q -p reverse_order
+
+Every item reversed, the suite passes with the same counts as the forward run. It prints how
+many items it reversed, so a run that silently collected nothing cannot be read as a pass —
+the failure mode that made the first version of the cached-table sweep above useless.
+
+What is still not covered: an arbitrary shuffle, as opposed to the one reversed order, and a
+reordering CI job. At roughly a quarter of an hour for the 236 single-file processes, whether
+that belongs in CI is the owner's call, not a thing to add quietly.
 
 The count is held by `test_every_test_file_is_counted_where_the_page_claims_it`, because a
 number in prose has no gate.
