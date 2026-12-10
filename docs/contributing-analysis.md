@@ -3457,6 +3457,50 @@ between the search and the neighborhood check, which is what makes it mean "the 
 ended the *search*" -- the check is not budgeted, because a best design nobody checked
 would be reported *not locally confirmed*, a claim about the design rather than the clock.
 
+## A refusal that named the wrong cause
+
+Three doors read a CSV the caller wrote: the substance list in `compliance.py`, and
+`read_interface_forces` and `read_region_peaks` in `cae.py`. All three decoded with
+`utf-8-sig` and refused a `UnicodeDecodeError` with "is not UTF-8 text".
+
+That answers a file which will not decode. It does not answer the one that decodes into
+nonsense. UTF-16 saved WITHOUT a byte-order mark is ASCII interleaved with NUL, which is
+valid UTF-8, so nothing raised on the decode and `csv.DictReader` got this header:
+
+    ['c\x00a\x00s\x00', '\x00n\x00a\x00m\x00e\x00', ...]
+
+The reader then refused the file for having no `cas` column. Its first column IS `cas`. A
+refusal that misnames its cause sends the caller to edit a header that was already right,
+which is worse than saying nothing.
+
+With a mark it did refuse, but with no encoding named and no remedy -- while `cli.py`'s
+`_not_utf8` has said both at the spec door all along, with the reason written down: the
+commonest way to arrive at one is not a hostile file, it is a document saved as "Unicode"
+from Notepad. `_claims_a_spec` beside it searches raw UTF-16 bytes for the same reason.
+
+So `csv_encoding_fault` sits beside `csv_row_fault` in `_models.py`, returning the sentence
+and leaving each caller to raise in its own type, as that one does. Measured across seven
+files at the substance-list door:
+
+| file | before | now |
+| --- | --- | --- |
+| UTF-8 | loads | loads |
+| UTF-8 with a mark | loads | loads |
+| UTF-16 with a mark | "is not UTF-8 text" | names UTF-16 (little-endian), says re-save as UTF-8 |
+| UTF-16 without one | "has no cas column" | names the NUL byte and the likely encoding |
+| UTF-32 either way | as UTF-16 above | names UTF-32 |
+| Latin-1 | "is not UTF-8 text" | unchanged, which is right |
+
+Two details worth keeping. `codecs.BOM_UTF32_LE` begins with the whole of
+`codecs.BOM_UTF16_LE`, so a check testing the shorter mark first calls every UTF-32 file
+UTF-16 -- telling the caller the wrong thing about their own file, which is the failure the
+change exists to stop. And `codecs.BOM_UTF8` is deliberately absent from the table, because
+`utf-8-sig` takes that mark on purpose; a mutation adding it fails the two tests that say a
+UTF-8 file with a mark must still load.
+
+All three doors are gated, not one. `tests/test_csv_row_shape.py` exists because the row-shape
+check lived in one of four readers and not the others, and this is the same shape of omission.
+
 ## What a character becomes on a stream that cannot carry it
 
 The CLI installs a codec error handler, so a terminal that can encode only ASCII still gets

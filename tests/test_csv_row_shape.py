@@ -16,6 +16,12 @@ carry it too.
 
 The sweep below also pins which columns legitimately take anything, because `case`,
 `interface` and `point` are labels and a region named "nan" is a region.
+
+The same shape of mistake, in the same readers, is the file's ENCODING: `csv_encoding_fault`
+sits beside `csv_row_fault` in `_models.py` and is held here across the same doors for the
+same reason. A UTF-16 file saved without a byte-order mark decodes as valid UTF-8, so the
+header arrived as `c\x00a\x00s\x00` and the reader refused it for a missing column it
+actually has.
 """
 
 from __future__ import annotations
@@ -149,3 +155,41 @@ def test_the_detector_tells_the_three_row_shapes_apart():
     assert "ends early: it has no c field" in (csv_row_fault(row("a,b,c", "1,2"), 3) or "")
     # An empty cell is a value, not a missing field: only `None` means the row ended.
     assert csv_row_fault(row("a,b,c", "1,,3"), 3) is None
+
+
+def test_the_region_peak_reader_names_the_encoding_too(tmp_path):
+    """The second of the three doors that decode a caller's CSV."""
+    path = tmp_path / "peaks.csv"
+    text = "case,region,quantity,value\na,r,stress,1\n"
+
+    marked = tmp_path / "marked.csv"
+    marked.write_bytes(text.encode("utf-16"))
+    with pytest.raises(RefusalError, match="UTF-16 .little-endian. byte-order mark"):
+        read_region_peaks(marked, solver="s", version="1", units="N-mm", coordinate_system="basic")
+
+    path.write_bytes(text.encode("utf-16-le"))
+    with pytest.raises(RefusalError, match="NUL byte") as refused:
+        read_region_peaks(path, solver="s", version="1", units="N-mm", coordinate_system="basic")
+    assert "column" not in str(refused.value), "the refusal blames the header"
+
+
+def test_the_substance_list_names_the_encoding_too(tmp_path):
+    """The third. One reader carrying a check the others do not is what this file is about."""
+    from anvilate.compliance import load_substance_list
+
+    declared = {
+        "name": "a declared list",
+        "version": "2026.1",
+        "basis": "homogeneous material",
+        "source": "a declared source",
+    }
+    path = tmp_path / "list.csv"
+    path.write_bytes("cas,name,threshold\n7439-92-1,lead,0.001\n".encode("utf-16-le"))
+    with pytest.raises(RefusalError, match="NUL byte") as refused:
+        load_substance_list(path, **declared)
+    assert "column" not in str(refused.value), "the refusal blames the header"
+
+    # The UTF-8 mark is the one a reader here takes, so it must still load.
+    fine = tmp_path / "bom.csv"
+    fine.write_bytes("cas,name,threshold\n7439-92-1,lead,0.001\n".encode("utf-8-sig"))
+    assert load_substance_list(fine, **declared).sha256

@@ -39,6 +39,7 @@ from ._models import (
     Provenance,
     RevalidatedModel,
     StatableModel,
+    csv_encoding_fault,
     csv_row_fault,
     each_one,
 )
@@ -345,6 +346,8 @@ def load_substance_list(
     if not isinstance(path, (str, Path)):
         raise _refuse("path must be the path of a CSV file", subject="path")
     raw = Path(path).read_bytes()
+    if (fault := csv_encoding_fault(raw)) is not None:
+        raise _refuse(f"{path} {fault}", subject="path")
     try:
         text = raw.decode("utf-8-sig")
     except UnicodeDecodeError as failure:

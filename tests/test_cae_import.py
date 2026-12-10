@@ -143,3 +143,54 @@ def test_an_import_and_each_load_read_as_what_they_hold(table):
         "from a declared solver 2026.1, N-mm, in basic; unbalanced: overload"
     )
     assert str(imported.at("base")[0]) == "limit at base: F (0, 0, 1000) N, M (0, -1e+05, 0) N*mm"
+
+
+def test_a_file_saved_as_utf_16_is_refused_for_its_encoding_and_not_its_columns(tmp_path, table):
+    """The refusal that used to name the wrong cause.
+
+    UTF-16 written WITHOUT a byte-order mark is ASCII interleaved with NUL, which is valid
+    UTF-8, so nothing raised on the decode: `csv.DictReader` got a header of
+    `c\\x00a\\x00s\\x00` and the reader refused the file for having no `case` column. Its
+    first column IS `case`, so the caller was sent to edit a header that was already right.
+
+    With a mark it did refuse, but only with "is not UTF-8 text", which names no encoding and
+    offers no remedy -- while `cli.py`'s `_not_utf8` has said both at the spec door all along.
+    """
+    text = table.read_text(encoding="utf-8")
+
+    marked = tmp_path / "unicode.csv"
+    marked.write_bytes(text.encode("utf-16"))  # what Notepad writes as "Unicode"
+    with pytest.raises(RefusalError, match="UTF-16") as refused:
+        _read(marked)
+    assert "byte-order mark" in str(refused.value)
+    assert "re-save it as UTF-8" in str(refused.value)
+    assert "column" not in str(refused.value), "the refusal still blames the header"
+
+    bare = tmp_path / "bare.csv"
+    bare.write_bytes(text.encode("utf-16-le"))
+    with pytest.raises(RefusalError, match="NUL byte") as refused:
+        _read(bare)
+    assert "column" not in str(refused.value), "the refusal still blames the header"
+
+    # The one that must still load: `utf-8-sig` takes a UTF-8 mark deliberately, so it is the
+    # one mark this check leaves alone.
+    fine = tmp_path / "bom.csv"
+    fine.write_bytes(text.encode("utf-8-sig"))
+    assert _read(fine).at("base")
+
+
+def test_a_utf_32_file_is_named_utf_32_and_not_utf_16(tmp_path, table):
+    """`codecs.BOM_UTF32_LE` begins with the whole of `codecs.BOM_UTF16_LE`.
+
+    So a check that tested the shorter mark first would call every UTF-32 file UTF-16 and
+    tell the caller the wrong thing about their own file, which is the failure this whole
+    change is about. The order of `_BYTE_ORDER_MARKS` is what prevents it.
+    """
+    import codecs
+
+    assert codecs.BOM_UTF32_LE.startswith(codecs.BOM_UTF16_LE), "the trap has moved"
+
+    path = tmp_path / "wide.csv"
+    path.write_bytes(table.read_text(encoding="utf-8").encode("utf-32"))
+    with pytest.raises(RefusalError, match="UTF-32"):
+        _read(path)

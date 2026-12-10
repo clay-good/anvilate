@@ -20,6 +20,7 @@ to every model in the library.
 
 from __future__ import annotations
 
+import codecs
 import copyreg
 import difflib
 import json
@@ -826,6 +827,50 @@ class NestingError(ValueError, yaml.YAMLError):
     bad document catches it. That is the point: ``RecursionError`` was neither, and went
     past all of them.
     """
+
+
+#: Byte-order marks a text editor writes, longest first: UTF-32 LE begins with the whole of
+#: the UTF-16 LE mark, so a shorter one tested earlier would misname every UTF-32 file.
+#: `codecs.BOM_UTF8` is deliberately absent -- the readers decode with `utf-8-sig`, which
+#: takes it.
+_BYTE_ORDER_MARKS: tuple[tuple[bytes, str], ...] = (
+    (codecs.BOM_UTF32_LE, "UTF-32 (little-endian)"),
+    (codecs.BOM_UTF32_BE, "UTF-32 (big-endian)"),
+    (codecs.BOM_UTF16_LE, "UTF-16 (little-endian)"),
+    (codecs.BOM_UTF16_BE, "UTF-16 (big-endian)"),
+)
+
+
+def csv_encoding_fault(raw: bytes) -> str | None:
+    """Why these bytes are not the UTF-8 a reader here takes, or ``None``.
+
+    `UnicodeDecodeError` already answers this for a file that will not decode at all. The
+    case it cannot answer is the one that decodes into nonsense: UTF-16 saved WITHOUT a
+    byte-order mark is all ASCII bytes interleaved with NUL, which is valid UTF-8, so the
+    reader got a header of `c\x00a\x00s\x00` and refused it for having no `cas` column.
+    That refusal names the wrong cause -- the file's first column IS `cas` -- and sends the
+    caller to edit a header that is already right.
+
+    The commonest way to arrive here is not a hostile file. It is a list saved as "Unicode"
+    from Notepad, or a CSV written by a Windows tool that defaults to UTF-16. `cli.py`'s
+    `_not_utf8` says the same thing at the spec door, and `_claims_a_spec` beside it searches
+    raw UTF-16 bytes for the same reason.
+
+    The caller raises its own refusal around this sentence, as it does around
+    :func:`csv_row_fault`, because each reader refuses in its own type.
+    """
+    for mark, encoding in _BYTE_ORDER_MARKS:
+        if raw.startswith(mark):
+            return (
+                f"begins with a {encoding} byte-order mark, and every file read here is "
+                f"UTF-8; re-save it as UTF-8"
+            )
+    if b"\x00" in raw:
+        return (
+            "holds a NUL byte, which UTF-8 text does not: it is most likely UTF-16 or "
+            "UTF-32 saved without a byte-order mark; re-save it as UTF-8"
+        )
+    return None
 
 
 def csv_row_fault(row: Mapping[str | None, Any], columns: int) -> str | None:

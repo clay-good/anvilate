@@ -37,7 +37,7 @@ from typing import Any, Literal
 
 from pydantic import ConfigDict, Field, field_validator
 
-from ._models import Named, StatableModel, csv_row_fault, each_one
+from ._models import Named, StatableModel, csv_encoding_fault, csv_row_fault, each_one
 from .frame import Frame, FrameMember, Freedom, _geometry_of
 from .refusal import RefusalError, Remedy
 from .scorecard import Scorecard
@@ -687,6 +687,8 @@ def read_interface_forces(
     force_unit, length_unit = _SYSTEMS[units]
     to_n = Quantity(magnitude=1.0, unit=force_unit).to("N").magnitude
     to_mm = Quantity(magnitude=1.0, unit=length_unit).to("mm").magnitude
+    if (fault := csv_encoding_fault(raw)) is not None:
+        raise _refuse(f"{name} {fault}", subject="path")
     try:
         text = raw.decode("utf-8-sig")
     except UnicodeDecodeError as failure:
@@ -1018,6 +1020,8 @@ def read_region_peaks(
     force, length = _SYSTEMS[units]
     unit_of = {"stress": f"{force}/{length}**2", "strain": "dimensionless",
                "displacement": length}  # fmt: skip
+    if (fault := csv_encoding_fault(raw)) is not None:
+        raise _refuse(f"{name} {fault}", subject="path")
     try:
         text = raw.decode("utf-8-sig")
     except UnicodeDecodeError as failure:
