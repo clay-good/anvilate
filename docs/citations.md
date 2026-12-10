@@ -388,6 +388,14 @@ and the radius of gyration from it holds `rz` within 2.8%, and `tan(α)`, the sl
 axis, within 1.2% — 0.11% on average, which is what confirms the orientation rather than the
 magnitudes. An equal-leg angle comes out at exactly `tan(α)` = 1, its diagonal.
 
+Those five bands are measured against the workbook's own columns over all 137 angle rows, by
+a test that runs only once the workbook has been fetched — `anvilate fetch aisc-shapes
+--consent`, with `ANVILATE_FETCHED_DATA` pointing at the cache. The workbook is not
+redistributable, so the published side of the comparison is not in this repository and an
+ordinary offline run skips that test. The computed side needs nothing: an angle's properties
+follow from its three dimensions, which is why `tan(α)` = 1 on an equal-leg angle is held by
+the metric equal-angle tests, which do run offline.
+
 An angle is a column only. A single angle bent in the plane of a leg curves about both
 principal axes at once and deflects out of the load plane, so the `M/S` these screens compute
 about a leg reads under the real stress; the single-angle flexure clause of AISC 360-16
