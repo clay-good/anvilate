@@ -2257,6 +2257,49 @@ Four of this gate's own drafts were wrong, and every one failed toward passing:
   everything, and the kind-coverage floor read its expected set back out of the ladder it was
   checking — a census regenerating its own answer. The kinds are written out now.
 
+## My thirteen-tool sweep exercised six
+
+Two commits ago I replaced a hand-written list of two commands with a population read off the
+parser, and wrote that the repair "is not more care; it is to stop writing the list." The MCP
+half of that same gate still had a hand-written table, and three separate things in it were
+wrong:
+
+- it indexed `mcp._DISPATCH` by every name in `tool_catalog()`, but `run_fea_validation` is
+  served by `_TASK_DISPATCH`, so the lookup raised `KeyError` -- and the assertion was only
+  that the raised type was not `ModuleNotFoundError` or `ImportError`, so it **passed having
+  called nothing at all**;
+- it passed `artifact` where `export_artifact` requires `format`, and `path` where
+  `read_cad_file` requires `source`, so both refused the arguments and never ran;
+- it passed `sha256:0000...`, a handle in no store, so five more tools refused the subject
+  before doing anything.
+
+Six of thirteen tools were genuinely exercised. The gate read like thirteen, and it was green,
+and it had been green while `build_combination` was answering -32603.
+
+Nothing new in the library came out of this -- the honest sweep found zero internal errors,
+and the three tools that still refuse do so precisely, naming a kind mismatch: the handle
+"names a 'built-geometry', and a 'screening' was asked for." The defect was entirely in my
+own test, which is worth a section because a vacuous gate is worse than no gate: it answers
+the question you would otherwise go and ask.
+
+**What the rewrite does differently.** Arguments come from each tool's own `input_schema`.
+Calls go through the real server over stdio rather than through a dispatch dict, so a
+task-dispatched tool routes the way it really does. A module fixture publishes one subject of
+each kind while the extra is present -- the only way it can be published -- and the sweep
+reads it back with the extra blocked, which is the arrangement `store.py` describes when it
+speaks of "an operator pointing several instances at one directory." Each subject-taking tool
+is tried against every published handle, so the gate needs no second table saying which tool
+wants which kind.
+
+**And one test does nothing but check the sweep is not vacuous.** It asserts that every tool
+got far enough to answer for itself -- that no tool's every attempt came back "is not in the
+subject store", "not a file inside a context folder", or the kind mismatch. A separate test
+then checks what the answers were. Splitting the two is the point: the first is the one that
+fails when the second has stopped meaning anything.
+
+Both shapes of the original mistake are mutation-tested: a handle in no store, and arguments
+the schemas do not name.
+
 ## A capability named after half of what it does
 
 The record said both things at once:

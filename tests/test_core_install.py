@@ -21,11 +21,14 @@ from __future__ import annotations
 
 import ast
 import json
+import re
+import shutil
 import subprocess
 import sys
 from pathlib import Path
 
 import pytest
+import yaml
 
 from conftest import parsed_source
 
@@ -276,84 +279,212 @@ def _tool_names() -> list[str]:
     return sorted(tool.name for tool in tool_catalog())
 
 
-#: One set of arguments per MCP tool, checked against `tool_catalog()` below.
-_TOOL_ARGUMENTS = {
-    "compile_spec": "{'document': _spec}",
-    "build_part": "{'spec': _spec}",
-    "render_viewport": "{'subject': _absent, 'view': 'iso'}",
-    "measure_geometry": "{'subject': _absent}",
-    "run_validation": "{'spec': _spec}",
-    "run_fea_validation": "{'spec': _spec}",
-    "read_scorecard": "{'subject': _absent}",
-    "export_artifact": "{'subject': _absent, 'artifact': 'step'}",
-    "build_combination": "{'combination': _combination}",
-    "run_study": "{'spec': _spec}",
-    "list_context": "{}",
-    "read_cad_file": "{'path': _step}",
-    "describe_part": "{'element_type': 'base_plate'}",
+#: Refusals that mean the call never got as far as the tool's own work. A sweep in which
+#: these appear proves nothing about the tool, which is how the first version of this gate
+#: came to exercise six of thirteen while reading like thirteen.
+_NEVER_REACHED = (
+    "is not in the subject store",
+    "not a file inside a context folder",
+    "was asked for",  # the store's kind mismatch: "names a 'built-geometry', and a ..."
+)
+
+_INIT = {
+    "jsonrpc": "2.0",
+    "id": 1,
+    "method": "initialize",
+    "params": {
+        "protocolVersion": "2026-07-28",
+        "capabilities": {},
+        "clientInfo": {"name": "core-install-gate", "version": "1"},
+    },
 }
 
 
-def test_every_tool_has_arguments_in_this_gate():
-    """Keyed on the catalogue, so a fourteenth tool cannot be left out of the sweep."""
-    assert set(_tool_names()) == set(_TOOL_ARGUMENTS), (
-        f"add arguments for each new tool: {set(_tool_names()) ^ set(_TOOL_ARGUMENTS)}"
+def _serve(messages, *, env, block: bool):
+    """Drive the real server over stdio, with the geometry extra present or blocked.
+
+    The real server, not `_DISPATCH`: `run_fea_validation` is served by `_TASK_DISPATCH`, so
+    indexing `_DISPATCH` by every catalogue name raises `KeyError` and a sweep that only
+    checks the exception type passes having called nothing at all.
+    """
+    code = ("from anvilate.mcp import serve_stdio; serve_stdio()",)
+    body = (_BLOCKER.format(modules=("build123d", "OCP")) if block else "") + code[0]
+    done = subprocess.run(  # noqa: S603
+        [sys.executable, "-c", body],
+        input="".join(json.dumps(m) + "\n" for m in messages),
+        capture_output=True,
+        text=True,
+        env=env,
+        cwd=ROOT,
+        timeout=900,
+    )
+    replies = {}
+    for line in done.stdout.splitlines():
+        if line.strip():
+            message = json.loads(line)
+            replies[message.get("id")] = message
+    return replies, done
+
+
+def _argument_for(name: str, schema: dict, *, handle: str, documents: dict):
+    """One schema-valid value for a required argument, from the schema and nothing else.
+
+    Written against the schema because the hand table it replaces had `artifact` where
+    `export_artifact` requires `format`, and `path` where `read_cad_file` requires `source`.
+    Both tools refused the arguments and never ran.
+    """
+    if schema.get("enum"):
+        return schema["enum"][0]
+    if (schema.get("pattern") or "").startswith("^sha256:"):
+        return handle
+    kind = schema.get("type")
+    if kind == "object":
+        return documents.get(name, documents["spec"])
+    if kind == "string":
+        return {"folder": ".", "source": "plate.dxf", "query": "mass"}.get(name, "x")
+    return {"integer": 1, "number": 1.0, "boolean": True, "array": []}.get(kind, "x")
+
+
+@pytest.fixture(scope="module")
+def served_subjects(tmp_path_factory):
+    """A store holding one subject of every kind the tools take, and a context folder.
+
+    Published while the extra IS present, which is the only way it can be published, and
+    read back with it blocked -- the arrangement `store.py` describes when it speaks of "an
+    operator pointing several instances at one directory".
+    """
+    pytest.importorskip("build123d")
+    home = tmp_path_factory.mktemp("served")
+    context, store = home / "context", home / "store"
+    context.mkdir()
+    shutil.copy(ROOT / "examples/context/plate.dxf", context / "plate.dxf")
+    env = {
+        "PYTHONPATH": str(SRC),
+        "PATH": "/usr/bin:/bin",
+        "ANVILATE_CONTEXT": str(context),
+        "ANVILATE_SUBJECT_STORE": str(store),
+    }
+    spec = yaml.safe_load((ROOT / _SPEC).read_text(encoding="utf-8"))
+    publish = [
+        _INIT,
+        {"jsonrpc": "2.0", "id": 2, "method": "tools/call",
+         "params": {"name": "build_part", "arguments": {"spec": spec}}},
+        {"jsonrpc": "2.0", "id": 3, "method": "tools/call",
+         "params": {"name": "run_validation", "arguments": {"spec": spec}}},
+    ]  # fmt: skip
+    replies, done = _serve(publish, env=env, block=False)
+    for which in (2, 3):
+        assert "error" not in replies.get(which, {}), (
+            f"the fixture could not publish a subject: {replies.get(which)}"
+        )
+    handles = sorted(set(re.findall(r"sha256:[0-9a-f]{64}", json.dumps(replies))))
+    assert handles, f"no subject handle came back from the publishing run: {done.stdout[:300]}"
+    return env, handles
+
+
+def _call_every_tool(env, handles, *, block: bool):
+    """Each tool, with its schema's required arguments, against each published handle.
+
+    Every handle, because the store refuses a handle of the wrong kind and three tools want a
+    screening where `build_part` publishes built geometry. Trying each is how the gate avoids
+    a second hand-written table saying which tool wants which.
+    """
+    from anvilate.mcp import tool_catalog
+
+    spec = yaml.safe_load((ROOT / _SPEC).read_text(encoding="utf-8"))
+    documents = {
+        "spec": spec,
+        "document": spec,
+        "combination": yaml.safe_load((ROOT / _COMBINATION).read_text(encoding="utf-8")),
+        "study": {"kind": "sweep"},
+    }
+    messages, index = [_INIT], {}
+    identifier = 2
+    for tool in tool_catalog():
+        schema = getattr(tool, "input_schema", None) or {}
+        properties = schema.get("properties") or {}
+        for handle in handles:
+            arguments = {
+                key: _argument_for(key, properties.get(key, {}), handle=handle,
+                                   documents=documents)
+                for key in schema.get("required", [])
+            }  # fmt: skip
+            index[identifier] = (tool.name, handle)
+            messages.append({"jsonrpc": "2.0", "id": identifier, "method": "tools/call",
+                             "params": {"name": tool.name, "arguments": arguments}})  # fmt: skip
+            identifier += 1
+            if not any(
+                (properties.get(key, {}).get("pattern") or "").startswith("^sha256:")
+                for key in schema.get("required", [])
+            ):
+                break  # it takes no subject, so one call is the whole story
+    replies, done = _serve(messages, env=env, block=block)
+    answers = {}
+    for identifier, (name, handle) in index.items():
+        reply = replies.get(identifier)
+        answers.setdefault(name, []).append((handle, reply))
+    return answers, done
+
+
+def test_every_tool_is_actually_reached_on_a_core_install(served_subjects):
+    """The anti-vacuity half, and the reason this gate was rewritten.
+
+    The first version read like a thirteen-tool sweep and exercised six. It indexed
+    `_DISPATCH` by every catalogue name, so `run_fea_validation` -- served by the Tasks
+    transport -- raised `KeyError` and passed the check having called nothing; it used
+    `artifact` and `path` where the schemas require `format` and `source`, so two tools
+    refused the arguments; and it passed a handle that was in no store, so five more refused
+    before doing anything.
+
+    So this test does not check an answer. It checks that each tool got far enough to give
+    one, and the test below checks what the answer was.
+    """
+    env, handles = served_subjects
+    answers, done = _call_every_tool(env, handles, block=True)
+
+    assert set(answers) == set(_tool_names()), (
+        f"the sweep did not call every tool in the catalogue: {set(_tool_names()) ^ set(answers)}"
+    )
+    unreached = {}
+    for name, attempts in answers.items():
+        texts = []
+        for _handle, reply in attempts:
+            assert reply is not None, f"{name} got no reply at all: {done.stderr[-300:]}"
+            texts.append(str((reply.get("error") or {}).get("message", "")))
+        if all(any(mark in text for mark in _NEVER_REACHED) for text in texts):
+            unreached[name] = texts[0][:160]
+    assert not unreached, (
+        "these tools refused before reaching their own work, so the sweep says nothing "
+        f"about them: {unreached}"
     )
 
 
-@pytest.mark.parametrize("tool", _tool_names())
-def test_no_tool_answers_a_core_install_with_an_internal_error(tool, sound_step):
-    """`build_combination` answered -32603 "a defect in anvilate". Every tool is swept."""
-    body = (
-        "import json, yaml\n"
-        "import anvilate.mcp as mcp\n"
-        f"_spec = yaml.safe_load(open({_SPEC!r}).read())\n"
-        f"_combination = yaml.safe_load(open({_COMBINATION!r}).read())\n"
-        "_absent = 'sha256:' + '0' * 64\n"
-        f"_step = {str(sound_step)!r}\n"
-        "try:\n"
-        f"    mcp._DISPATCH[{tool!r}]({_TOOL_ARGUMENTS[tool]})\n"
-        "    print(json.dumps({'raised': None}))\n"
-        "except BaseException as failure:\n"
-        "    print(json.dumps({'raised': type(failure).__name__, 'text': str(failure)[:300]}))\n"
-    )
-    done = _without_the_extra(body)
-    assert done.returncode == 0, done.stderr[-400:]
-    answer = json.loads(done.stdout.splitlines()[-1])
+def test_no_tool_reports_a_core_install_as_a_defect(served_subjects):
+    """What the answers were. `build_combination` answered -32603 "a defect in anvilate"."""
+    env, handles = served_subjects
+    answers, _done = _call_every_tool(env, handles, block=True)
 
-    assert answer["raised"] not in {"ModuleNotFoundError", "ImportError"}, (
-        f"{tool} lets the missing extra out raw, which the server reports as a defect in "
-        f"anvilate: {answer}"
-    )
+    internal = {}
+    for name, attempts in answers.items():
+        for _handle, reply in attempts:
+            error = reply.get("error") or {}
+            if error.get("code") == _INTERNAL_ERROR:
+                internal[name] = str(error.get("message"))[:160]
+    assert not internal, f"a supported install is reported as a defect in anvilate: {internal}"
 
 
-@pytest.mark.parametrize("tool", ("build_part", "build_combination"))
-def test_an_mcp_tool_needing_geometry_answers_tool_unavailable(tool, sound_step):
-    """Both halves of one pair. `build_part` answered TOOL_UNAVAILABLE and its sibling
-    `build_combination` answered -32603 "a defect in anvilate"; after the guard was fixed it
-    answered INVALID_PARAMS, because `GeometryUnavailable` is a `GeometryError` and the
-    document-defect branch had claimed it. The remedy is an install, not an edit."""
-    body = (
-        "import json, yaml\n"
-        "import anvilate.mcp as mcp\n"
-        f"_spec = yaml.safe_load(open({_SPEC!r}).read())\n"
-        f"_combination = yaml.safe_load(open({_COMBINATION!r}).read())\n"
-        "_absent = 'sha256:' + '0' * 64\n"
-        f"_step = {str(sound_step)!r}\n"
-        "try:\n"
-        f"    mcp._DISPATCH[{tool!r}]({_TOOL_ARGUMENTS[tool]})\n"
-        "    print(json.dumps({'raised': None}))\n"
-        "except BaseException as failure:\n"
-        "    print(json.dumps({'raised': type(failure).__name__, 'text': str(failure)[:300]}))\n"
-    )
-    done = _without_the_extra(body)
-    assert done.returncode == 0, done.stderr[-400:]
-    answer = json.loads(done.stdout.splitlines()[-1])
+@pytest.mark.parametrize("tool", ("build_part", "build_combination", "render_viewport"))
+def test_a_tool_that_needs_geometry_answers_tool_unavailable(tool, served_subjects):
+    """TOOL_UNAVAILABLE, not INVALID_PARAMS: the remedy is an install, not an edit.
 
-    assert answer["raised"] == "_Unavailable", (
-        f"{tool} does not report a missing capability as one: {answer}"
-    )
-    assert "anvilate[geometry]" in answer["text"]
+    `render_viewport` is here because the rewrite is what made it testable -- with a handle
+    in no store it refused the subject and never asked for geometry at all.
+    """
+    env, handles = served_subjects
+    answers, _done = _call_every_tool(env, handles, block=True)
+
+    codes = {(reply.get("error") or {}).get("code") for _handle, reply in answers[tool]}
+    assert _TOOL_UNAVAILABLE in codes, f"{tool} answered {codes} for a missing extra"
 
 
 # --- one exit code for "install something", whichever extra is absent -------------------
