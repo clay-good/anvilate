@@ -3457,6 +3457,49 @@ between the search and the neighborhood check, which is what makes it mean "the 
 ended the *search*" -- the check is not budgeted, because a best design nobody checked
 would be reported *not locally confirmed*, a claim about the design rather than the clock.
 
+## How far a gate reaches, measured rather than assumed
+
+`to_html` escapes user text at about twenty places and gets every one right: a report whose
+title, project, preparer, revision, standards, assumptions, view notes, check name, check
+reference, repair provenance and input legend are all `<script>alert(1)</script>&"q"` comes
+out with nothing raw and the text and PDF surfaces still holding it verbatim, which is
+correct -- printing `&lt;` to somebody reading a submittal would be the opposite bug.
+
+The gate for that was `test_html_is_self_contained_and_escapes_user_text`, and it builds its
+report with `sections=()`. It holds the title. Removing `escape()` from the check name left
+all 413 tests in the ten files that render a report green; what caught it was a CLI test
+about escaping a spec name -- a different subject, in a different file, that someone could
+reasonably rewrite without ever opening the report code.
+
+So the new test fills every field at once, including a check section and its input legend.
+What matters more than the test is the method, because the first version of it was wrong
+twice:
+
+- It asserted that `onerror=` never appears. But `&lt;img src=x onerror=y&gt;` is correctly
+  escaped and still contains the characters `onerror=`, which carry nothing to escape. An
+  assertion that cannot distinguish escaped from unescaped is not a gate. `<`, `>`, `&` and
+  `"` are the whole question.
+- Its docstring claimed to cover "every user-supplied field". Then each escape call was
+  removed in turn to see what the test actually caught, and it caught four of them. The
+  claim became a measured list plus the reasons for the rest: the not-run paths want a check
+  that did not run, the typeset legend wants a section carrying a derivation, and
+  `fallback_label` is the library's own label with no user text reaching it.
+
+A gate's reach is a claim like any other. Removing the code it defends, one call at a time,
+is the only way to know it -- and writing the docstring first is how you end up asserting
+something you have not checked.
+
+The STEP writer, swept the same way, needed nothing. `geometry._step_string` doubles the
+apostrophe and the backslash and writes anything outside 0x20-0x7E as the standard's
+`\X2\hhhh\X0\`, or `\X4\` beyond the BMP; its docstring records the bug that taught it
+(a name `C:\X\E9` read back as `C:é`). Breaking the astral branch fails
+`test_a_part_name_survives_the_step_file_exactly[emoji]`, a case written on purpose.
+
+That is worth recording next to the ToUnicode gap above: of the three surfaces that carry a
+user's text out of this library, STEP and the JSON wire both gate a character above U+FFFF
+by name, and only the PDF text layer did not. The gap was an oversight in one place, not a
+house style -- which is the sort of thing only a sweep across all three tells you.
+
 ## A correct function with nothing defending it
 
 The two fixes above came from asking where a character class stands in for identity. The

@@ -401,6 +401,74 @@ def test_html_is_self_contained_and_escapes_user_text():
         assert scheme not in html
 
 
+def test_every_user_string_in_the_html_is_escaped_and_not_only_the_title():
+    """The test above builds its report with `sections=()`, so it holds the title alone.
+
+    `document.py` escapes user text at about twenty places, and the richest of them are in
+    the check sections -- the entry name, its reference, the repair provenance, each symbol
+    and description. Removing `escape()` from the check name (line 824) left all 413 tests
+    in the ten files that render a report green; what caught it was a CLI test about
+    escaping a spec name, which is a different subject and could reasonably be rewritten by
+    someone who never looks at this file.
+
+    So this fills the report's own user-supplied fields with markup at once, plus a check
+    section and its input legend, and asserts that none of it survives raw. One test over a
+    surface rather than one per escape call, so a field added to any of those arrives inside
+    this gate rather than beside it.
+
+    Measured coverage, because a gate's reach is worth stating rather than guessing at.
+    Removing `escape()` from any of these fails this test: `self.title` (both the `<title>`
+    and the `<h1>`), `section.entry.name`, `item.symbol` and `item.description`.
+
+    Not covered, each for a reason found by trying it:
+
+    - `lead.detail` and `waiting.name` want a check that did not run.
+    - The typeset legend's `description` and `rendered` want a section carrying a
+      `derivation`; with none, the fallback legend renders instead, which is the pair above.
+    - `section.fallback_label` is the library's own label and no user text reaches it, so
+      its `escape()` is belt-and-braces rather than a hole left open.
+
+    A markup string is also not a formula: `formula_to_mathml` returns None for one, so the
+    typeset branch is unreachable from here however the fixture is shaped.
+    """
+    from anvilate.derivation import SymbolValue
+    from anvilate.report import ReportSection
+    from anvilate.scorecard import Direction, RepairHint, ScorecardEntry
+
+    markup = '<script>alert(1)</script><img src=x onerror=y>&"q"'
+    entry = ScorecardEntry.from_safety_factor(
+        markup,
+        computed=1.0,
+        required=2.0,
+        repair_hint=RepairHint.solved(
+            markup, direction=Direction.INCREASE, value=16.0, unit="mm", provenance=markup
+        ),
+    ).model_copy(update={"reference": markup})
+    legend = (SymbolValue(symbol=markup, description=markup, value=1.0, unit="mm"),)
+    report = CalculationReport(
+        title=markup,
+        project=markup,
+        prepared_by=markup,
+        revision=markup,
+        standards=(markup,),
+        assumptions=({"value": markup, "origin": "user_stated"},),
+        sections=(ReportSection(entry=entry, inputs=legend),),
+    )
+    html = report.to_html(views_absent=markup, views_note=markup)
+
+    # The metacharacters, not the attribute names: `onerror=` carries nothing to escape, so
+    # it survives as plain text inside `&lt;img src=x onerror=y&gt;` and asserting its
+    # absence would be a gate that cannot fail. `<`, `>`, `&` and `"` are the whole question.
+    for raw in ("<script>", "<img", "</script>", 'q"'):
+        assert raw not in html, f"{raw!r} reached the HTML unescaped"
+    assert markup not in html, "a user string reached the HTML verbatim"
+    assert html.count("&lt;script&gt;") >= 7, "the markup is not even being rendered"
+
+    # The text and PDF surfaces are not markup and must keep it verbatim: escaping there
+    # would be a different bug, printing `&lt;` to somebody reading a submittal.
+    assert markup in report.to_text()
+
+
 def test_margin_summary_states_the_computed_factor_before_the_required_minimum():
     # The single most-read line of the submittal. Swapping the two columns left the whole
     # suite green, so a report could render "1.50 vs 1.85 required" for a check that
