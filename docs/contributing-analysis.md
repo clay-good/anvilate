@@ -854,8 +854,8 @@ for page in sorted(DOCS.rglob("*.md")):
     new = old[:-1] + ("7" if old[-1] != "7" else "3")
     page.write_text(original[: match.start()] + new + original[match.end() :])
     try:
-        run = subprocess.run([".venv/bin/python", "-m", "pytest", *files, "-q", "-x",
-                              "-p", "no:randomly"], capture_output=True, timeout=600)
+        run = subprocess.run([".venv/bin/python", "-m", "pytest", *files, "-q", "-x"],
+                             capture_output=True, timeout=600)
     finally:
         # `git checkout`, not the cached text. Restoring from a variable restores to
         # whatever the file said when this run started — and if a previous run was killed
@@ -3456,6 +3456,29 @@ the stopping point is exact and the same on every machine. The flag is read once
 between the search and the neighborhood check, which is what makes it mean "the budget
 ended the *search*" -- the check is not budgeted, because a best design nobody checked
 would be reported *not locally confirmed*, a claim about the design rather than the clock.
+
+## Every test file passes alone
+
+The suite has only ever run in one order. `pytest-randomly` is not a dependency of this
+project, in CI or in the dev extra, and CI runs a plain `pytest -q` — so nothing has ever
+shuffled the order, and `-p no:randomly`, which this page used to pass in the mutation recipe
+above, disables a plugin that is not installed. pytest accepts it silently. It has been
+removed from the recipe, because a reader copying it learns a flag that does nothing here.
+
+That matters more than it sounds, because the library keeps a lot of process-global state to
+be fast: 42 `lru_cache`d callables, 24 of them bundled standards tables holding their rows in
+mutable dicts. That is the substrate order-dependence grows in, and a fixed order would hide
+it.
+
+So it was measured directly, which is stronger than shuffling: **all 236 test files pass
+alone**, each in its own process. A file that passed in the full run and failed by itself
+would be a file that needs something an earlier file left behind; there are none. Within-file
+ordering is not covered by this, and neither is a reordering CI job — at roughly a quarter of
+an hour for 236 processes, whether that belongs in CI is the owner's call, not a thing to add
+quietly.
+
+The count is held by `test_every_test_file_is_counted_where_the_page_claims_it`, because a
+number in prose has no gate.
 
 ## A cached table is one object, so what it hands out is shared
 

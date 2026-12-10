@@ -3331,6 +3331,46 @@ def test_the_published_citation_debt_percentage_is_the_real_one():
     )
 
 
+def test_every_test_file_is_counted_where_the_page_claims_it():
+    """The isolation measurement's population, which grows every time a test file is added.
+
+    `docs/contributing-analysis.md` records that all 236 test files pass alone, each in its
+    own process -- the direct measurement of order-independence, made because this project
+    has no `pytest-randomly` and so has only ever run the suite in one order. The claim is
+    worth nothing if the number drifts away from the tree it describes.
+
+    This holds the count only. Whether they still pass alone is a quarter-hour of processes
+    and is not run here; the page says so.
+    """
+    import re
+
+    page = (
+        Path(__file__).resolve().parent.parent / "docs" / "contributing-analysis.md"
+    ).read_text()
+    stated = re.search(r"\*\*all (\d+) test files pass\s+alone\*\*", " ".join(page.split()))
+    assert stated is not None, "the isolation measurement on the contributing page has moved"
+    actual = len(list((Path(__file__).resolve().parent).glob("test_*.py")))
+    assert int(stated.group(1)) == actual, (
+        f"the page says {stated.group(1)} test files pass alone; the tree has {actual}. "
+        f"Re-run the per-file sweep before moving the number -- a new file has not been "
+        f"shown to pass by itself just because the suite is green."
+    )
+
+    # The page tells the reader that `-p no:randomly` does nothing here, so it had better
+    # not be a dependency: a reader who installs it would find the advice wrong.
+    import importlib.metadata as metadata
+
+    try:
+        metadata.version("pytest-randomly")
+    except metadata.PackageNotFoundError:
+        pass
+    else:  # pragma: no cover - only if someone adds the plugin
+        raise AssertionError(
+            "pytest-randomly is installed now, so the contributing page's claim that "
+            "`-p no:randomly` disables a plugin that is not installed is false"
+        )
+
+
 def test_the_contributing_pages_two_traps_are_arithmetic_it_can_check():
     """`docs/contributing-analysis.md` teaches two conversion traps and a survey number.
 
