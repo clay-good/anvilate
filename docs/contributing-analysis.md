@@ -3457,6 +3457,44 @@ between the search and the neighborhood check, which is what makes it mean "the 
 ended the *search*" -- the check is not budgeted, because a best design nobody checked
 would be reported *not locally confirmed*, a claim about the design rather than the clock.
 
+## A skip the code under test can switch on
+
+Forty-five tests skip on every local run, and reading them grouped was worth the one run it
+cost. Thirty-one are environment-gated and CI covers each: `lxml` and `xmlschema` are
+installed there by name, `pyNastran` runs in its own job because it pins NumPy below 2, and
+the rest want a schema directory, `ANVILATE_ALLOW_NETWORK=1`, the consented AISC workbook,
+or the scheduled STEP-referee's file.
+
+The other fourteen are a different kind. `declares no closed form`, eight in the plate
+formulas and six in the beam deflections, and nothing about the environment decides them:
+the **code under test** does, by returning `None` for a formula. A skip keyed that way lets
+the code switch off its own gate.
+
+The plate suite had already thought about it halfway:
+
+    if symbolic is None:
+        assert result.underived is not None, "a case with no formula must say why"
+        pytest.skip("declares no closed form")
+
+So a formula that vanishes with nothing said about it fails. The beam suite had no such
+line, and now does. What neither had is the **population**: the completeness censuses above
+them hold that every load case is in the table, not that it still ships a formula. A case
+that traded its closed form for an `Underived` -- the honest-looking change -- would leave
+the per-case test skipping by design, which is precisely what the fourteen existing skips
+do, and no number anybody reads would move.
+
+Both populations are now pinned by name, with the kind of absence as well as the count, so a
+fifth plate case or a seventh beam case fails, and so does one that stops declaring a
+formula for some other reason.
+
+Two things the measurement corrected. The eight plate skips are not the tabulated-coefficient
+cases they look like from outside: they are `NUMERIC_RESULT` -- the annular plates scan for
+their peak, and the Navier and centred-patch solutions are converged double sine series over
+the odd harmonics, which is not an expression to evaluate. And a first attempt to prove the
+new gate earns its place removed a formula crudely, without supplying the `Underived`; three
+existing tests caught that, because it trips the honesty guard. The gap is narrower than the
+first mutation suggested, and naming it narrowly is the point.
+
 ## The same pair, one module over, disagreeing both ways
 
 The fix below has a shape worth reusing: a cheap predicate beside an authoritative call,

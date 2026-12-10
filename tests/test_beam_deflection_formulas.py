@@ -177,6 +177,9 @@ def test_the_case_table_covers_every_load_case_in_the_module():
 def test_a_declared_formula_evaluates_to_the_deflection_it_ships_with(function, arguments):
     result = function(**arguments)
     if result.deflection_formula is None:
+        # The plate suite's version of this skip has always demanded a reason first; this
+        # one did not, so a case could lose its formula and turn its own gate off quietly.
+        assert result.deflection_underived is not None, "a case with no formula must say why"
         pytest.skip("declares no closed form")
     values = {item.symbol: _si(item.value) for item in result.deflection_inputs}
     computed = _arithmetic(result.deflection_formula, values)
@@ -208,3 +211,37 @@ def test_the_evaluator_notices_a_formula_that_is_merely_plausible():
         _arithmetic("δ = F·a·L³/(3·E·I)", values)
     with pytest.raises(AssertionError, match="cannot read"):
         _arithmetic("δ = F·L³/(3·E·I) ± 0", values)
+
+
+def test_the_cases_that_declare_no_closed_form_are_these_six_and_no_others():
+    """A skip keyed on the code under test lets that code switch off its own gate.
+
+    `test_a_declared_formula_evaluates_to_the_deflection_it_ships_with` skips a case whose
+    `deflection_formula` is None, and the completeness census above only holds that every
+    load case is IN the table -- not that it still ships a formula. So a case could trade
+    its closed form for an `Underived` and the suite would report one more skip and one
+    less check, which no number anybody reads would move.
+
+    Each of these six is a peak located numerically rather than written down: a partial or
+    patch load whose maximum sits where a derivative vanishes, not at a named station. That
+    is `DerivationAbsence.NUMERIC_RESULT`, and a case that stops declaring a formula for
+    any OTHER reason fails here too, not only a seventh case.
+    """
+    from anvilate.derivation import DerivationAbsence
+
+    absent = {
+        function.__name__: function(**arguments).deflection_underived
+        for function, arguments in _CASES
+        if function(**arguments).deflection_formula is None
+    }
+    assert sorted(absent) == [
+        "fixed_fixed_partial_uniform_load",
+        "fixed_pinned_center_patch_load",
+        "fixed_pinned_partial_uniform_load",
+        "fixed_pinned_triangular_load_peak_at_prop",
+        "simply_supported_offset_moment",
+        "simply_supported_partial_uniform_load",
+    ], sorted(absent)
+    for name, underived in absent.items():
+        assert underived is not None, name
+        assert underived.kind is DerivationAbsence.NUMERIC_RESULT, (name, underived.kind)

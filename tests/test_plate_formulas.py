@@ -187,3 +187,37 @@ def test_each_modal_case_cites_the_theory_its_eigenvalue_actually_came_from():
     assert cited["circle clamped"] == "Kirchhoff plate theory (Bessel eigenvalue)"
     for tabulated in ("rectangle clamped", "annulus simply supported", "annulus clamped"):
         assert cited[tabulated] == "Kirchhoff plate theory (FD-verified eigenvalue table)"
+
+
+def test_the_plate_cases_that_declare_no_closed_form_are_these_four_and_no_others():
+    """The same hole as the beam suite's, in the file whose skip already asks for a reason.
+
+    Eight of the fourteen (case, aspect) pairs skip, which is the largest single block of
+    skips in the suite. They are four cases in both aspects, and the reason is not the
+    tabulated coefficient it looks like from the outside -- it is that the peak is found
+    numerically: the annular plates scan for theirs, and the Navier and centred-patch
+    solutions are converged double sine series over the odd harmonics, which is not an
+    expression to evaluate.
+
+    Pinning the four means a fifth case losing its formula fails rather than skipping, and
+    pinning the kind means losing it for some other reason fails too.
+    """
+    from anvilate.derivation import DerivationAbsence
+
+    absent = {}
+    for function, arguments in _CASES:
+        result = function(**arguments)
+        if result.stress_formula is None or result.deflection_formula is None:
+            absent[function.__name__] = result
+    assert sorted(absent) == [
+        "clamped_annular_plate_uniform_load",
+        "simply_supported_annular_plate_uniform_load",
+        "simply_supported_plate_center_patch_load",
+        "simply_supported_plate_uniform_load",
+    ], sorted(absent)
+    for name, result in absent.items():
+        # Both aspects, not one: a case that declares half a solution would be a different
+        # thing and is not what any of these four are.
+        assert result.stress_formula is None and result.deflection_formula is None, name
+        assert result.underived is not None, name
+        assert result.underived.kind is DerivationAbsence.NUMERIC_RESULT, (name, result.underived)
