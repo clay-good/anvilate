@@ -36,7 +36,21 @@ Depends on the meshing pipeline in `validation-gauntlet` T3 and on
 
 - [ ] 3.1 Joint and fitting screens accept imported loads
       (fastener patterns, fillet-weld groups, lifting lugs and rolling bearings do, case by
-      case, with the import's provenance; no fitting screen exists to feed, and an oblique
-      lug pull waits on add-structural-hand-methods 1.2)
+      case, with the import's provenance; no fitting screen exists to feed. The oblique lug
+      pull no longer waits on add-structural-hand-methods 1.2, which shipped
+      `anvilate.analysis.lugs`: re-read on 2026-12-10, it is not a wiring job and should not
+      be done as one. The imported lug is an ASME BTH-1 `LiftingLug` — width, hole diameter,
+      thickness, material yield — and `lug_oblique_allowable` is AFFDL-TR-69-42 §9.10.1 with
+      the NASA TM X-73305 §B2.3.0 interaction rule, which needs an axial and a transverse
+      `LugAllowable` built from coefficients the caller READS OFF FIGURES 9-2, 9-4 and 9-8 as
+      `LugChartValue`, plus the material's strengths across the grain. A CAE import carries
+      none of those. Substituting BTH-1 allowables into the AFFDL interaction would merge two
+      codes over two populations inside one limit state, against the doctrine in
+      `docs/discipline-modules.md` ("Two codes answering one failure": a code is a method, not
+      a failure, so two are named beside each other and never merged), and would do it in a
+      lifting screen. So `cae.py` reporting the oblique case
+      `evaluated=False`, naming the across-axis force, is the correct answer and not a gap.
+      What is open is the owner's: whether an oblique pull on a lifting lug is screened at
+      all here, and under which code)
 - [x] 3.2 A docs page for CAE handoff: exporting a deck, importing loads, what a deck
       does and does not prove

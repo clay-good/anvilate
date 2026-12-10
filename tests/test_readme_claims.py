@@ -358,6 +358,7 @@ _PAGES_THE_README_DOES_NOT_INDEX = frozenset(
         "research/2026-10-19-capability-research-wave-3.md",
         "research/2026-12-09-topology-seed-libraries.md",
         "research/2026-12-10-mesher-licences.md",
+        "research/2026-12-10-open-task-census.md",
         # The index itself. The README links it, and it links everything else; requiring it
         # to be reachable by the same rule as a content page would be circular.
         "README.md",
