@@ -3457,6 +3457,45 @@ between the search and the neighborhood check, which is what makes it mean "the 
 ended the *search*" -- the check is not budgeted, because a best design nobody checked
 would be reported *not locally confirmed*, a claim about the design rather than the clock.
 
+## Exit 5 is a promise about whose fault it is
+
+`parse_yaml` wraps `RecursionError` and nothing else, so every other YAML error passes
+straight through it. `yaml.ReaderError` descends from `YAMLError`, not from `ValueError`,
+and two doors caught `ValueError` and let it escape.
+
+`anvilate study` on a spec saved as UTF-16 printed this and exited **5**:
+
+    anvilate study: internal error: ReaderError: unacceptable character #x0000
+
+Exit 5 is the code for the library breaking. Seven sibling doors return 3, a bad request,
+for the same file. The reader of these codes is an agent: 5 tells it to retry or file a bug,
+3 tells it to fix its input, and only one of those ends with the file fixed.
+
+`load_product` had the same hole with a different ending. Its docstring promises that "a
+file that is missing or will not read is refused naming the path and the definition that
+references it"; a referenced sub-product saved as UTF-16 came back as a bare
+`yaml.reader.ReaderError`, carrying neither the path nor the definition, as a type no caller
+of that function handles.
+
+What made the hole hard to see is that half of it worked. `NestingError` is declared
+`(ValueError, yaml.YAMLError)` on purpose, so a document nested too deep *is* caught by a
+loose `except ValueError` — and a document with a NUL in it is not, through the very same
+handler.
+
+So the rule, which the sibling doors already followed:
+
+> A handler that catches `UnicodeDecodeError` has admitted that the file comes from outside
+> and may be malformed. It must also catch `yaml.YAMLError`.
+
+Bad bytes and bad syntax are one event — a caller's file is not what it claims — and a
+handler that answers one and not the other answers whichever arrives first.
+`test_a_handler_that_admits_bad_bytes_also_admits_bad_yaml` walks the AST of every module
+for that pair. Its population is four: `combine`, `study`, one export path, and
+`load_product`. Two of the four were the defects above, and reverting either fix fails the
+gate with the file, the line, and the exception list it settled for. The other `parse_yaml`
+call sites parse text already in hand, where no `UnicodeDecodeError` can arise, which is why
+that exception is the right key for "a door onto someone else's file".
+
 ## A refusal that named the wrong cause
 
 Three doors read a CSV the caller wrote: the substance list in `compliance.py`, and

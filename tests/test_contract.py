@@ -6767,3 +6767,131 @@ def test_the_detector_tells_the_four_shapes_apart():
     assert handled == set(), "only a plain Enum.MEMBER spelling is a guard"
     _, handled = _unguarded_subscripts(ast.parse("if x is None:\n    pass\n"))
     assert handled == set()
+
+
+def test_a_handler_that_admits_bad_bytes_also_admits_bad_yaml():
+    """`parse_yaml` wraps `RecursionError` and nothing else, so every YAML error escapes it.
+
+    Two doors forgot that, and each failed in its own way. `anvilate study` on a spec saved
+    as UTF-16 printed `internal error: ReaderError` and exited 5 -- the code reserved for the
+    library breaking -- when a caller's malformed file is a bad request, exit 3, as it is at
+    the seven sibling doors. `load_product` let a `yaml.reader.ReaderError` out of a
+    referenced sub-product file, past the refusal its own docstring promises: "a file that is
+    missing or will not read is refused naming the path and the definition that references
+    it". The reader here is an agent, and exit 5 tells it to retry or report a bug while
+    exit 3 tells it to fix its input.
+
+    The rule this gate draws is the one the sibling doors already followed: **a handler that
+    catches `UnicodeDecodeError` has admitted that the file comes from outside and may be
+    malformed, so it must also catch `yaml.YAMLError`.** Bad bytes and bad syntax are the
+    same event -- a caller's file is not what it claims -- and a handler that answers one and
+    not the other answers whichever arrives first.
+
+    `ValueError` does not satisfy it. `NestingError` is deliberately
+    `(ValueError, yaml.YAMLError)` so a loose catch still gets a too-deep document, which is
+    exactly what made this hole hard to see: the nesting case was handled and the reader case
+    was not, through the same `except ValueError`.
+    """
+    import ast
+
+    offenders: list[str] = []
+    population = 0
+    for file, tree in library_sources():
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.Try):
+                continue
+            parses_yaml = any(
+                isinstance(inner, ast.Call)
+                and getattr(inner.func, "id", getattr(inner.func, "attr", "")) == "parse_yaml"
+                for statement in node.body
+                for inner in ast.walk(statement)
+            )
+            if not parses_yaml:
+                continue
+            caught: set[str] = set()
+            for handler in node.handlers:
+                if handler.type is None:
+                    caught.add("Exception")
+                    continue
+                for named in ast.walk(handler.type):
+                    if isinstance(named, ast.Name):
+                        caught.add(named.id)
+                    elif isinstance(named, ast.Attribute):
+                        caught.add(named.attr)
+            if "UnicodeDecodeError" not in caught:
+                continue  # not a door onto a caller's file
+            population += 1
+            if not ({"YAMLError", "Exception", "BaseException"} & caught):
+                offenders.append(f"{file.name}:{node.lineno} catches {sorted(caught)}")
+
+    # Four doors read a file a caller named: `combine`, `study`, one export path, and
+    # `load_product`. Two of the four were the defects above. The other `parse_yaml` call
+    # sites parse text already in hand, where no `UnicodeDecodeError` can arise, which is
+    # why that is the right key for "this is a door onto someone else's file".
+    assert population >= 4, (
+        f"only {population} handlers read a caller's YAML; this gate's population has moved "
+        "and it is no longer checking what it was written for"
+    )
+    assert not offenders, (
+        "these handlers admit a caller's bad bytes but let a YAML error escape, so a "
+        f"malformed file arrives as an internal error instead of a refusal: {offenders}"
+    )
+
+
+def test_a_study_on_an_unreadable_spec_is_a_bad_request_and_not_an_internal_error(tmp_path):
+    """Exit 5 says the library broke. A file saved as UTF-16 is the caller's to fix.
+
+    `anvilate study` printed `internal error: ReaderError: unacceptable character #x0000` and
+    exited 5, because `yaml.ReaderError` descends from `YAMLError` and not from `ValueError`,
+    so it missed the handler and reached the top-level `except Exception`. Every sibling door
+    returns 3 for the same file. The reader of these codes is an agent: 5 tells it to retry
+    or report a bug, 3 tells it to fix its input, and only one of those gets the file fixed.
+    """
+    from anvilate.cli import EXIT_BAD_REQUEST, EXIT_INTERNAL_ERROR
+    from cli_output import run_cli
+
+    spec = Path(__file__).resolve().parent.parent / "examples" / "base_plate.spec.yaml"
+    study = tmp_path / "study.yaml"
+    # Bare UTF-16: ASCII interleaved with NUL, which decodes as valid UTF-8 and then fails
+    # in the YAML reader rather than in the decode.
+    study.write_bytes(spec.read_text(encoding="utf-8").encode("utf-16-le"))
+
+    code, _, err = run_cli("study", str(study))
+    assert code != EXIT_INTERNAL_ERROR, f"a caller's file reported as a library fault: {err}"
+    assert code == EXIT_BAD_REQUEST, f"exit {code}: {err}"
+    assert "internal error" not in err, err
+    assert str(study) in err, f"the refusal does not name the file: {err}"
+
+
+def test_a_product_file_that_will_not_read_is_refused_as_its_docstring_promises(tmp_path):
+    """`load_product`'s own docstring is the specification this gate holds it to.
+
+    It promises "a file that is missing or will not read is refused naming the path and the
+    definition that references it". A referenced sub-product saved as UTF-16 came back as a
+    raw `yaml.reader.ReaderError` instead — past the refusal, carrying neither the path nor
+    the definition, and as an exception type no caller of this function handles.
+    """
+    import yaml
+
+    from anvilate.product import ProductError, load_product
+
+    root = Path(__file__).resolve().parent.parent
+    document = yaml.safe_load(
+        (root / "examples" / "products" / "enclosure.product.yaml").read_text(encoding="utf-8")
+    )
+    sub = {"name": "a sub product", "definitions": document["definitions"][:1]}
+    (tmp_path / "sub.product.yaml").write_bytes(yaml.safe_dump(sub).encode("utf-16-le"))
+    document["definitions"] = [
+        {
+            "id": "child",
+            "identity": {"description": "a child", "source": "make"},
+            "product": {"file": "sub.product.yaml"},
+        }
+    ]
+    top = tmp_path / "top.product.yaml"
+    top.write_text(yaml.safe_dump(document), encoding="utf-8")
+
+    with pytest.raises(ProductError) as refused:
+        load_product(top)
+    assert "child" in str(refused.value), f"the definition is not named: {refused.value}"
+    assert "sub.product.yaml" in str(refused.value), f"the file is not named: {refused.value}"

@@ -1553,6 +1553,8 @@ def load_product(path: Any) -> tuple[Product, dict[str, Product]]:
     """
     from pathlib import Path
 
+    import yaml
+
     from ._models import parse_yaml
 
     if not isinstance(path, (str, Path)):
@@ -1566,7 +1568,7 @@ def load_product(path: Any) -> tuple[Product, dict[str, Product]]:
             raise _refuse(f"the product files contain themselves: {names}", subject="path")
         try:
             document = parse_yaml(file.read_text(encoding="utf-8"))
-        except (OSError, UnicodeDecodeError, ValueError) as failure:
+        except (OSError, UnicodeDecodeError, ValueError, yaml.YAMLError) as failure:
             raise _refuse(f"{referrer} references {file}, which cannot be read: {failure}",
                           subject="path") from failure  # fmt: skip
         if not isinstance(document, Mapping):

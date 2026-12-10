@@ -3506,6 +3506,9 @@ def _review_packages(results: list, args: argparse.Namespace, *, out, err) -> in
 
 def _study(args: argparse.Namespace, *, out, err) -> int:
     """``study``: a declared search against a spec, and the edit its best design proposes."""
+
+    import yaml
+
     from .refusal import RefusalError
     from .search import run_search, search_diff, spec_evaluator, study_from_document
     from .spec import parse_spec
@@ -3521,7 +3524,7 @@ def _study(args: argparse.Namespace, *, out, err) -> int:
         spec_document = parse_yaml(spec_path.read_text(encoding="utf-8"))
         parse_spec(spec_document)
         study, base = study_from_document(data, spec_document=spec_document)
-    except (OSError, UnicodeDecodeError, ValueError, RefusalError) as refused:
+    except (OSError, UnicodeDecodeError, ValueError, yaml.YAMLError, RefusalError) as refused:
         print(f"anvilate study: {path}: {refused}", file=err)
         return EXIT_BAD_REQUEST
     with _interruptible() as asked_to_stop:
