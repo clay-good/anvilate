@@ -36,6 +36,7 @@ follower jams, and the base circle a pressure-angle limit requires.
 
 from __future__ import annotations
 
+import difflib
 from math import atan2, cos, degrees, pi, radians, sin, sqrt, tan
 
 from pydantic import BaseModel, ConfigDict
@@ -151,8 +152,14 @@ def cam_follower_motion(
     require_finite(cam_angle, name="cam_angle")
     require_finite(rise_angle, name="rise_angle")
     if profile not in _PROFILES:
+        near = (
+            difflib.get_close_matches(profile, list(_PROFILES), n=2)
+            if isinstance(profile, str)
+            else []
+        )
         raise _cam_refusal(
-            f"profile must be one of {list(_PROFILES)}; got {profile!r}",
+            f"profile must be one of {list(_PROFILES)}; got {profile!r}"
+            + (f"; closest: {', '.join(near)}" if near else ""),
             subject="profile",
             source=_CAM_DESIGN_SOURCE,
         )

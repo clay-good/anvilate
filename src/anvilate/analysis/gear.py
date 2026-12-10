@@ -28,6 +28,7 @@ N_p = (N_r − N_s)/2 and the equal-spacing assembly condition
 
 from __future__ import annotations
 
+import difflib
 from collections.abc import Sequence
 from math import acos, atan2, cos, degrees, pi, prod, radians, sin, sqrt, tan
 
@@ -410,8 +411,14 @@ def barth_velocity_factor(*, pitch_line_velocity: Quantity, quality: str = "cut"
             source=_GEAR_SPEED_SOURCE,
         )
     if quality not in _BARTH_FACTORS:
+        near = (
+            difflib.get_close_matches(quality, sorted(_BARTH_FACTORS), n=2)
+            if isinstance(quality, str)
+            else []
+        )
         raise _drive_refusal(
-            f"quality must be one of {sorted(_BARTH_FACTORS)}; got {quality!r}",
+            f"quality must be one of {sorted(_BARTH_FACTORS)}; got {quality!r}"
+            + (f"; closest: {', '.join(near)}" if near else ""),
             subject="quality",
             source=_GEAR_GEOMETRY_SOURCE,
         )
@@ -1646,8 +1653,14 @@ def planetary_torques(
     _require(input_torque, "[force] * [length]", "input_torque")
     ratios = {"sun": float(sun), "ring": float(ring), "carrier": -float(sun + ring)}
     if input_member not in ratios:
+        near = (
+            difflib.get_close_matches(input_member, sorted(ratios), n=2)
+            if isinstance(input_member, str)
+            else []
+        )
         raise _drive_refusal(
-            f"input_member must be one of {sorted(ratios)}; got {input_member!r}",
+            f"input_member must be one of {sorted(ratios)}; got {input_member!r}"
+            + (f"; closest: {', '.join(near)}" if near else ""),
             subject="input_member",
             source=_GEAR_TRAIN_SOURCE,
         )

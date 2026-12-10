@@ -9662,6 +9662,63 @@ def test_planetary_torque_split_matches_the_speed_ratio_by_power():
     assert ring_driven.carrier_torque.to("N*m").magnitude == pytest.approx(-400.0, rel=1e-12)
 
 
+def test_a_misspelled_choice_is_named_and_a_wrong_one_is_not() -> None:
+    """Three closed-set parameters that took a plain string and answered with the list.
+
+    The library already names the nearest designation in thirty modules; these three asked
+    the caller to pick out of a list themselves. The reader is an agent, and a list is a
+    second turn.
+
+    The second half matters more than the first: `planet` is a real part of a planetary
+    train and is not one of the three members a torque can be applied at, so it is a
+    conceptual error rather than a typo and gets NO suggestion. A nearest match offered
+    there would send the caller to `carrier`, which is not what they meant -- a wrong hint
+    is worse than none, and difflib's cutoff is what keeps it quiet.
+    """
+    from anvilate.analysis.cam import cam_follower_motion
+    from anvilate.analysis.gear import barth_velocity_factor, planetary_torques
+
+    with pytest.raises(ValueError, match=r"closest: cycloidal"):
+        cam_follower_motion(
+            profile="cycloid",
+            rise=_q("10 mm"),
+            cam_angle=30.0,
+            rise_angle=90.0,
+            cam_speed=_q("100 rpm"),
+        )
+    with pytest.raises(ValueError, match=r"closest: hobbed"):
+        barth_velocity_factor(quality="hobed", pitch_line_velocity=_q("5 m/s"))
+    with pytest.raises(ValueError, match=r"closest: carrier"):
+        planetary_torques(
+            sun_teeth=30, ring_teeth=90, input_member="carier", input_torque=_q("100 N*m")
+        )
+
+    # And a value that is not a string at all still gets the library's own refusal. The
+    # first draft of this called difflib before anything had established that `profile` was
+    # a string, so a bare number answered `TypeError: 'float' object is not iterable` and a
+    # Quantity answered `object of type 'Quantity' has no len()` -- a crash on bad input
+    # where there had been a clean refusal. The thirty sites this copies pass an
+    # already-validated pydantic field; these three take the parameter as it arrives.
+    for wrong in (1.0, _q("10 mm"), None):
+        with pytest.raises(ValueError, match="profile must be one of"):
+            cam_follower_motion(
+                profile=wrong,
+                rise=_q("10 mm"),
+                cam_angle=30.0,
+                rise_angle=90.0,
+                cam_speed=_q("100 rpm"),
+            )
+
+    # A name that is wrong rather than misspelled gets the list and no suggestion.
+    # `match=` carries the positive half so this is not a bare expectation; the negative
+    # half -- that no suggestion is offered -- is what no `match=` can say.
+    with pytest.raises(ValueError, match="input_member must be one of") as refused:
+        planetary_torques(
+            sun_teeth=30, ring_teeth=90, input_member="planet", input_torque=_q("100 N*m")
+        )
+    assert "closest" not in str(refused.value), str(refused.value)
+
+
 def test_planetary_torques_rejects_bad_inputs():
     with pytest.raises(ValueError, match="input_member must be one of"):
         planetary_torques(
