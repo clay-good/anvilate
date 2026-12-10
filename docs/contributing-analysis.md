@@ -4077,7 +4077,7 @@ be fast: 42 `lru_cache`d callables, 24 of them bundled standards tables holding 
 mutable dicts. That is the substrate order-dependence grows in, and a fixed order would hide
 it.
 
-So it was measured directly, which is stronger than shuffling: **all 236 test files pass
+So it was measured directly, which is stronger than shuffling: **all 237 test files pass
 alone**, each in its own process. A file that passed in the full run and failed by itself
 would be a file that needs something an earlier file left behind; there are none.
 
