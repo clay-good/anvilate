@@ -3460,10 +3460,30 @@ would be reported *not locally confirmed*, a claim about the design rather than 
 ## A skip the code under test can switch on
 
 Forty-five tests skip on every local run, and reading them grouped was worth the one run it
-cost. Thirty-one are environment-gated and CI covers each: `lxml` and `xmlschema` are
-installed there by name, `pyNastran` runs in its own job because it pins NumPy below 2, and
-the rest want a schema directory, `ANVILATE_ALLOW_NETWORK=1`, the consented AISC workbook,
-or the scheduled STEP-referee's file.
+cost. The whole decomposition, which took two attempts to get right:
+
+| Skips | Decided by | Covered where |
+| --- | --- | --- |
+| 11 | a dependency absent here | CI installs `lxml` and `xmlschema` by name; `pyNastran` has its own job because it pins NumPy below 2; so do `sectionproperties` and `pycufsm` |
+| 16 | an environment variable | a schema directory (CycloneDX, ReqIF, QIF), `ANVILATE_ALLOW_NETWORK=1`, the consented AISC workbook, the scheduled STEP referee's file |
+| 14 | **the code under test** | nothing -- the subject of this note |
+| 4 | a deliberate structure | two gap registries that are empty on purpose, and `anvilate.mcp`'s nested-JSON-Schema exemption |
+
+The first writing of this section said "thirty-one are environment-gated" and stopped there.
+That is wrong twice: the environment accounts for 27, and the remaining 4 went unmentioned
+because the figure came from adding up a truncated view of the output instead of summing the
+output. Finding out why 31 was wrong is what turned up the last row, so the error paid for
+itself -- but a census that cannot survive being re-added is not a census.
+
+The four are sound, each for a reason written where it is decided. `cli._UNBUILT` and
+`cli._NEEDS_GEOMETRY` are `{}` and say so at the definition: "empty now that every command
+has a backed path; kept as the declaration the CLI/MCP parity gate reads." Their two tests
+parametrize over them, so pytest reports an empty parameter set -- a dormant gate that will
+run the moment either registry gains an entry, and `EXIT_UNBUILT` itself is exercised by
+five other tests. `anvilate.mcp.ToolDefinition` is exempted from the frozen-container census
+because its fields hold arbitrarily nested JSON Schema documents, where freezing the top
+level would read as a guarantee it does not make; that module holds them with a fresh
+catalog per call and a deep copy on the way out.
 
 The other fourteen are a different kind. `declares no closed form`, eight in the plate
 formulas and six in the beam deflections, and nothing about the environment decides them:
