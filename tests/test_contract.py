@@ -3635,6 +3635,7 @@ _PAGES_WHOSE_NUMBERS_ARE_EXTERNAL = frozenset(
         "research/2026-07-27-capability-research-wave-2.md",  # likewise
         "research/2026-10-19-capability-research-wave-3.md",  # likewise
         "research/2026-12-09-topology-seed-libraries.md",  # PyPI install metadata
+        "research/2026-12-10-mesher-licences.md",  # PyPI licence metadata
     }
 )
 

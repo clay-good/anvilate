@@ -116,3 +116,20 @@ it needs the owner to choose, and the choice changes what task 1.3 is allowed to
 
 Until it is chosen, 1.1 and 1.3 are blocked on a decision and not on engineering. 1.2
 (tag signatures) was built without either program and does not touch this.
+
+#### A fourth option, which this note did not have (found 2026-12-10)
+
+The three options above all take Gmsh as given and ask what may be done with it. They never
+ask whether a volume mesher exists that is not GPL. One does: **`netgen-mesher` declares
+`LGPL-2.1-only`** and publishes wheels for cp310–cp314 across macOS, manylinux x86_64 and
+Windows. LGPL is not a new class here — the `ifc` extra already takes IfcOpenShell
+(LGPL-3.0-or-later) in-process, justified in `pyproject.toml` as the class of the OCCT
+bindings the geometry extra imports — so that option sits inside a precedent the project has
+already set, and may not need the GPL question answered at all.
+
+It is a fourth option and not an answer. Netgen is not a drop-in: the tasks say size fields
+and physical groups, which is Gmsh's model, so choosing it rewrites what 1.3 is. Its
+`netgen-occt==7.8.1` dependency has not been licence-checked, and nothing was installed.
+
+`docs/research/2026-12-10-mesher-licences.md` records the metadata for five meshers, including
+why `tetgen`'s declared MIT is the wrapper's and not the AGPL library's underneath it.
