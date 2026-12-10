@@ -3331,6 +3331,43 @@ def test_the_published_citation_debt_percentage_is_the_real_one():
     )
 
 
+def test_every_allowed_empty_parameter_set_names_a_test_that_exists():
+    """The conftest allow-list, held against the tree it describes.
+
+    `_EMPTY_PARAMETER_SETS_ALLOWED` excuses two parametrized gates whose list is empty
+    because everything they swept has been built. The excuse is keyed on a test function
+    name, and a name is the kind of thing that rots: rename or delete either test and the
+    entry silently excuses nothing, so the next empty parameter set at that name goes
+    unreported.
+
+    This does not assert that they still skip. They stop skipping the day either list grows
+    an entry again, which is the good outcome, and
+    `test_the_unbuilt_list_is_the_specs_own_minimum_minus_what_is_backed` is what fails if
+    that happens without anyone noticing.
+    """
+    import re
+
+    root = Path(__file__).resolve().parent.parent
+    conftest = (root / "tests" / "conftest.py").read_text(encoding="utf-8")
+    declared = set(
+        re.findall(
+            r'"(\w+)"',
+            re.search(r"_EMPTY_PARAMETER_SETS_ALLOWED = frozenset\(\s*\{([^}]*)\}", conftest).group(
+                1
+            ),
+        )
+    )
+    assert declared, "the conftest gate no longer declares an allow-list"
+
+    defined = set()
+    for path in sorted((root / "tests").glob("test_*.py")):
+        defined.update(re.findall(r"^def (test_\w+)", path.read_text(encoding="utf-8"), re.M))
+    missing = sorted(declared - defined)
+    assert not missing, (
+        f"these names are excused an empty parameter set and are not tests any more: {missing}"
+    )
+
+
 def test_every_test_file_is_counted_where_the_page_claims_it():
     """The isolation measurement's population, which grows every time a test file is added.
 

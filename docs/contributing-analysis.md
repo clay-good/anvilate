@@ -3457,6 +3457,46 @@ between the search and the neighborhood check, which is what makes it mean "the 
 ended the *search*" -- the check is not budgeted, because a best design nobody checked
 would be reported *not locally confirmed*, a claim about the design rather than the clock.
 
+## A parametrized gate with no cases
+
+`tests/conftest.py` already says the principle, and enforces half of it: "A gate that skips
+is a gate that did not run." In CI it fails the run when a test skipped because a package the
+dev extra promises was missing — the quietest silent green there is.
+
+A census of the suite's 45 skips, by reason, turned up two it could not see:
+
+    SKIPPED [1] tests/test_cli.py:359: got empty parameter set for (command)
+    SKIPPED [1] tests/test_cli.py:524: got empty parameter set for (artifact)
+
+An empty `parametrize` list is the purest case of that principle — pytest collects the test,
+reports it skipped, and nothing it asserts runs — and it is not a missing optional package,
+so the import rule is blind to it.
+
+These two are honest. Both sweep a list of operations the library had not built yet
+(`_UNBUILT`, `_UNBUILT_ARTIFACTS`), and both lists are empty because everything on them was
+built; the emptiness is itself held, by
+`test_the_unbuilt_list_is_the_specs_own_minimum_minus_what_is_backed`, so if either list grows
+an entry the parametrized gates start running again. What was missing is any way to tell those
+two apart from a gate nobody populated. In a report of 45 skips they read identically.
+
+So `_EMPTY_PARAMETER_SETS_ALLOWED` excuses exactly those two, by test function name, and any
+other empty parameter set fails the session wherever it runs — not only in CI, because an
+empty list is not a package that may legitimately be absent from a developer's machine. The
+rule is positive evidence, so a `-k` run that collects neither site is not a failure.
+
+An allow-list keyed on a name rots when the name changes, which is what
+`test_every_allowed_empty_parameter_set_names_a_test_that_exists` is for: rename either test
+and the entry would silently excuse nothing, leaving the next empty parameter set at that name
+unreported.
+
+Three mutations, each caught: a new empty `parametrize` in a scratch test file (exit 1, the
+site named); an entry dropped from the allow-list (the real site reported); and an excused
+name misspelled (the existence gate fails).
+
+One method note. The first attempt to confirm the exit code read `$?` after a pipeline, which
+is `tail`'s status and not pytest's — the same mistake as reading `check | head` as a verdict.
+Run the command without a pipe when its exit code is the thing being measured.
+
 ## Three surfaces were reproducible across processes, and the files were not
 
 The library pins every clock it writes, so that identical content is identical bytes: STEP's

@@ -102,6 +102,28 @@ _SCHEDULED_ONLY_IMPORTS = frozenset(
 
 _import_skips: set[str] = set()
 
+#: Tests whose `parametrize` list is allowed to be empty, by test function name.
+#:
+#: An empty parameter set is the purest case of the rule above -- pytest reports the test as
+#: skipped, so the gate did not run -- and it is not a missing optional package, so the
+#: import rule cannot see it. Both of these sweep a list of operations the library has not
+#: built yet, and both lists are now empty because everything on them was built. That is
+#: good news rather than a hole, and the emptiness itself is held by
+#: `test_the_unbuilt_list_is_the_specs_own_minimum_minus_what_is_backed`: if either list
+#: grows an entry again, that test fails and these parametrized gates start running.
+#:
+#: Positive evidence only, so a `-k` run that collects neither is not a failure. A site NOT
+#: on this list that skips for an empty parameter set is reported, because a parametrized
+#: gate nobody populated is a gate that silently proves nothing.
+_EMPTY_PARAMETER_SETS_ALLOWED = frozenset(
+    {
+        "test_an_unbuilt_command_is_refused_by_name_with_what_it_waits_on",
+        "test_an_artifact_that_needs_geometry_is_refused_by_name",
+    }
+)
+
+_empty_parameter_skips: set[str] = set()
+
 
 def pytest_runtest_logreport(report: pytest.TestReport) -> None:
     """Record which module each skipped test could not import."""
@@ -110,6 +132,12 @@ def pytest_runtest_logreport(report: pytest.TestReport) -> None:
         missing = re.search(r"could not import '([^']+)'", reason)
         if missing is not None:
             _import_skips.add(f"{missing.group(1)}|{report.nodeid}")
+        elif "got empty parameter set" in reason:
+            # The nodeid carries pytest's `[NOTSET]` placeholder for the parameter it never
+            # got; the function name is what the allow-list is keyed on.
+            function = report.nodeid.rsplit("::", 1)[-1].split("[", 1)[0]
+            if function not in _EMPTY_PARAMETER_SETS_ALLOWED:
+                _empty_parameter_skips.add(f"{report.nodeid}  ({reason.strip()})")
 
 
 @pytest.fixture(autouse=True)
@@ -222,6 +250,19 @@ def pytest_sessionfinish(session: pytest.Session, exitstatus: int) -> None:
             )
             session.exitstatus = 1
             return
+
+    # A parametrized gate with no cases, which the import rule above cannot see. Checked
+    # everywhere rather than only in CI: an empty parameter set is not a package that may
+    # legitimately be absent on a developer's machine.
+    if _empty_parameter_skips:
+        print(
+            "\nGATES WITH NO CASES: these tests were skipped because their `parametrize` "
+            "list was empty, so what they assert did not run. Populate the list, assert the "
+            "emptiness directly, or add the test to `_EMPTY_PARAMETER_SETS_ALLOWED` with the "
+            "reason:\n  " + "\n  ".join(sorted(_empty_parameter_skips))
+        )
+        session.exitstatus = 1
+        return
 
     recorded, known = _recorded, _manifest()
 
