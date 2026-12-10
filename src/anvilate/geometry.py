@@ -35,7 +35,7 @@ from .packs.industrial import CoverPlate
 from .packs.machinery import TransmissionShaft
 from .packs.structural import BasePlate
 from .packs.timber import TimberBeam
-from .refusal import RefusalError, Remedy
+from .refusal import CapabilityUnavailable, RefusalError, Remedy
 from .scorecard import CheckStatus, Scorecard, ScorecardEntry
 from .spec import CircularLocator, DesignSpec, HolePattern, InterfaceContract, InterfaceFrame
 from .units import Quantity
@@ -169,7 +169,7 @@ class GeometryError(RefusalError, ValueError):
         )
 
 
-class GeometryUnavailable(GeometryError):
+class GeometryUnavailable(CapabilityUnavailable, GeometryError):
     """The optional geometry runtime is not installed."""
 
     def __init__(self, message: str, *, subject: str) -> None:
@@ -1169,6 +1169,12 @@ def _read_step_geometry(path: Path) -> Any:
     geometry and never touches the label tree. It also leaves each face with one placement,
     which is what assigning a face to the solid that owns it needs.
     """
+    # The guard before the imports, as the two sibling readers have it: without it this one
+    # leaked a bare `ImportError`, which the context reader restated as a fault in the file.
+    # `anvilate read` answered exit 3 for a sound STEP file while `anvilate interfaces` and
+    # `anvilate verify` answered exit 4 on the same file and named the install command.
+    _kernel()
+
     from build123d import Compound
     from OCP.BRep import BRep_Builder  # type: ignore[import-untyped]
     from OCP.IFSelect import IFSelect_RetDone  # type: ignore[import-untyped]

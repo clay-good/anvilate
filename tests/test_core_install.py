@@ -32,12 +32,13 @@ from conftest import parsed_source
 ROOT = Path(__file__).resolve().parent.parent
 SRC = ROOT / "src"
 
-#: Blocks the geometry extra the way its absence presents: `ModuleNotFoundError` on import.
+#: Blocks an extra the way its absence presents: `ModuleNotFoundError` on import. Takes the
+#: modules to block, so one instrument serves the geometry, export and ifc extras.
 _BLOCKER = """
 import sys
 class _NoGeometry:
     def find_spec(self, name, path=None, target=None):
-        for blocked in ("build123d", "OCP"):
+        for blocked in {modules!r}:
             if name == blocked or name.startswith(blocked + "."):
                 raise ModuleNotFoundError("No module named %r" % name)
         return None
@@ -116,9 +117,11 @@ def test_the_order_gate_can_see_a_guard_that_comes_too_late():
     assert _guard_order(ast.parse("def b():\n    from build123d import Box\n")) == []
 
 
-def _without_the_extra(body: str) -> subprocess.CompletedProcess[str]:
+def _without_the_extra(
+    body: str, modules: tuple[str, ...] = ("build123d", "OCP")
+) -> subprocess.CompletedProcess[str]:
     return subprocess.run(  # noqa: S603
-        [sys.executable, "-c", _BLOCKER + body],
+        [sys.executable, "-c", _BLOCKER.format(modules=modules) + body],
         capture_output=True,
         text=True,
         cwd=ROOT,
@@ -351,3 +354,85 @@ def test_an_mcp_tool_needing_geometry_answers_tool_unavailable(tool, sound_step)
         f"{tool} does not report a missing capability as one: {answer}"
     )
     assert "anvilate[geometry]" in answer["text"]
+
+
+# --- one exit code for "install something", whichever extra is absent -------------------
+
+#: Each optional extra, the module whose absence defines it, and a command that needs it.
+#: `geometry` appears three times on purpose: `interfaces` and `verify` always answered 4 and
+#: `read` answered 3 for the same STEP file, which is how the disagreement was found.
+_CAPABILITY_PROBES = (
+    ("geometry", "build123d", "interfaces", ("{step}",)),
+    ("geometry", "build123d", "verify", ("{step}",)),
+    ("geometry", "build123d", "read", ("{step}",)),
+    ("export", "ezdxf", "read", ("examples/context/plate.dxf",)),
+    ("ifc", "ifcopenshell", "export", ("{spec}", "--artifact", "ifc", "--output", "{out}/o.ifc")),
+)
+
+
+def test_the_probes_cover_every_extra_that_has_a_surface():
+    """Keyed on `pyproject.toml`, so a new extra is not silently left unprobed.
+
+    `dev` is the toolchain and `pdf` has no surface: `extract_requirements_from_pdf` is
+    exported but nothing in the library calls it, so no command or tool can reach its
+    refusal. Both are named here rather than omitted, so adding a surface for `pdf` -- or a
+    new extra -- fails this test until a probe is written.
+    """
+    import tomllib
+
+    manifest = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+    declared = set(manifest["project"]["optional-dependencies"])
+    probed = {extra for extra, _module, _command, _arguments in _CAPABILITY_PROBES}
+    assert declared, "no optional extras were read out of pyproject.toml"
+    assert declared - probed == {"dev", "pdf"}, (
+        f"an extra has no core-install probe: {declared - probed - {'dev', 'pdf'}}"
+    )
+
+
+@pytest.mark.parametrize(
+    ("extra", "module", "command", "arguments"),
+    _CAPABILITY_PROBES,
+    ids=[f"{e}-{c}" for e, _m, c, _a in _CAPABILITY_PROBES],
+)
+def test_a_missing_extra_is_unbuilt_and_never_a_bad_request(
+    extra, module, command, arguments, sound_step, tmp_path
+):
+    """Exit 4 and the install command, whichever extra is absent.
+
+    These three surfaces disagreed. On one sound STEP file with the kernel absent,
+    `interfaces` and `verify` answered 4 while `read` answered 3 -- "your request is wrong"
+    about a file that was fine. `export --artifact ifc` without IfcOpenShell and `read` on a
+    DXF without ezdxf answered 3 the same way. Every message was already right; only the code
+    a script branches on was wrong, which is the half a human reading the terminal never sees.
+    """
+    filled = [a.format(spec=_SPEC, step=str(sound_step), out=str(tmp_path)) for a in arguments]
+    body = (
+        "import sys\n"
+        "from anvilate.cli import main\n"
+        f"sys.argv = ['anvilate', {command!r}] + {filled!r}\n"
+        "raise SystemExit(main())\n"
+    )
+    done = _without_the_extra(body, modules=(module,))
+
+    assert done.returncode == _EXIT_UNBUILT, (
+        f"anvilate {command} answers {done.returncode} for a missing {extra} extra, where a "
+        f"missing capability is 4: {done.stderr[-300:]}"
+    )
+    assert f"anvilate[{extra}]" in done.stderr, done.stderr[-300:]
+
+
+def test_the_capability_refusals_keep_their_own_modules_type():
+    """The marker is mixed in beside each module's refusal, never in place of it.
+
+    Every `except ContextError` / `except GeometryError` in the library and in the MCP server
+    has to keep catching these, or making the CLI answer 4 would turn an MCP refusal into
+    -32603. This is the test that the two bases are both still there.
+    """
+    from anvilate.context import ContextCapabilityUnavailable, ContextError
+    from anvilate.geometry import GeometryError, GeometryUnavailable
+    from anvilate.refusal import CapabilityUnavailable
+
+    assert issubclass(GeometryUnavailable, CapabilityUnavailable)
+    assert issubclass(GeometryUnavailable, GeometryError)
+    assert issubclass(ContextCapabilityUnavailable, CapabilityUnavailable)
+    assert issubclass(ContextCapabilityUnavailable, ContextError)

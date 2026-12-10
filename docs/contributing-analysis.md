@@ -2257,6 +2257,65 @@ Four of this gate's own drafts were wrong, and every one failed toward passing:
   everything, and the kind-coverage floor read its expected set back out of the ladder it was
   checking — a census regenerating its own answer. The kinds are written out now.
 
+## One file, one missing kernel, two exit codes
+
+With the geometry kernel absent and one sound STEP file:
+
+```text
+anvilate interfaces plate.step  ->  exit 4, "install it with `pip install 'anvilate[geometry]'`"
+anvilate verify     plate.step  ->  exit 4, the same
+anvilate read       plate.step  ->  exit 3
+```
+
+Exit 3 is "your request was wrong." The file was fine. Two more surfaces said the same
+thing: `anvilate read` on a DXF without ezdxf, and `anvilate export --artifact ifc` without
+IfcOpenShell. Every message was already correct and already carried the install command --
+only the number a script branches on was wrong, which is the half a human reading the
+terminal never sees.
+
+Two causes, and the first is the one I had just finished gating. `_read_step_geometry`
+imported build123d with no `_kernel()` call, so it leaked a bare `ImportError`, and the
+context reader -- reasonably -- restated that as "this file cannot be read." Its two sibling
+readers raise `GeometryUnavailable`. That makes four STEP readers and the fourth one wrong
+again; the order gate from the previous commit only sees functions that *call* `_kernel()`,
+and this one never did.
+
+The second cause is that a missing extra had no type of its own. The IFC writer raised
+`_IfcInputError` -- the input error type -- for "IfcOpenShell is not installed," which says
+nothing about the input. The DXF reader raised `ContextError`, which means "this file cannot
+be read."
+
+**The marker is mixed in, not swapped in.** `CapabilityUnavailable` is a new base, and each
+module's capability refusal now inherits it *beside* the type it already was:
+
+```text
+GeometryUnavailable(CapabilityUnavailable, GeometryError)
+ContextCapabilityUnavailable(CapabilityUnavailable, ContextError)
+_IfcCapabilityUnavailable(CapabilityUnavailable, _IfcInputError)
+```
+
+Replacing the type instead would have been a quiet way to break things far away: the MCP
+server maps `ContextError` to INVALID_PARAMS, so a refusal that stopped being a `ContextError`
+would have stopped being matched there and come back as -32603 -- trading a wrong exit code
+on one surface for an internal error on another. There is a test whose whole job is that both
+bases are still present.
+
+The surfaces then catch `CapabilityUnavailable` *before* their document handler, which is the
+same ordering the whole chunk is about.
+
+**The gate reads the extras out of `pyproject.toml`.** Having just been caught writing a
+population by hand, I did not write this one either. `dev` and `pdf` are named as the two with
+no probe, with the reason -- `pdf`'s only entry point, `extract_requirements_from_pdf`, is
+exported and called by nothing, so no surface can reach its refusal -- so adding a surface
+for it fails the test until a probe exists.
+
+**Two negatives worth recording.** Blocking `ezdxf` to test the export extra reports the
+*geometry* kernel missing, because build123d itself requires ezdxf: that extra cannot be
+absent on its own while geometry is present, so the whole column was an artifact of the
+instrument and not a finding. And `anvilate export --artifact step` with `meshio` blocked
+"failed" only because my probe reused one output directory across runs and the file was
+already there. Both looked like results for a few minutes.
+
 ## My own gate named the two I had found
 
 The commit before this one fixed the `_kernel()` ordering and shipped a gate for it. The

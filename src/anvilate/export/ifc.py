@@ -40,7 +40,7 @@ from typing import Any, Literal
 
 from .. import __version__
 from ..capabilities import install_remedy
-from ..refusal import RefusalError, Remedy
+from ..refusal import CapabilityUnavailable, RefusalError, Remedy
 from .gate import ExportAuthorization
 
 __all__ = [
@@ -217,6 +217,10 @@ class _IfcInputError(RefusalError, ValueError):
     """An IFC export input that cannot be used without correction."""
 
 
+class _IfcCapabilityUnavailable(CapabilityUnavailable, _IfcInputError):
+    """The IFC writer is not installed. Not a statement about the part handed to it."""
+
+
 def _refuse(message: str, *, subject: str, source: str, action: str = "replace") -> _IfcInputError:
     return _IfcInputError(
         message, remedies=(Remedy(action=action, subject=subject, source=source),)
@@ -348,11 +352,18 @@ def _toolkit() -> Any:
     try:
         import ifcopenshell
     except ImportError as missing:  # pragma: no cover - exercised without the extra
-        raise _refuse(
+        # Its own type, not `_IfcInputError` alone: nothing about the INPUT is wrong when
+        # the writer is not installed. Both bases, so every `except _IfcInputError` keeps
+        # catching it and the surface can answer exit 4 like the geometry commands do.
+        raise _IfcCapabilityUnavailable(
             f"IFC export needs IfcOpenShell; {install_remedy('ifc')}",
-            subject="the ifc extra",
-            source="pyproject.toml [project.optional-dependencies] ifc",
-            action="add",
+            remedies=(
+                Remedy(
+                    action="add",
+                    subject="the ifc extra",
+                    source="pyproject.toml [project.optional-dependencies] ifc",
+                ),
+            ),
         ) from missing
     return ifcopenshell
 

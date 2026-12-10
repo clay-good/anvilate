@@ -1346,6 +1346,7 @@ def _combine(args: argparse.Namespace, *, out, err) -> int:
 def _read(args: argparse.Namespace, *, out, err) -> int:
     """Measure one CAD file, or list a folder's engineering files."""
     from .context import ContextError, inventory, read_cad_file, seed_part
+    from .refusal import CapabilityUnavailable
 
     try:
         if args.path.is_dir():
@@ -1365,6 +1366,12 @@ def _read(args: argparse.Namespace, *, out, err) -> int:
                 if isinstance(spec, int):
                     return spec
                 print(compare_readings(spec, facts), file=out)
+    except CapabilityUnavailable as unavailable:
+        # Before `ContextError`, which this also is: a reader this install does not have is
+        # not a fault in the file. `anvilate interfaces` and `anvilate verify` have always
+        # answered 4 and named the install command for the same STEP file.
+        print(f"anvilate read: {unavailable}", file=err)
+        return EXIT_UNBUILT
     except ContextError as refused:
         print(f"anvilate read: {refused}", file=err)
         return EXIT_BAD_REQUEST
@@ -4025,6 +4032,8 @@ def _build(args: argparse.Namespace, *, out, err, command: str = "build") -> int
         )
         return EXIT_BAD_REQUEST
 
+    from .refusal import CapabilityUnavailable
+
     spec = _load(args.spec, err=err, command=command)
     if isinstance(spec, int):
         return spec
@@ -4035,6 +4044,12 @@ def _build(args: argparse.Namespace, *, out, err, command: str = "build") -> int
 
         try:
             ifc_class_for(spec.element_type, ifc_schema or "IFC4")
+        except CapabilityUnavailable as unavailable:
+            # Before `ValueError`, which it also is: the writer not being installed says
+            # nothing about this element. Answered the way a missing geometry kernel is, so
+            # one exit code means "install something" whichever extra is absent.
+            print(f"anvilate {command}: {unavailable}", file=err)
+            return EXIT_UNBUILT
         except ValueError as failure:
             print(f"anvilate {command}: {failure}", file=err)
             return EXIT_BAD_REQUEST
@@ -4108,6 +4123,12 @@ def _build(args: argparse.Namespace, *, out, err, command: str = "build") -> int
                 tolerances=tuple(spec.geometric_tolerances),
             )
         digest = hashlib.sha256(args.output.read_bytes()).hexdigest()
+    except CapabilityUnavailable as unavailable:
+        # Before `ValueError`: the IFC writer not being installed is a missing capability,
+        # answered the way a missing geometry kernel is at the top of this function. One exit
+        # code for "install something", whichever extra it is.
+        print(f"anvilate {command}: {unavailable}", file=err)
+        return EXIT_UNBUILT
     except ValueError as failure:  # a GeometryError, or a mesh the 3MF writer refused
         print(f"anvilate {command}: {failure}", file=err)
         return EXIT_BAD_REQUEST

@@ -36,7 +36,7 @@ from pydantic import ConfigDict, Field
 
 from ._models import FrozenMap, Named, Provenance, StatableModel
 from .capabilities import install_remedy
-from .refusal import RefusalError, Remedy
+from .refusal import CapabilityUnavailable, RefusalError, Remedy
 
 __all__ = [
     "AssemblyComponent",
@@ -150,8 +150,24 @@ class ContextError(RefusalError, ValueError):
     """A file or folder that cannot be read as asked, with what would let it be."""
 
 
+class ContextCapabilityUnavailable(CapabilityUnavailable, ContextError):
+    """A reader this install cannot run: a `ContextError` still, and a capability too.
+
+    Both bases on purpose. Every `except ContextError` in the library and in the MCP server
+    keeps catching it, so nothing that already handled "this file cannot be read" changes;
+    the surfaces add an earlier `except CapabilityUnavailable` to answer exit 4 instead of
+    exit 3, which is what the two sibling STEP commands have always answered.
+    """
+
+
 def _refuse(message: str, *, action: str, subject: str, source: str) -> ContextError:
     return ContextError(message, remedies=(Remedy(action=action, subject=subject, source=source),))
+
+
+def _refuse_capability(message: str, *, subject: str, source: str) -> ContextError:
+    return ContextCapabilityUnavailable(
+        message, remedies=(Remedy(action="install", subject=subject, source=source),)
+    )
 
 
 _ROOTS: tuple[Path, ...] | None = None
@@ -913,10 +929,12 @@ def _step_facts(
         )
     try:
         compound = geometry._read_step_geometry(path)
-    except ImportError as failure:
-        raise _refuse(
+    # `GeometryUnavailable` beside `ImportError`: the reader guards its own import now and
+    # raises the structured refusal, but a bare `ImportError` from anything it pulls in still
+    # means the same thing to a caller, so both are answered the same way.
+    except (ImportError, geometry.GeometryUnavailable) as failure:
+        raise _refuse_capability(
             f"reading STEP needs the geometry kernel; {install_remedy('geometry')}",
-            action="install",
             subject="path",
             source="the anvilate[geometry] optional dependency",
         ) from failure
@@ -1135,9 +1153,8 @@ def _dxf_facts(path: Path, unit: str | None) -> dict[str, Any]:
         import ezdxf
         from ezdxf import path as ezpath
     except ImportError as failure:
-        raise _refuse(
+        raise _refuse_capability(
             f"reading DXF needs the optional dependency; {install_remedy('export')}",
-            action="install",
             subject="path",
             source="the anvilate[export] optional dependency",
         ) from failure

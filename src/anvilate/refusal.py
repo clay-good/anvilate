@@ -50,3 +50,20 @@ class RefusalError(RuntimeError):
             raise ValueError("a raised refusal must carry at least one structured remedy")
         self.remedies = remedies
         super().__init__(message)
+
+
+class CapabilityUnavailable(RefusalError):
+    """A refusal whose remedy is to install an optional extra, not to change the request.
+
+    Mixed in beside the module's own refusal type rather than replacing it, so every handler
+    that already catches that type keeps catching this, and a surface that wants to answer
+    "the capability is missing" can say so by catching this first.
+
+    The three library surfaces that report a missing extra disagreed without it. On one STEP
+    file with the geometry kernel absent, `anvilate interfaces` and `anvilate verify` answered
+    exit 4 and named the install command, while `anvilate read` answered exit 3 -- "your
+    request is wrong" for a file that was fine. `anvilate export --artifact ifc` without
+    IfcOpenShell, and `anvilate read` on a DXF without ezdxf, answered 3 the same way. The
+    message was right at every one of them; only the code a script reads was wrong.
+    """
+
