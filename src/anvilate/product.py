@@ -2325,6 +2325,14 @@ def _placed_leaves(
     product_tree(product, library=shelf)  # the identity and containment refusals first
 
     def assemble(current: Product, prefix: str) -> _Assembly:
+        from .geometry import _kernel
+
+        # Before the import below, not after: a core install has no build123d, and the bare
+        # import raised `ModuleNotFoundError` straight out of `anvilate check` on a product
+        # as "internal error" and exit 5. `_kernel()` is the guard that says which extra is
+        # missing and how to install it.
+        _kernel()
+
         from build123d import CenterOf, Compound, Vertex
 
         from .combination import _mass

@@ -2257,6 +2257,45 @@ Four of this gate's own drafts were wrong, and every one failed toward passing:
   everything, and the kind-coverage floor read its expected set back out of the ladder it was
   checking — a census regenerating its own answer. The kinds are written out now.
 
+## My own gate named the two I had found
+
+The commit before this one fixed the `_kernel()` ordering and shipped a gate for it. The
+behaviour half of that gate tested `anvilate build` and `anvilate combine` -- the two
+commands I had found by hand. The parser accepts fourteen.
+
+`anvilate check` on a *product* document was still answering:
+
+```text
+anvilate check: internal error: ModuleNotFoundError: No module named 'build123d'
+```
+
+Placing a product builds its leaves, and `product.py`'s `assemble` imported build123d with no
+`_kernel()` call at all -- one of the forty-two functions the first sweep had reported as
+importing the extra without a guard, and dismissed as unreachable without one. It was
+reachable, through a surface. Fixing the import was not enough either: `_check_product`
+catches `(ProductError, yaml.YAMLError, OSError, UnicodeDecodeError)`, so a correct
+`GeometryUnavailable` would have escaped it too. `_combine_product` already caught it and
+answered exit 4. Two edits, one on each side.
+
+This is the third time in two days that a fix claiming to cover a population covered the
+members I had already looked at. The repair is not more care; it is to stop writing the list.
+Both gates now derive their population from the library:
+
+- the CLI sweep reads the subcommands off `_build_parser()`, and a companion test asserts
+  that every one has an invocation here, so a fifteenth command fails the gate until someone
+  adds one;
+- the MCP sweep reads `tool_catalog()`, with the same companion test.
+
+What each command *should* answer differs -- exit 4 for a capability it needs, 3 for a
+request it cannot serve, 0 where geometry was never required -- so the sweep asserts only the
+one answer none of them may give: never exit 5, never a raw `ModuleNotFoundError`, never a
+traceback. Three commands get a second, stricter test that they name the extra and the
+install command.
+
+Cost: 37 tests, 22 seconds, because each one launches a subprocess with the extra blocked.
+That is about 3% of the suite's wall clock for the only configuration in which this whole
+class of bug is visible.
+
 ## A guard called one line too late, twenty times
 
 `geometry._kernel()` exists to answer a core install. It imports the extra inside a `try` and

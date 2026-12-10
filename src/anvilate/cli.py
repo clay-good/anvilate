@@ -4403,6 +4403,7 @@ def _check_product(
     """
     import yaml
 
+    from .geometry import GeometryUnavailable
     from .product import (
         ProductError,
         load_product,
@@ -4426,6 +4427,12 @@ def _check_product(
         # dropped, so a caster the load path fails is not softened by the same caster's
         # own "no load stated".
         overall = _product_scorecard(placed, screening).status
+    except GeometryUnavailable as failure:
+        # The same answer `combine` gives, for the same reason: placing a product builds its
+        # leaves, so a core install cannot do it. Reported as the missing capability it is,
+        # not as a bad request and not -- as it was -- as an internal error.
+        print(f"anvilate check: {failure}", file=err)
+        return EXIT_UNBUILT
     except (ProductError, yaml.YAMLError, OSError, UnicodeDecodeError) as refused:
         print(f"anvilate check: {path}: {refused}", file=err)
         return EXIT_BAD_REQUEST
