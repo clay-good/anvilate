@@ -3457,6 +3457,43 @@ between the search and the neighborhood check, which is what makes it mean "the 
 ended the *search*" -- the check is not budgeted, because a best design nobody checked
 would be reported *not locally confirmed*, a claim about the design rather than the clock.
 
+## A cached table is one object, so what it hands out is shared
+
+`default_pipe_schedule_table()` is wrapped in `lru_cache`, holds its 108 ASME B36.10M rows in
+a plain mutable dict, and hands the same table to every caller for the life of the process.
+Twenty-four of the bundled tables are like this. If one of their accessors returned that dict
+— or a derived list it kept — then one caller's `.append(...)` would be the starting state of
+every screening that followed, a corrupted standards table with nothing to say where the
+extra row came from.
+
+None of them does. All twenty-four build a fresh container per call, usually because the
+accessor is a `sorted(...)` over the dict. `test_no_cached_table_hands_out_the_container_it_keeps`
+is what keeps it that way, and it checks the two different ways the property can break:
+
+- the accessor returns the container the table keeps, caught by identity against everything
+  in the table's `__dict__`;
+- the accessor returns something else whose mutation survives into the next call, caught by
+  editing what it handed back and asking the loader again.
+
+The second is the one worth having. The plausible regression here is not someone returning
+`self._pipes`; it is someone noticing that `designations()` sorts 108 keys on every call and
+"fixing" it by caching the sorted list on the instance. That is not the internal dict by
+identity, and only the second check sees it.
+
+Two details the gate needs that are easy to miss. It clears every loader's cache in a
+`finally`, because the probe mutates what it is handed: a gate that found a leak and left it
+there would hand the poisoned table to every test that ran after it. And it skips the methods
+pydantic's `BaseModel` contributes — `.dict()`, `.schema()`, `.copy()` — which are deprecated,
+raise warnings, and are not this library's accessors anyway.
+
+**The first draft of the sweep found nothing, and was wrong rather than reassuring.** It
+looked for mutable values among a table's pydantic `model_fields`, and `PipeScheduleTable` is
+not a pydantic model at all — it is a plain class with a `_pipes` attribute. Every one of the
+twenty-four tables came back clean because none of them was ever looked at. The floor in
+`test_the_shared_table_sweep_reaches_the_tables_it_claims_to` is a separate test for exactly
+that: 24 accessors over 20 tables, 20 of them holding a mutable container internally. Narrowing
+the sweep back to pydantic models fails it.
+
 ## A shared guard names one caller's parameter
 
 `subject=` is how a refusal tells an agent which input to correct, so a subject that names

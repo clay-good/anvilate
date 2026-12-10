@@ -3290,6 +3290,123 @@ def test_every_bundled_loader_is_cached_and_a_repeat_screen_hits_the_cache():
     assert after.hits > before.hits, "a repeat screen never asked the cache at all"
 
 
+def _shared_table_accessors() -> list[tuple[str, str, object, object]]:
+    """Every public zero-arg accessor of a cached bundled table, with what it returned.
+
+    One list for both tests below: one asserts the accessors hand out nothing shared, the
+    other asserts this population is not empty. Built once because calling 40-odd loaders is
+    the expensive part.
+
+    Pydantic's own BaseModel methods are skipped -- `.dict()`, `.schema()`, `.copy()` and
+    friends are deprecated and raise warnings, and they are not this library's accessors.
+    """
+    import inspect
+
+    from pydantic import BaseModel
+
+    inherited = set(dir(BaseModel))
+    out = []
+    for name, loader in sorted(_bundled_loaders().items()):
+        if not hasattr(loader, "cache_info"):
+            continue
+        try:
+            table = loader()
+        except Exception:  # pragma: no cover - a loader that needs data it does not have
+            continue
+        for attr in sorted(dir(table)):
+            if attr.startswith("_") or attr in inherited:
+                continue
+            accessor = getattr(table, attr, None)
+            if not callable(accessor):
+                continue
+            try:
+                if inspect.signature(accessor).parameters:
+                    continue
+            except (TypeError, ValueError):  # pragma: no cover - a C-level callable
+                continue
+            try:
+                value = accessor()
+            except Exception:  # pragma: no cover - an accessor that needs more than nothing
+                continue
+            if isinstance(value, (list, dict, set)) and value:
+                out.append((name, attr, loader, value))
+    return out
+
+
+def test_no_cached_table_hands_out_the_container_it_keeps():
+    """A cached table is one object for the whole process, so a handed-out list is shared.
+
+    `default_pipe_schedule_table()` holds its 108 rows in a plain mutable dict and is wrapped
+    in `lru_cache`: every caller gets the SAME table. If an accessor returned that dict, or
+    the list it keeps, one caller's `.append(...)` would be every later screening's starting
+    state -- a corrupted standards table, process-wide, with nothing to show where it came
+    from. Twenty-four of these tables hold a mutable container internally.
+
+    Two ways to fail, both checked: the accessor returns the internal container itself (an
+    identity check), or it returns something whose mutation survives into the next call.
+
+    The caches are cleared afterwards whatever happens. The probe mutates what it is handed,
+    so a gate that found a leak and left it there would hand the poisoned table to every
+    test that ran after it.
+    """
+    probes = _shared_table_accessors()
+    loaders = {loader for _, _, loader, _ in probes}
+    try:
+        shared = []
+        for name, attr, loader, value in probes:
+            internal = {id(v) for v in vars(loader()).values() if isinstance(v, (list, dict, set))}
+            if id(value) in internal:
+                shared.append(f"{name}.{attr}() returns the container the table keeps")
+                continue
+            before = len(value)
+            if isinstance(value, list):
+                value.append(value[0])
+            elif isinstance(value, dict):
+                value["anvilate probe"] = next(iter(value.values()))
+            else:
+                value.add("anvilate probe")
+            after = len(getattr(loader(), attr)())
+            if after != before:
+                shared.append(f"{name}.{attr}() kept a caller's edit ({before} -> {after} rows)")
+        assert not shared, "cached tables that share mutable state with their callers:\n" + (
+            "\n".join(f"  {line}" for line in shared)
+        )
+    finally:
+        for loader in loaders:
+            loader.cache_clear()
+
+
+def test_the_shared_table_sweep_reaches_the_tables_it_claims_to():
+    """The population, asserted apart from the claim about it.
+
+    The sweep above passes identically when every accessor is safe and when it found nothing
+    to probe -- and it found nothing the first time I ran it, because it looked for pydantic
+    `model_fields` and these tables are not pydantic models at all. The floor is the separate
+    assertion that catches that.
+    """
+    probes = _shared_table_accessors()
+    try:
+        # Measured 2026-12-10: 27 accessors over 24 tables, all 24 holding a mutable
+        # container. The floors sit a little under, so removing a bundled table is not a
+        # failure, while a sweep that goes blind -- which drops to nearly nothing, as the
+        # pydantic-only first draft did -- is.
+        assert len(probes) >= 24, f"the sweep reached only {len(probes)} accessor(s)"
+        tables = {name for name, _, _, _ in probes}
+        assert len(tables) >= 20, f"only {len(tables)} cached table(s) reached: {sorted(tables)}"
+        holders = {
+            name
+            for name, _, loader, _ in probes
+            if any(isinstance(v, (list, dict, set)) for v in vars(loader()).values())
+        }
+        assert len(holders) >= 20, (
+            f"only {len(holders)} table(s) hold a mutable container internally, so the "
+            f"identity half of the gate above has almost nothing to check: {sorted(holders)}"
+        )
+    finally:
+        for _, _, loader, _ in probes:
+            loader.cache_clear()
+
+
 def _typo_probe(name: str, table):  # type: ignore[no-untyped-def]
     """A real key with one character added, and the call that looks it up."""
     if name == "default_pipe_schedule_table":
