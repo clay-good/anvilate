@@ -3457,6 +3457,53 @@ between the search and the neighborhood check, which is what makes it mean "the 
 ended the *search*" -- the check is not budgeted, because a best design nobody checked
 would be reported *not locally confirmed*, a claim about the design rather than the clock.
 
+## The same pair, one module over, disagreeing both ways
+
+The fix below has a shape worth reusing: a cheap predicate beside an authoritative call,
+where the authoritative one refuses for a reason the cheap one never reads. Looking for
+other instances found `AssemblyOrder`, and it was wrong in both directions.
+
+`feasible` read `order`, `cycles` and `interferences`. `entry()` -- the same question, as a
+scorecard check -- reads `undirected` first of all, because a part that declares no insertion
+direction is one "nothing can be said about". And the solver puts such a part **into the
+order anyway**, by declaration sequence, since no constraint mentions it:
+
+    assembly_order((Part(name="housing", insertion=PLUS_Z), Part(name="shim")))
+    order      ('housing', 'shim')          <- shim is in it
+    feasible   True
+    entry()    not_evaluated -- "shim declares no insertion direction, and a part is
+               never treated as insertable from anywhere"
+
+So an assembly came back feasible holding an order nothing can carry out. Two undirected
+parts out of two did the same. Nothing in the package reads `feasible`, so only a caller
+ever saw it -- and `feasible` was the one property in that class with no docstring, which is
+roughly how it drifted.
+
+In the other direction, an assembly of **no parts** reported `entry()` PASS: "a valid order
+exists" over nothing at all. That is the rule `Scorecard.status` keeps for a card with no
+entries, and `DraftSpec.release` keeps for an empty draft, and this surface did not keep it.
+
+Three of five shapes disagreed. Both halves are fixed -- `feasible` reads the same four
+conditions in the same order, and `entry()` answers `not_evaluated` for an empty assembly --
+and the test holds the agreement, so a sixth condition added to either alone fails it.
+
+Worth noting what the measurement corrected: the guess going in was that an assembly of
+entirely undirected parts would produce an empty order and so read `feasible=False` by
+accident. It produces a full order. A constraint solver with no constraints to apply does
+not decline, it just emits the input order.
+
+The new branch then failed two gates nobody had mentioned, and both were right to fail.
+`tests/test_needs.py` sweeps the AST for **every** NOT_EVALUATED scorecard entry in the
+library and requires each to carry `needs=` -- the declaration path a caller must fill, what
+it takes, and where the value may come from -- or be excused by name. A not-evaluated entry
+without one tells a reader that something is missing and not what to supply, which is half
+an answer. So the empty assembly now names `assembly.parts`. The second gate is the count
+on `docs/declaration-needs.md`, which is prose and carries the sweep's own totals, so adding
+one entry moved 139/102 to 140/103.
+
+Adding a NOT_EVALUATED entry therefore costs three things, not one: the entry, a `Need`
+beside the module's others, and the page's counts.
+
 ## The cheap answer and the real one disagreed
 
 `DraftSpec.summary()` is one line a reader gets for free; `DraftSpec.release()` is the call

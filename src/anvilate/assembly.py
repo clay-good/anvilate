@@ -71,6 +71,11 @@ _NEEDS_AN_INSERTION = Need(
     takes="the direction each part goes in from: one of the six axis directions",
     sources=(ValueSource.USER,),
 )
+_NEEDS_PARTS_TO_ORDER = Need(
+    declaration="assembly.parts",
+    takes="the parts to put in order: at least one, each with the direction it goes in from",
+    sources=(ValueSource.USER,),
+)
 _NEEDS_AN_ACCESS_ROUTE = Need(
     declaration="assembly.adjustments[].access",
     takes="the features an adjustment's tool passes through: a port, a window or a path",
@@ -150,7 +155,19 @@ class AssemblyOrder(StatableModel):
 
     @property
     def feasible(self) -> bool:
-        return bool(self.order) and not self.cycles and not self.interferences
+        """Whether an order exists that every declaration allows -- `entry()`'s PASS.
+
+        The same four conditions `entry()` reads, in the same order, because the two are
+        answers to one question and a reader who takes the cheap one must not be told
+        something else. `undirected` was missing here: the solver places a part that
+        declares no insertion direction in the order anyway, by declaration sequence, so an
+        assembly holding one came back feasible with that part sitting in an order nothing
+        can carry out. `entry()` said `not_evaluated` and named it. Nothing in this package
+        reads this property, so only a caller ever saw the disagreement.
+        """
+        return (
+            bool(self.order) and not self.undirected and not self.cycles and not self.interferences
+        )
 
     def entry(self) -> ScorecardEntry:
         """The order as one check: PASS with the order, FAIL naming what blocks it."""
@@ -190,6 +207,18 @@ class AssemblyOrder(StatableModel):
                 name=name,
                 status=CheckStatus.FAIL,
                 detail="; ".join(findings),
+                underived=absence,
+            )
+        if not self.parts:
+            # Nothing was declared, so no order was found: there is a difference between
+            # "every declaration allows this order" and "there was nothing to order", and
+            # PASS said the first about the second. The same rule `Scorecard.status` keeps
+            # for a card with no entries and `DraftSpec.release` keeps for an empty draft.
+            return ScorecardEntry(
+                name=name,
+                status=CheckStatus.NOT_EVALUATED,
+                detail="no parts were declared, so there is no insertion order to check",
+                needs=(_NEEDS_PARTS_TO_ORDER,),
                 underived=absence,
             )
         return ScorecardEntry(

@@ -281,3 +281,67 @@ def test_a_tool_access_declaration_refuses_what_its_keepout_would() -> None:
             feature="M8 cap screw", face="top", tool=tool(), clearance_margin=_q("nan mm")
         )
     assert AccessRequirement(feature="M8 cap screw", face="top", tool=tool()).keepout()
+
+
+def test_feasible_is_true_exactly_when_the_entry_passes():
+    """The cheap answer and the real one, over every shape an order can have.
+
+    `feasible` is a public property nothing inside this package reads, and `entry()` is the
+    same question as a scorecard check. They disagreed on three of the five shapes below.
+
+    `feasible` read `order`, `cycles` and `interferences`, and `entry()` reads `undirected`
+    first of all -- and the solver puts a part that declares no insertion direction into the
+    order anyway, by declaration sequence, because no constraint mentions it. So an assembly
+    holding one came back `feasible=True` with that part sitting in an order nothing can
+    carry out, while `entry()` said `not_evaluated` and named the part. Two undirected parts
+    out of two did the same.
+
+    In the other direction, an assembly of no parts reported `entry()` PASS -- "a valid
+    order exists" over nothing at all -- where `feasible` was already False. That is the
+    rule `Scorecard.status` keeps for a card with no entries and `DraftSpec.release` keeps
+    for an empty draft, and this one surface did not keep it.
+
+    Holding the agreement rather than the five cases means a sixth condition added to either
+    one alone fails here.
+    """
+    from anvilate._assembly_declarations import InsertionDirection
+
+    up = InsertionDirection.PLUS_Z
+    shapes = {
+        "no parts at all": assembly_order(()),
+        "every part undirected": assembly_order((Part(name="a"), Part(name="b"))),
+        "one undirected among directed": assembly_order(
+            (Part(name="housing", insertion=up), Part(name="shim"))
+        ),
+        "all directed, nothing blocking": assembly_order(
+            (Part(name="housing", insertion=up), Part(name="cover", insertion=up))
+        ),
+        "two parts on one feature": assembly_order(
+            (
+                Part(name="housing", insertion=up, occupies=("bore",)),
+                Part(name="cover", insertion=up, occupies=("bore",)),
+            )
+        ),
+    }
+
+    disagreed = [
+        f"{label}: feasible={order.feasible} entry={order.entry().status.value}"
+        for label, order in shapes.items()
+        if order.feasible is not (order.entry().status is CheckStatus.PASS)
+    ]
+    assert not disagreed, disagreed
+
+    # The premise: these shapes must reach both answers, or the loop holds nothing. One
+    # passes; the other four do not, and between them they trip every branch of `entry()`.
+    passing = [label for label, o in shapes.items() if o.feasible]
+    assert passing == ["all directed, nothing blocking"], passing
+    assert {shapes[label].entry().status for label in shapes} == {
+        CheckStatus.PASS,
+        CheckStatus.NOT_EVALUATED,
+        CheckStatus.FAIL,
+    }
+
+    # The part that cannot be placed is still named, not merely counted.
+    mixed = shapes["one undirected among directed"]
+    assert "shim" in mixed.entry().detail
+    assert "shim" in mixed.order, "the solver still orders it; that is why feasible had to look"
