@@ -66,4 +66,3 @@ class CapabilityUnavailable(RefusalError):
     IfcOpenShell, and `anvilate read` on a DXF without ezdxf, answered 3 the same way. The
     message was right at every one of them; only the code a script reads was wrong.
     """
-
