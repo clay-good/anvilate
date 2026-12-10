@@ -181,8 +181,27 @@ _AGREEMENT_TOLERANCE = 1e-12
 
 
 def _normalize(label: str) -> str:
-    """A label as a stable field name: lowercased, punctuation dropped, spaces to under."""
-    cleaned = re.sub(r"[^0-9a-z]+", "_", label.strip().lower())
+    r"""A label as a stable field name: lowercased, punctuation dropped, spaces to under.
+
+    `[\W_]+` is "not a letter or a digit in any script", which on an ASCII label is exactly
+    what `[^0-9a-z]+` was -- a run of punctuation or spaces collapses to one underscore, and
+    `a__b` is still `a_b`. What changed is that it no longer **erases** a label written in
+    another script.
+
+    It used to. Every character outside `[0-9a-z]` became an underscore, so a Japanese or
+    Cyrillic label lost everything it was named for and kept only whatever Latin qualifier
+    sat beside it. A sheet naming a maximum pressure and a maximum temperature in Japanese,
+    each with `max` beside it, normalized BOTH to `max`. `conflicts()` then grouped them as
+    one field, could not convert a temperature into bar, and reported the two as a
+    requirement disagreeing with itself.
+    No value was lost and nothing silently won, which is why this reads as a usability bug
+    rather than a wrong answer; but a bilingual requirement sheet could not be read, and
+    the person was told their pressure and their temperature contradict each other.
+
+    A label with no letter or digit at all -- `***: 50 kN` -- still normalizes to nothing and
+    is still recorded as an `UnparsedLine`, which is the case that comment downstream means.
+    """
+    cleaned = re.sub(r"[\W_]+", "_", label.strip().lower())
     return cleaned.strip("_")
 
 

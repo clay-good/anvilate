@@ -1330,3 +1330,50 @@ def test_a_damaged_pdf_is_a_value_error_whatever_the_parser_trips_on():
         except ValueError:
             refused += 1
     assert refused >= 50, f"only {refused} of 300 corruptions were refused; the sample is too kind"
+
+
+def test_a_label_in_another_script_keeps_what_it_is_named_for():
+    """It used to lose it, and two requirements then read as one contradicting itself.
+
+    `_normalize` replaced every character outside `[0-9a-z]`, so a label written in Japanese
+    kept only whatever Latin qualifier sat beside it. A sheet stating a maximum pressure and
+    a maximum temperature, each with `max` in the label, gave both the field name `max`;
+    `conflicts()` grouped them, could not convert the temperature into bar, and reported one
+    field disagreeing with itself. Nothing was lost and nothing silently won — but the sheet
+    could not be read, and the person was told their pressure contradicts their temperature.
+    """
+    sheet = "圧力 max: 5 bar\n温度 max: 80 degC\n"
+    draft = extract_requirements(sheet, document="bilingual.txt")
+
+    fields = [value.field for value in draft.values]
+    assert len(fields) == 2, f"both lines must still be read: {draft.unparsed}"
+    assert len(set(fields)) == 2, f"the two labels still collapse to one field: {fields}"
+    assert draft.conflicts() == (), f"a spurious conflict between two requirements: {fields}"
+    for value, expected in zip(draft.values, ("5 bar", "80"), strict=False):
+        assert expected.split()[0] in str(value.quantity)
+
+
+def test_generalising_the_field_name_moved_no_ascii_label():
+    """The premise under the change above: an ASCII label normalizes exactly as it did.
+
+    `[\\W_]+` is "not a letter or a digit in any script", which on an ASCII label is what
+    `[^0-9a-z]+` was, down to collapsing a run: `a__b` is `a_b` and not `a__b`.
+    """
+    from anvilate.ingest import _normalize
+
+    assert _normalize("Design Load (max)") == "design_load_max"
+    assert _normalize("MAX-PRESSURE (bar)") == "max_pressure_bar"
+    assert _normalize("a__b") == "a_b", "a run of underscores no longer collapses"
+    assert _normalize("  spaced  ") == "spaced"
+    assert _normalize("x1_y2") == "x1_y2"
+
+
+def test_a_label_with_no_letter_or_digit_is_still_unparsed():
+    """The case the empty-field branch exists for, and it must stay empty."""
+    from anvilate.ingest import _normalize
+
+    assert _normalize("***") == ""
+    draft = extract_requirements("***: 50 kN\n", document="rfq.txt")
+    assert draft.values == ()
+    assert len(draft.unparsed) == 1
+    assert "empty field name" in draft.unparsed[0].reason

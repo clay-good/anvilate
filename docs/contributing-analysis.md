@@ -3457,6 +3457,38 @@ between the search and the neighborhood check, which is what makes it mean "the 
 ended the *search*" -- the check is not budgeted, because a best design nobody checked
 would be reported *not locally confirmed*, a claim about the design rather than the clock.
 
+## The same erasure, one module over
+
+`safe_stem` was not the only place a character class stood in for identity.
+`ingest._normalize` turns a requirement sheet's label into a field name, and it replaced
+every character outside `[0-9a-z]`. For a label written in another script that erases the
+thing the label is named for and keeps whatever Latin qualifier sat beside it.
+
+A sheet stating a maximum pressure on one line and a maximum temperature on the next, each
+labelled in Japanese with `max` beside it, gave **both** the field name `max`. `conflicts()`
+groups by `(field, bound)`, found two values under one field, could not convert a
+temperature into bar — and the code is right that "the conversion failure IS the
+disagreement" — so it reported one field contradicting itself.
+
+That one fails closed: no value is lost and neither silently wins. It is a sheet that cannot
+be read rather than a wrong answer, and the difference matters when deciding how alarmed to
+be. It is still a defect: the person is told their pressure disagrees with their temperature.
+
+The fix is the character class, and the whole of it is that `[\W_]+` means "not a letter or
+a digit **in any script**". On an ASCII label that is exactly what `[^0-9a-z]+` was, down to
+collapsing a run, so `a__b` is still `a_b` — which is the premise the second gate asserts
+separately, over `Design Load (max)`, `MAX-PRESSURE (bar)`, `a__b`, `  spaced  ` and
+`x1_y2`. A label with no letter or digit at all, `***: 50 kN`, still normalizes to nothing
+and is still recorded as an `UnparsedLine`.
+
+Two notes on writing this up, both mistakes made twice:
+
+- The examples went into the module docstring first, and the PDF-glyph and ASCII-spelling
+  censuses failed again — a docstring is an `ast.Constant`, so the package then contains
+  characters it must draw and spell. Examples belong in the test file.
+- `\W` inside a docstring is an invalid escape sequence. The censuses `ast.parse` the
+  module, so they caught that too, which is a second job they quietly do.
+
 ## A part named in another script wrote over its neighbour
 
 Every file a tool writes is named from the part: `safe_stem(built.name)` gives the stem for
