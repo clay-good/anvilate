@@ -110,6 +110,8 @@ __all__ = [
     "viewport_json_schema",
     "element_json_schemas",
     "SPEC_SCHEMA_VERSION",
+    "MODULE_CONTRACT_VERSION",
+    "module_contract_digest",
     "schema_artifacts",
     "schema_issues",
     "scorecard_json_schema",
@@ -215,19 +217,22 @@ JOURNEY_STATE_SCHEMA_VERSION = "1.0.0"
 PROFILE_LISTING_SCHEMA_VERSION = "1.0.0"
 STUDY_SUMMARY_SCHEMA_VERSION = "1.3.0"
 
-# The three surfaces this library publishes that are not a document schema: the tool
+# The four surfaces this library publishes that are not a document schema: the tool
 # catalog an agent reads before it calls anything, the `doctor` report a shell reads to
-# learn what is installed, and the command table `docs/headless-cli.md` states. Each one
-# was carried by a version that moves for other reasons — the catalog's inside the
-# tool-contract references, the doctor result's inside the shared CLI-output version that
-# nineteen other commands also move — so a client could not tell whether the surface it
-# depends on had changed. Each now has its own, and a digest beside it in
+# learn what is installed, the command table `docs/headless-cli.md` states, and the
+# third-party discipline-module contract a module from outside this repository is written
+# against. Each of the first three was carried by a version that moves for other reasons —
+# the catalog's inside the tool-contract references, the doctor result's inside the shared
+# CLI-output version that nineteen other commands also move — so a client could not tell
+# whether the surface it depends on had changed. The module contract was carried by no
+# version at all. Each now has its own, and a digest beside it in
 # `tests/surface_versions.json` that fails the suite when the surface moves and the version
 # does not. The versions start at 1.0.0: the surfaces they describe are the ones shipping
 # today, and a first declaration is not a change to them.
 TOOL_CATALOG_VERSION = "1.1.0"
 DOCTOR_RESULT_VERSION = "1.0.0"
 COMMAND_TABLE_VERSION = "1.0.0"
+MODULE_CONTRACT_VERSION = "1.0.0"
 
 
 def _digest(payload: Any) -> str:
@@ -296,6 +301,58 @@ def doctor_result_digest() -> str:
     }
     required = [name for name in schema.get("required", []) if name in properties]
     return _digest({**schema, "properties": properties, "required": required})
+
+
+def module_contract_digest() -> str:
+    """The whole third-party `--module` crossing, as one digest.
+
+    An author outside this repository writes a module against four things, and until this
+    version existed none of them carried a number to pin: the `MANIFEST` the module
+    declares, the request its screen is handed, what it may answer, and the budget the call
+    has to finish inside. Each is read here from the code that enforces it — the manifest
+    model, :func:`~anvilate.thirdparty.module_screen_request`,
+    :data:`~anvilate.thirdparty.REPLY_KEYS`, :data:`~anvilate.thirdparty.ENTRY_FIELDS`, the
+    status enum and the confinement limits — because a published description assembled from
+    second copies is a description that can disagree with what actually crosses.
+
+    The manifest goes in as its *validation* schema, not its serialization schema: a
+    `MANIFEST` is a document the module author writes, so its reader is someone checking
+    their own declaration, which is the same reason a pack element's `element_params` is
+    published that way.
+
+    The confinement limits are in it deliberately. They are not a shape, and no other
+    surface's digest carries a resource budget — but a module that finished inside 30 s and
+    would not inside 10 is broken by a change to them, and a version whose whole purpose is
+    to answer "what can break me?" cannot leave out the answer that is a number.
+
+    One rule is **not** in it, and saying so is cheaper than implying otherwise: a screen
+    has to be named `screen_<element_type>`, and that prefix is enforced by a validator on
+    the manifest rather than described by its schema. It is held by the manifest refusal and
+    by `tests/test_modules.py`, not by this version.
+    """
+    from . import thirdparty
+    from .modules import ModuleManifest
+    from .scorecard import CheckStatus
+
+    # The limits are read off the module rather than restated, which is also how
+    # `tests/test_thirdparty.py` reaches the timeout when it shortens it for a test.
+    return _digest(
+        {
+            "manifest": ModuleManifest.model_json_schema(mode="validation"),
+            # The keys that cross to the module's side of the boundary, which is the thing
+            # `test_a_screen_is_given_its_declared_params_and_nothing_else` pins. Values are
+            # left out: `tag` and `params` are the document's, and differ per call.
+            "screen_request": sorted(thirdparty.module_screen_request("element_type", {}, None)),
+            "reply_keys": sorted(thirdparty.REPLY_KEYS),
+            "entry_fields": sorted(thirdparty.ENTRY_FIELDS),
+            "statuses": sorted(status.value for status in CheckStatus),
+            "limits": {
+                "cpu_seconds": thirdparty._CPU_SECONDS,
+                "memory_mb": thirdparty._MEMORY_MB,
+                "timeout_seconds": thirdparty._TIMEOUT_SECONDS,
+            },
+        }
+    )
 
 
 def command_table_digest() -> str:

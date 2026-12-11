@@ -301,6 +301,8 @@ contracts.interface_candidates_json_schema
 contracts.measurement_json_schema
 contracts.viewport_json_schema
 contracts.SPEC_SCHEMA_VERSION
+contracts.MODULE_CONTRACT_VERSION
+contracts.module_contract_digest
 contracts.schema_artifacts
 contracts.schema_issues
 contracts.element_json_schemas
@@ -1013,6 +1015,9 @@ service_life.plan_service_life
 service_life.task_correlations
 sheet.PartSheet
 sheet.part_sheet
+thirdparty.ENTRY_FIELDS
+thirdparty.REPLY_KEYS
 thirdparty.ThirdPartyModule
 thirdparty.ThirdPartyModuleError
 thirdparty.enable_module
+thirdparty.module_screen_request
