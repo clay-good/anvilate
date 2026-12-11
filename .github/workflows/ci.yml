@@ -455,3 +455,56 @@ jobs:
             echo "a deck reader did not import; a deck was not read back"
             exit 1
           fi
+
+  # tests/test_npm_overrides.py holds that the lockfile honours every `overrides` entry, but
+  # it reads only committed files: it cannot know that a *new* advisory has been published
+  # against a version the lockfile legitimately pins. Dependabot is what finds those, and
+  # relying on it alone was measured to be wrong — it closed alert 67 (GHSA-3924-r96c-gp9w,
+  # minimatch 11.0.6-11.0.9) as fixed while the lockfile sat at 11.0.8, inside the vulnerable
+  # range, and only `npm audit` still reported it. That advisory stayed live and unlisted
+  # until somebody ran the audit by hand. This job is that hand.
+  #
+  # Nothing else in this workflow installs an npm dependency, so this is also the only place
+  # `npm ci` is exercised at all: a lockfile that no longer resolves fails here rather than
+  # in the next person's checkout.
+  #
+  # Scheduled rather than per-push: it queries the live advisory database, so a push could
+  # otherwise start failing for a reason no commit in it caused. `--omit=dev` is NOT passed —
+  # the cross-spawn alerts answered in this tree were development-scope, and a dev-only
+  # advisory still runs on a maintainer's machine.
+  npm-audit:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          # tar 8, pinned by `overrides`, declares engines.node >=22.
+          node-version: "22"
+      - name: Does the committed lockfile still resolve?
+        run: npm ci --no-audit --no-fund
+      - name: Does any advisory stand against it?
+        run: |
+          set -uo pipefail
+          npm audit --json > audit.json
+          status=$?
+          # `npm audit` exits non-zero merely by finding something, so a non-zero for any
+          # OTHER reason must not reach the report reader as a clean audit.
+          if [ "$status" -ne 0 ] && ! grep -q '"vulnerabilities"' audit.json; then
+            echo "npm audit failed to produce a report (exit $status)"
+            exit 1
+          fi
+          python3 - <<'PY'
+          import json, sys
+          report = json.load(open("audit.json"))
+          counts = report["metadata"]["vulnerabilities"]
+          live = {k: v for k, v in counts.items() if k != "info" and v}
+          for name, found in sorted(report.get("vulnerabilities", {}).items()):
+              if found["severity"] != "info":
+                  print(f"{found['severity']:9s} {name} {found.get('range', '')}")
+          if live:
+              print(f"\nnpm audit reports {live}; answer each with an `overrides` entry")
+              sys.exit(1)
+          print("npm audit reports no vulnerability at any severity")
+          PY
+          exit $?
