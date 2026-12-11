@@ -106,16 +106,17 @@ reappear one function call further away.
 
 `$id` carries the version, so the identifier and the document cannot disagree.
 
-## Three surfaces that are not a document
+## Four surfaces that are not a document
 
-A document schema is not the only thing a client parses. Three other surfaces are
-contracts too, and each used to be carried by a version that moves for other reasons:
+A document schema is not the only thing a client parses. Four other surfaces are
+contracts too, and each was carried by a version that moves for other reasons, or by none:
 
 | Surface | Its version | Where a reader finds it |
 | --- | --- | --- |
 | the MCP tool catalog | `TOOL_CATALOG_VERSION` | `tools/list` → `_meta` → `dev.anvilate/catalogVersion` |
 | the `doctor` report | `DOCTOR_RESULT_VERSION` | the `result_version` field of `anvilate doctor --format json` |
 | the command table | `COMMAND_TABLE_VERSION` | stated on `docs/headless-cli.md`, beside the table |
+| the third-party module contract | `MODULE_CONTRACT_VERSION` | stated on `docs/discipline-modules.md`, under the third-party section |
 
 The catalog's version used to live inside the schema references its tools point at, so a
 scorecard bump moved it while the catalog said the same thing — and a reworded description
@@ -131,6 +132,13 @@ payload, which embeds the published document schemas, and the doctor report's co
 its wire model's schema rather than from one machine's answer, which depends on what is
 installed. The first keeps an unrelated schema bump from moving the catalog's version; the
 second keeps a laptop without the geometry kernel from failing the gate.
+
+The module contract's digest is the one that is not an exclusion but an inclusion: it covers
+the confinement budget as well as the shapes, because a module that finished inside 30 s and
+would not inside 10 is broken by a change no shape describes. And because that surface is
+assembled from four separate things, its gate also attacks each of them, failing if a change
+to one does *not* move the digest. An exclusion has to be proved by making the excluded
+thing move; a composite has to be proved the other way round.
 
 ## The pack elements publish their own schemas
 

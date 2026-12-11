@@ -46,13 +46,36 @@ from .modules import MODULE_MANIFESTS, ModuleManifest
 from .refusal import RefusalError, Remedy
 from .scorecard import CheckStatus, ScorecardEntry, UnverifiedOrigin
 
-__all__ = ["ThirdPartyModule", "ThirdPartyModuleError", "enable_module"]
+__all__ = [
+    "ENTRY_FIELDS",
+    "REPLY_KEYS",
+    "ThirdPartyModule",
+    "ThirdPartyModuleError",
+    "enable_module",
+    "module_screen_request",
+]
 
 _CHILD = Path(__file__).with_name("_sandbox_child.py")
 _TIMEOUT_SECONDS = 30
 _CPU_SECONDS = 20
 _MEMORY_MB = 1024
 _STATUSES = {status.value for status in CheckStatus}
+
+#: The fields this library reads from one entry a screen returns. An entry carrying anything
+#: else is refused rather than passed through, so this set is part of what a module author
+#: writes against -- and `contracts.module_contract_digest` reads it from here rather than
+#: restating it, so the published contract version cannot describe a different set than the
+#: one `ThirdPartyModule.screen` enforces.
+ENTRY_FIELDS = frozenset(
+    {"name", "status", "detail", "reference", "safety_factor", "required_safety_factor"}
+)
+
+#: Every key a reply from the confined child may carry: `ok` always, then `result` on success
+#: and `error` or `violation` on failure. The child (`_sandbox_child.py`) runs standalone with
+#: `-I` and imports nothing from this library, so it cannot share this tuple -- which is why
+#: `tests/test_surface_versions.py` holds it against the keys that file actually writes
+#: instead of trusting the two to agree.
+REPLY_KEYS = ("ok", "result", "error", "violation")
 
 
 class ThirdPartyModuleError(RefusalError, ValueError):
@@ -76,6 +99,33 @@ class ThirdPartyModuleError(RefusalError, ValueError):
 
 def _digest(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def module_screen_request(
+    element_type: str, params: Mapping[str, Any], required: float | None
+) -> dict[str, Any]:
+    """The `screen` request as it crosses to a module: these four keys and no others.
+
+    Built here rather than inline at the call site because two readers need the same answer:
+    :meth:`ThirdPartyModule.screen`, which sends it, and
+    :func:`~anvilate.contracts.module_contract_digest`, which publishes its shape as part of
+    the module contract. A second copy in the digest would be a published description that
+    could disagree with what actually crosses.
+
+    `tests/test_thirdparty.py` holds the keys captured at `_run` against this, and runs a
+    confined module to report what its screen was handed, so neither half can move alone.
+
+    Not named `screen_request`, which is what it wants to be called: `^screen_` is how the
+    repair-lever inventory recognises a discipline screen, so that name put this function
+    into the screen census, where three gates then asked it for the scorecard it does not
+    return and the repair lever it does not offer.
+    """
+    return {
+        "op": "screen",
+        "tag": element_type,
+        "params": dict(params),
+        "required_safety_factor": required,
+    }
 
 
 def _run(path: Path, request: Mapping[str, Any]) -> dict[str, Any]:
@@ -129,15 +179,7 @@ class ThirdPartyModule:
         name = f"{self.manifest.id} {element_type}"
         if _digest(self.path) != self.origin.sha256:
             return [self._unrun(name, "its source changed after it was enabled; enable it again")]
-        reply = _run(
-            self.path,
-            {
-                "op": "screen",
-                "tag": element_type,
-                "params": dict(params),
-                "required_safety_factor": required,
-            },
-        )
+        reply = _run(self.path, module_screen_request(element_type, params, required))
         if not reply.get("ok"):
             reason = reply.get("violation") or reply.get("error") or "no reason given"
             return [self._unrun(name, f"the module did not complete: {reason}")]
@@ -145,14 +187,13 @@ class ThirdPartyModule:
         if not isinstance(result, list) or not result:
             return [self._unrun(name, "the module returned no entries")]
         entries = []
-        allowed = {"name", "status", "detail", "reference"}
-        allowed |= {"safety_factor", "required_safety_factor"}
         for index, raw in enumerate(result):
             problem = None
             if not isinstance(raw, dict) or raw.get("status") not in _STATUSES:
                 problem = f"status must be one of {sorted(_STATUSES)}"
-            elif set(raw) - allowed:
-                problem = f"fields this library does not read: {sorted(set(raw) - allowed)}"
+            elif set(raw) - ENTRY_FIELDS:
+                extra = sorted(set(raw) - ENTRY_FIELDS)
+                problem = f"fields this library does not read: {extra}"
             else:
                 try:
                     entries.append(ScorecardEntry(**raw, origin=self.origin))

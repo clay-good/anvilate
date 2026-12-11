@@ -222,6 +222,36 @@ its subject. The crossing a geometry-reading checker needs is a different one fr
 misbehaviour. A compiled extension can get around it. Enable only modules whose source you
 have read, which is what the SHA-256 in the mark lets a reviewer check.
 
+### What an outside author can pin
+
+**Module contract version 1.0.0** (`anvilate.contracts.MODULE_CONTRACT_VERSION`).
+
+Everything above is a contract somebody outside this repository writes against, so it is
+published with a version of its own and held to it. The version covers the four things that
+can break a correct module:
+
+| | |
+| --- | --- |
+| the `MANIFEST` you declare | the validation schema of `ModuleManifest` -- every field, and what each will accept |
+| what your screen is handed | the keys that cross the process boundary, `params` and `required_safety_factor` among them |
+| what you may answer | the keys a reply may carry, the fields one entry may carry, and the `status` vocabulary |
+| the budget you must finish inside | the wall-clock timeout, the CPU seconds and the memory ceiling |
+
+`tests/test_surface_versions.py` takes a digest of all four and compares it against the one
+recorded for this version in `tests/surface_versions.json`. Any of them moving while the
+version stands still fails the suite, so the number is not a promise in prose: raising it is
+the only way to change what it names. The same file then attacks every input in turn -- six
+of them, since "what you may answer" is three -- and fails if a change to one does *not*
+move the digest, because a version that quietly stopped covering a part of the contract
+would be worse than no version.
+
+Two things the version does not cover, said plainly rather than left to be discovered. A
+screen has to be named `screen_<element_type>`; that prefix is enforced by a validator on
+the manifest rather than described by its schema, so it is held by the manifest refusal and
+not by this number. And the version says nothing about *what the library does with* your
+entries: a result from an outside module is marked unverified-origin and never counts as
+validation, and that is a property of this repository's export gate, not of the crossing.
+
 ## Status
 
 This is the manifest contract, including reserved namespaces and stable emitted check ids,

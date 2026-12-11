@@ -6,13 +6,14 @@ to answer. **This note decides neither.** It records what is measurable today so
 does not have to be assembled from scratch, and so the measurable part is not answered from
 memory.
 
-## Q2, interface stability: visible and gated, but nothing to pin
+## Q2, interface stability: visible and gated, and now something to pin
 
-Answerable from the repository, and the honest answer has two halves.
+Answerable from the repository, and the honest answer had two halves. The second one has
+since been closed -- see **What closing it took**, below.
 
 | | What holds it | What a third party can pin |
 | --- | --- | --- |
-| the module contract -- `modules.ModuleManifest`, `modules.ModuleRegistry`, `modules.load_modules` | all three are in the published public surface, `docs/api/core-public-surface.txt` (1,000 entries), held by a gate in `tests/test_contract.py`: a change to the contract shows up as a diff in a committed file | **nothing.** There is no module-contract version and no frozen release of it |
+| the module contract -- `modules.ModuleManifest`, `modules.ModuleRegistry`, `modules.load_modules` | all three are in the published public surface, `docs/api/core-public-surface.txt` (1,015 entries), held by a gate in `tests/test_contract.py`: a change to the contract shows up as a diff in a committed file | at the time of writing, **nothing**: there was no module-contract version and no frozen release of it. `MODULE_CONTRACT_VERSION` is now that number |
 | the document, scorecard, bundle and 26 other wire schemas | 37 declared schema versions in `src/`, and 271 frozen files across 29 families under `docs/api/schemas/released/` | the version, and the frozen copy of it |
 | the tool catalog, doctor result and command table | a digest per surface in `tests/surface_versions.json`, and the suite fails when a surface moves while its version stands still | `dev.anvilate/catalogVersion` (1.1.0), the doctor's `result_version` (1.0.0), the command table's stated line (1.0.0) |
 
@@ -23,6 +24,42 @@ against the catalog. **If modules from outside are meant to be a supported cross
 is the thing to close, and closing it is cheap:** the three surfaces above show the pattern --
 a version beside the contract, a digest in `surface_versions.json`, and a frozen copy per
 release.
+
+### What closing it took
+
+The surface pattern, not the schema one: `MODULE_CONTRACT_VERSION` with a digest in
+`tests/surface_versions.json`, which is how the catalog, the doctor report and the command
+table are held. The frozen-copy pattern was the alternative and was not used -- a frozen
+release is for a document a consumer validates an instance against, and the module contract
+is not one document. It is four things at once, so the digest covers all four: the manifest's
+validation schema, the keys that cross to a screen, the reply and entry vocabularies, and the
+confinement budget.
+
+Two things turned out to matter more than the version itself.
+
+**The digest must read the enforcing code, not a copy of it.** Two of the four were literals
+inside `ThirdPartyModule.screen` -- the request dict and the allowed entry fields -- so
+publishing their shape meant either restating them in `contracts.py` or naming them where
+they already lived. They are now `thirdparty.module_screen_request` and `thirdparty.ENTRY_FIELDS`,
+one definition with two readers. A published description assembled from second copies is a
+description that can disagree with what crosses.
+
+**One of the four cannot share a definition, and that is held rather than trusted.**
+`_sandbox_child.py` runs as `python -I` and imports nothing from this library on purpose, so
+`thirdparty.REPLY_KEYS` is necessarily a copy of what that file writes. The gate parses the
+child's own source, collects every JSON object it hands back, and requires the declared tuple
+to be exactly that set -- both directions, so a new key in the child and a dead declared key
+both fail.
+
+And the gate attacks itself in the direction a composite surface needs: the doctor digest's
+lesson was an *exclusion* proved by making the excluded thing move, and this one is the
+inverse -- each of the four parts is mutated in turn and the digest has to move, because a
+version that quietly stopped covering a part would be worse than no version. Six mutations,
+six caught.
+
+What this does **not** answer is Q1 or Q3. It makes the crossing's stability a measured fact
+instead of a judgement, which is what the question asked; it says nothing about whether a
+geometry-reading crossing should exist.
 
 ## The fact that bears on Q1 and Q3 without deciding either
 

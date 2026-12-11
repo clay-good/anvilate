@@ -5,6 +5,9 @@
   "doctor-result": {
     "1.0.0": "375ba978d4979b4fc992f6aa83b95211d3310f3f01efea98fed19da78108d87f"
   },
+  "module-contract": {
+    "1.0.0": "d887cdb803689ff7c542db6ba1ead2cf0ac0c2b078107852bf7093a3768e8200"
+  },
   "tool-catalog": {
     "1.0.0": "d95c0b8a4b19062b5c9dc636a8cb7f24c41273c1a008674fcc1ad8330505dcf9",
     "1.1.0": "41e7e3151bcfff18a158daa403a9c732f188047441ce2874b6ea1666502f4c9f"
