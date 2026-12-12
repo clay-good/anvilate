@@ -232,7 +232,7 @@ def moist_air_enthalpy(*, temperature: Quantity, humidity_ratio: float) -> Quant
     :func:`cooling_coil_load`. Returns the enthalpy in kJ/kg of dry air.
     """
     require_finite(humidity_ratio, name="humidity_ratio")
-    _check(temperature, "[temperature]", "temperature")
+    _check_absolute(temperature, "temperature")
     if humidity_ratio < 0:
         raise _psychrometrics_refusal(
             "humidity_ratio must be non-negative", subject="humidity_ratio", source=_STATE_SOURCE
@@ -300,8 +300,8 @@ def adiabatic_mixing_temperature(
     """
     _check(mass_flow_1, "[mass]/[time]", "mass_flow_1")
     _check(mass_flow_2, "[mass]/[time]", "mass_flow_2")
-    _check(temperature_1, "[temperature]", "temperature_1")
-    _check(temperature_2, "[temperature]", "temperature_2")
+    _check_absolute(temperature_1, "temperature_1")
+    _check_absolute(temperature_2, "temperature_2")
     m1 = mass_flow_1.to("kg/s").magnitude
     m2 = mass_flow_2.to("kg/s").magnitude
     t1 = temperature_1.to("degC").magnitude
@@ -370,9 +370,9 @@ def evaporative_cooler_effectiveness(
     leaving dry-bulb must lie between the entering wet-bulb and the entering dry-bulb. Returns the
     dimensionless effectiveness.
     """
-    _check(entering_dry_bulb, "[temperature]", "entering_dry_bulb")
-    _check(leaving_dry_bulb, "[temperature]", "leaving_dry_bulb")
-    _check(entering_wet_bulb, "[temperature]", "entering_wet_bulb")
+    _check_absolute(entering_dry_bulb, "entering_dry_bulb")
+    _check_absolute(leaving_dry_bulb, "leaving_dry_bulb")
+    _check_absolute(entering_wet_bulb, "entering_wet_bulb")
     t_db1 = entering_dry_bulb.to("degC").magnitude
     t_db2 = leaving_dry_bulb.to("degC").magnitude
     t_wb1 = entering_wet_bulb.to("degC").magnitude
@@ -408,9 +408,9 @@ def coil_bypass_factor(
     The leaving temperature must lie between the apparent dew point and the entering temperature.
     Returns the dimensionless bypass factor.
     """
-    _check(entering_temperature, "[temperature]", "entering_temperature")
-    _check(leaving_temperature, "[temperature]", "leaving_temperature")
-    _check(apparent_dew_point, "[temperature]", "apparent_dew_point")
+    _check_absolute(entering_temperature, "entering_temperature")
+    _check_absolute(leaving_temperature, "leaving_temperature")
+    _check_absolute(apparent_dew_point, "apparent_dew_point")
     t_in = entering_temperature.to("degC").magnitude
     t_out = leaving_temperature.to("degC").magnitude
     t_adp = apparent_dew_point.to("degC").magnitude
@@ -546,6 +546,21 @@ def sensible_heat_ratio(*, sensible_load: Quantity, latent_load: Quantity) -> fl
             source=_LOAD_SOURCE,
         )
     return q_s / total
+
+
+def _check_absolute(value: Quantity, name: str) -> None:
+    """An absolute air temperature: a temperature quantity strictly above 0 K.
+
+    A Celsius reading typed with a kelvin unit (-10 K for -10 degC) is the ordinary way to get
+    one wrong, and every formula here would carry it on as -283 degC without complaint.
+    """
+    _check(value, "[temperature]", name)
+    if value.to("K").magnitude <= 0:
+        raise _psychrometrics_refusal(
+            f"{name} must be above absolute zero; got {value}",
+            subject=name,
+            source=_psychrometrics_input_source(name),
+        )
 
 
 def _check(value: Quantity, expected: str, name: str) -> None:

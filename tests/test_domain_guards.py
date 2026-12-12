@@ -22,8 +22,10 @@ from __future__ import annotations
 import pytest
 
 from anvilate.analysis import (
+    adiabatic_mixing_temperature,
     agma_contact_stress,
     asme_conical_head_mawp,
+    coil_bypass_factor,
     compound_plastic_section_modulus,
     compound_section_properties,
     compton_electron_energy,
@@ -31,10 +33,12 @@ from anvilate.analysis import (
     dew_point_temperature,
     eccentric_shear_group_peak_force,
     eccentric_weld_group_peak_stress,
+    evaporative_cooler_effectiveness,
     flat_pattern_length,
     fourbar_time_ratio,
     i_section_plastic_section_modulus,
     involute_angle,
+    moist_air_enthalpy,
     net_width_staggered_holes,
     off_axis_modulus,
     open_section_torsion_constant,
@@ -267,6 +271,36 @@ def test_the_magnus_form_is_refused_outside_the_range_it_was_fitted_over():
         dew_point_temperature(vapor_pressure=Q("1e11 Pa"))
     assert saturation_vapor_pressure(temperature=Quantity(magnitude=293.15, unit="K")) is not None
     assert dew_point_temperature(vapor_pressure=Q("1.2 kPa")) is not None
+
+
+def test_a_moist_air_temperature_below_absolute_zero_is_refused():
+    """-10 K is what -10 degC becomes when the unit is typed as K. Enthalpy read it as
+    -283 degC and returned -265 kJ/kg; the mixing box averaged it into -126 degC. Every
+    absolute air temperature in psychrometrics is refused at or below 0 K, as
+    saturation_vapor_pressure and moist_air_specific_volume already were."""
+    cold = Quantity(magnitude=-10.0, unit="K")
+    warm = Quantity(magnitude=300.0, unit="K")
+    flow = Q("1 kg/s")
+    calls = [
+        lambda: moist_air_enthalpy(temperature=cold, humidity_ratio=0.01),
+        lambda: adiabatic_mixing_temperature(
+            mass_flow_1=flow, temperature_1=cold, mass_flow_2=flow, temperature_2=warm
+        ),
+        lambda: evaporative_cooler_effectiveness(
+            entering_dry_bulb=warm,
+            leaving_dry_bulb=Quantity(magnitude=290.0, unit="K"),
+            entering_wet_bulb=cold,
+        ),
+        lambda: coil_bypass_factor(
+            entering_temperature=warm,
+            leaving_temperature=Quantity(magnitude=290.0, unit="K"),
+            apparent_dew_point=cold,
+        ),
+    ]
+    for call in calls:
+        with pytest.raises(ValueError, match="above absolute zero"):
+            call()
+    assert moist_air_enthalpy(temperature=warm, humidity_ratio=0.01).magnitude > 0
 
 
 def test_an_i_section_whose_flanges_meet_is_refused():
