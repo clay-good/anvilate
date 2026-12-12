@@ -24,9 +24,9 @@ constraint-topology.md | Deciding what the answer is worth | published-contracts
 contributing-analysis.md | Contributing | README, discipline-modules | -
 datasets.md | Start here | nothing | -
 declaration-needs.md | Deciding what the answer is worth | example-highlights, headless-cli, published-contracts, spec-screening | -
-design-decisions.md | Start here | README | -
+design-decisions.md | Start here | README, dfm-rules, discipline-modules | -
 design-space-exploration.md | Deciding what the answer is worth | README, example-highlights | -
-dfm-rules.md | Deciding what the answer is worth | README | -
+dfm-rules.md | Deciding what the answer is worth | README, design-decisions, discipline-modules | -
 discipline-modules.md | Deciding what the answer is worth | README, contributing-analysis, published-contracts | -
 drive-trains.md | Deciding what the answer is worth | README, products, release-package | -
 durability-screening.md | Deciding what the answer is worth | nothing | -

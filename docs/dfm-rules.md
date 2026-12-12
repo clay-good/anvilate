@@ -74,3 +74,20 @@ Curved faces are not sampled.
 
 Not built yet: a turned part's sections judged on their own, weldments, undercuts, boss
 proportions, curved down-facing faces, and cost estimates.
+
+## Contributing a rule
+
+A rule from another project or a shop's handbook arrives as four things, not as code
+([design decision D6](design-decisions.md#d6-manufacturability-is-screened-in-the-library-on-the-built-solid-a-module-never-sees-geometry)):
+
+| Part | What it is |
+| --- | --- |
+| The rule | What is measured, the limit, its sense (at least or at most), the process it applies to, and its source. A licensed handbook's figure stays out of the bundle; cite it and let a shop enter it as an override. |
+| A violating part | A STEP file, or a spec this library builds, that breaks the rule. |
+| A passing part | One that meets it, with something to judge: a pass on a part with no holes says nothing about a hole rule. |
+| The expected findings | The status each part gets, and the worst measurement. |
+
+A maintainer writes the measurement into `anvilate.dfm`, and the two parts become a row in
+the sample table in `tests/test_dfm.py`. That table holds every bundled rule to this shape: a
+rule with no violating and passing part fails the suite, and so does a passing part on which
+the rule found nothing to judge.

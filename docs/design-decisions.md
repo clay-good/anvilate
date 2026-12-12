@@ -93,3 +93,25 @@ Two consequences are in the code:
 - **Held by:** tests/test_mcp_outputs.py, `test_no_tool_pairs_an_image_with_structured_content`
   (tests/test_mcp.py), and a recorded session per client under
   `tools/client-checks/results/` in which the model answers a question only the image can.
+
+## D6. Manufacturability is screened in the library, on the built solid. A module never sees geometry.
+
+**Decided 2026-12-12**, answering issue #14. Manufacturability (DFM/DFA) is in scope, and it
+already has a home: [`anvilate.dfm`](dfm-rules.md), which reads the part this library built.
+It is not a discipline module, and a third-party module (`--module PATH`) stays what it is: a
+screen given the document's `element_params` as JSON and nothing else.
+
+- **Why:** a manufacturability check's evidence is the solid: a wall, a draft, a corner
+  radius. The `--module` crossing is confined so an outside file cannot read anything it was
+  not handed, and it is handed no geometry. Handing it the solid would mean a second
+  geometry reader, outside the library, whose findings could disagree with the part the
+  library exported. That is a larger and riskier crossing than the problem needs.
+- **How a rule comes across instead:** as data, not code. A cited rule, a part that violates
+  it, a part that passes it, and the finding each must produce. A maintainer ports the
+  measurement into `anvilate.dfm`, and the two parts become its test. Every bundled rule
+  already meets that shape. See [Contributing a rule](dfm-rules.md#contributing-a-rule).
+- **Not built:** a geometry-carrying third-party crossing, and a loader for DFM rules written
+  as data. The module contract version (`MODULE_CONTRACT_VERSION`) is unchanged.
+- **Held by:** `test_a_screen_is_given_its_declared_params_and_nothing_else`
+  (tests/test_thirdparty.py), `test_every_bundled_rule_has_a_violating_and_a_passing_part`
+  and `test_a_rule_fails_its_violating_part_and_passes_its_passing_one` (tests/test_dfm.py).
