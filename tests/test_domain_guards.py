@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import pytest
 
+from anvilate import analysis
 from anvilate.analysis import (
     adiabatic_mixing_temperature,
     agma_contact_stress,
@@ -301,6 +302,106 @@ def test_a_moist_air_temperature_below_absolute_zero_is_refused():
         with pytest.raises(ValueError, match="above absolute zero"):
             call()
     assert moist_air_enthalpy(temperature=warm, humidity_ratio=0.01).magnitude > 0
+
+
+def _k(magnitude: float) -> Quantity:
+    return Quantity(magnitude=magnitude, unit="K")
+
+
+# Each call is valid with its absolute temperature at 263.15 K (-10 degC), and was accepted
+# with it at -10 K: every one of these formulas only subtracts its temperatures or adds an
+# offset to one, so nothing downstream ever noticed the impossible input.
+_ABSOLUTE_TEMPERATURE_CALLS = {
+    "collector_stagnation_temperature": (
+        "ambient_temperature",
+        lambda t: analysis.collector_stagnation_temperature(
+            optical_efficiency=0.75,
+            loss_coefficient=Q("4 W/(m**2*K)"),
+            ambient_temperature=t,
+            irradiance=Q("800 W/m**2"),
+        ),
+    ),
+    "flat_plate_collector_efficiency": (
+        "ambient_temperature",
+        lambda t: analysis.flat_plate_collector_efficiency(
+            optical_efficiency=0.75,
+            loss_coefficient=Q("4 W/(m**2*K)"),
+            mean_fluid_temperature=_k(320.0),
+            ambient_temperature=t,
+            irradiance=Q("800 W/m**2"),
+        ),
+    ),
+    "pv_cell_temperature": (
+        "ambient_temperature",
+        lambda t: analysis.pv_cell_temperature(
+            ambient_temperature=t, irradiance=Q("800 W/m**2"), noct=_k(318.15)
+        ),
+    ),
+    "cooling_tower_approach": (
+        "wet_bulb_temperature",
+        lambda t: analysis.cooling_tower_approach(
+            cold_water_temperature=_k(300.0), wet_bulb_temperature=t
+        ),
+    ),
+    "cooling_tower_range": (
+        "cold_water_temperature",
+        lambda t: analysis.cooling_tower_range(
+            hot_water_temperature=_k(310.0), cold_water_temperature=t
+        ),
+    ),
+    "heat_exchanger_effectiveness_from_temperatures": (
+        "minimum_capacity_inlet_temperature",
+        lambda t: analysis.heat_exchanger_effectiveness_from_temperatures(
+            minimum_capacity_inlet_temperature=t,
+            minimum_capacity_outlet_temperature=_k(280.0),
+            opposite_inlet_temperature=_k(350.0),
+        ),
+    ),
+    "shell_and_tube_lmtd_correction_factor": (
+        "cold_inlet_temperature",
+        lambda t: analysis.shell_and_tube_lmtd_correction_factor(
+            hot_inlet_temperature=_k(350.0),
+            hot_outlet_temperature=_k(320.0),
+            cold_inlet_temperature=t,
+            cold_outlet_temperature=_k(290.0),
+        ),
+    ),
+    "injection_cooling_time": (
+        "ejection_temperature",
+        lambda t: analysis.injection_cooling_time(
+            wall_thickness=Q("2 mm"),
+            thermal_diffusivity=Q("1e-7 m**2/s"),
+            melt_temperature=_k(500.0),
+            mold_temperature=_k(250.0),
+            ejection_temperature=t,
+        ),
+    ),
+    "thermocouple_voltage": (
+        "reference_temperature",
+        lambda t: analysis.thermocouple_voltage(
+            seebeck_coefficient=Q("41 uV/K"),
+            measured_temperature=_k(373.15),
+            reference_temperature=t,
+        ),
+    ),
+    "thermocouple_temperature_from_voltage": (
+        "reference_temperature",
+        lambda t: analysis.thermocouple_temperature_from_voltage(
+            thermocouple_voltage=Q("4 mV"),
+            seebeck_coefficient=Q("41 uV/K"),
+            reference_temperature=t,
+        ),
+    ),
+}
+
+
+@pytest.mark.parametrize("name", sorted(_ABSOLUTE_TEMPERATURE_CALLS))
+def test_an_absolute_temperature_below_absolute_zero_is_refused(name):
+    argument, call = _ABSOLUTE_TEMPERATURE_CALLS[name]
+    assert call(_k(263.15)) is not None
+    with pytest.raises(ValueError, match="above absolute zero") as refusal:
+        call(_k(-10.0))
+    assert argument in str(refusal.value)
 
 
 def test_an_i_section_whose_flanges_meet_is_refused():

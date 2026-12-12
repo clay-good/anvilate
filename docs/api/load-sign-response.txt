@@ -12,7 +12,7 @@
 #   other       the answer changes some other way (a non-linear term, a branch)
 #   shape       the answer's shape changed, which no caller can be expecting
 #
-# 3111 arguments reached: magnitude 59, other 102, refused 2846, signed 104.
+# 3111 arguments reached: magnitude 58, other 85, refused 2864, signed 104.
 
 accumulator.accumulator_size_for_volume | maximum_pressure | refused
 accumulator.accumulator_size_for_volume | minimum_pressure | refused
@@ -676,7 +676,7 @@ conveyor.conveyor_mass_flow | belt_speed | refused
 conveyor.conveyor_mass_flow | bulk_density | refused
 conveyor.conveyor_mass_flow | cross_section_area | refused
 cooling_tower.cooling_tower_approach | cold_water_temperature | refused
-cooling_tower.cooling_tower_approach | wet_bulb_temperature | other
+cooling_tower.cooling_tower_approach | wet_bulb_temperature | refused
 cooling_tower.cooling_tower_blowdown_rate | evaporation_rate | refused
 cooling_tower.cooling_tower_effectiveness | approach | refused
 cooling_tower.cooling_tower_effectiveness | range_ | refused
@@ -686,7 +686,7 @@ cooling_tower.cooling_tower_evaporation_rate | latent_heat | refused
 cooling_tower.cooling_tower_evaporation_rate | specific_heat | refused
 cooling_tower.cooling_tower_makeup_rate | blowdown_rate | refused
 cooling_tower.cooling_tower_makeup_rate | evaporation_rate | refused
-cooling_tower.cooling_tower_range | cold_water_temperature | other
+cooling_tower.cooling_tower_range | cold_water_temperature | refused
 cooling_tower.cooling_tower_range | hot_water_temperature | refused
 coriolis.ekman_number | coriolis_parameter | refused
 coriolis.ekman_number | kinematic_viscosity | refused
@@ -1536,7 +1536,7 @@ injection_molding.injection_clamp_force | cavity_pressure | refused
 injection_molding.injection_clamp_force | projected_area | refused
 injection_molding.injection_cooling_time | ejection_temperature | refused
 injection_molding.injection_cooling_time | melt_temperature | refused
-injection_molding.injection_cooling_time | mold_temperature | other
+injection_molding.injection_cooling_time | mold_temperature | refused
 injection_molding.injection_cooling_time | thermal_diffusivity | refused
 injection_molding.injection_cooling_time | wall_thickness | refused
 injection_molding.max_projected_area_for_clamp | cavity_pressure | refused
@@ -2142,9 +2142,9 @@ psychrometrics.adiabatic_mixing_humidity_ratio | mass_flow_1 | refused
 psychrometrics.adiabatic_mixing_humidity_ratio | mass_flow_2 | refused
 psychrometrics.adiabatic_mixing_temperature | mass_flow_1 | refused
 psychrometrics.adiabatic_mixing_temperature | mass_flow_2 | refused
-psychrometrics.adiabatic_mixing_temperature | temperature_1 | other
-psychrometrics.adiabatic_mixing_temperature | temperature_2 | other
-psychrometrics.coil_bypass_factor | apparent_dew_point | other
+psychrometrics.adiabatic_mixing_temperature | temperature_1 | refused
+psychrometrics.adiabatic_mixing_temperature | temperature_2 | refused
+psychrometrics.coil_bypass_factor | apparent_dew_point | refused
 psychrometrics.coil_bypass_factor | entering_temperature | refused
 psychrometrics.coil_bypass_factor | leaving_temperature | refused
 psychrometrics.cooling_coil_load | dry_air_mass_flow | refused
@@ -2152,12 +2152,12 @@ psychrometrics.cooling_coil_load | enthalpy_in | other
 psychrometrics.cooling_coil_load | enthalpy_out | other
 psychrometrics.dew_point_temperature | vapor_pressure | refused
 psychrometrics.evaporative_cooler_effectiveness | entering_dry_bulb | refused
-psychrometrics.evaporative_cooler_effectiveness | entering_wet_bulb | other
+psychrometrics.evaporative_cooler_effectiveness | entering_wet_bulb | refused
 psychrometrics.evaporative_cooler_effectiveness | leaving_dry_bulb | refused
 psychrometrics.humidity_ratio | total_pressure | refused
 psychrometrics.humidity_ratio | vapor_pressure | refused
 psychrometrics.latent_heat_load | dry_air_mass_flow | refused
-psychrometrics.moist_air_enthalpy | temperature | other
+psychrometrics.moist_air_enthalpy | temperature | refused
 psychrometrics.moist_air_specific_volume | pressure | refused
 psychrometrics.moist_air_specific_volume | temperature | refused
 psychrometrics.relative_humidity | saturation_pressure | refused
@@ -2571,9 +2571,9 @@ solar_pv.pv_array_power | area | refused
 solar_pv.pv_array_power | irradiance | refused
 solar_pv.pv_array_size_for_load | daily_energy_demand | refused
 solar_pv.pv_array_size_for_load | peak_sun_hours | refused
-solar_pv.pv_cell_temperature | ambient_temperature | other
+solar_pv.pv_cell_temperature | ambient_temperature | refused
 solar_pv.pv_cell_temperature | irradiance | refused
-solar_pv.pv_cell_temperature | noct | other
+solar_pv.pv_cell_temperature | noct | refused
 solar_pv.pv_daily_energy | peak_sun_hours | refused
 solar_pv.pv_daily_energy | rated_power | refused
 solar_pv.pv_fill_factor | maximum_power | refused
@@ -2586,15 +2586,15 @@ solar_pv.pv_specific_yield | energy | refused
 solar_pv.pv_specific_yield | rated_power | refused
 solar_pv.pv_temperature_derated_power | cell_temperature | refused
 solar_pv.pv_temperature_derated_power | rated_power | refused
-solar_thermal.collector_stagnation_temperature | ambient_temperature | other
+solar_thermal.collector_stagnation_temperature | ambient_temperature | refused
 solar_thermal.collector_stagnation_temperature | irradiance | refused
 solar_thermal.collector_stagnation_temperature | loss_coefficient | refused
 solar_thermal.collector_useful_heat | area | refused
 solar_thermal.collector_useful_heat | irradiance | refused
-solar_thermal.flat_plate_collector_efficiency | ambient_temperature | other
+solar_thermal.flat_plate_collector_efficiency | ambient_temperature | refused
 solar_thermal.flat_plate_collector_efficiency | irradiance | refused
 solar_thermal.flat_plate_collector_efficiency | loss_coefficient | refused
-solar_thermal.flat_plate_collector_efficiency | mean_fluid_temperature | other
+solar_thermal.flat_plate_collector_efficiency | mean_fluid_temperature | refused
 spectroscopy.absorbance | concentration | refused
 spectroscopy.absorbance | molar_absorptivity | refused
 spectroscopy.absorbance | path_length | refused
@@ -2682,11 +2682,11 @@ temperature_sensor.thermistor_temperature | beta_constant | refused
 temperature_sensor.thermistor_temperature | reference_resistance | refused
 temperature_sensor.thermistor_temperature | reference_temperature | refused
 temperature_sensor.thermistor_temperature | resistance | refused
-temperature_sensor.thermocouple_temperature_from_voltage | reference_temperature | other
+temperature_sensor.thermocouple_temperature_from_voltage | reference_temperature | refused
 temperature_sensor.thermocouple_temperature_from_voltage | seebeck_coefficient | refused
 temperature_sensor.thermocouple_temperature_from_voltage | thermocouple_voltage | other
-temperature_sensor.thermocouple_voltage | measured_temperature | other
-temperature_sensor.thermocouple_voltage | reference_temperature | other
+temperature_sensor.thermocouple_voltage | measured_temperature | refused
+temperature_sensor.thermocouple_voltage | reference_temperature | refused
 temperature_sensor.thermocouple_voltage | seebeck_coefficient | refused
 thermal.biot_number | characteristic_length | refused
 thermal.biot_number | heat_transfer_coefficient | refused
@@ -2764,7 +2764,7 @@ thermal.heat_exchanger_duty | log_mean_temperature_difference | refused
 thermal.heat_exchanger_duty | overall_coefficient | refused
 thermal.heat_exchanger_effectiveness_from_temperatures | minimum_capacity_inlet_temperature | refused
 thermal.heat_exchanger_effectiveness_from_temperatures | minimum_capacity_outlet_temperature | refused
-thermal.heat_exchanger_effectiveness_from_temperatures | opposite_inlet_temperature | other
+thermal.heat_exchanger_effectiveness_from_temperatures | opposite_inlet_temperature | refused
 thermal.heat_exchanger_ntu | area | refused
 thermal.heat_exchanger_ntu | min_heat_capacity_rate | refused
 thermal.heat_exchanger_ntu | overall_coefficient | refused
@@ -2829,7 +2829,7 @@ thermal.semi_infinite_solid_temperature_rise | depth | refused
 thermal.semi_infinite_solid_temperature_rise | surface_step_change | signed
 thermal.semi_infinite_solid_temperature_rise | thermal_diffusivity | refused
 thermal.semi_infinite_solid_temperature_rise | time | refused
-thermal.shell_and_tube_lmtd_correction_factor | cold_inlet_temperature | magnitude
+thermal.shell_and_tube_lmtd_correction_factor | cold_inlet_temperature | refused
 thermal.shell_and_tube_lmtd_correction_factor | cold_outlet_temperature | refused
 thermal.shell_and_tube_lmtd_correction_factor | hot_inlet_temperature | refused
 thermal.shell_and_tube_lmtd_correction_factor | hot_outlet_temperature | refused

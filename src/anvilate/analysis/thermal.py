@@ -262,6 +262,21 @@ _FLAT_PLATE_LAMINAR_RE = 5.0e5
 _STANDARD_GRAVITY = 9.80665  # m/s², for the buoyancy-driven Rayleigh number
 
 
+def _absolute(value: Quantity, expected: str, name: str) -> None:
+    """An absolute temperature: a temperature quantity strictly above 0 K.
+
+    A Celsius reading typed with a kelvin unit (-10 K for -10 degC) is the ordinary way to get
+    one wrong, and a formula that only subtracts temperatures carries it on without complaint.
+    """
+    _require(value, expected, name)
+    if value.to("K").magnitude <= 0:
+        raise _thermal_refusal(
+            f"{name} must be above absolute zero; got {value}",
+            subject=name,
+            source=_thermal_input_source(name),
+        )
+
+
 def _require(value: Quantity, expected: str, name: str) -> None:
     if not isinstance(value, Quantity):
         raise _thermal_refusal(
@@ -2711,10 +2726,10 @@ def shell_and_tube_lmtd_correction_factor(
 
     All four temperatures are absolute Quantities. Returns F as a plain float in (0, 1].
     """
-    _require(hot_inlet_temperature, "[temperature]", "hot_inlet_temperature")
-    _require(hot_outlet_temperature, "[temperature]", "hot_outlet_temperature")
-    _require(cold_inlet_temperature, "[temperature]", "cold_inlet_temperature")
-    _require(cold_outlet_temperature, "[temperature]", "cold_outlet_temperature")
+    _absolute(hot_inlet_temperature, "[temperature]", "hot_inlet_temperature")
+    _absolute(hot_outlet_temperature, "[temperature]", "hot_outlet_temperature")
+    _absolute(cold_inlet_temperature, "[temperature]", "cold_inlet_temperature")
+    _absolute(cold_outlet_temperature, "[temperature]", "cold_outlet_temperature")
     t_hot_in = hot_inlet_temperature.to("K").magnitude
     t_hot_out = hot_outlet_temperature.to("K").magnitude
     t_cold_in = cold_inlet_temperature.to("K").magnitude
@@ -2944,13 +2959,13 @@ def heat_exchanger_effectiveness_from_temperatures(
     side). An ε well below the design value flags fouling or bypassing. Temperatures are absolute.
     Returns the dimensionless effectiveness (0 to 1).
     """
-    _require(
+    _absolute(
         minimum_capacity_inlet_temperature, "[temperature]", "minimum_capacity_inlet_temperature"
     )
-    _require(
+    _absolute(
         minimum_capacity_outlet_temperature, "[temperature]", "minimum_capacity_outlet_temperature"
     )
-    _require(opposite_inlet_temperature, "[temperature]", "opposite_inlet_temperature")
+    _absolute(opposite_inlet_temperature, "[temperature]", "opposite_inlet_temperature")
     t_in = minimum_capacity_inlet_temperature.to("K").magnitude
     t_out = minimum_capacity_outlet_temperature.to("K").magnitude
     t_other = opposite_inlet_temperature.to("K").magnitude

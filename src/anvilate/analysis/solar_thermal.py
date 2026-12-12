@@ -91,8 +91,8 @@ def flat_plate_collector_efficiency(
     require_finite(optical_efficiency, name="optical_efficiency")
     _fraction(optical_efficiency, "optical_efficiency")
     _check(loss_coefficient, "[power] / [length]**2 / [temperature]", "loss_coefficient")
-    _check(mean_fluid_temperature, "[temperature]", "mean_fluid_temperature")
-    _check(ambient_temperature, "[temperature]", "ambient_temperature")
+    _absolute(mean_fluid_temperature, "[temperature]", "mean_fluid_temperature")
+    _absolute(ambient_temperature, "[temperature]", "ambient_temperature")
     _check(irradiance, "[power] / [length]**2", "irradiance")
     a1 = loss_coefficient.to("W/(m**2*K)").magnitude
     delta_t = mean_fluid_temperature.to("degC").magnitude - ambient_temperature.to("degC").magnitude
@@ -176,7 +176,7 @@ def collector_stagnation_temperature(
     require_finite(optical_efficiency, name="optical_efficiency")
     _fraction(optical_efficiency, "optical_efficiency")
     _check(loss_coefficient, "[power] / [length]**2 / [temperature]", "loss_coefficient")
-    _check(ambient_temperature, "[temperature]", "ambient_temperature")
+    _absolute(ambient_temperature, "[temperature]", "ambient_temperature")
     _check(irradiance, "[power] / [length]**2", "irradiance")
     a1 = loss_coefficient.to("W/(m**2*K)").magnitude
     g = irradiance.to("W/m**2").magnitude
@@ -216,6 +216,21 @@ def _fraction(value: float, name: str) -> None:
     if not 0.0 < value <= 1.0:
         raise _solar_thermal_refusal(
             f"{name} must be in (0, 1]; got {value}",
+            subject=name,
+            source=_solar_thermal_input_source(name),
+        )
+
+
+def _absolute(value: Quantity, expected: str, name: str) -> None:
+    """An absolute temperature: a temperature quantity strictly above 0 K.
+
+    A Celsius reading typed with a kelvin unit (-10 K for -10 degC) is the ordinary way to get
+    one wrong, and a formula that only subtracts temperatures carries it on without complaint.
+    """
+    _check(value, expected, name)
+    if value.to("K").magnitude <= 0:
+        raise _solar_thermal_refusal(
+            f"{name} must be above absolute zero; got {value}",
             subject=name,
             source=_solar_thermal_input_source(name),
         )

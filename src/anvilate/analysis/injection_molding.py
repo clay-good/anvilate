@@ -143,9 +143,9 @@ def injection_cooling_time(
     """
     _check(wall_thickness, "[length]", "wall_thickness")
     _check(thermal_diffusivity, "[length]**2/[time]", "thermal_diffusivity")
-    _check(melt_temperature, "[temperature]", "melt_temperature")
-    _check(mold_temperature, "[temperature]", "mold_temperature")
-    _check(ejection_temperature, "[temperature]", "ejection_temperature")
+    _absolute(melt_temperature, "[temperature]", "melt_temperature")
+    _absolute(mold_temperature, "[temperature]", "mold_temperature")
+    _absolute(ejection_temperature, "[temperature]", "ejection_temperature")
     s = wall_thickness.to("m").magnitude
     alpha = thermal_diffusivity.to("m**2/s").magnitude
     t_melt = melt_temperature.to("K").magnitude
@@ -171,6 +171,21 @@ def injection_cooling_time(
         )
     ratio = (4.0 / pi) * (t_melt - t_mold) / (t_eject - t_mold)
     return Quantity(magnitude=(s**2 / (pi**2 * alpha)) * log(ratio), unit="s")
+
+
+def _absolute(value: Quantity, expected: str, name: str) -> None:
+    """An absolute temperature: a temperature quantity strictly above 0 K.
+
+    A Celsius reading typed with a kelvin unit (-10 K for -10 degC) is the ordinary way to get
+    one wrong, and a formula that only subtracts temperatures carries it on without complaint.
+    """
+    _check(value, expected, name)
+    if value.to("K").magnitude <= 0:
+        raise _injection_molding_refusal(
+            f"{name} must be above absolute zero; got {value}",
+            subject=name,
+            source=_injection_molding_input_source(name),
+        )
 
 
 def _check(value: Quantity, expected: str, name: str) -> None:

@@ -24633,7 +24633,7 @@ def test_molding_and_casting_refusals_carry_structured_remedies(
 @pytest.mark.parametrize(
     ("module_name", "helper_names", "site_count"),
     (
-        ("injection_molding", {"_injection_molding_refusal"}, 9),
+        ("injection_molding", {"_injection_molding_refusal"}, 10),
         ("centrifugal_casting", {"_centrifugal_casting_refusal"}, 10),
         (
             "casting_gating",

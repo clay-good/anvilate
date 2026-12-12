@@ -167,9 +167,9 @@ def pv_cell_temperature(
     day can put a cell 25–30 °C above ambient. Feed the result to
     :func:`pv_temperature_derated_power`. Returns the cell temperature in °C.
     """
-    _check(ambient_temperature, "[temperature]", "ambient_temperature")
+    _absolute(ambient_temperature, "[temperature]", "ambient_temperature")
     _check(irradiance, "[power]/[area]", "irradiance")
-    _check(noct, "[temperature]", "noct")
+    _absolute(noct, "[temperature]", "noct")
     t_amb = ambient_temperature.to("degC").magnitude
     g = irradiance.to("W/m**2").magnitude
     noct_c = noct.to("degC").magnitude
@@ -198,7 +198,7 @@ def pv_temperature_derated_power(
     """
     require_finite(temperature_coefficient, name="temperature_coefficient")
     _check(rated_power, "[power]", "rated_power")
-    _check(cell_temperature, "[temperature]", "cell_temperature")
+    _absolute(cell_temperature, "[temperature]", "cell_temperature")
     p_stc = rated_power.to("W").magnitude
     t_cell = cell_temperature.to("degC").magnitude
     if p_stc <= 0:
@@ -328,6 +328,21 @@ def _fraction(value: float, name: str) -> None:
     if not 0.0 < value <= 1.0:
         raise _solar_pv_refusal(
             f"{name} must be in (0, 1]; got {value}",
+            subject=name,
+            source=_solar_pv_input_source(name),
+        )
+
+
+def _absolute(value: Quantity, expected: str, name: str) -> None:
+    """An absolute temperature: a temperature quantity strictly above 0 K.
+
+    A Celsius reading typed with a kelvin unit (-10 K for -10 degC) is the ordinary way to get
+    one wrong, and a formula that only subtracts temperatures carries it on without complaint.
+    """
+    _check(value, expected, name)
+    if value.to("K").magnitude <= 0:
+        raise _solar_pv_refusal(
+            f"{name} must be above absolute zero; got {value}",
             subject=name,
             source=_solar_pv_input_source(name),
         )

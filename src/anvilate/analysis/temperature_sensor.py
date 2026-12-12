@@ -81,8 +81,8 @@ def rtd_resistance(
     """
     require_finite(temperature_coefficient, name="temperature_coefficient")
     _check(reference_resistance, "[resistance]", "reference_resistance")
-    _check(temperature, "[temperature]", "temperature")
-    _check(reference_temperature, "[temperature]", "reference_temperature")
+    _absolute(temperature, "[temperature]", "temperature")
+    _absolute(reference_temperature, "[temperature]", "reference_temperature")
     r0 = reference_resistance.to("ohm").magnitude
     t = temperature.to("K").magnitude
     t0 = reference_temperature.to("K").magnitude
@@ -127,7 +127,7 @@ def rtd_temperature(
     require_finite(temperature_coefficient, name="temperature_coefficient")
     _check(resistance, "[resistance]", "resistance")
     _check(reference_resistance, "[resistance]", "reference_resistance")
-    _check(reference_temperature, "[temperature]", "reference_temperature")
+    _absolute(reference_temperature, "[temperature]", "reference_temperature")
     r = resistance.to("ohm").magnitude
     r0 = reference_resistance.to("ohm").magnitude
     t0 = reference_temperature.to("K").magnitude
@@ -182,8 +182,8 @@ def thermistor_resistance(
     """
     _check(reference_resistance, "[resistance]", "reference_resistance")
     _check(beta_constant, "[temperature]", "beta_constant")
-    _check(temperature, "[temperature]", "temperature")
-    _check(reference_temperature, "[temperature]", "reference_temperature")
+    _absolute(temperature, "[temperature]", "temperature")
+    _absolute(reference_temperature, "[temperature]", "reference_temperature")
     r0 = reference_resistance.to("ohm").magnitude
     beta = beta_constant.to("K").magnitude
     t = temperature.to("K").magnitude
@@ -241,7 +241,7 @@ def thermistor_temperature(
     _check(resistance, "[resistance]", "resistance")
     _check(reference_resistance, "[resistance]", "reference_resistance")
     _check(beta_constant, "[temperature]", "beta_constant")
-    _check(reference_temperature, "[temperature]", "reference_temperature")
+    _absolute(reference_temperature, "[temperature]", "reference_temperature")
     r = resistance.to("ohm").magnitude
     r0 = reference_resistance.to("ohm").magnitude
     beta = beta_constant.to("K").magnitude
@@ -284,8 +284,8 @@ def thermocouple_voltage(
     voltage in millivolts.
     """
     _check(seebeck_coefficient, "[electric_potential]/[temperature]", "seebeck_coefficient")
-    _check(measured_temperature, "[temperature]", "measured_temperature")
-    _check(reference_temperature, "[temperature]", "reference_temperature")
+    _absolute(measured_temperature, "[temperature]", "measured_temperature")
+    _absolute(reference_temperature, "[temperature]", "reference_temperature")
     s = seebeck_coefficient.to("V/K").magnitude
     t = measured_temperature.to("K").magnitude
     t_ref = reference_temperature.to("K").magnitude
@@ -315,7 +315,7 @@ def thermocouple_temperature_from_voltage(
     """
     _check(thermocouple_voltage, "[electric_potential]", "thermocouple_voltage")
     _check(seebeck_coefficient, "[electric_potential]/[temperature]", "seebeck_coefficient")
-    _check(reference_temperature, "[temperature]", "reference_temperature")
+    _absolute(reference_temperature, "[temperature]", "reference_temperature")
     v = thermocouple_voltage.to("V").magnitude
     s = seebeck_coefficient.to("V/K").magnitude
     t_ref = reference_temperature.to("K").magnitude
@@ -326,6 +326,21 @@ def thermocouple_temperature_from_voltage(
             source=_SENSOR_SOURCE,
         )
     return Quantity(magnitude=t_ref + v / s, unit="K")
+
+
+def _absolute(value: Quantity, expected: str, name: str) -> None:
+    """An absolute temperature: a temperature quantity strictly above 0 K.
+
+    A Celsius reading typed with a kelvin unit (-10 K for -10 degC) is the ordinary way to get
+    one wrong, and a formula that only subtracts temperatures carries it on without complaint.
+    """
+    _check(value, expected, name)
+    if value.to("K").magnitude <= 0:
+        raise _temperature_sensor_refusal(
+            f"{name} must be above absolute zero; got {value}",
+            subject=name,
+            source=_temperature_sensor_input_source(name),
+        )
 
 
 def _check(value: Quantity, expected: str, name: str) -> None:
@@ -372,8 +387,8 @@ def thermistor_beta_constant(
     """
     _check(first_resistance, "[resistance]", "first_resistance")
     _check(second_resistance, "[resistance]", "second_resistance")
-    _check(first_temperature, "[temperature]", "first_temperature")
-    _check(second_temperature, "[temperature]", "second_temperature")
+    _absolute(first_temperature, "[temperature]", "first_temperature")
+    _absolute(second_temperature, "[temperature]", "second_temperature")
     r_1 = first_resistance.to("ohm").magnitude
     r_2 = second_resistance.to("ohm").magnitude
     t_1 = first_temperature.to("K").magnitude

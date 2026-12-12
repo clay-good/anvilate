@@ -74,8 +74,8 @@ def cooling_tower_range(
     same tower shows a wider range under a heavier load. Feeds
     :func:`cooling_tower_effectiveness`. Returns the range as a temperature difference in K.
     """
-    _check(hot_water_temperature, "[temperature]", "hot_water_temperature")
-    _check(cold_water_temperature, "[temperature]", "cold_water_temperature")
+    _absolute(hot_water_temperature, "[temperature]", "hot_water_temperature")
+    _absolute(cold_water_temperature, "[temperature]", "cold_water_temperature")
     t_hot = hot_water_temperature.to("K").magnitude
     t_cold = cold_water_temperature.to("K").magnitude
     if t_hot <= t_cold:
@@ -102,8 +102,8 @@ def cooling_tower_approach(
     is at or below the wet-bulb (physically impossible for an evaporative tower). Returns the
     approach as a temperature difference in K.
     """
-    _check(cold_water_temperature, "[temperature]", "cold_water_temperature")
-    _check(wet_bulb_temperature, "[temperature]", "wet_bulb_temperature")
+    _absolute(cold_water_temperature, "[temperature]", "cold_water_temperature")
+    _absolute(wet_bulb_temperature, "[temperature]", "wet_bulb_temperature")
     t_cold = cold_water_temperature.to("K").magnitude
     t_wb = wet_bulb_temperature.to("K").magnitude
     if t_cold <= t_wb:
@@ -272,6 +272,21 @@ def cooling_tower_makeup_rate(
                 source=_WATER_BALANCE_SOURCE,
             )
     return Quantity(magnitude=e + b + d, unit="m**3/s")
+
+
+def _absolute(value: Quantity, expected: str, name: str) -> None:
+    """An absolute temperature: a temperature quantity strictly above 0 K.
+
+    A Celsius reading typed with a kelvin unit (-10 K for -10 degC) is the ordinary way to get
+    one wrong, and a formula that only subtracts temperatures carries it on without complaint.
+    """
+    _check(value, expected, name)
+    if value.to("K").magnitude <= 0:
+        raise _cooling_tower_refusal(
+            f"{name} must be above absolute zero; got {value}",
+            subject=name,
+            source=_cooling_tower_input_source(name),
+        )
 
 
 def _check(value: Quantity, expected: str, name: str) -> None:
