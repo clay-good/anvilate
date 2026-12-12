@@ -215,8 +215,10 @@ Spec, and the confinement above means it could not read a file it was handed any
 access outside its own directory, the Python installation and a scratch directory is
 refused. So a check whose evidence is the solid -- a wall thickness, a draft angle, a tool
 reach, a feature interaction -- cannot be written as a discipline module today, whatever
-its subject. The crossing a geometry-reading checker needs is a different one from
-`--module`, and this library does not publish it yet.
+its subject. That is decided, not pending: manufacturability is screened inside the
+library by [`anvilate.dfm`](dfm-rules.md), and a rule from outside arrives as a cited rule
+with a violating and a passing part rather than as a module
+([design decision D6](design-decisions.md#d6-manufacturability-is-screened-in-the-library-on-the-built-solid-a-module-never-sees-geometry)).
 
 **Confinement is not trust.** The audit hook stops a module's mistakes and ordinary
 misbehaviour. A compiled extension can get around it. Enable only modules whose source you
