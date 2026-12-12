@@ -69,6 +69,10 @@ names the ply indices responsible.
   corners can bring a section back inside it.
 - **A plastic Poisson ratio the caller did not declare.** The manual gives no formula for
   it, so when it is left out the result says it was taken equal to the elastic value.
+- **A negative or non-finite stress on the Ramberg-Osgood curve.** The curve is fitted to
+  one sign of stress, so `strain`, `secant_modulus` and `tangent_modulus` take a magnitude.
+  A negative stress used to give a plastic strain of the wrong sign, or a TypeError,
+  depending on n. At zero stress the secant modulus is E, where it used to divide by zero.
 - **r/t of 1500 or more for the SP-8007 knockdown.** The knockdown's φ is defined only
   below 1500. A wall too thick for shell buckling (r/t below 10) is refused by the
   classical formula first.

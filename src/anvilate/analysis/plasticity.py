@@ -77,6 +77,22 @@ def _mpa(value: Quantity, name: str, source: str) -> float:
     return magnitude
 
 
+def _stress(stress: float) -> float:
+    """A stress the curve can be read at: a finite magnitude, zero or more.
+
+    The curve is fitted to one sign of stress (NASA TM X-73306 reads it in compression,
+    as a positive number). A negative stress raised to a whole-number n gave a plastic
+    strain of the wrong sign, and to any other n a complex number and a TypeError; NaN
+    went through as NaN.
+    """
+    value = require_finite(stress, name="stress")
+    if value < 0:
+        raise _refusal(f"stress is {value:g} MPa; the curve is read at a stress magnitude, "
+                       "zero or more, in the sense the curve was fitted in",
+                       subject="stress", source=_CURVE_SOURCE)  # fmt: skip
+    return value
+
+
 class RambergOsgood(RevalidatedModel):
     """A Ramberg-Osgood stress-strain curve by E, F_0.7 and n (NASA TM X-73306 §C2, Eq. 2).
 
@@ -124,16 +140,19 @@ class RambergOsgood(RevalidatedModel):
 
     def strain(self, stress: float) -> float:
         """ε at ``stress`` MPa: f/E + (3/7)(F_0.7/E)(f/F_0.7)ⁿ."""
+        stress = _stress(stress)
         e, a = self.elastic_modulus, self.f_07
         return stress / e + (3 / 7) * (a / e) * float((stress / a) ** self.n)
 
     def secant_modulus(self, stress: float) -> float:
-        """E_s = f/ε, in MPa."""
-        return stress / self.strain(stress)
+        """E_s = f/ε, in MPa; E at zero stress, where the curve starts on its elastic line."""
+        stress = _stress(stress)
+        # f/ε is 0/0 at the origin; its limit is E because n > 1.
+        return self.elastic_modulus if stress == 0 else stress / self.strain(stress)
 
     def tangent_modulus(self, stress: float) -> float:
         """E_t = 1/(dε/df) = E/(1 + (3/7)·n·(f/F_0.7)^(n−1)), in MPa."""
-        hardening = float((stress / self.f_07) ** (self.n - 1))
+        hardening = float((_stress(stress) / self.f_07) ** (self.n - 1))
         return self.elastic_modulus / (1 + (3 / 7) * self.n * hardening)
 
 

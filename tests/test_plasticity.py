@@ -56,6 +56,28 @@ def test_the_tangent_modulus_is_the_inverse_slope(stress):
     assert curve.tangent_modulus(stress) == pytest.approx(1 / slope, rel=1e-6)
 
 
+def test_the_curve_starts_on_its_elastic_line():
+    """secant_modulus(0) was 0/0 and raised ZeroDivisionError; its limit is E."""
+    curve = _curve()
+    assert curve.secant_modulus(0) == curve.elastic_modulus == curve.tangent_modulus(0)
+    assert curve.strain(0) == 0
+
+
+@pytest.mark.parametrize("method", ["strain", "secant_modulus", "tangent_modulus"])
+@pytest.mark.parametrize(
+    ("stress", "match"),
+    [(float("nan"), "finite"), (float("inf"), "finite"), (-320.0, "magnitude, zero or more")],
+)
+def test_a_stress_the_curve_cannot_be_read_at_is_refused(method, stress, match):
+    """NaN went through as NaN. At -320 MPa with this curve's n of 14.75 the power was
+    complex and float() raised TypeError; with a whole-number n the plastic strain came out
+    with the wrong sign, so the strain at -F_0.7 was 0.4 of what the curve says."""
+    from anvilate.refusal import RefusalError
+
+    with pytest.raises((RefusalError, ValueError), match=match):
+        getattr(_curve(), method)(stress)
+
+
 def test_a_slender_column_buckles_at_euler():
     result = plastic_column_buckling_stress(curve=_curve(), slenderness=200)
     # Euler: π² × 72,400/200² = 17.864 MPa, far below F_0.7, where E_t = E to 1e-9
