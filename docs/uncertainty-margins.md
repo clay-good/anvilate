@@ -34,6 +34,9 @@ result.is_fragile(threshold=0.05)   # True — a nominal pass with a material fa
 result.dominant().name              # "load" — the input driving the scatter
 ```
 
+- **`threshold`** is a probability, from 0 up to but not including 1: `0.05` is 5%.
+  Passing `5` is refused, and so is NaN. Before this check, either one flagged nothing,
+  because no shortfall probability is greater than 5 or than NaN.
 - **`response`** maps a name→value mapping to one float — a safety factor,
   utilization, or any margin whose fall below `required` is a failure. The sampler
   is unit-agnostic: the caller's function does the unit bookkeeping, so it wraps any

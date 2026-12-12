@@ -167,6 +167,25 @@ def test_is_fragile_flags_a_material_shortfall_probability():
     assert not result.is_fragile(threshold=0.9)  # not above a 90% bar
 
 
+@pytest.mark.parametrize(
+    "threshold", [5, 5.0, 1.0, -0.01, float("nan"), float("inf"), "0.05", True]
+)
+def test_a_fragility_threshold_is_a_probability(threshold):
+    """5 meant as 5%, or NaN, compared false with every shortfall probability, so a check
+    failing one time in ten read as not fragile, and so did the whole card."""
+    from anvilate.refusal import RefusalError
+    from anvilate.scorecard import CheckStatus, Scorecard, ScorecardEntry
+
+    result = sample_margin(lambda v: 150.0 / v["load"], {"load": Normal(mean=100.0, std=40.0)},
+                           required=1.0, seed=11, samples=2000)  # fmt: skip
+    entry = ScorecardEntry(name="lug", status=CheckStatus.PASS, detail="SF 1.5", uncertainty=result)
+    for call in (result.is_fragile, entry.is_fragile, Scorecard(entries=(entry,)).fragile,
+                 Scorecard(entries=()).fragile):  # fmt: skip
+        with pytest.raises(RefusalError, match="threshold"):
+            call(threshold)
+    assert entry.is_fragile(0.0) and Scorecard(entries=(entry,)).fragile(0.05) == (entry,)
+
+
 def test_sample_margin_guards_bad_arguments():
     inputs = {"a": Normal(mean=1.0, std=0.1)}
     with pytest.raises(ValueError, match="at least 2 samples"):

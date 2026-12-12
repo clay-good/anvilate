@@ -33,6 +33,7 @@ from .refusal import RefusalError, Remedy
 _SCATTER_SOURCE = "the measured scatter or drawing tolerance each input is characterized from"
 _REQUIREMENT_SOURCE = "the design basis's required margin or safety factor"
 _RUN_SOURCE = "the analysis plan's Monte Carlo sample count, seed, and coverage"
+_FRAGILITY_SOURCE = "the shortfall probability the review accepts, as a fraction (0.05 for 5%)"
 _RESPONSE_SOURCE = "the screening model the response wraps, valid over the sampled range"
 
 
@@ -76,6 +77,26 @@ MONTE_CARLO_CITATION = (
     "Monte Carlo propagation of input distributions; first-order (Taylor) variance "
     "sensitivity. Screening only — not a certified reliability analysis."
 )
+
+
+def _fragility_threshold(threshold: float) -> float:
+    """``threshold`` as a probability a shortfall can exceed, refused otherwise.
+
+    A shortfall probability is at most 1, and `p > threshold` is False against NaN, so a
+    threshold of NaN or of 5 (meant as 5%) flagged nothing, and a card read as having no
+    fragile checks however fragile they were.
+    """
+    if isinstance(threshold, bool) or not isinstance(threshold, int | float):
+        raise _uncertainty_refusal(f"threshold is a probability; got {threshold!r}",
+                                   subject="threshold", source=_FRAGILITY_SOURCE)  # fmt: skip
+    if not (isfinite(threshold) and 0.0 <= threshold < 1.0):
+        raise _uncertainty_refusal(
+            f"threshold is the shortfall probability a check may carry, from 0 up to but "
+            f"not including 1 (0.05 is 5%); got {threshold!r}",
+            subject="threshold",
+            source=_FRAGILITY_SOURCE,
+        )
+    return float(threshold)
 
 
 class Normal(RevalidatedModel):
@@ -225,7 +246,7 @@ class MarginUncertainty(StatableModel):
         A nominal pass that is fragile under the asserted input scatter — the
         no-silent-green trigger for an uncertainty warning.
         """
-        return self.shortfall_probability > threshold
+        return self.shortfall_probability > _fragility_threshold(threshold)
 
     def dominant(self) -> Sensitivity | None:
         """The input driving the most response variance, or ``None`` if none do."""

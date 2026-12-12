@@ -25,7 +25,7 @@ from ._models import ItemCollection, Named, Provenance, StatableModel
 from .credibility import Correlation, DomainLabel
 from .derivation import Derivation, DerivationAbsence, Underived
 from .refusal import RefusalError, Remedy
-from .uncertainty import MarginUncertainty
+from .uncertainty import MarginUncertainty, _fragility_threshold
 from .units import (
     Quantity,
     UnitSystem,
@@ -784,6 +784,7 @@ class ScorecardEntry(StatableModel):
         that input scatter would fail materially often. ``False`` when no
         distribution is attached, so a check without one is never flagged.
         """
+        threshold = _fragility_threshold(threshold)
         return self.uncertainty is not None and self.uncertainty.is_fragile(threshold)
 
     @property
@@ -1302,6 +1303,9 @@ class Scorecard(ItemCollection, StatableModel):
         margin more than ``threshold`` of the time — no silent green under
         uncertainty. Empty when no check carries a distribution.
         """
+        # Checked here too: an empty card calls no entry, and would answer a NaN threshold
+        # with "nothing is fragile".
+        threshold = _fragility_threshold(threshold)
         return tuple(e for e in self.entries if e.is_fragile(threshold))
 
     def report(self) -> str:
