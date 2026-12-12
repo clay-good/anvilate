@@ -8,6 +8,7 @@ by 2° has 2° of draft on every side.
 from __future__ import annotations
 
 import dataclasses
+import re
 from pathlib import Path
 
 import pytest
@@ -316,3 +317,134 @@ def test_the_pack_is_chosen_by_the_process_the_spec_declares():
     assert profile_for(spec.manufacturing.process).process.value == str(spec.manufacturing.process)
     with pytest.raises(RefusalError, match="no DFM rule pack reads the process 'grinding'"):
         profile_for(ManufacturingProcess.GRINDING)
+
+
+# --- every bundled rule, as an exchanged rule arrives --------------------------------------
+#
+# Design decision D6: a manufacturability rule crosses into this library as a cited rule, a
+# part that violates it, a part that passes it, and the finding each must produce. This table
+# is that shape for every rule already bundled, so a rule contributed that way lands as one
+# row here, and a bundled rule nobody can show failing and passing is refused.
+
+
+def _bracket(**dims: float) -> BuiltGeometry:
+    """The Z bracket with some of its element_params, in mm, replaced."""
+    text = (_PARTS / "sheet_metal_bracket.spec.yaml").read_text()
+    for key, value in dims.items():
+        text, n = re.subn(rf"(\n  {key}: {{magnitude: )[0-9.]+", rf"\g<1>{value}", text)
+        assert n == 1, key
+    return build_spec(load_spec_yaml(text))
+
+
+def _bracket_hole(x_past_bend: float, y: float) -> BuiltGeometry:
+    """The Z bracket with one Ø4 hole, ``x_past_bend`` mm along from its first bend line."""
+    bracket = _part("sheet_metal_bracket")
+    (a, _), _ = bracket.profile.bends[0]
+    holed = dataclasses.replace(bracket.profile, circles=((a + x_past_bend, y, 4.0),))
+    return dataclasses.replace(bracket, profile=holed)
+
+
+def _plate_hole(depth: float) -> BuiltGeometry:
+    plate = _part("mounting_plate")
+    hole = Feature(tag="hole", kind="blind_hole", diameter_mm=3.0, depth_mm=depth,
+                   position_mm=(0.0, 0.0, 6.0), axis=(0.0, 0.0, 1.0))  # fmt: skip
+    return dataclasses.replace(plate, features=(*plate.features, hole))
+
+
+def _enclosure(**dims: float) -> BuiltGeometry:
+    enclosure = _part("enclosure")
+    return dataclasses.replace(enclosure, dimensions_mm={**enclosure.dimensions_mm, **dims})
+
+
+def _tapered() -> BuiltGeometry:
+    from build123d import Rectangle, extrude
+
+    return _solid(extrude(Rectangle(40, 30), amount=20, taper=2), name="tapered")
+
+
+def _cylinder(height: float) -> BuiltGeometry:
+    from build123d import Cylinder
+
+    return _solid(Cylinder(10, height), name="pin")
+
+
+def _shell(inner_x: float) -> BuiltGeometry:
+    """A 20 × 20 × 10 cup with a 2 mm floor and walls of (20 - inner_x) / 2 on x, 2 mm on y."""
+    from build123d import Box, Pos
+
+    return _solid(Box(20, 20, 10) - Pos(0, 0, 2) * Box(inner_x, 16, 10), name="shell")
+
+
+def _chamfered() -> BuiltGeometry:
+    """A 20 × 20 × 10 block whose bottom edges are chamfered 4 across by 2 up: four planar
+    faces looking down at 63° above horizontal."""
+    from build123d import Axis, Box, chamfer
+
+    box = Box(20, 20, 10)
+    return _solid(chamfer(box.edges().group_by(Axis.Z)[0], length=4, length2=2), name="chamfered")
+
+
+_UP = (0.0, 0.0, 1.0)
+_DOWN = (0.0, 0.0, -1.0)
+
+# (process, rule): (the part that violates it, the part that passes it, the direction keyword
+# and, per part, its value). Each factory builds its part only when its row runs.
+_SAMPLES = {
+    (DfmProcess.CNC_MILLING, "internal_radius_min"):
+        (_l_block, lambda: _part("enclosure"), "tool_direction", (_UP, _UP)),
+    (DfmProcess.CNC_MILLING, "hole_depth_ratio_max"):
+        (lambda: _plate_hole(36.0), lambda: _plate_hole(15.0), "tool_direction", (_UP, _UP)),
+    (DfmProcess.CNC_TURNING, "slenderness_max"):
+        (lambda: _cylinder(100), lambda: _cylinder(60), "tool_direction", (_UP, _UP)),
+    (DfmProcess.SHEET_METAL, "bend_radius_ratio_min"):
+        (lambda: _bracket(inside_radius=1.0), lambda: _part("sheet_metal_bracket"), None, None),
+    (DfmProcess.SHEET_METAL, "hole_to_bend_min"):
+        (lambda: _bracket_hole(5.0, 0.0), lambda: _bracket_hole(15.0, 0.0), None, None),
+    (DfmProcess.SHEET_METAL, "hole_to_edge_min"):
+        (lambda: _bracket_hole(15.0, 17.0), lambda: _bracket_hole(15.0, 0.0), None, None),
+    (DfmProcess.SHEET_METAL, "flange_length_min"):
+        (lambda: _bracket(flange_c=6.0), lambda: _part("sheet_metal_bracket"), None, None),
+    (DfmProcess.INJECTION_MOLDING, "draft_min"):
+        (lambda: _part("enclosure"), _tapered, "pull_direction", (_UP, _UP)),
+    (DfmProcess.INJECTION_MOLDING, "wall_ratio_max"):
+        (lambda: _enclosure(wall=2.0, floor=5.0), lambda: _part("enclosure"),
+         "pull_direction", (_UP, _UP)),
+    (DfmProcess.INJECTION_MOLDING, "rib_ratio_max"):
+        (lambda: _enclosure(wall=2.5, rib=2.5), lambda: _enclosure(wall=2.5, rib=1.0),
+         "pull_direction", (_UP, _UP)),
+    (DfmProcess.DIE_CASTING, "draft_min"):
+        (lambda: _part("enclosure"), _tapered, "pull_direction", (_UP, _UP)),
+    (DfmProcess.DIE_CASTING, "wall_ratio_max"):
+        (lambda: _enclosure(wall=2.0, floor=5.0), lambda: _part("enclosure"),
+         "pull_direction", (_UP, _UP)),
+    (DfmProcess.ADDITIVE, "overhang_min"):
+        (lambda: _part("enclosure"), _chamfered, "build_direction", (_DOWN, _UP)),
+    (DfmProcess.ADDITIVE, "wall_min"):
+        (lambda: _shell(19.0), lambda: _shell(16.0), "build_direction", (_UP, _UP)),
+    (DfmProcess.POWDER_BED_FUSION, "wall_min"):
+        (lambda: _shell(19.0), lambda: _shell(16.0), None, None),
+}  # fmt: skip
+
+
+def test_every_bundled_rule_has_a_violating_and_a_passing_part():
+    bundled = {(p, t.rule) for p in DfmProcess for t in default_profile(p).thresholds}
+    assert set(_SAMPLES) == bundled, (
+        f"without samples: {sorted(bundled - set(_SAMPLES))}; "
+        f"samples for no bundled rule: {sorted(set(_SAMPLES) - bundled)}"
+    )
+
+
+@pytest.mark.parametrize("key", list(_SAMPLES), ids=lambda k: f"{k[0].value}-{k[1]}")
+@pytest.mark.parametrize(("index", "expected"), [(0, CheckStatus.FAIL), (1, CheckStatus.PASS)],
+                         ids=["violating", "passing"])  # fmt: skip
+def test_a_rule_fails_its_violating_part_and_passes_its_passing_one(key, index, expected):
+    process, rule = key
+    factories = _SAMPLES[key][:2]
+    direction, values = _SAMPLES[key][2:]
+    kwargs = {direction: values[index]} if direction else {}
+    entries = screen_dfm(factories[index](), default_profile(process), **kwargs)
+    name = f"DFM {rule.replace('_', ' ')}: "
+    (entry,) = [e for e in entries if e.name.startswith(name)]
+    assert entry.status is expected, entry.detail
+    if expected is CheckStatus.PASS:
+        assert not entry.detail.startswith("no "), f"a pass with nothing judged: {entry.detail}"

@@ -1,10 +1,10 @@
-# Issue #14: what the module contract already answers, and the two decisions it does not
+# Issue #14: what the module contract already answers, and the two decisions it needed
 
 Local working note for issue #14, which asks three questions about packaging a
 manufacturability (DFM/DFA) corpus as a discipline module. Two of the three are the owner's
-to answer. **This note decides neither.** It records what is measurable today so the answer
-does not have to be assembled from scratch, and so the measurable part is not answered from
-memory.
+to answer, and this note decided neither: the owner did, and its last section records how.
+It records what is measurable today so the answer does not have to be assembled from
+scratch, and so the measurable part is not answered from memory.
 
 ## Q2, interface stability: visible and gated, and now something to pin
 
@@ -78,13 +78,14 @@ a passing sample part plus expected findings, rather than as code. For a geometr
 check that is the shape that *can* cross the boundary the module interface draws, since the
 code form has no way to see its own evidence.
 
-## The two decisions, left open
+## The two decisions, taken
 
-- **Q1, scope.** Whether manufacturability belongs in a discipline module at all. The
-  interface fact above says the current crossing could not carry it; it does not say whether
-  a crossing that could should exist. That is a direction call.
-- **Q3, exchange format.** What shape an exchange would take, if there is to be one. The
-  paragraph above says which shape the present boundary admits, not which one to adopt.
+Both were taken by the owner on 2026-12-12 and are recorded as
+[design decision D6](../design-decisions.md#d6-manufacturability-is-screened-in-the-library-on-the-built-solid-a-module-never-sees-geometry).
 
-Both are in the same class as `trim-agent-tool-set` 1.2b: measurable parts measured, the
-decision named and left to the owner.
+- **Q1, scope.** Manufacturability is in scope and stays in `anvilate.dfm`, on the solid the
+  library built. No geometry crossing is added to `--module`.
+- **Q3, exchange format.** The shape the issue proposed: a cited rule, a violating and a
+  passing part, and the expected findings. A maintainer ports the measurement; the parts
+  become its test. Every bundled rule was put in that shape when this was decided, and
+  `tests/test_dfm.py` holds it there.
