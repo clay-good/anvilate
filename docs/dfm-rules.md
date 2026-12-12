@@ -46,6 +46,13 @@ standard. Every finding says so. A shop loads its own figures with
 Thresholds from licensed handbooks are never bundled. You enter them yourself, with their
 citation.
 
+A profile saved as JSON and read back with `ProcessProfile.model_validate_json` is held to
+the same rules as `override`. Each threshold must be finite and zero or more. An angle must
+fall between 0° and 90°. The unit must be the rule's own unit, because the screen never
+converts it. A shop figure cannot be marked as a practice default. Each rule may appear
+once. Before this check, a NaN limit passed every corner, and 0.04 labelled `inch` was read
+as 0.04 mm.
+
 ## What a finding carries
 
 Each rule gives one scorecard entry for the part. It names the faces, edges or features

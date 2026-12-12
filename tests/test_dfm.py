@@ -15,7 +15,13 @@ import pytest
 
 pytest.importorskip("build123d")
 
-from anvilate.dfm import DfmProcess, default_profile, screen_dfm  # noqa: E402
+from anvilate.dfm import (  # noqa: E402
+    DfmProcess,
+    DfmThreshold,
+    ProcessProfile,
+    default_profile,
+    screen_dfm,
+)
 from anvilate.features import Feature  # noqa: E402
 from anvilate.geometry import BuiltGeometry, build_spec  # noqa: E402
 from anvilate.refusal import RefusalError  # noqa: E402
@@ -170,6 +176,54 @@ def test_an_override_names_its_source_and_its_rule():
     with pytest.raises(RefusalError, match="no rule 'draft_min'"):
         profile.override("draft_min", 2.0, source="shop")
     assert all(t.practice_default for t in profile.thresholds)
+
+
+@pytest.mark.parametrize("angle", [90.5, 360.0])
+def test_an_angle_override_past_ninety_degrees_is_refused(angle):
+    profile = default_profile(DfmProcess.INJECTION_MOLDING)
+    with pytest.raises(RefusalError, match="0° to 90°"):
+        profile.override("draft_min", angle, source="shop")
+    assert profile.override("draft_min", 90.0, source="shop").threshold("draft_min").value == 90
+
+
+def _built_profile(**update) -> ProcessProfile:
+    """The milling profile with its corner threshold rebuilt from ``update``, the way one
+    read back from JSON or written by hand arrives: through the constructor, not override."""
+    base = default_profile(DfmProcess.CNC_MILLING)
+    corner = base.threshold("internal_radius_min").model_dump() | update
+    return ProcessProfile(process=base.process,
+                          thresholds=(DfmThreshold(**corner), *base.thresholds[1:]))  # fmt: skip
+
+
+@pytest.mark.parametrize(
+    ("update", "match"),
+    [
+        # NaN compared false with every corner and the sharp L-block reported "within nan mm"
+        ({"value": float("nan")}, "finite"),
+        # inches relabelled, not converted: 0.04 was read as 0.04 mm
+        ({"value": 0.04, "unit": "inch", "source": "shop", "practice_default": False}, "unit"),
+        ({"value": -1.0}, "zero or positive"),
+        ({"rule": "corner_min"}, "no DFM rule"),
+        # a shop's figure labelled a practice default reads "a practice default" on the card
+        ({"value": 4.0, "source": "shop standard MS-12"}, "practice default"),
+    ],
+)
+def test_a_threshold_built_directly_is_held_to_what_override_holds(update, match):
+    with pytest.raises(ValueError, match=match):
+        _built_profile(**update)
+
+
+def test_a_profile_holds_each_rule_once():
+    base = default_profile(DfmProcess.CNC_MILLING)
+    with pytest.raises(ValueError, match="internal_radius_min appears more than once"):
+        ProcessProfile(process=base.process, thresholds=(*base.thresholds, base.thresholds[0]))
+
+
+def test_a_profile_survives_a_json_round_trip_and_screens_the_same():
+    profile = default_profile(DfmProcess.CNC_MILLING).override(
+        "internal_radius_min", 4.0, source="shop standard MS-12"
+    )
+    assert ProcessProfile.model_validate_json(profile.model_dump_json()) == profile
 
 
 def test_the_docs_page_states_the_defaults_the_code_bundles():

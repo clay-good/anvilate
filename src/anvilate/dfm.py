@@ -50,9 +50,9 @@ from __future__ import annotations
 from dataclasses import dataclass
 from enum import StrEnum
 from math import acos, asin, degrees, hypot, sqrt
-from typing import Any
+from typing import Any, Self
 
-from pydantic import ConfigDict
+from pydantic import ConfigDict, model_validator
 
 from ._models import Named, Provenance, StatableModel
 from .derivation import DerivationAbsence, Underived
@@ -192,11 +192,44 @@ class DfmThreshold(StatableModel):
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
+    #: A threshold is a requirement, so it must be finite: a NaN limit compared false
+    #: against every measurement and reported "within nan mm" as a pass.
+    states_requirements = True
+
     rule: Named
     value: float
     unit: Named
     source: Provenance
     practice_default: bool
+
+    @model_validator(mode="after")
+    def _a_limit_the_screen_reads_as_written(self) -> Self:
+        # The screen compares a measurement with `value` in the rule's own unit and never
+        # converts, so a threshold built directly or read back from JSON is held to what
+        # `override` already holds a shop's number to.
+        if self.rule not in _RULES:
+            raise _refusal(f"no DFM rule is named '{self.rule}'; the rules are "
+                           f"{', '.join(sorted(_RULES))}", subject="rule")  # fmt: skip
+        unit = _RULES[self.rule][0]
+        if self.unit != unit:
+            raise _refusal(f"'{self.rule}' is stated in {unit}, and the screen reads its value "
+                           f"in {unit} as written; got unit '{self.unit}'. Convert the "
+                           f"value rather than relabel it", subject="unit")  # fmt: skip
+        _check_value(self.rule, self.value)
+        if self.practice_default and self.source != _PRACTICE:
+            raise _refusal("a threshold marked as a practice default carries the practice-"
+                           "default source; a shop's own figure sets practice_default false "
+                           "and names its source", subject="practice_default")  # fmt: skip
+        return self
+
+
+def _check_value(rule: str, value: float) -> None:
+    if value < 0:
+        raise _refusal(f"a threshold is zero or positive; got {value}", subject="value")
+    if _RULES[rule][0] == "degree" and value > 90:
+        # Draft and overhang are angles between a face and an axis or a plane: 0° to 90°.
+        # A limit past 90° fails every face it reads, which no shop means.
+        raise _refusal(f"'{rule}' is an angle from 0° to 90°; got {value:g}°", subject="value")
 
 
 class ProcessProfile(StatableModel):
@@ -206,6 +239,17 @@ class ProcessProfile(StatableModel):
 
     process: DfmProcess
     thresholds: tuple[DfmThreshold, ...]
+
+    @model_validator(mode="after")
+    def _one_threshold_per_rule(self) -> Self:
+        # `threshold` answers the first match and `override` replaced every match, so a
+        # profile holding a rule twice screened against one figure and reported the other.
+        rules = [t.rule for t in self.thresholds]
+        repeated = sorted({r for r in rules if rules.count(r) > 1})
+        if repeated:
+            raise _refusal(f"a profile holds each rule once; {', '.join(repeated)} appears "
+                           f"more than once", subject="thresholds")  # fmt: skip
+        return self
 
     def threshold(self, rule: str) -> DfmThreshold:
         """The threshold for ``rule``, refusing one this profile does not hold."""
@@ -219,8 +263,7 @@ class ProcessProfile(StatableModel):
         """This profile with ``rule`` set to the shop's ``value``, citing ``source``."""
         current = self.threshold(rule)
         v = require_finite(value, name="value")
-        if v < 0:
-            raise _refusal(f"a threshold is zero or positive; got {v}", subject="value")
+        _check_value(rule, v)
         if not isinstance(source, str) or not source.strip():
             raise _refusal("an override names its source: the shop standard or the "
                            "machine's documented capability", subject="source")  # fmt: skip
