@@ -24,7 +24,7 @@ checks lands as it is built out (see openspec/specs/tolerance-management/).
 from __future__ import annotations
 
 from bisect import bisect_left, bisect_right
-from math import floor, isfinite, sqrt
+from math import floor, isfinite, isnan, sqrt
 from random import Random
 from typing import Literal
 
@@ -134,6 +134,32 @@ class Contribution(StatableModel):
     half_width: Quantity  # the contributor's own equal-bilateral half-width
 
 
+def _band(min_required: Quantity, max_required: Quantity) -> tuple[float, float]:
+    """A required gap band in mm: two lengths, neither NaN, the minimum not above the maximum.
+
+    An infinite bound is a one-sided band and is kept. `yield_fraction` counts the samples
+    between the two with `bisect`, which reads a NaN bound as below every sample at one end
+    and above every one at the other, so a NaN band came back as a yield of 1.0, and an
+    inverted band as -1.0.
+    """
+    for bound in (min_required, max_required):
+        if not bound.has_dimension("[length]"):
+            raise _stackup_refusal(
+                f"gap requirement must be a length; got {bound.dimensionality} ({bound})",
+                subject="min_required and max_required",
+                source=_REQUIREMENT_SOURCE,
+            )
+    low, high = min_required.to("mm").magnitude, max_required.to("mm").magnitude
+    if isnan(low) or isnan(high) or low > high:
+        raise _stackup_refusal(
+            f"a required gap band runs from its minimum up to its maximum, neither NaN; got "
+            f"{min_required} to {max_required}",
+            subject="min_required and max_required",
+            source=_REQUIREMENT_SOURCE,
+        )
+    return low, high
+
+
 class StackResult(StatableModel):
     """A resolved stack-up: the gap's mean, its bounds, and ranked contributions.
 
@@ -162,16 +188,8 @@ class StackResult(StatableModel):
         least ``min_required`` and its ``upper`` bound is at most ``max_required``.
         Both bounds must be lengths, else :class:`ValueError`.
         """
-        for bound in (min_required, max_required):
-            if not bound.has_dimension("[length]"):
-                raise _stackup_refusal(
-                    f"gap requirement must be a length; got {bound.dimensionality} ({bound})",
-                    subject="min_required and max_required",
-                    source=_REQUIREMENT_SOURCE,
-                )
-        lo = self.lower.to("mm").magnitude
-        hi = self.upper.to("mm").magnitude
-        return min_required.to("mm").magnitude <= lo and hi <= max_required.to("mm").magnitude
+        low, high = _band(min_required, max_required)
+        return low <= self.lower.to("mm").magnitude and self.upper.to("mm").magnitude <= high
 
     def __str__(self) -> str:
         """The gap and its bounds, all three at the same precision.
@@ -225,15 +243,7 @@ class MonteCarloResult(BaseModel):
         required clearance if each dimension varies as assumed. Both bounds must
         be lengths, else :class:`ValueError`.
         """
-        for bound in (min_required, max_required):
-            if not bound.has_dimension("[length]"):
-                raise _stackup_refusal(
-                    f"gap requirement must be a length; got {bound.dimensionality} ({bound})",
-                    subject="min_required and max_required",
-                    source=_REQUIREMENT_SOURCE,
-                )
-        lo = min_required.to("mm").magnitude
-        hi = max_required.to("mm").magnitude
+        lo, hi = _band(min_required, max_required)
         left = bisect_left(self.sorted_gaps_mm, lo)
         right = bisect_right(self.sorted_gaps_mm, hi)
         return (right - left) / len(self.sorted_gaps_mm)

@@ -2261,8 +2261,8 @@ processes_that_can_hold: demanded_width must be a [length] quantity; got {demand
 processes_that_can_hold: a tolerance band must be a length; got {demanded_width.dimensionality} ({demanded_width})
 
 [tolerance/stackup.py]
-satisfies: gap requirement must be a length; got {bound.dimensionality} ({bound})
-yield_fraction: gap requirement must be a length; got {bound.dimensionality} ({bound})
+_band: gap requirement must be a length; got {bound.dimensionality} ({bound})
+_band: a required gap band runs from its minimum up to its maximum, neither NaN; got {min_required} to {max_required}
 monte_carlo: a Monte Carlo run needs at least 2 samples; got {samples}
 monte_carlo: sigma_level must be a finite positive number; got {sigma_level}
 monte_carlo: coverage must be between 0 and 1 exclusive; got {coverage}

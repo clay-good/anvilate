@@ -1176,6 +1176,27 @@ def test_a_sigma_level_that_is_not_a_finite_positive_number_is_refused(sigma_lev
         _interface_stack().monte_carlo(1000, seed=5, sigma_level=sigma_level)
 
 
+@pytest.mark.parametrize(
+    ("low", "high"),
+    [(0.4, 0.2), (float("nan"), float("nan")), (float("nan"), 0.4), (0.2, float("nan"))],
+)
+def test_a_required_band_that_is_not_one_is_refused(low, high) -> None:
+    """`yield_fraction` counts the samples inside the band with bisect: an inverted band
+    came back as a yield of -1.0 and any NaN bound as 1.0, on a stack whose real yield in
+    0.2..0.4 mm is 1.0."""
+    mc = _interface_stack().monte_carlo(1000, seed=5)
+    worst = _interface_stack().worst_case()
+    for call in (mc.yield_fraction, worst.satisfies):
+        with pytest.raises(ValueError, match="a required gap band runs from its minimum"):
+            call(_mm(low), _mm(high))
+
+
+def test_a_one_sided_band_is_still_a_band() -> None:
+    mc = _interface_stack().monte_carlo(1000, seed=5)
+    assert mc.yield_fraction(_mm(0.2), _mm(float("inf"))) == 1.0
+    assert mc.yield_fraction(_mm(float("-inf")), _mm(0.0)) == 0.0
+
+
 def test_a_negative_nominal_is_refused_rather_than_silently_absolved() -> None:
     """abs() ran before the lower-bound guard, so the guard could never fire on a negative.
 

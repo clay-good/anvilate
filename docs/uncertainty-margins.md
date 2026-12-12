@@ -46,7 +46,10 @@ result.dominant().name              # "load" — the input driving the scatter
   read as `sigma_level` sigmas (default 3σ, matching the tolerance stack-up).
   Both refuse a `sigma_level` that is not a finite positive number. Before this check,
   `StackUp.monte_carlo` accepted infinity, read every half-width as zero sigmas wide,
-  and reported that every assembly fit.
+  and reported that every assembly fit. Its `yield_fraction(min, max)`, and
+  `StackResult.satisfies`, refuse a band whose minimum is above its maximum or that has a
+  NaN bound. Those used to give a yield of -1.0 and 1.0. An infinite bound is a one-sided
+  band and is accepted.
 - **`shortfall_probability`** is the fraction of samples below `required`.
 - **`sensitivities`** ranks the inputs by their first-order (Taylor) share of the
   response variance — what to pin down first.
