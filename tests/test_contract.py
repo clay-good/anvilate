@@ -738,7 +738,7 @@ def _module_cited_manifest() -> set[str]:
 #: not say where its formula came from in its OWN docstring; the fix is to say, not to add
 #: a line. Nothing enforced that before: a spurious entry was accepted in silence, so the
 #: list that "should shrink, never grow" was a list anybody could grow.
-_MODULE_CITED_CEILING = 1285
+_MODULE_CITED_CEILING = 1284
 
 
 def test_every_authority_token_credits_something():

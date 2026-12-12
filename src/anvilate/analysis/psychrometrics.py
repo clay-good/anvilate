@@ -15,7 +15,10 @@ since pint can't parse an offset ``"25 degC"`` literal; ``.to("degC")`` on a res
 Inputs and outputs are dimension-checked.
 
 Sources: ASHRAE *Handbook — Fundamentals*, Chapter 1 (Psychrometrics), for the
-moist-air state relations and the saturation vapor-pressure correlation.
+moist-air state relations; Alduchov and Eskridge, Improved Magnus form approximation of
+saturation vapor pressure, Journal of Applied Meteorology 35 (1996), for the saturation
+vapor-pressure coefficients (their AEKR fit, recommended for −40 °C to 50 °C over water with a
+maximum relative error under 0.384%).
 """
 
 from __future__ import annotations
@@ -89,7 +92,8 @@ _CP_DRY_AIR = 1.006
 _LATENT_HEAT_0C = 2501.0
 _CP_WATER_VAPOR = 1.86
 
-# Magnus-Tetens coefficients for saturation vapor pressure over water (T in deg C, p in Pa).
+# Magnus-form coefficients for saturation vapor pressure over water (T in deg C, p in Pa):
+# Alduchov and Eskridge's (1996) AEKR fit, -40 C to 50 C.
 _MAGNUS_A = 610.94
 _MAGNUS_B = 17.625
 _MAGNUS_C = 243.04
@@ -106,6 +110,11 @@ def saturation_vapor_pressure(*, temperature: Quantity) -> Quantity:
     p_ws = 610.94·exp(17.625·T/(T + 243.04)) with T in degrees Celsius. It roughly doubles every
     10 °C, which is why warm air carries so much more moisture. ``temperature`` T is the dry-bulb
     air temperature. Returns the saturation vapor pressure in Pa.
+
+    The coefficients are Alduchov and Eskridge's (1996) AEKR fit over liquid water from −40 °C to
+    50 °C, where they hold to 0.384%. Outside that range the formula still evaluates, but its
+    error is not one the source states; below 0 °C it is the pressure over supercooled water, not
+    over ice, which is lower.
     """
     _check(temperature, "[temperature]", "temperature")
     if temperature.to("K").magnitude <= 0:
