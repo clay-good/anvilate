@@ -24,7 +24,7 @@ checks lands as it is built out (see openspec/specs/tolerance-management/).
 from __future__ import annotations
 
 from bisect import bisect_left, bisect_right
-from math import floor, sqrt
+from math import floor, isfinite, sqrt
 from random import Random
 from typing import Literal
 
@@ -330,9 +330,11 @@ class StackUp(ItemCollection, BaseModel):
                 subject="samples",
                 source=_STUDY_SOURCE,
             )
-        if sigma_level <= 0:
+        # `<= 0` alone let NaN and infinity through: NaN gave a NaN band, and infinity read
+        # every half-width as zero sigmas wide, so every sampled assembly fit.
+        if not (isfinite(sigma_level) and sigma_level > 0):
             raise _stackup_refusal(
-                f"sigma_level must be positive; got {sigma_level}",
+                f"sigma_level must be a finite positive number; got {sigma_level}",
                 subject="sigma_level",
                 source=_STUDY_SOURCE,
             )

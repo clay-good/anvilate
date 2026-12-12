@@ -44,6 +44,9 @@ result.dominant().name              # "load" — the input driving the scatter
 - **Input distributions**: `Normal(mean, std)`, `Uniform(low, high)`, and
   `Symmetric(nominal, half_width, ...)` — the ± vocabulary, where the half-width is
   read as `sigma_level` sigmas (default 3σ, matching the tolerance stack-up).
+  Both refuse a `sigma_level` that is not a finite positive number. Before this check,
+  `StackUp.monte_carlo` accepted infinity, read every half-width as zero sigmas wide,
+  and reported that every assembly fit.
 - **`shortfall_probability`** is the fraction of samples below `required`.
 - **`sensitivities`** ranks the inputs by their first-order (Taylor) share of the
   response variance — what to pin down first.

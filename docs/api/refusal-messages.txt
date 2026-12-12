@@ -2263,7 +2263,7 @@ processes_that_can_hold: a tolerance band must be a length; got {demanded_width.
 satisfies: gap requirement must be a length; got {bound.dimensionality} ({bound})
 yield_fraction: gap requirement must be a length; got {bound.dimensionality} ({bound})
 monte_carlo: a Monte Carlo run needs at least 2 samples; got {samples}
-monte_carlo: sigma_level must be positive; got {sigma_level}
+monte_carlo: sigma_level must be a finite positive number; got {sigma_level}
 monte_carlo: coverage must be between 0 and 1 exclusive; got {coverage}
 
 [topology.py]

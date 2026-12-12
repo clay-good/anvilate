@@ -1168,6 +1168,14 @@ def test_monte_carlo_rejects_bad_arguments(kwargs: dict) -> None:
         _interface_stack().monte_carlo(**kwargs)
 
 
+@pytest.mark.parametrize("sigma_level", [float("nan"), float("inf"), -3.0])
+def test_a_sigma_level_that_is_not_a_finite_positive_number_is_refused(sigma_level) -> None:
+    """``sigma_level <= 0`` let NaN and infinity through. NaN gave a NaN band; infinity read
+    every half-width as zero sigmas, so the gap had no spread and every assembly fit."""
+    with pytest.raises(ValueError, match="sigma_level must be a finite positive number"):
+        _interface_stack().monte_carlo(1000, seed=5, sigma_level=sigma_level)
+
+
 def test_a_negative_nominal_is_refused_rather_than_silently_absolved() -> None:
     """abs() ran before the lower-bound guard, so the guard could never fire on a negative.
 
