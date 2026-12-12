@@ -20,7 +20,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from enum import StrEnum
-from math import acos, cos, exp, isfinite, log, pi, sin, sqrt, tan
+from math import acos, ceil, cos, exp, isfinite, log, pi, sin, sqrt, tan
 from typing import TYPE_CHECKING
 
 import yaml
@@ -1862,7 +1862,8 @@ class ShockEnvironment(StatableModel):
         during and after the pulse, over the pulse's peak, is returned: the shock response
         spectrum ordinate (Harris, Shock and Vibration Handbook). Integrated numerically by
         fourth-order Runge-Kutta at 1/400 of the shorter of the pulse and the period, over the
-        pulse and two periods after it, where the residual peak of any damped mode has passed.
+        pulse and two free periods after it, where the residual peak of any damped mode has
+        passed; past a period of 100 pulses the free periods take 1/40,000 of the period.
         """
         _check(natural_frequency, "[frequency]", "natural_frequency")
         quality = require_finite(quality_factor, name="quality_factor")
@@ -1882,20 +1883,39 @@ class ShockEnvironment(StatableModel):
         omega, zeta = 2 * pi * fn, 1 / (2 * quality)
         duration = self.pulse_duration.to("s").magnitude
         period = 1 / fn
-        step = min(duration, period) / 400
-        steps = int((duration + 2 * period) / step) + 1
+        # The pulse at 1/400 of the shorter of itself and the period, as always. The free
+        # vibration after it at the same step until the period passes 100 pulses, and then at
+        # 1/40,000 of the period: one step for both made a slow mount integrate its two free
+        # periods at the pulse's resolution, 35 s at 0.01 Hz for an 11 ms pulse and growing
+        # as 1/f_n to an hour at 1e-4 Hz. The free phase stays this fine, not 1/400 of the
+        # period, because the absolute acceleration has a kink where the forcing stops and a
+        # peak there is resolved only linearly in the step: 0.23% low at 1/400.
+        # After the pulse the mount rings freely, so that phase carries no forcing at all:
+        # read through `_pulse`, its first step would start on the pulse's closing value — a
+        # terminal-peak sawtooth's full peak — and apply it across a step ten times longer
+        # than the pulse.
+        pulse_steps = ceil(400 * duration / min(duration, period))
+        schedule = [(index * duration / pulse_steps, duration / pulse_steps, True)
+                    for index in range(pulse_steps)]  # fmt: skip
+        free_step = max(min(duration, period), period / 100) / 400
+        free_steps = ceil(2 * period / free_step)
+        schedule += [
+            (duration + index * free_step, free_step, False) for index in range(free_steps)
+        ]
 
-        def derivatives(t: float, z: float, v: float) -> tuple[float, float]:
+        def derivatives(t: float, z: float, v: float, forced: bool) -> tuple[float, float]:
             # Relative motion z of the mass against a base accelerating at the unit pulse.
-            return v, -self._pulse(t, duration) - 2 * zeta * omega * v - omega * omega * z
+            # Clamped: the last pulse step's end can round a hair past `duration`, where
+            # `_pulse` reads zero — at a terminal-peak sawtooth's peak.
+            base = self._pulse(min(t, duration), duration) if forced else 0.0
+            return v, -base - 2 * zeta * omega * v - omega * omega * z
 
         z = v = peak = 0.0
-        for index in range(steps):
-            t = index * step
-            k1 = derivatives(t, z, v)
-            k2 = derivatives(t + step / 2, z + step / 2 * k1[0], v + step / 2 * k1[1])
-            k3 = derivatives(t + step / 2, z + step / 2 * k2[0], v + step / 2 * k2[1])
-            k4 = derivatives(t + step, z + step * k3[0], v + step * k3[1])
+        for t, step, forced in schedule:
+            k1 = derivatives(t, z, v, forced)
+            k2 = derivatives(t + step / 2, z + step / 2 * k1[0], v + step / 2 * k1[1], forced)
+            k3 = derivatives(t + step / 2, z + step / 2 * k2[0], v + step / 2 * k2[1], forced)
+            k4 = derivatives(t + step, z + step * k3[0], v + step * k3[1], forced)
             z += step / 6 * (k1[0] + 2 * k2[0] + 2 * k3[0] + k4[0])
             v += step / 6 * (k1[1] + 2 * k2[1] + 2 * k3[1] + k4[1])
             peak = max(peak, abs(2 * zeta * omega * v + omega * omega * z))

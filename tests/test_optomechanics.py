@@ -660,6 +660,49 @@ def test_a_long_square_pulse_is_a_step_and_doubles() -> None:
     assert step == pytest.approx(2.0, rel=1e-4)
 
 
+def test_a_slow_mount_is_integrated_in_bounded_work(monkeypatch) -> None:
+    """The free periods after the pulse ran at the pulse's step, so the work grew as 1/f_n:
+    35 s at 0.01 Hz for an 11 ms pulse, and 72 million steps at 1e-3 Hz. Counted, not
+    timed, so a loaded machine cannot make it flaky."""
+    from anvilate.analysis.optomechanics import ShockEnvironment
+
+    calls = 0
+    pulse = ShockEnvironment._pulse
+
+    def counted(self, t, duration):  # type: ignore[no-untyped-def]
+        nonlocal calls
+        calls += 1
+        if calls > 1_000_000:
+            raise AssertionError("the integration is not bounded")
+        return pulse(self, t, duration)
+
+    monkeypatch.setattr(ShockEnvironment, "_pulse", counted)
+    _shock("half_sine").amplification(natural_frequency=q("0.001 Hz"), quality_factor=50.0)
+    assert calls < 10_000
+
+
+def test_a_short_pulse_on_a_slow_mount_is_an_impulse_whatever_its_shape() -> None:
+    """Far below the pulse's own frequency only the pulse's area A counts, so the
+    amplification over ω·A is one number for every shape. The terminal-peak sawtooth was
+    0.083% off it: the step that started on the pulse's end read the sawtooth's full peak
+    across the free vibration's first step."""
+    from math import pi
+
+    from anvilate.analysis.optomechanics import ShockPulse
+
+    duration, omega = 0.5e-3, 2 * pi * 0.5
+    area = {ShockPulse.HALF_SINE: 2 / pi, ShockPulse.SQUARE: 1.0,
+            ShockPulse.TERMINAL_PEAK_SAWTOOTH: 0.5}  # fmt: skip
+    ratios = [
+        _shock(shape.value, "0.5 ms").amplification(
+            natural_frequency=q("0.5 Hz"), quality_factor=50.0
+        )
+        / (omega * area[shape] * duration)
+        for shape in ShockPulse
+    ]
+    assert max(ratios) - min(ratios) < 1e-5, ratios
+
+
 def test_damping_trims_the_peak_and_the_equivalent_static_load_is_a_times_the_peak() -> None:
     shock = _shock("half_sine")
     undamped = shock.amplification(natural_frequency=q("72.7 Hz"), quality_factor=1e6)

@@ -125,7 +125,7 @@ _TRANSFORMED = {
     "capillary_flow.py:130": "the guard is on cos θ, and cos θ <= 0 is θ >= 90 degrees",
     "capillary_flow.py:180": "the guard is on cos θ, and cos θ <= 0 is θ >= 90 degrees",
     "optomechanics.py:998": "the guard is in radians: |θ| >= π/2 is |θ| >= 90 degrees",
-    "optomechanics.py:3796": "the guard is in radians: |θ| >= π/2 is |θ| >= 90 degrees",
+    "optomechanics.py:3816": "the guard is in radians: |θ| >= π/2 is |θ| >= 90 degrees",
     "road_curve.py:185": "the guard is on 1 - e·f, and 1 - e·f <= 0 is e·f >= 1",
 }
 
