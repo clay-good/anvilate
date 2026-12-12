@@ -1370,13 +1370,13 @@ arguments were split that way. Fourteen rows of the census moved as a result:
 
 ### A split is a question, not a defect
 
-The remaining 16 splits are right, and the same module being inconsistent is the *reason*
+The remaining 13 splits are right, and the same module being inconsistent is the *reason*
 they are right. `torsion.shaft_diameter_for_torque` refuses a reversed torque because it is
 sizing a shaft; `shaft_torsional_stress` reads the magnitude because a reversed torque is the
 same peak shear; `shaft_twist_angle` keeps the sign because which way the shaft turns is the
 answer. Three answers, one parameter, one module, all correct.
 
-So those 16 are a ledger with a written reason each —
+So those 13 are a ledger with a written reason each —
 [`docs/api/split-sign-decisions.txt`](api/split-sign-decisions.txt) — and
 [`tests/test_split_sign_decisions.py`](../tests/test_split_sign_decisions.py) is its gate:
 

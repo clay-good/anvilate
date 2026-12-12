@@ -30,12 +30,6 @@
 # must name at least one of the functions on each side of the split, so that it is about
 # this disagreement and not about signs in general.
 
-cooling_tower | cold_water_temperature
-    `cooling_tower_range` takes the cold water as one end of a difference, hot minus
-    cold, and a negative range is a tower warming its water -- a reading worth returning.
-    `cooling_tower_approach` refuses, but not over the sign: it refuses because the cold
-    water came out at or below the wet bulb, which is colder than the air can make it.
-
 dc_circuit | current
     `resistive_power` squares the current (I^2*R), so its sign leaves the formula on its
     own and reversed current dissipates the same watts. `ohms_law_voltage` reads a current
@@ -92,18 +86,6 @@ pressure_vessel | pressure
     long before its membrane stress matters, and this module has no external-pressure
     rule. `asme_cylinder_thickness` and the six other wall-sizing forms refuse a
     non-positive pressure outright.
-
-psychrometrics | temperature
-    `moist_air_enthalpy` measures from a 0 degC datum, so a sub-zero dry-bulb is ordinary
-    air and the enthalpy goes negative with it. `saturation_vapor_pressure` and
-    `moist_air_specific_volume` need an absolute temperature and refuse one at or below
-    absolute zero.
-
-temperature_sensor | reference_temperature
-    `thermocouple_voltage` and `thermocouple_temperature_from_voltage` work in differences
-    from a reference junction, which may sit below zero on any scale a user writes it in.
-    `rtd_resistance` and the three other calibrated forms read the reference as an
-    absolute temperature and refuse one at or below absolute zero.
 
 thermal | temperature_difference
     `grashof_number`, `richardson_number` and `marangoni_number` carry the sign, because a

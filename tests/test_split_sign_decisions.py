@@ -12,7 +12,7 @@ joint open, a stress-intensity factor for a closed crack, four gear forms rating
 signed load beside a fifth that already refused it, and a weld throat stress whose sibling's
 refusal message asserted it refused what it in fact accepted.
 
-Sixteen splits are left and every one of them is right. `docs/api/split-sign-decisions.txt`
+Thirteen splits are left and every one of them is right. `docs/api/split-sign-decisions.txt`
 says why, one entry per split, and this is its gate: an unlisted split fails, and so does a
 listed entry that is no longer a split.
 """
@@ -27,8 +27,8 @@ _REPO = Path(__file__).resolve().parent.parent
 _CENSUS = _REPO / "docs" / "api" / "load-sign-response.txt"
 _LEDGER = _REPO / "docs" / "api" / "split-sign-decisions.txt"
 
-#: The cap, which may only come down. Sixteen splits, each one deliberate.
-LISTED = 16
+#: The cap, which may only come down. Thirteen splits, each one deliberate.
+LISTED = 13
 
 #: The shortest a reason may be. A split is a judgement about two formulas; a line of it
 #: does not fit in a clause.
@@ -72,7 +72,7 @@ def _ledger(text: str) -> dict[tuple[str, str], str]:
             # A top-level line is an entry, and one this cannot read is REFUSED rather than
             # fed to the branch below. It used to fall through: a key line written without
             # its separator became part of the PREVIOUS entry's reason, so the ledger read
-            # the same sixteen entries with one of them wearing somebody else's reason, and
+            # the same thirteen entries with one of them wearing somebody else's reason, and
             # the reason floor was easier to meet for it. Measured: 102 characters of a
             # malformed entry landed on its neighbour and both halves of the gate passed.
             assert "|" in line, (
@@ -134,7 +134,7 @@ def test_each_reason_names_a_function_from_each_side_of_its_split() -> None:
 
 
 def test_the_ledger_pins_the_decisions_it_was_written_for() -> None:
-    """Sixteen entries pass whatever they say, so the ones carrying a judgement are named.
+    """Thirteen entries pass whatever they say, so the ones carrying a judgement are named.
 
     The ledger is hand-written and the census is generated, so the way to defeat the gate
     above is to change a formula and write a fresh entry for the split it opens. These rows
