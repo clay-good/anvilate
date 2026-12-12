@@ -29,6 +29,7 @@ from ..scorecard import CheckStatus, Need, ScorecardEntry, ValueSource
 from ..units import Quantity, require_finite
 
 _CFS_GEOMETRY_SOURCE = "the cold-formed section drawing or verified profile measurement"
+_PREQUALIFIED_SOURCE = "AISI S100 §1.1.1.1, the prequalified geometry limits"
 _CFS_MATERIAL_SOURCE = "the mill certificate or approved cold-formed steel properties"
 _CFS_BUCKLING_SOURCE = "the finite-strip analysis report, including software, version, and model"
 _CFS_CODE_SOURCE = "the governing AISI S100 edition and selected member conditions"
@@ -350,6 +351,25 @@ class PrequalifiedLimits(RevalidatedModel):
     web_to_flange_ratio_max: float
     lip_to_flange_ratio_range: tuple[float, float]
 
+    @model_validator(mode="after")
+    def _limits_a_section_can_be_held_to(self) -> PrequalifiedLimits:
+        # Every comparison in `check` is `ratio > limit`, which is False against NaN: a NaN
+        # limit read every section as inside the calibration.
+        for name in ("web_flat_to_thickness_max", "flange_flat_to_thickness_max",
+                     "lip_flat_to_thickness_max", "web_to_flange_ratio_max"):  # fmt: skip
+            limit = require_finite(getattr(self, name), name=name)
+            if limit <= 0:
+                raise _cfs_refusal(f"{name} is a positive ratio; got {limit:g}", subject=name,
+                                   source=_PREQUALIFIED_SOURCE)  # fmt: skip
+        low, high = (require_finite(v, name="lip_to_flange_ratio_range")
+                     for v in self.lip_to_flange_ratio_range)  # fmt: skip
+        if not 0 <= low < high:
+            raise _cfs_refusal(f"lip_to_flange_ratio_range runs from a low bound of zero or "
+                               f"more up to a higher one; got ({low:g}, {high:g})",
+                               subject="lip_to_flange_ratio_range",
+                               source=_PREQUALIFIED_SOURCE)  # fmt: skip
+        return self
+
     def check(
         self,
         *,
@@ -359,7 +379,24 @@ class PrequalifiedLimits(RevalidatedModel):
         web_to_flange: float,
         lip_to_flange: float,
     ) -> tuple[str, ...]:
-        """The prequalification limits this geometry falls outside, named. Empty = inside."""
+        """The prequalification limits this geometry falls outside, named. Empty = inside.
+
+        Each ratio is a section's own geometry, so it is finite and zero or more; anything
+        else is refused rather than compared, because a NaN compares false with every
+        limit and would read as inside.
+        """
+        ratios = {
+            "web_flat_to_thickness": web_flat_to_thickness,
+            "flange_flat_to_thickness": flange_flat_to_thickness,
+            "lip_flat_to_thickness": lip_flat_to_thickness,
+            "web_to_flange": web_to_flange,
+            "lip_to_flange": lip_to_flange,
+        }
+        for name, ratio in ratios.items():
+            if require_finite(ratio, name=name) < 0:
+                raise _cfs_refusal(f"{name} is a ratio of a section's dimensions, zero or "
+                                   f"more; got {ratio:g}", subject=name,
+                                   source=_CFS_GEOMETRY_SOURCE)  # fmt: skip
         outside: list[str] = []
         for value, limit, label in (
             (web_flat_to_thickness, self.web_flat_to_thickness_max, "web h/t"),

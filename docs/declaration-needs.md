@@ -379,10 +379,10 @@ The complete reinforced-concrete family follows the contract at all 41 refusal s
 reinforcing properties, section geometry, bar layouts, factored actions, service-load crack-control
 inputs, and ACI factors point to batch reports, certificates, structural drawings, reinforcement
 schedules, verified load cases, or the governing ACI 318 criteria.
-The complete cold-formed-steel family follows the contract at all 21 refusal sites. Plate geometry,
-material properties, AISI coefficients, gross-section yield values, elastic buckling results, and DSM
-strength objects point to profile drawings, mill certificates, the governing AISI S100 criteria,
-approved yield calculations, or cited finite-strip analyses.
+The complete cold-formed-steel family follows the contract at all 24 refusal sites. Plate geometry,
+material properties, AISI coefficients, gross-section yield values, elastic buckling results, DSM
+strength objects, and the prequalified geometry limits point to profile drawings, mill certificates,
+the governing AISI S100 criteria, approved yield calculations, or cited finite-strip analyses.
 The complete masonry and prestressed-concrete families follow the contract at all 22 refusal sites.
 Masonry geometry, prism strength, reinforcement, applied and allowable stresses, prestressed-section
 geometry, tendon force and profile, transfer or service actions, and rupture strength point to

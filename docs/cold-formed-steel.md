@@ -110,6 +110,11 @@ curves are not calibrated here and a more conservative resistance factor is requ
 The downgrade only ever removes a green. A section that fails stays failed whether it is
 prequalified or not.
 
+`PrequalifiedLimits.check` refuses a ratio that is not finite or is negative. It does not
+compare it. A NaN compares false with every limit, so before this check a NaN web h/t came
+back as inside the calibration. The limits themselves must be finite and positive, and the
+lip/flange range must run from low to high.
+
 ### Scope
 
 Screened: DSM compression (§1.2.1) and flexure (§1.2.2), all three modes each, plus the

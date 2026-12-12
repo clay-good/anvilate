@@ -44546,7 +44546,7 @@ def test_every_cold_formed_steel_refusal_site_is_structured():
         if isinstance(node.exc.func, ast.Name) and node.exc.func.id == "ValueError":
             unstructured.append(node.exc)
 
-    assert len(structured) == 21
+    assert len(structured) == 24
     assert unstructured == []
     for call in structured:
         assert {"subject", "source"} <= {keyword.arg for keyword in call.keywords}, call.lineno
@@ -44745,6 +44745,43 @@ def test_dsm_scorecard_will_not_pass_a_section_it_cannot_stand_behind():
         )
         == ()
     )
+
+
+_PREQUALIFIED_INSIDE = {
+    "web_flat_to_thickness": 98.0,
+    "flange_flat_to_thickness": 37.5,
+    "lip_flat_to_thickness": 10.0,
+    "web_to_flange": 2.67,
+    "lip_to_flange": 0.27,
+}
+
+
+@pytest.mark.parametrize("ratio", list(_PREQUALIFIED_INSIDE))
+@pytest.mark.parametrize("value", [float("nan"), float("inf"), -1.0])
+def test_a_prequalification_ratio_that_is_not_a_section_is_refused(ratio, value):
+    """NaN compared false with every limit, so a NaN web h/t came back () — inside the
+    calibration — and an infinite lip/flange ratio was reported as merely outside it."""
+    from anvilate.analysis import PREQUALIFIED_LIPPED_CHANNEL
+    from anvilate.refusal import RefusalError
+
+    with pytest.raises((RefusalError, ValueError), match=ratio):
+        PREQUALIFIED_LIPPED_CHANNEL.check(**{**_PREQUALIFIED_INSIDE, ratio: value})
+
+
+@pytest.mark.parametrize(
+    ("update", "match"),
+    [
+        ({"web_flat_to_thickness_max": float("nan")}, "web_flat_to_thickness_max"),
+        ({"lip_flat_to_thickness_max": 0.0}, "lip_flat_to_thickness_max is a positive ratio"),
+        ({"lip_to_flange_ratio_range": (0.87, 0.14)}, "from a low bound"),
+        ({"lip_to_flange_ratio_range": (float("nan"), 0.87)}, "lip_to_flange_ratio_range"),
+    ],
+)
+def test_prequalified_limits_are_ones_a_section_can_be_held_to(update, match):
+    from anvilate.analysis import PREQUALIFIED_LIPPED_CHANNEL
+
+    with pytest.raises(ValueError, match=match):
+        PREQUALIFIED_LIPPED_CHANNEL.model_copy(update=update)
 
 
 # --- ADM 2020 aluminum pack -------------------------------------------------
