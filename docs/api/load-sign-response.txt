@@ -12,7 +12,7 @@
 #   other       the answer changes some other way (a non-linear term, a branch)
 #   shape       the answer's shape changed, which no caller can be expecting
 #
-# 3111 arguments reached: magnitude 58, other 85, refused 2864, signed 104.
+# 3111 arguments reached: magnitude 58, other 85, refused 2868, signed 100.
 
 accumulator.accumulator_size_for_volume | maximum_pressure | refused
 accumulator.accumulator_size_for_volume | minimum_pressure | refused
@@ -603,7 +603,7 @@ column.slenderness_ratio | effective_length | refused
 column.slenderness_ratio | radius_of_gyration | refused
 column.transition_slenderness | elastic_modulus | refused
 column.transition_slenderness | yield_strength | refused
-combustion.wobbe_index | higher_heating_value | signed
+combustion.wobbe_index | higher_heating_value | refused
 comminution.bond_comminution_work | bond_work_index | refused
 comminution.bond_comminution_work | feed_size_80 | refused
 comminution.bond_comminution_work | product_size_80 | refused
@@ -1541,10 +1541,10 @@ injection_molding.injection_cooling_time | thermal_diffusivity | refused
 injection_molding.injection_cooling_time | wall_thickness | refused
 injection_molding.max_projected_area_for_clamp | cavity_pressure | refused
 injection_molding.max_projected_area_for_clamp | clamp_force | refused
-interference.interference_axial_capacity | contact_pressure | signed
+interference.interference_axial_capacity | contact_pressure | refused
 interference.interference_axial_capacity | engagement_length | refused
 interference.interference_axial_capacity | interface_diameter | refused
-interference.interference_torque_capacity | contact_pressure | signed
+interference.interference_torque_capacity | contact_pressure | refused
 interference.interference_torque_capacity | engagement_length | refused
 interference.interference_torque_capacity | interface_diameter | refused
 interference.shrink_fit_temperature_rise | diametral_interference | refused
@@ -2657,7 +2657,7 @@ stress.von_mises_plane_stress | tau_xy | magnitude
 stress.von_mises_principal | sigma_1 | other
 stress.von_mises_principal | sigma_2 | other
 stress.von_mises_principal | sigma_3 | other
-stress.yield_safety_factor | equivalent_stress | signed
+stress.yield_safety_factor | equivalent_stress | refused
 stress.yield_safety_factor | yield_strength | refused
 tank_flow.tank_drain_time | final_head | refused
 tank_flow.tank_drain_time | initial_head | refused

@@ -345,6 +345,12 @@ def wobbe_index(*, higher_heating_value: Quantity, gas_specific_gravity: float) 
             source=_THERMOCHEMICAL_SOURCE,
         )
     hhv = higher_heating_value.to("MJ/m**3").magnitude
+    if hhv <= 0:
+        raise _combustion_refusal(
+            f"higher_heating_value must be positive; got {higher_heating_value}",
+            subject="higher_heating_value",
+            source=_THERMOCHEMICAL_SOURCE,
+        )
     return Quantity(magnitude=hhv / sqrt(gas_specific_gravity), unit="MJ/m**3")
 
 

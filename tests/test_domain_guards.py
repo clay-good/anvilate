@@ -404,6 +404,30 @@ def test_an_absolute_temperature_below_absolute_zero_is_refused(name):
     assert argument in str(refusal.value)
 
 
+def test_a_negative_magnitude_that_has_no_sign_convention_is_refused():
+    """Three quantities that are magnitudes by definition, each of which turned a sign
+    typo into a plausible negative answer: a von Mises or Tresca stress (never below
+    zero) gave a yield safety factor of -1, which still reads as "below 1, fails"; a
+    negative interface pressure (a clearance, not a fit) gave a negative slip torque;
+    and a negative heating value gave a negative Wobbe index."""
+    with pytest.raises(ValueError, match="equivalent_stress"):
+        analysis.yield_safety_factor(Q("-100 MPa"), Q("250 MPa"))
+    for capacity in (analysis.interference_axial_capacity, analysis.interference_torque_capacity):
+        with pytest.raises(ValueError, match="contact_pressure"):
+            capacity(
+                Q("-20 MPa"),
+                interface_diameter=Q("50 mm"),
+                engagement_length=Q("40 mm"),
+                friction_coefficient=0.15,
+            )
+    with pytest.raises(ValueError, match="higher_heating_value"):
+        analysis.wobbe_index(higher_heating_value=Q("-38 MJ/m**3"), gas_specific_gravity=0.6)
+    assert analysis.yield_safety_factor(Q("100 MPa"), Q("250 MPa")) == pytest.approx(2.5)
+    assert analysis.wobbe_index(
+        higher_heating_value=Q("38 MJ/m**3"), gas_specific_gravity=0.6
+    ).magnitude == pytest.approx(38 / 0.6**0.5)
+
+
 def test_an_i_section_whose_flanges_meet_is_refused():
     """Two flanges thicker than half the section leave no web, and the plastic modulus of
     the remainder is a negative area the formula reports as a positive number."""

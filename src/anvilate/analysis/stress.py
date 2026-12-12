@@ -491,6 +491,17 @@ def yield_safety_factor(equivalent_stress: Quantity, yield_strength: Quantity) -
             subject="yield_strength",
             source=_STRESS_STRENGTH_SOURCE,
         )
+    if sigma < 0:
+        # A von Mises or Tresca stress is a magnitude, never below zero. A negative one is a
+        # signed normal stress passed in its place, and it divides into a negative factor
+        # that still reads as "below 1, yields" while measuring nothing.
+        raise _stress_refusal(
+            f"equivalent_stress is an equivalent (von Mises or Tresca) stress and cannot be "
+            f"negative; got {equivalent_stress}. A signed normal stress goes through "
+            "von_mises_plane_stress or tresca_equivalent_stress first",
+            subject="equivalent_stress",
+            source=_STRESS_STATE_SOURCE,
+        )
     if sigma == 0:
         raise _stress_refusal(
             "equivalent_stress is zero: there is no safety factor to report, because "

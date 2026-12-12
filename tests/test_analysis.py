@@ -16054,7 +16054,7 @@ def test_elastic_response_refusals_carry_structured_remedies(
     (
         ("elastic_constants", "_elastic_constants_refusal", 10),
         ("axial", "_axial_refusal", 12),
-        ("stress", "_stress_refusal", 11),
+        ("stress", "_stress_refusal", 12),
     ),
 )
 def test_every_elastic_response_refusal_site_is_structured(module_name, helper_name, site_count):
@@ -22325,7 +22325,7 @@ def test_every_combustion_refusal_site_is_structured():
         if isinstance(node.exc.func, ast.Name) and node.exc.func.id == "ValueError":
             unstructured.append(node.exc)
 
-    assert len(structured) == 37
+    assert len(structured) == 38
     assert unstructured == []
     for call in structured:
         assert {"subject", "source"} <= {keyword.arg for keyword in call.keywords}, call.lineno

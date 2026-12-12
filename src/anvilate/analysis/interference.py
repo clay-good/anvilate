@@ -262,6 +262,15 @@ def interference_axial_capacity(
     """
     require_finite(friction_coefficient, name="friction_coefficient")
     _require(contact_pressure, "[pressure]", "contact_pressure")
+    if contact_pressure.magnitude < 0:
+        # A negative interface pressure is a clearance, not a fit: nothing grips, and the
+        # product below would report a negative force as the capacity.
+        raise _interference_refusal(
+            f"contact_pressure must be zero or positive; got {contact_pressure}. A negative "
+            "interface pressure means the parts clear and the fit transmits nothing",
+            subject="contact_pressure",
+            source=_interference_input_source("contact_pressure"),
+        )
     _require(interface_diameter, "[length]", "interface_diameter")
     if interface_diameter.magnitude <= 0:
         raise _interference_refusal(
