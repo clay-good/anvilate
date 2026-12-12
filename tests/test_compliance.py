@@ -146,3 +146,19 @@ def test_the_docs_page_states_each_check_the_code_runs():
     assert "rank " + ", ".join(UL94_CLASSES) + "," in page
     assert "carry 0.9 kg recycled of 4.2 kg, 21%" in page
     assert f"{0.9 / 4.2:.0%}" == "21%"
+
+
+@pytest.mark.parametrize("recycled", [30, -0.5, "30%", 1.5])
+def test_a_recycled_fraction_is_a_fraction(recycled):
+    """30 meant as 30% credited thirty times the plastic's mass as recycled and printed
+    "3000%"; -0.5 printed a negative share; "30%" raised a bare ValueError from float()."""
+    from anvilate.product import ProductError
+
+    with pytest.raises(ProductError, match=r"recycled_fraction is .*a fraction from 0 to 1"):
+        parse_product(_instrument({}, {}, recycled=recycled))
+
+
+@pytest.mark.parametrize("recycled", [0, 1, 0.3])
+def test_a_recycled_fraction_from_none_to_all_is_read(recycled):
+    report = composition_export(parse_product(_instrument({}, {}, recycled=recycled)))
+    assert 0 <= report.recycled.fraction <= 1

@@ -36,6 +36,10 @@ material is declared `plastic`. A handle of 3.0 kg at 30% recycled and a shaft o
 virgin plastic carry 0.9 kg recycled of 4.2 kg, 21%. When any plastic body's material
 states no recycled fraction, the content is not given, and those bodies are named.
 
+A recycled fraction is a number from 0 to 1, so 30% is `0.3`. Anything else is refused: `30`,
+`-0.5`, and the string `"30%"`. Before this check, `30` credited thirty times the plastic's
+mass as recycled and printed "3000%".
+
 ## Material needs
 
 Each need is a limit you declare with its source, held against the attribute each affected

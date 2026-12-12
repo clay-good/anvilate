@@ -998,6 +998,15 @@ class MaterialDeclaration(StatableModel):
         if sum(s.fraction for s in self.composition) > 1 + 1e-6:
             raise _refuse(f"material {self.material}'s composition adds up past 1",
                           subject="screening.materials")  # fmt: skip
+        # Read as a mass fraction by the recycled roll-up and never checked, so 30 (meant as
+        # 30%) credited thirty times the plastic's mass as recycled and printed "3000%", and
+        # "30%" reached `float()` and raised outside any refusal.
+        if self.recycled_fraction is not None:
+            problem = _cited_problem("fraction", self.recycled_fraction.value)
+            if problem:
+                raise _refuse(f"material {self.material}'s recycled_fraction is "
+                              f"{self.recycled_fraction.value!r}; it is {problem} "
+                              f"(0.3 for 30%)", subject="screening.materials")  # fmt: skip
         unknown = sorted(set(self.attributes) - set(_MATERIAL_ATTRIBUTES))
         if unknown:
             raise _refuse(f"material {self.material} declares {unknown}; the attributes "
