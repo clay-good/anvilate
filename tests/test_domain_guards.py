@@ -528,6 +528,29 @@ def test_a_polytropic_efficiency_above_one_is_refused():
     ) == pytest.approx(0.2857142857 * math.log(4) / math.log(1.6), rel=1e-9)
 
 
+@pytest.mark.parametrize(
+    ("flue", "air", "named"),
+    [
+        (math.nan, 293.15, "flue_temperature"),
+        (450.0, math.nan, "combustion_air_temperature"),
+        (math.inf, 293.15, "flue_temperature"),
+        (450.0, -math.inf, "combustion_air_temperature"),
+        (450.0, -10.0, "combustion_air_temperature"),
+    ],
+)
+def test_the_siegert_flue_loss_refuses_a_temperature_it_cannot_use(flue, air, named):
+    """No sweep reaches this function (an all-ones call has the flue no hotter than the air),
+    and nothing else checked its two temperatures: a NaN came back as a NaN loss, an
+    infinity as an infinite one, and -10 K as an ordinary 15% loss."""
+    with pytest.raises(ValueError, match=named):
+        analysis.siegert_dry_flue_gas_loss(
+            flue_temperature=Quantity(magnitude=flue, unit="K"),
+            combustion_air_temperature=Quantity(magnitude=air, unit="K"),
+            flue_oxygen_percent=3.0,
+            siegert_factor=0.6,
+        )
+
+
 def test_an_i_section_whose_flanges_meet_is_refused():
     """Two flanges thicker than half the section leave no web, and the plastic modulus of
     the remainder is a negative area the formula reports as a positive number."""

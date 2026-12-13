@@ -251,6 +251,20 @@ def siegert_dry_flue_gas_loss(
             subject="combustion_air_temperature",
             source=_COMBUSTION_CASE_SOURCE,
         )
+    for subject, temperature in (
+        ("flue_temperature", flue_temperature),
+        ("combustion_air_temperature", combustion_air_temperature),
+    ):
+        # Every comparison with NaN is False, so the ordering check below let a NaN through
+        # to a NaN loss, and an infinity to an infinite one; a Celsius reading typed as K
+        # (-10 K) read as an ordinary 15% loss.
+        require_finite(temperature, name=subject)
+        if temperature.to("K").magnitude <= 0:
+            raise _combustion_refusal(
+                f"{subject} must be above absolute zero; got {temperature}",
+                subject=subject,
+                source=_COMBUSTION_CASE_SOURCE,
+            )
     t_flue = flue_temperature.to("degC").magnitude
     t_air = combustion_air_temperature.to("degC").magnitude
     if t_flue <= t_air:
