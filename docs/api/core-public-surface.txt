@@ -652,6 +652,7 @@ mesh.face_signatures
 mesh.match_face_signatures
 mesh.ROUND_TRIP_AREA_TOLERANCE
 mesh.ROUND_TRIP_DISTANCE_TOLERANCE_MM
+mesh.MESH_ELEMENT_LIMIT
 mesh.SolidMesh
 mesh.TET10_EDGES
 mesh.TRI6_EDGES

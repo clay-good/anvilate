@@ -55,6 +55,7 @@ __all__ = [
     "mesh_solid",
     "ROUND_TRIP_AREA_TOLERANCE",
     "ROUND_TRIP_DISTANCE_TOLERANCE_MM",
+    "MESH_ELEMENT_LIMIT",
 ]
 
 #: How far a face may move and still be the same face. These are the width of floating-point
@@ -66,6 +67,10 @@ __all__ = [
 #: are its round trip with margin, not a guess at one.
 ROUND_TRIP_AREA_TOLERANCE = 1e-6
 ROUND_TRIP_DISTANCE_TOLERANCE_MM = 1e-6
+#: The most tetrahedra :func:`mesh_solid` will mesh unless told otherwise, as its estimate
+#: counts them; the estimate runs high, so the real ceiling is nearer 400,000 to 650,000. The
+#: shaft's 446,556 took ten seconds here, which is already past what a screen waits for.
+MESH_ELEMENT_LIMIT = 1_000_000
 
 _SOURCE = "the tagged faces of the built solid"
 
@@ -343,6 +348,7 @@ def mesh_solid(
     *,
     max_size_mm: float,
     sizes_mm: Mapping[str, float] | None = None,
+    max_elements: int = MESH_ELEMENT_LIMIT,
 ) -> SolidMesh:
     """Mesh a built solid into second-order tetrahedra, its tags kept as physical groups.
 
@@ -353,6 +359,15 @@ def mesh_solid(
     that cannot be found once and only once refuses the mesh.
 
     Midside nodes on a curved face sit on the face, not on the chord between its corners.
+
+    **The size is checked before anything is meshed.** Netgen runs in this process, so a
+    size a thousand times too small (a millimetre written where a metre was meant) would
+    not fail: it would fill the machine's memory. The element count is estimated as the
+    solid's volume over a regular tetrahedron's, plus a layer of the smaller size along
+    each sized tag, and a mesh estimated past ``max_elements`` is refused naming the
+    estimate. Measured against Netgen on the base plate and the transmission shaft, from
+    a size a twentieth of the part down, Netgen meshes 0.39 to 0.65 of the estimate: it
+    counts high, so it refuses early rather than late.
     """
     netgen = _netgen()
     import tempfile
@@ -369,7 +384,22 @@ def mesh_solid(
     if unknown:
         raise _refuse(f"sizes_mm names {unknown}, which this solid does not tag; its tags are "
                       f"{sorted(built.faces)}", subject="sizes_mm")  # fmt: skip
+    if isinstance(max_elements, bool) or not isinstance(max_elements, int) or max_elements < 1:
+        raise _refuse(f"max_elements is a positive whole number; got {max_elements!r}",
+                      subject="max_elements")  # fmt: skip
     recorded = face_signatures(built.faces)
+    tetrahedron = 1 / (6 * math.sqrt(2))
+    estimate = float(built.volume_mm3) / (tetrahedron * largest**3)
+    for signature in recorded:
+        if signature.tag in sizes:
+            local = sizes[signature.tag]
+            estimate += signature.area_mm2 * local / (tetrahedron * local**3)
+    if estimate > max_elements:
+        raise _refuse(f"a mesh of {largest:g} mm"
+                      + "".join(f", {t} at {h:g} mm" for t, h in sorted(sizes.items()))
+                      + f" is estimated at {estimate:,.0f} tetrahedra, past max_elements "
+                      f"({max_elements:,}); a size that small is usually a unit slip. Raise "
+                      "max_elements to mesh it on purpose", subject="max_size_mm")  # fmt: skip
     with tempfile.TemporaryDirectory() as folder:
         path = Path(folder) / "solid.brep"
         export_brep(built.shape, str(path))

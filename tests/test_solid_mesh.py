@@ -217,3 +217,30 @@ def test_without_the_mesh_extra_the_refusal_is_the_install_command(monkeypatch):
     )
     assert install_command("mesh") in str(refused.value)
     assert isinstance(refused.value, ValueError)
+
+
+def test_a_size_that_would_fill_the_machine_is_refused_before_anything_is_meshed():
+    """A millimetre written for a metre: the plate at 0.5 mm is about a hundred million
+    tetrahedra. Refused at once, naming the estimate, and meshable when asked for on purpose."""
+    import time
+
+    start = time.perf_counter()
+    with pytest.raises(ValueError, match=r"estimated at [\d,]+ tetrahedra, past max_elements"):
+        mesh_solid(_plate_solid(), max_size_mm=0.5)
+    assert time.perf_counter() - start < 2.0
+    with pytest.raises(ValueError, match=r"top at 0\.5 mm is estimated"):
+        mesh_solid(_plate_solid(), max_size_mm=60.0, sizes_mm={"top": 0.5})
+    with pytest.raises(ValueError, match="max_elements is a positive whole number"):
+        mesh_solid(_plate_solid(), max_size_mm=60.0, max_elements=0)
+    with pytest.raises(ValueError, match="past max_elements \\(100\\)"):
+        mesh_solid(_plate_solid(), max_size_mm=12.0, max_elements=100)
+
+
+def test_the_element_estimate_counts_high_so_the_guard_refuses_early_not_late():
+    """The measurement the guard rests on: at sizes small beside each part Netgen meshes
+    0.39 to 0.65 of the estimate (0.42 and 0.61 for the plate at 12 and 8 mm, 0.39 for the
+    shaft at 6 mm), so a mesh it lets through is never more than it said."""
+    for built, size in ((_plate_solid(), 12.0), (_plate_solid(), 8.0), (_shaft(), 6.0)):
+        mesh = mesh_solid(built, max_size_mm=size)
+        estimate = built.volume_mm3 / (size**3 / (6 * math.sqrt(2)))
+        assert 0.3 < len(mesh.elements) / estimate < 1.0, (size, len(mesh.elements), estimate)
