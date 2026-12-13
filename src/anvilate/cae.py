@@ -61,6 +61,11 @@ __all__ = [
     "SolidCase",
     "solid_deck",
     "modal_deck",
+    "FixedTemperature",
+    "HeatFlux",
+    "Film",
+    "HeatGeneration",
+    "thermal_deck",
     "C3D10_EDGES",
     "RESULT_UNITS",
     "ResultSource",
@@ -261,6 +266,17 @@ class SolidMaterial(StatableModel):
     poissons_ratio: float = Field(gt=-1.0, lt=0.5, allow_inf_nan=False)
     #: Needed only for a modal deck; a static one does not write it.
     density: Quantity | None = None
+    #: Needed only for a thermal deck.
+    conductivity: Quantity | None = None
+
+    @field_validator("conductivity")
+    @classmethod
+    def _a_conductivity(cls, value: Quantity | None) -> Quantity | None:
+        if value is not None and (not value.has_dimension("[power] / [length] / [temperature]")
+                                  or not value.magnitude > 0):  # fmt: skip
+            raise _refuse(f"conductivity is {value}; it is a positive [power] / [length] / "
+                          "[temperature]", subject="conductivity")  # fmt: skip
+        return value
 
     @field_validator("density")
     @classmethod
@@ -309,6 +325,84 @@ class FaceLoad(StatableModel):
         if (self.pressure is None) == (self.force is None):
             raise _refuse(f"the load on '{self.tag}' states a pressure or a force, and exactly "
                           "one of them", subject="pressure")  # fmt: skip
+
+
+def _a_temperature(value: Quantity, named: str) -> Quantity:
+    if not value.has_dimension("[temperature]"):
+        raise _refuse(f"{named} is {value}; it is a [temperature]", subject=named)
+    return value
+
+
+class FixedTemperature(StatableModel):
+    """Every node of a tag's faces held at one temperature, with where the value was read."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    tag: Named
+    temperature: Quantity
+    source: Named
+
+    @field_validator("temperature")
+    @classmethod
+    def _a_temperature(cls, value: Quantity) -> Quantity:
+        return _a_temperature(value, "temperature")
+
+
+class HeatFlux(StatableModel):
+    """Heat entering the solid through a tag's faces, per unit area; a negative flux leaves."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    tag: Named
+    flux: Quantity
+    source: Named
+
+    @field_validator("flux")
+    @classmethod
+    def _a_flux(cls, value: Quantity) -> Quantity:
+        if not value.has_dimension("[power] / [area]"):
+            raise _refuse(f"flux is {value}; it is a [power] / [area]", subject="flux")
+        return value
+
+
+class Film(StatableModel):
+    """Convection from a tag's faces to surroundings at ``sink``: q = h (T - sink)."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    tag: Named
+    sink: Quantity
+    coefficient: Quantity
+    source: Named
+
+    @field_validator("sink")
+    @classmethod
+    def _a_sink(cls, value: Quantity) -> Quantity:
+        return _a_temperature(value, "sink")
+
+    @field_validator("coefficient")
+    @classmethod
+    def _a_coefficient(cls, value: Quantity) -> Quantity:
+        if not value.has_dimension("[power] / [area] / [temperature]") or not value.magnitude > 0:
+            raise _refuse(f"coefficient is {value}; it is a positive [power] / [area] / "
+                          "[temperature]", subject="coefficient")  # fmt: skip
+        return value
+
+
+class HeatGeneration(StatableModel):
+    """Heat made throughout the solid, per unit volume, with where the value was read."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    rate: Quantity
+    source: Named
+
+    @field_validator("rate")
+    @classmethod
+    def _a_rate(cls, value: Quantity) -> Quantity:
+        if not value.has_dimension("[power] / [volume]"):
+            raise _refuse(f"rate is {value}; it is a [power] / [volume]", subject="rate")
+        return value
 
 
 class SolidCase(StatableModel):
@@ -526,24 +620,8 @@ def _solid_header(mesh: Any, mark: str, element: str) -> list[str]:
 
 def _solid_inp(mesh: Any, material: SolidMaterial, fixed: tuple[str, ...],
                cases: tuple[SolidCase, ...], forces: list[Any]) -> str:  # fmt: skip
-    import numpy as np
-
-    nodes, elements = mesh.nodes_mm, mesh.elements
     e = _value(material.youngs_modulus.to("MPa").magnitude, "youngs_modulus")
-    lines = ["*HEADING", f"Solid: {_UNSOLVED}"]
-    lines += _solid_header(mesh, "**", "C3D10, node order of the CalculiX manual's Fig. 63")
-    lines.append("*NODE, NSET=NALL")
-    for number, (x, y, z) in enumerate(nodes, start=1):
-        lines.append(f"{number}, {_f(_value(x, 'a node'))}, {_f(_value(y, 'a node'))}, "
-                     f"{_f(_value(z, 'a node'))}")  # fmt: skip
-    lines.append("*ELEMENT, TYPE=C3D10, ELSET=EALL")
-    for number, row in enumerate(elements + 1, start=1):
-        lines.append(f"{number}, " + ", ".join(str(int(n)) for n in row))
-    for tag in fixed:
-        members = np.unique(mesh.faces[tag]) + 1
-        lines.append(f"*NSET, NSET={tag}")
-        lines += [", ".join(str(int(n)) for n in members[i : i + 16])
-                  for i in range(0, len(members), 16)]  # fmt: skip
+    lines = _mesh_lines(mesh, fixed)
     lines.append(f"** material {material.name} ({material.source})")
     lines.append(f"*MATERIAL, NAME={_material_name(material.name)}")
     lines.append("*ELASTIC")
@@ -574,6 +652,125 @@ def _solid_inp(mesh: Any, material: SolidMaterial, fixed: tuple[str, ...],
             lines.append("RF")
         lines.append("*END STEP")
     return "\n".join(lines) + "\n"
+
+
+def _mesh_lines(mesh: Any, sets: tuple[str, ...]) -> list[str]:
+    """The heading, nodes, C3D10 elements and a node set for each tag in ``sets``."""
+    import numpy as np
+
+    lines = ["*HEADING", f"Solid: {_UNSOLVED}"]
+    lines += _solid_header(mesh, "**", "C3D10, node order of the CalculiX manual's Fig. 63")
+    lines.append("*NODE, NSET=NALL")
+    for number, (x, y, z) in enumerate(mesh.nodes_mm, start=1):
+        lines.append(f"{number}, {_f(_value(x, 'a node'))}, {_f(_value(y, 'a node'))}, "
+                     f"{_f(_value(z, 'a node'))}")  # fmt: skip
+    lines.append("*ELEMENT, TYPE=C3D10, ELSET=EALL")
+    for number, row in enumerate(mesh.elements + 1, start=1):
+        lines.append(f"{number}, " + ", ".join(str(int(n)) for n in row))
+    for tag in sets:
+        members = np.unique(mesh.faces[tag]) + 1
+        lines.append(f"*NSET, NSET={tag}")
+        lines += [", ".join(str(int(n)) for n in members[i : i + 16])
+                  for i in range(0, len(members), 16)]  # fmt: skip
+    return lines
+
+
+# The faces of a tetrahedron by its corners, CalculiX 2.24 manual 7.40 (*DFLUX) and 7.59
+# (*FILM): face 1 is 1-2-3, 2 is 1-4-2, 3 is 2-4-3 and 4 is 3-4-1.
+_TET_FACES = {1: (0, 1, 2), 2: (0, 3, 1), 3: (1, 3, 2), 4: (2, 3, 0)}
+
+
+def _element_faces(mesh: Any, tag: str) -> list[tuple[int, int]]:
+    """Each boundary triangle of ``tag`` as the one-based element and the face it is."""
+    wanted = {frozenset(int(n) for n in tri[:3]) for tri in mesh.faces[tag]}
+    found = []
+    for number, row in enumerate(mesh.elements, start=1):
+        for face, corners in _TET_FACES.items():
+            if frozenset(int(row[k]) for k in corners) in wanted:
+                found.append((number, face))
+    return found
+
+
+def thermal_deck(mesh: Any, *, material: SolidMaterial,
+                 temperatures: Sequence[FixedTemperature] = (),
+                 fluxes: Sequence[HeatFlux] = (), films: Sequence[Film] = (),
+                 generation: HeatGeneration | None = None) -> AnalysisDeck:  # fmt: skip
+    """A meshed solid's steady temperature field, as a CalculiX keyword deck.
+
+    One ``*HEAT TRANSFER, STEADY STATE`` step (CalculiX 2.24 manual, section 7.73) on the
+    C3D10 mesh, with the material's ``*CONDUCTIVITY`` (7.17). Each tag in ``temperatures``
+    is held at its value (``*BOUNDARY`` on degree of freedom 11), each in ``fluxes`` takes
+    its heat in through its element faces (``*DFLUX``, 7.40) and each in ``films`` convects
+    to its sink (``*FILM``, 7.59); ``generation`` is heat made in every element, per unit
+    volume. Temperatures are written in degrees Celsius and heat in milliwatts, the deck's
+    millimetre-second-tonne units. A field with no fixed temperature and no film has no
+    steady state, and is refused.
+    """
+    from .mesh import SolidMesh
+
+    if not isinstance(mesh, SolidMesh):
+        raise _refuse(f"mesh is a SolidMesh from anvilate.mesh.mesh_solid; got "
+                      f"{type(mesh).__name__}", subject="mesh")  # fmt: skip
+    if not isinstance(material, SolidMaterial):
+        raise _refuse("material is a SolidMaterial", subject="material")
+    if material.conductivity is None:
+        raise _refuse(f"material {material.name} states no conductivity, which a heat "
+                      "transfer analysis needs", subject="conductivity")  # fmt: skip
+    temperatures = each_one(temperatures, FixedTemperature, named="temperatures")
+    fluxes = each_one(fluxes, HeatFlux, named="fluxes")
+    films = each_one(films, Film, named="films")
+    if not temperatures and not films:
+        raise _refuse("no tag is held at a temperature or convects to a sink, so the heat has "
+                      "nowhere to go and there is no steady state",
+                      subject="temperatures")  # fmt: skip
+    for inputs, named in ((temperatures, "temperatures"), (fluxes, "fluxes"), (films, "films")):
+        for item in inputs:
+            if item.tag not in mesh.faces:
+                raise _refuse(f"'{item.tag}' in {named} is not a tag of this mesh; its tags "
+                              f"are {sorted(mesh.faces)}", subject=named)  # fmt: skip
+    held = tuple(dict.fromkeys(t.tag for t in temperatures))
+    if len(held) != len(temperatures):
+        raise _refuse("a tag is held at two temperatures", subject="temperatures")
+    _set_names(held)
+    if generation is not None and not isinstance(generation, HeatGeneration):
+        raise _refuse(f"generation is a HeatGeneration; got {type(generation).__name__}",
+                      subject="generation")  # fmt: skip
+    k = _value(material.conductivity.to("mW/(mm*K)").magnitude, "conductivity")
+    lines = _mesh_lines(mesh, held)
+    lines.append(f"** material {material.name} ({material.source})")
+    lines.append(f"*MATERIAL, NAME={_material_name(material.name)}")
+    lines += ["*CONDUCTIVITY", _f(k)]
+    lines.append(f"*SOLID SECTION, ELSET=EALL, MATERIAL={_material_name(material.name)}")
+    lines += ["** steady heat transfer", "*STEP", "*HEAT TRANSFER, STEADY STATE", "1., 1."]
+    if temperatures:
+        lines.append("*BOUNDARY")
+        for item in temperatures:
+            lines.append(f"** {item.tag} held at {item.temperature} ({item.source})")
+            value = _value(item.temperature.to("degC").magnitude, "temperature")
+            lines.append(f"{item.tag}, 11, 11, {_f(value)}")
+    surface = []
+    for item in fluxes:
+        q = _value(item.flux.to("mW/mm**2").magnitude, "flux")
+        surface.append(f"** {item.flux} into {item.tag} ({item.source})")
+        surface += [f"{e}, S{f}, {_f(q)}" for e, f in _element_faces(mesh, item.tag)]
+    if generation is not None:
+        q = _value(generation.rate.to("mW/mm**3").magnitude, "generation")
+        surface += [f"** {generation.rate} made in every element ({generation.source})",
+                    f"EALL, BF, {_f(q)}"]  # fmt: skip
+    if surface:
+        lines += ["*DFLUX", *surface]
+    if films:
+        lines.append("*FILM")
+        for item in films:
+            sink = _value(item.sink.to("degC").magnitude, "sink")
+            h = _value(item.coefficient.to("mW/(mm**2*K)").magnitude, "coefficient")
+            lines.append(f"** {item.tag} to {item.sink} at {item.coefficient} ({item.source})")
+            lines += [f"{e}, F{f}, {_f(sink)}, {_f(h)}" for e, f in _element_faces(mesh, item.tag)]
+    lines += ["*NODE FILE", "NT", "*END STEP"]
+    text = "\n".join(lines) + "\n"
+    return AnalysisDeck(format="inp", text=text, nodes=len(mesh.nodes_mm),
+                        elements=len(mesh.elements), cases=("heat",),
+                        digest=hashlib.sha256(text.encode()).hexdigest())  # fmt: skip
 
 
 def _solid_bdf(mesh: Any, material: SolidMaterial, fixed: tuple[str, ...],

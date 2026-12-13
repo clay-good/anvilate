@@ -400,6 +400,7 @@ fea.CaseResults
 fea.ConvergenceStudy
 fea.GridConvergence
 fea.ModalResults
+fea.ThermalResults
 fea.SolidResults
 fea.Solver
 fea.SolverError
@@ -409,6 +410,7 @@ fea.find_solver
 fea.grid_convergence
 fea.read_modes
 fea.read_results
+fea.read_temperatures
 fea.run_deck
 explore.ObjectiveSense
 explore.SamplingStrategy
@@ -432,6 +434,11 @@ cae.FaceLoad
 cae.SolidCase
 cae.solid_deck
 cae.modal_deck
+cae.thermal_deck
+cae.FixedTemperature
+cae.HeatFlux
+cae.Film
+cae.HeatGeneration
 cae.C3D10_EDGES
 cae.RESULT_UNITS
 cae.ResultSource

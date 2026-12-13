@@ -279,6 +279,24 @@ CalculiX `*FREQUENCY` step for the lowest `modes` (1 to 100). Run it with `run_d
 mesh's nodes. A 400 x 20 x 20 mm steel bar clamped at one end rings at 102 Hz against
 Euler-Bernoulli's 101.9 Hz.
 
+### Steady heat transfer
+
+Give the material a `conductivity` and `thermal_deck(mesh, material=, temperatures=,
+fluxes=, films=, generation=)` writes one CalculiX steady heat-transfer step. Each input
+names its tag and its source:
+
+| Input | What it does | CalculiX |
+| --- | --- | --- |
+| `FixedTemperature(tag, temperature)` | holds the tag's nodes at a temperature | `*BOUNDARY`, dof 11 |
+| `HeatFlux(tag, flux)` | heat entering through the tag, per area | `*DFLUX`, S faces |
+| `Film(tag, sink, coefficient)` | convection, q = h (T - sink) | `*FILM`, F faces |
+| `HeatGeneration(rate)` | heat made in every element, per volume | `*DFLUX`, BF |
+
+At least one fixed temperature or film is needed: without one the heat has nowhere to go.
+`read_temperatures(run)` returns every node's temperature in degrees Celsius, the peak, and
+`.at(mesh, tag)` for the range on a tag. A tube wall with its bore at 100 °C convecting to
+20 °C air lands within 0.1 K of the closed form.
+
 ### Is the answer converged?
 
 `convergence_study(built, sizes_mm=(coarse, medium, fine), material=, fixed=, cases=,

@@ -102,7 +102,19 @@ phase 2 needs `add-product-structure`.
       disagree on. A 400 x 20 x 20 mm steel cantilever rings within 0.5% of Euler-Bernoulli
       at 101.9 Hz. Open: judging either against a spec, which waits on the spec carrying
       supports and load directions)
-- [ ] 2.2 Steady-state heat transfer: temperatures, fluxes, generation, film convection
+- [x] 2.2 Steady-state heat transfer: temperatures, fluxes, generation, film convection
+      (2026-12-13: `anvilate.cae.thermal_deck` writes one `*HEAT TRANSFER, STEADY STATE`
+      step (CalculiX 2.24 manual 7.73) with the material's `*CONDUCTIVITY`; a
+      `FixedTemperature` on degree of freedom 11, a `HeatFlux` as `*DFLUX` S-faces, a `Film`
+      as `*FILM` F-faces and a `HeatGeneration` as `BF` on every element, each with its
+      source. A field with no fixed temperature and no film has no steady state and is
+      refused. `anvilate.fea.read_temperatures` reads the `NDTEMP` block, with the peak and
+      the range on any tag. Against closed form: a bar heated at its tip and inside lands
+      within 1e-3 K at every node (the profile is quadratic; what is left is the .frd's six
+      figures); a tube wall convecting outside lands within 0.1 K (logarithmic). The face
+      numbers are checked by CalculiX itself: a face flux and its consistent nodal heats
+      give one field, on a face that is not 1 or 4, which the closed-form cases never
+      touch. Judging the field against declared limits joins 2.1's open item)
 - [ ] 2.3 Thermal stress by sequential `*TEMPERATURE` read on the same mesh
 - [ ] 2.4 T1-versus-T3 comparison entries with a stated agreement band
 

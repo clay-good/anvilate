@@ -36,7 +36,7 @@ from anvilate.fea import (  # noqa: E402
     read_results,
     run_deck,
 )
-from anvilate.refusal import CapabilityUnavailable  # noqa: E402
+from anvilate.refusal import CapabilityUnavailable, RefusalError  # noqa: E402
 
 _FIXTURE = Path(__file__).parent / "calculix"
 _POSIX = pytest.mark.skipif(os.name != "posix", reason="the stand-in solvers are sh scripts")
@@ -695,3 +695,265 @@ def test_a_cantilever_bar_rings_at_euler_bernoulli(tmp_path):
     assert f[0] == pytest.approx(1.875104**2 * root, rel=0.005)
     assert f[1] == pytest.approx(f[0], rel=1e-3)
     assert f[2] == pytest.approx(4.694091**2 * root, rel=0.02)
+
+
+# --- steady heat transfer ------------------------------------------------------------------
+
+
+def _conducting(conductivity: str = "50 W/(m*K)"):
+    from anvilate.cae import SolidMaterial
+    from anvilate.units import Quantity
+
+    return SolidMaterial(name="steel", source="x", youngs_modulus=Quantity.parse("200 GPa"),
+                         poissons_ratio=0.3,
+                         conductivity=Quantity.parse(conductivity))  # fmt: skip
+
+
+def _heated_bar_deck(size: float):
+    """The 400 x 20 x 20 mm bar held at 20 degC at its root, heated by 5 mW/mm^2 at its tip
+    and 0.05 mW/mm^3 inside, one side convecting to 20 degC at 10 W/(m^2 K)."""
+    pytest.importorskip("netgen")
+    from anvilate.cae import Film, FixedTemperature, HeatFlux, HeatGeneration, thermal_deck
+    from anvilate.mesh import mesh_solid
+    from anvilate.units import Quantity
+
+    bar = _bar(400.0, 20.0)
+    side = next(tag for tag in bar.faces if tag.startswith("side"))
+    return thermal_deck(
+        mesh_solid(bar, max_size_mm=size), material=_conducting(),
+        temperatures=[FixedTemperature(tag="root", temperature=Quantity.parse("20 degC"),
+                                       source="x")],
+        fluxes=[HeatFlux(tag="tip", flux=Quantity.parse("5 mW/mm**2"), source="x")],
+        films=[Film(tag=side, sink=Quantity.parse("20 degC"),
+                    coefficient=Quantity.parse("10 W/(m**2*K)"), source="x")],
+        generation=HeatGeneration(rate=Quantity.parse("0.05 MW/m**3"), source="x"),
+    )  # fmt: skip
+
+
+_THERMAL = _FIXTURE / "thermal"
+
+
+def test_the_temperature_reader_takes_back_the_field():
+    """``tests/calculix/thermal``: ccx 2.24's temperatures for the heated bar at 20 mm."""
+    from anvilate.fea import read_temperatures
+
+    field = read_temperatures(_fixture_run(_THERMAL, cases=("heat",)))
+    assert field.version == "2.24"
+    assert field.temperature_c.min() == pytest.approx(20.0, abs=1e-6)
+    # Without the film the tip reaches 20 + 40 + 80 = 140 degC (the closed-form test below);
+    # the film on one side carries some of the heat away, so the peak is lower.
+    assert 20 < field.peak_c < 140
+    assert str(field).startswith("temperatures from 20 to ")
+    with pytest.raises(SolverError, match=r"holds 0 temperature block\(s\)"):
+        read_temperatures(_fixture_run(_MODAL, cases=("modes",)))
+    with pytest.raises(SolverError, match=r"holds 0 step\(s\) and the deck 1"):
+        read_results(_fixture_run(_THERMAL, cases=("heat",)))
+    with pytest.raises(SolverError, match="run is a SolverRun"):
+        read_temperatures(str(_THERMAL))
+
+
+def test_a_thermal_deck_says_each_input_where_calculix_reads_it():
+    from anvilate.cae import FixedTemperature, thermal_deck
+    from anvilate.units import Quantity
+
+    text = _heated_bar_deck(40.0).text
+    assert "*CONDUCTIVITY\n50.0\n" in text and "*HEAT TRANSFER, STEADY STATE\n1., 1.\n" in text
+    assert "root, 11, 11, 20.0\n" in text and "EALL, BF, 0.05\n" in text
+    assert re.search(r"\n\d+, S[1-4], 5\.0\n", text)
+    assert re.search(r"\n\d+, F[1-4], 20\.0, 0\.01\n", text)
+    assert "*ELASTIC" not in text and "*NODE FILE\nNT\n" in text
+    # Kelvin is converted, not copied.
+    pytest.importorskip("netgen")
+    from anvilate.mesh import mesh_solid
+
+    mesh = mesh_solid(_bar(400.0, 20.0), max_size_mm=40.0)
+    hot = FixedTemperature(tag="root", temperature=Quantity.parse("373.15 K"), source="x")
+    assert "root, 11, 11, 100.0\n" in thermal_deck(mesh, material=_conducting(),
+                                                   temperatures=[hot]).text  # fmt: skip
+
+
+def test_each_tag_face_becomes_one_element_face():
+    """Every boundary triangle of a tag is exactly one face of one element, by the manual's
+    face numbering; the count is the tag's own."""
+    pytest.importorskip("netgen")
+    from anvilate.cae import _TET_FACES, _element_faces
+    from anvilate.mesh import mesh_solid
+
+    mesh = mesh_solid(_bar(400.0, 20.0), max_size_mm=20.0)
+    for tag in mesh.faces:
+        faces = _element_faces(mesh, tag)
+        assert len(faces) == len(mesh.faces[tag])
+        triangles = {frozenset(int(n) for n in t[:3]) for t in mesh.faces[tag]}
+        for element, face in faces:
+            row = mesh.elements[element - 1]
+            assert frozenset(int(row[k]) for k in _TET_FACES[face]) in triangles
+
+
+def test_a_thermal_deck_refuses_what_it_cannot_say():
+    pytest.importorskip("netgen")
+    from anvilate.cae import (
+        DeckError,
+        Film,
+        FixedTemperature,
+        HeatFlux,
+        HeatGeneration,
+        thermal_deck,
+    )
+    from anvilate.mesh import mesh_solid
+    from anvilate.units import Quantity
+
+    q = Quantity.parse
+    mesh = mesh_solid(_bar(400.0, 20.0), max_size_mm=40.0)
+    held = [FixedTemperature(tag="root", temperature=q("20 degC"), source="x")]
+    flux = [HeatFlux(tag="tip", flux=q("5 mW/mm**2"), source="x")]
+    cases = (
+        ({"material": _conducting().model_copy(update={"conductivity": None})},
+         "states no conductivity"),
+        ({"temperatures": [], "fluxes": flux}, "the heat has nowhere to go"),
+        ({"temperatures": [FixedTemperature(tag="base", temperature=q("20 degC"),
+                                            source="x")]},
+         "'base' in temperatures is not a tag"),
+        ({"temperatures": held * 2}, "a tag is held at two temperatures"),
+        ({"fluxes": [HeatFlux(tag="lid", flux=q("1 mW/mm**2"), source="x")]},
+         "'lid' in fluxes is not a tag"),
+        ({"generation": q("1 MW/m**3")}, "generation is a HeatGeneration"),
+    )  # fmt: skip
+    for kwargs, match in cases:
+        arguments = {"material": _conducting(), "temperatures": held, **kwargs}
+        with pytest.raises(DeckError, match=match):
+            thermal_deck(mesh, **arguments)
+    with pytest.raises(DeckError, match="mesh is a SolidMesh"):
+        thermal_deck("mesh", material=_conducting(), temperatures=held)
+    with pytest.raises(RefusalError, match="temperatures is a sequence of FixedTemperature"):
+        thermal_deck(mesh, material=_conducting(), temperatures=held[0])
+    for build, match in (
+        (lambda: _conducting("50 W/m"), r"conductivity is .*; it is a positive \[power\]"),
+        (lambda: _conducting("-50 W/(m*K)"), "conductivity is .*; it is a positive"),
+        (lambda: FixedTemperature(tag="t", temperature=q("20 m"), source="x"),
+         r"temperature is 20 m.*; it is a \[temperature\]"),
+        (lambda: HeatFlux(tag="t", flux=q("5 W"), source="x"), r"it is a \[power\] / \[area\]"),
+        (lambda: Film(tag="t", sink=q("5 W"), coefficient=q("1 W/(m**2*K)"), source="x"),
+         r"sink is .*; it is a \[temperature\]"),
+        (lambda: Film(tag="t", sink=q("5 degC"), coefficient=q("0 W/(m**2*K)"), source="x"),
+         "coefficient is .*; it is a positive"),
+        (lambda: HeatGeneration(rate=q("5 W/m**2"), source="x"), r"\[power\] / \[volume\]"),
+    ):  # fmt: skip
+        with pytest.raises(ValueError, match=match):
+            build()
+
+
+def test_the_thermal_fixture_is_what_ccx_writes_today(tmp_path):
+    solver = _ccx()
+    run = run_deck(_heated_bar_deck(20.0), solver=solver, folder=tmp_path / "run")
+
+    def body(path: Path) -> list[str]:
+        return [x for x in path.read_text(encoding="ascii").splitlines()
+                if not x.startswith(("    1UDATE", "    1UTIME", "    1UCOMPILETIME"))]  # fmt: skip
+
+    assert body(run.frd) == body(_THERMAL / "job.frd")
+
+
+def test_a_bar_heated_at_its_tip_and_inside_against_closed_form(tmp_path):
+    """One-dimensional conduction, root held at T0, flux q into the tip, generation g
+    inside, the sides insulated: T(x) = T0 + q x / k + g (L x - x^2 / 2) / k. The profile
+    is quadratic, which a ten-node tetrahedron holds exactly; what is left is the .frd's
+    six significant figures, so every node lands within 1e-3 K."""
+    pytest.importorskip("netgen")
+    from anvilate.cae import FixedTemperature, HeatFlux, HeatGeneration, thermal_deck
+    from anvilate.fea import read_temperatures
+    from anvilate.mesh import mesh_solid
+    from anvilate.units import Quantity
+
+    solver = _ccx()
+    q = Quantity.parse
+    mesh = mesh_solid(_bar(400.0, 20.0), max_size_mm=10.0)
+    deck = thermal_deck(
+        mesh, material=_conducting(),
+        temperatures=[FixedTemperature(tag="root", temperature=q("20 degC"), source="x")],
+        fluxes=[HeatFlux(tag="tip", flux=q("0.5 W/cm**2"), source="x")],
+        generation=HeatGeneration(rate=q("0.05 MW/m**3"), source="x"),
+    )  # fmt: skip
+    field = read_temperatures(run_deck(deck, solver=solver, folder=tmp_path / "run"))
+    x = mesh.nodes_mm[:, 0]
+    exact = 20.0 + 5.0 * x / 50.0 + 0.05 * (400.0 * x - x**2 / 2) / 50.0
+    assert np.abs(field.temperature_c - exact).max() < 1e-3
+    assert field.peak_c == pytest.approx(140.0, abs=1e-3)
+    assert field.at(mesh, "tip") == pytest.approx((140.0, 140.0), abs=1e-3)
+
+
+def test_a_tube_wall_convecting_outside_against_closed_form(tmp_path):
+    """A tube wall, bore 100 mm held at 100 degC, outside convecting to 20 degC at 1,000
+    W/(m^2 K), ends insulated: Q' = (Ti - Tsink) / (ln(b/a) / 2 pi k + 1 / 2 pi b h) per
+    unit length, T(r) = Ti - Q' ln(r/a) / 2 pi k. The outside lands at 53.525 degC. The
+    profile is logarithmic, which a quadratic element only approaches; every node lands
+    within 0.1 K at 12 mm."""
+    pytest.importorskip("netgen")
+    from anvilate.cae import Film, FixedTemperature, thermal_deck
+    from anvilate.fea import read_temperatures
+    from anvilate.mesh import mesh_solid
+    from anvilate.units import Quantity
+
+    solver = _ccx()
+    q = Quantity.parse
+    mesh = mesh_solid(_thick_tube(100.0, 200.0, 100.0), max_size_mm=12.0)
+    deck = thermal_deck(
+        mesh, material=_conducting(),
+        temperatures=[FixedTemperature(tag="bore", temperature=q("100 degC"), source="x")],
+        films=[Film(tag="outside", sink=q("20 degC"), coefficient=q("1000 W/(m**2*K)"),
+                    source="x")],
+    )  # fmt: skip
+    field = read_temperatures(run_deck(deck, solver=solver, folder=tmp_path / "run"))
+    a, b, k, h = 50.0, 100.0, 50.0, 1.0
+    per_length = 80.0 / (np.log(b / a) / (2 * np.pi * k) + 1 / (2 * np.pi * b * h))
+    r = np.hypot(mesh.nodes_mm[:, 0], mesh.nodes_mm[:, 1])
+    exact = 100.0 - per_length * np.log(r / a) / (2 * np.pi * k)
+    assert np.abs(field.temperature_c - exact).max() < 0.1
+    low, high = field.at(mesh, "outside")
+    assert (low + high) / 2 == pytest.approx(53.525, abs=0.05)
+
+
+def test_a_face_flux_lands_where_its_nodal_heats_do(tmp_path):
+    """The face numbering, checked by CalculiX itself. A flux written per element face
+    (``*DFLUX``, by the manual's face numbers) must give the field the same flux gives as
+    the nodal heats it is equivalent to (``*CFLUX``, the shape-function integrals the
+    static deck already loads faces with). ``side4`` of this bar meets its elements on a
+    face other than 1 and 4, which the tip and the tube's outside never do, so a face number
+    mapped to the wrong corners moves heat inside the bar and the two fields part; with the
+    numbering right they agree to the .frd's six figures."""
+    pytest.importorskip("netgen")
+    from anvilate.cae import (
+        FixedTemperature,
+        HeatFlux,
+        _element_faces,
+        _f,
+        _face_integrals,
+        thermal_deck,
+    )
+    from anvilate.fea import read_temperatures
+    from anvilate.mesh import mesh_solid
+    from anvilate.units import Quantity
+
+    solver = _ccx()
+    q = Quantity.parse
+    mesh = mesh_solid(_bar(400.0, 20.0), max_size_mm=20.0)
+    faces = {f for _e, f in _element_faces(mesh, "side4")}
+    assert faces - {1, 4}, faces
+    deck = thermal_deck(
+        mesh, material=_conducting(),
+        temperatures=[FixedTemperature(tag="root", temperature=q("20 degC"), source="x")],
+        fluxes=[HeatFlux(tag="side4", flux=q("1 mW/mm**2"), source="x")],
+    )  # fmt: skip
+    by_face = read_temperatures(run_deck(deck, solver=solver, folder=tmp_path / "face"))
+
+    triangles = mesh.faces["side4"]
+    _vector, scalar = _face_integrals(mesh.nodes_mm[triangles])
+    heat = np.zeros(len(mesh.nodes_mm))
+    np.add.at(heat, triangles, scalar * 1.0)
+    head, rest = deck.text.split("*DFLUX\n")
+    nodal = "*CFLUX\n" + "".join(f"{n + 1}, 11, {_f(h)}\n" for n, h in enumerate(heat) if h)
+    text = head + nodal + rest[rest.index("*NODE FILE") :]
+    digest = hashlib.sha256(text.encode()).hexdigest()
+    nodal_deck = deck.model_copy(update={"text": text, "digest": digest})
+    by_node = read_temperatures(run_deck(nodal_deck, solver=solver, folder=tmp_path / "node"))
+    assert np.abs(by_face.temperature_c - by_node.temperature_c).max() < 1e-3
+    assert by_face.peak_c > 50  # the heat went in: 8 W along a 50 W/(m K) bar

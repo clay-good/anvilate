@@ -52,6 +52,7 @@ __all__ = [
     "ConvergenceStudy",
     "GridConvergence",
     "ModalResults",
+    "ThermalResults",
     "SolidResults",
     "Solver",
     "SolverError",
@@ -61,6 +62,7 @@ __all__ = [
     "grid_convergence",
     "read_modes",
     "read_results",
+    "read_temperatures",
     "run_deck",
 ]
 
@@ -357,6 +359,8 @@ class SolidResults:
 
 
 _NAMES = {"DISP": ("D1", "D2", "D3"), "STRESS": ("SXX", "SYY", "SZZ", "SXY", "SYZ", "SZX")}
+# Every block whose components are checked: the static ones and a heat transfer's.
+_COMPONENTS = {**_NAMES, "NDTEMP": ("T",)}
 
 
 def read_results(run: SolverRun) -> SolidResults:
@@ -520,6 +524,52 @@ def read_modes(run: SolverRun) -> ModalResults:
                         shapes=tuple(values for _s, _v, values in shapes))  # fmt: skip
 
 
+@dataclass(frozen=True)
+class ThermalResults:
+    """A steady heat transfer's temperature at every node, in degrees Celsius, indexed like
+    the mesh's nodes."""
+
+    version: str
+    temperature_c: Any
+
+    @property
+    def peak_c(self) -> float:
+        """The highest temperature anywhere in the solid."""
+        return float(self.temperature_c.max())
+
+    def at(self, mesh: Any, tag: str) -> tuple[float, float]:
+        """The lowest and highest temperature on the faces of ``tag`` of ``mesh``, the mesh
+        the deck was written from."""
+        import numpy as np
+
+        if tag not in getattr(mesh, "faces", {}):
+            raise _refuse(f"'{tag}' is not a tag of this mesh", subject="tag")
+        if len(mesh.nodes_mm) != len(self.temperature_c):
+            raise _refuse(f"the mesh has {len(mesh.nodes_mm)} nodes and these results "
+                          f"{len(self.temperature_c)}; read them on the mesh the deck was "
+                          "written from", subject="mesh")  # fmt: skip
+        on = self.temperature_c[np.unique(mesh.faces[tag])]
+        return float(on.min()), float(on.max())
+
+    def __str__(self) -> str:
+        t = self.temperature_c
+        return (f"temperatures from {float(t.min()):.4g} to {float(t.max()):.4g} degC on "
+                f"{len(t)} nodes (CalculiX {self.version})")  # fmt: skip
+
+
+def read_temperatures(run: SolverRun) -> ThermalResults:
+    """The nodal temperatures of a :func:`~anvilate.cae.thermal_deck` run: its one
+    ``NDTEMP`` block, read by the same columns as :func:`read_results`."""
+    if not isinstance(run, SolverRun):
+        raise _refuse("run is a SolverRun from anvilate.fea.run_deck", subject="run")
+    version, blocks = _frd_blocks(run.frd)
+    found = [values for _step, _kind, _value, dataset, values in blocks if dataset == "NDTEMP"]
+    if len(found) != 1:
+        raise _refuse(f"{run.frd.name} holds {len(found)} temperature block(s), not the one "
+                      "a steady heat transfer writes", subject="run")  # fmt: skip
+    return ThermalResults(version=version, temperature_c=found[0][:, 0])
+
+
 def _int(text: str, name: str, index: int) -> int:
     try:
         return int(text)
@@ -554,8 +604,9 @@ def _result_block(lines: list[str], i: int, nodes: int, fmt: int, name: str,
         if lines[i][33:38].strip() != "1":
             components.append(lines[i][5:13].strip())
         i += 1
-    if dataset in _NAMES and tuple(components) != _NAMES[dataset]:
-        raise _refuse(f"{name}: {dataset} holds {components}, not {list(_NAMES[dataset])}",
+    if dataset in _COMPONENTS and tuple(components) != _COMPONENTS[dataset]:
+        raise _refuse(f"{name}: {dataset} holds {components}, not "
+                      f"{list(_COMPONENTS[dataset])}",
                       subject="run")  # fmt: skip
     width = 10 if fmt == 1 else 5
     k = len(components)
