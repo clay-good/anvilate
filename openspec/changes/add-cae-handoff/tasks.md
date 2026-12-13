@@ -5,11 +5,12 @@ Depends on the meshing pipeline in `validation-gauntlet` T3 and on
 
 ## 1. Decks
 
-- [ ] 1.1 Keyword-format `.inp` writer: mesh, materials, sections, supports, loads by
+- [x] 1.1 Keyword-format `.inp` writer: mesh, materials, sections, supports, loads by
       tagged face, steps per load case
       (a declared frame is written: one B33 per member, general sections, releases,
-      supports, node, member and gravity loads, a step per frame; solid meshes and
-      loads by tagged face wait on the meshing pipeline of `add-local-fea`)
+      supports, node, member and gravity loads, a step per frame. A meshed solid is
+      written by `solid_deck`: C3D10 in the manual's Figure 63 order, a sourced material,
+      a node set per fixed tag, face loads as integrated nodal forces, a step per case)
 - [ ] 1.2 Bulk-data `.bdf` writer with the same content, subcases per load case
       (the same frame deck in large-field bulk data: CBAR, PBAR, MAT1, SPC1, FORCE,
       MOMENT, PLOAD1, GRAV, a subcase per frame; solid meshes wait as in 1.1)

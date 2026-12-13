@@ -22,6 +22,12 @@ Four rules it keeps.
 
 What a format cannot say is refused by name rather than approximated: the keyword deck's
 beam releases are rotational only, so a released translation is refused there.
+
+:func:`solid_deck` writes the other kind of model: a solid meshed by
+:func:`anvilate.mesh.mesh_solid`, as CalculiX's ten-node tetrahedra (C3D10), supported and
+loaded on its tagged faces. A face load is written as the nodal forces it is equivalent to,
+integrated over the face, so the deck needs no face numbering and says exactly which force
+reaches which node.
 """
 
 from __future__ import annotations
@@ -31,11 +37,12 @@ import hashlib
 import io
 import json
 import math
+import re
 from collections.abc import Sequence
 from pathlib import Path
-from typing import Any, Literal
+from typing import Any, ClassVar, Literal
 
-from pydantic import ConfigDict, Field, field_validator
+from pydantic import ConfigDict, Field, field_validator, model_validator
 
 from ._models import Named, StatableModel, csv_encoding_fault, csv_row_fault, each_one
 from .frame import Frame, FrameMember, Freedom, _geometry_of
@@ -49,6 +56,11 @@ __all__ = [
     "AnalysisDeck",
     "DeckRecord",
     "frame_deck",
+    "SolidMaterial",
+    "FaceLoad",
+    "SolidCase",
+    "solid_deck",
+    "C3D10_EDGES",
     "RESULT_UNITS",
     "ResultSource",
     "InterfaceLoad",
@@ -136,13 +148,24 @@ class AnalysisDeck(StatableModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     format: Literal["inp", "bdf"]
-    text: str
+    # The file's whole body, bounded here and checked against `digest` below rather than
+    # by the document string rule: a meshed solid's deck runs to megabytes.
+    text: str = Field(min_length=1, max_length=256_000_000)
     nodes: int = Field(ge=1)
     elements: int = Field(ge=1)
     cases: tuple[str, ...]
     units: tuple[tuple[str, str], ...] = DECK_UNITS
     digest: str
     unsolved: Literal[True] = True
+
+    payload_fields: ClassVar[frozenset[str]] = frozenset({"text"})
+
+    @model_validator(mode="after")
+    def _text_is_its_digest(self) -> AnalysisDeck:
+        if hashlib.sha256(self.text.encode()).hexdigest() != self.digest:
+            raise _refuse("digest is not the SHA-256 of text; a deck names its content",
+                          subject="digest")  # fmt: skip
+        return self
 
     def sidecar(self) -> str:
         """The sidecar as JSON: the format, units, counts, cases and digest, not the text."""
@@ -224,6 +247,246 @@ def frame_deck(frames: Sequence[Frame], *, format: Literal["inp", "bdf"]) -> Ana
         format=format, text=text, nodes=len(model.nodes), elements=len(model.members),
         cases=tuple(names), digest=hashlib.sha256(text.encode()).hexdigest(),
     )  # fmt: skip
+
+
+class SolidMaterial(StatableModel):
+    """An isotropic elastic material for a solid deck, with where its values were read."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    name: Named
+    source: Named
+    youngs_modulus: Quantity
+    poissons_ratio: float = Field(gt=-1.0, lt=0.5, allow_inf_nan=False)
+
+    @field_validator("youngs_modulus")
+    @classmethod
+    def _a_stiffness(cls, value: Quantity) -> Quantity:
+        if not value.has_dimension("[pressure]") or not value.magnitude > 0:
+            raise _refuse(f"youngs_modulus is {value}; it is a positive [pressure]",
+                          subject="youngs_modulus")  # fmt: skip
+        return value
+
+
+class FaceLoad(StatableModel):
+    """A load on the faces of one tag: a ``pressure`` pushing into the solid, or a total
+    ``force`` spread evenly over the tag's area. Exactly one of the two."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    tag: Named
+    pressure: Quantity | None = None
+    force: tuple[Quantity, Quantity, Quantity] | None = None
+
+    @field_validator("pressure")
+    @classmethod
+    def _a_pressure(cls, value: Quantity | None) -> Quantity | None:
+        if value is not None and not value.has_dimension("[pressure]"):
+            raise _refuse(f"pressure is {value}; it is a [pressure]", subject="pressure")
+        return value
+
+    @field_validator("force")
+    @classmethod
+    def _a_force(cls, value: tuple[Quantity, ...] | None) -> tuple[Quantity, ...] | None:
+        if value is not None and not all(c.has_dimension("[force]") for c in value):
+            raise _refuse(f"force is {value}; it is three [force] components",
+                          subject="force")  # fmt: skip
+        return value
+
+    def model_post_init(self, _context: Any) -> None:
+        if (self.pressure is None) == (self.force is None):
+            raise _refuse(f"the load on '{self.tag}' states a pressure or a force, and exactly "
+                          "one of them", subject="pressure")  # fmt: skip
+
+
+class SolidCase(StatableModel):
+    """One load case of a solid deck: its name and the face loads it applies."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    name: Named
+    loads: tuple[FaceLoad, ...] = Field(min_length=1, max_length=256)
+
+
+#: The C3D10 node order, CalculiX CrunchiX User's Manual 2.23 (2025-10-19), section 6.2.7
+#: and Figure 63: corners 1-4, then midside 5 on 1-2, 6 on 2-3, 7 on 3-1, 8 on 1-4, 9 on 2-4
+#: and 10 on 3-4. Zero-based, that is :data:`anvilate.mesh.TET10_EDGES` exactly, so a
+#: mesh's elements are written in their own column order.
+C3D10_EDGES: tuple[tuple[int, int], ...] = ((0, 1), (1, 2), (2, 0), (0, 3), (1, 3), (2, 3))
+
+# A six-point rule exact to degree four on the triangle (0,0), (1,0), (0,1), whose area is
+# a half: a load on a curved six-node face is a quadratic shape function times a quadratic
+# area element. The degree is held by the tests against the integrals of the monomials.
+_TRIANGLE_RULE = (
+    (0.445948490915965, 0.445948490915965, 0.223381589678011),
+    (0.445948490915965, 0.108103018168070, 0.223381589678011),
+    (0.108103018168070, 0.445948490915965, 0.223381589678011),
+    (0.091576213509771, 0.091576213509771, 0.109951743655322),
+    (0.091576213509771, 0.816847572980459, 0.109951743655322),
+    (0.816847572980459, 0.091576213509771, 0.109951743655322),
+)
+
+_SET_NAME = re.compile(r"[A-Za-z][A-Za-z0-9_]{0,79}")
+
+
+def _face_integrals(points: Any) -> tuple[Any, Any]:
+    """Per six-node triangle, the integral of each shape function times the area vector
+    (``n dA``, outward) and times the area (``dA``): ``(t, 6, 3)`` and ``(t, 6)``."""
+    import numpy as np
+
+    vector = np.zeros((len(points), 6, 3))
+    scalar = np.zeros((len(points), 6))
+    for xi, eta, weight in _TRIANGLE_RULE:
+        a, b, c = 1 - xi - eta, xi, eta
+        shape = np.array([a * (2 * a - 1), b * (2 * b - 1), c * (2 * c - 1),
+                          4 * a * b, 4 * b * c, 4 * c * a])  # fmt: skip
+        d_xi = np.array([1 - 4 * a, 4 * b - 1, 0.0, 4 * (a - b), 4 * c, -4 * c])
+        d_eta = np.array([1 - 4 * a, 0.0, 4 * c - 1, -4 * b, 4 * b, 4 * (a - c)])
+        area = np.cross(np.einsum("tnk,n->tk", points, d_xi),
+                        np.einsum("tnk,n->tk", points, d_eta)) * (weight / 2)  # fmt: skip
+        vector += shape[None, :, None] * area[:, None, :]
+        scalar += shape[None, :] * np.linalg.norm(area, axis=1)[:, None]
+    return vector, scalar
+
+
+def solid_deck(
+    mesh: Any,
+    *,
+    material: SolidMaterial,
+    fixed: Sequence[str],
+    cases: Sequence[SolidCase],
+) -> AnalysisDeck:
+    """A meshed solid as a CalculiX keyword deck: C3D10 elements, one step per load case.
+
+    ``mesh`` is a :class:`~anvilate.mesh.SolidMesh`. Every node of the faces of each tag in
+    ``fixed`` is held in all three translations, and the reaction on each is printed as a
+    total. Each case's face loads become the nodal forces they are equivalent to, integrated
+    over the tagged faces through their midside nodes, so a curved face is loaded on its
+    curve. On a flat face a uniform pressure gives the corners nothing and each midside node
+    a third of the triangle's load, as the CalculiX manual's Figure 160 shows.
+    """
+    from .mesh import SolidMesh
+
+    if not isinstance(mesh, SolidMesh):
+        raise _refuse(f"mesh is a SolidMesh from anvilate.mesh.mesh_solid; got "
+                      f"{type(mesh).__name__}", subject="mesh")  # fmt: skip
+    import numpy as np
+
+    if not isinstance(material, SolidMaterial):
+        raise _refuse("material is a SolidMaterial", subject="material")
+    if isinstance(fixed, str):
+        raise _refuse(f"fixed is a sequence of tags; got the string {fixed!r}", subject="fixed")
+    fixed = tuple(fixed)
+    cases = tuple(each_one(cases, SolidCase, named="cases"))
+    if not fixed:
+        raise _refuse("fixed names no tag; a solid held nowhere has no static answer",
+                      subject="fixed")  # fmt: skip
+    if not cases:
+        raise _refuse("cases must hold at least one SolidCase, one step each", subject="cases")
+    names = [c.name for c in cases]
+    twice = sorted({n for n in names if names.count(n) > 1})
+    if twice:
+        raise _refuse(f"load cases {twice} are named twice", subject="cases")
+    loaded = {load.tag for case in cases for load in case.loads}
+    for tag in sorted(set(fixed) | loaded):
+        if tag not in mesh.faces:
+            where = "fixed" if tag in fixed else "cases"
+            raise _refuse(f"'{tag}' is not a tag of this mesh; its tags are "
+                          f"{sorted(mesh.faces)}", subject=where)  # fmt: skip
+    both = sorted(set(fixed) & loaded)
+    if both:
+        raise _refuse(f"{both} is fixed and loaded; a load on a held face goes straight into "
+                      "the support and never reaches the part", subject="cases")  # fmt: skip
+    seen: dict[str, str] = {}
+    for tag in fixed:
+        upper = tag.upper()
+        if not _SET_NAME.fullmatch(tag) or upper in ("NALL", "EALL"):
+            raise _refuse(f"tag '{tag}' cannot name a CalculiX set: a name is a letter and up to "
+                          "79 letters, digits or underscores, and NALL and EALL are this "
+                          "deck's own", subject="fixed")  # fmt: skip
+        if upper in seen and seen[upper] != tag:
+            raise _refuse(f"tags '{seen[upper]}' and '{tag}' are one set to CalculiX, which "
+                          "reads names in upper case", subject="fixed")  # fmt: skip
+        seen[upper] = tag
+
+    nodes, elements = mesh.nodes_mm, mesh.elements
+    e = _value(material.youngs_modulus.to("MPa").magnitude, "youngs_modulus")
+    lines = ["*HEADING", f"Solid: {_UNSOLVED}"]
+    lines += [f"** {_UNSOLVED}",
+              f"** Units: {', '.join(f'{q} {u}' for q, u in DECK_UNITS)}.",
+              f"** Mesh: {mesh}.",
+              "** Elements: C3D10, node order of the CalculiX manual's Fig. 63."]  # fmt: skip
+    lines.append("*NODE, NSET=NALL")
+    for number, (x, y, z) in enumerate(nodes, start=1):
+        lines.append(f"{number}, {_f(_value(x, 'a node'))}, {_f(_value(y, 'a node'))}, "
+                     f"{_f(_value(z, 'a node'))}")  # fmt: skip
+    lines.append("*ELEMENT, TYPE=C3D10, ELSET=EALL")
+    for number, row in enumerate(elements + 1, start=1):
+        lines.append(f"{number}, " + ", ".join(str(int(n)) for n in row))
+    for tag in fixed:
+        members = np.unique(mesh.faces[tag]) + 1
+        lines.append(f"*NSET, NSET={tag}")
+        lines += [", ".join(str(int(n)) for n in members[i : i + 16])
+                  for i in range(0, len(members), 16)]  # fmt: skip
+    lines.append(f"** material {material.name} ({material.source})")
+    lines.append(f"*MATERIAL, NAME={_material_name(material.name)}")
+    lines.append("*ELASTIC")
+    lines.append(f"{_f(e)}, {_f(material.poissons_ratio)}")
+    lines.append(f"*SOLID SECTION, ELSET=EALL, MATERIAL={_material_name(material.name)}")
+    lines.append("*BOUNDARY")
+    lines += [f"{tag}, 1, 3" for tag in fixed]
+    for case in cases:
+        forces = np.zeros((len(nodes), 3))
+        for load in case.loads:
+            triangles = mesh.faces[load.tag]
+            vector, scalar = _face_integrals(nodes[triangles])
+            if load.pressure is not None:
+                # Pushing into the solid is against the outward area vector.
+                pressure = _value(load.pressure.to("MPa").magnitude, f"pressure on {load.tag}")
+                share = -pressure * vector
+            else:
+                total = np.array([_value(c.to("N").magnitude, f"force on {load.tag}")
+                                  for c in load.force or ()])  # fmt: skip
+                share = scalar[:, :, None] * (total / scalar.sum())[None, None, :]
+            np.add.at(forces, triangles, share)
+        lines.append(
+            f"** load case {case.name}: "
+            + "; ".join(f"{_load_text(load)} on {load.tag}" for load in case.loads)
+        )
+        lines.append("*STEP")
+        lines.append("*STATIC")
+        # OP=NEW in every step: each case is its own, not an increment on the last.
+        lines.append("*CLOAD, OP=NEW")
+        for node in np.flatnonzero(np.abs(forces).max(axis=1) > 0):
+            for dof in range(3):
+                value = forces[node, dof]
+                if value != 0:
+                    lines.append(f"{node + 1}, {dof + 1}, {_f(_value(value, 'a nodal force'))}")
+        lines.append("*NODE FILE")
+        lines.append("U")
+        lines.append("*EL FILE")
+        lines.append("S")
+        for tag in fixed:
+            lines.append(f"*NODE PRINT, NSET={tag}, TOTALS=ONLY")
+            lines.append("RF")
+        lines.append("*END STEP")
+    text = "\n".join(lines) + "\n"
+    return AnalysisDeck(
+        format="inp", text=text, nodes=len(nodes), elements=len(elements),
+        cases=tuple(names), digest=hashlib.sha256(text.encode()).hexdigest(),
+    )  # fmt: skip
+
+
+def _material_name(name: str) -> str:
+    """A material name CalculiX reads: its characters past letters, digits and underscores
+    become underscores, at most 80."""
+    return re.sub(r"[^A-Za-z0-9_]", "_", name)[:80]
+
+
+def _load_text(load: FaceLoad) -> str:
+    if load.pressure is not None:
+        return f"pressure {load.pressure}"
+    return "force (" + ", ".join(str(c) for c in load.force or ()) + ")"
 
 
 # --- values ----------------------------------------------------------------------------------

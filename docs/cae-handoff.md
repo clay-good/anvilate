@@ -37,6 +37,41 @@ the answer Anvilate gave, and where it does not, that is a finding about one of 
 B`, `member_loads on beam (0)`), and every node, element, section and material names the
 declared one it came from, with its source.
 
+## A meshed solid, loaded on its tags
+
+A part built and meshed by [`mesh_solid`](design-decisions.md#d7-the-mesher-is-netgen-lgpl-in-process-gmsh-is-not-a-dependency)
+(the `mesh` extra) is written as a CalculiX keyword deck by `solid_deck`: ten-node
+tetrahedra, held on the faces of the tags you name, loaded on the faces of others.
+
+```python
+from anvilate.cae import FaceLoad, SolidCase, SolidMaterial, solid_deck
+from anvilate.mesh import mesh_solid
+
+mesh = mesh_solid(plate, max_size_mm=60, sizes_mm={"top": 10})
+steel = SolidMaterial(name="ASTM A36", source="AISC 360-22 A3.1",
+                      youngs_modulus=Quantity.parse("200 GPa"), poissons_ratio=0.3)
+press = SolidCase(name="press", loads=(FaceLoad(tag="top", pressure=Quantity.parse("1 MPa")),))
+solid_deck(mesh, material=steel, fixed=("bottom",), cases=(press,)).write("plate.inp")
+```
+
+| | What the deck holds |
+| --- | --- |
+| Element | `C3D10`, nodes in the order of the CalculiX 2.23 manual's Figure 63, which is the mesh's own |
+| Material | `*MATERIAL` with `*ELASTIC` E and ν, its source in a comment |
+| Support | an `*NSET` per fixed tag, held in all three translations by `*BOUNDARY` |
+| Face load | a pressure pushing into the face, or a total force spread over its area |
+| Load case | one `*STEP` each, `*CLOAD, OP=NEW`; displacements and stresses to the `.frd`, each support's reaction total to the `.dat` |
+
+**A face load is written as nodal forces**, integrated over the tagged faces through their
+midside nodes, so a curved face is loaded on its curve and no face numbering is needed. On
+a flat face a uniform pressure gives the corners nothing and each midside node a third of
+the triangle's load, as the manual's Figure 160 shows. The forces of a case add up to the
+load declared: a megapascal on the 300 × 240 mm plate top is 72,000 N down, on any mesh.
+
+Refused by name: a tag the mesh does not have, a tag both fixed and loaded, no fixed tag,
+a tag CalculiX cannot name as a set, and two tags that differ only in case, which
+CalculiX reads in upper case as one set.
+
 ## Units are stated, never implied
 
 Every deck is in newtons, millimetres, seconds, tonnes and megapascals: moments in N·mm,
@@ -203,7 +238,7 @@ test corrects that one entry rather than bending the deck to it.
 
 ## Not yet
 
-Solid and shell meshes of a built part (they wait on the meshing pipeline in local FEA),
-loads by tagged face, reading a solver's native result files (the CSV above is the
+A solid in the bulk-data format, shell meshes, a solid's material from the declared
+grade rather than stated, reading a solver's native result files (the CSV above is the
 doorway until then), and a fitting screen on imported cases (fastener patterns, weld groups, lifting lugs and
 rolling bearings take them today).

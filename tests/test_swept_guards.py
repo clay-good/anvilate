@@ -39,6 +39,10 @@ _ANSWERED = {
         "the sweep refuses a collinear pattern before it steps, because such a pattern has "
         "no worst direction at all rather than a large one"
     ),
+    ("solid_deck", "_value"): (
+        "the loop writes each node and nodal force once, not a search: a zero is written as "
+        "the zero it is, and a value no deck field can hold refuses the deck by name"
+    ),
 }
 
 

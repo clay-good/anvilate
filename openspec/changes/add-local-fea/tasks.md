@@ -45,8 +45,14 @@ phase 2 needs `add-product-structure`.
       the quadratic elements' integrated volume is within 0.1% of the solid's. One solid
       meshes the same way twice, node for node. Not done here: the mesher runs in-process,
       so the sandbox's caps in 1.5 bound the solver and not the mesh)
-- [ ] 1.4 Deck writer (shared with `add-cae-handoff`): materials with sources, supports and
+- [x] 1.4 Deck writer (shared with `add-cae-handoff`): materials with sources, supports and
       loads by tag, one step per load case, unit system stated
+      (`anvilate.cae.solid_deck`, 2026-12-13. The element order was read off the CalculiX
+      2.23 manual's Figure 63 and is the mesh's own. Face loads are the nodal forces they
+      are equivalent to, integrated over the six-node faces with a rule held exact to degree
+      four, and they reproduce the manual's Figure 160 on a flat face. Each case's forces
+      sum to its declared load, a curved face's pressure pushes radially by its area, and
+      meshio reads every deck back. Not yet solved by CalculiX: none is installed here)
 - [ ] 1.5 Sandboxed ccx subprocess with CPU, memory and time caps; cancellation leaves no
       process
 - [ ] 1.6 `.frd`/`.dat` readers in-repo, gated on the pinned version

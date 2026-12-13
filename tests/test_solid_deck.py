@@ -1,0 +1,196 @@
+"""A meshed solid written as a CalculiX deck: the element order, and where each force goes.
+
+The deck's two claims a solver cannot check for us: that each element's nodes are in the
+order C3D10 means, and that the nodal forces add up to the load that was declared. Both
+are checked here against the geometry, not against the writer's own arithmetic.
+"""
+
+from __future__ import annotations
+
+import dataclasses
+import math
+import re
+
+import pytest
+
+pytest.importorskip("build123d")
+np = pytest.importorskip("numpy")
+pytest.importorskip("netgen")
+
+from anvilate.cae import (  # noqa: E402
+    _TRIANGLE_RULE,
+    C3D10_EDGES,
+    FaceLoad,
+    SolidCase,
+    SolidMaterial,
+    _face_integrals,
+    solid_deck,
+)
+from anvilate.mesh import TET10_EDGES, mesh_solid  # noqa: E402
+from anvilate.units import Quantity  # noqa: E402
+from test_solid_mesh import _plate_solid, _shaft  # noqa: E402
+
+_STEEL = SolidMaterial(name="ASTM A36", source="AISC 360-22 Sec. A3.1: E = 200 GPa",
+                       youngs_modulus=Quantity.parse("200 GPa"), poissons_ratio=0.3)  # fmt: skip
+
+
+def _plate_mesh():
+    return mesh_solid(_plate_solid(), max_size_mm=60.0)
+
+
+def _pressed(name="press", tag="top", pressure="1 MPa"):
+    return SolidCase(name=name, loads=(FaceLoad(tag=tag, pressure=Quantity.parse(pressure)),))
+
+
+def _cloads(text: str) -> list[dict[int, np.ndarray]]:
+    """Each step's nodal forces, read back out of the deck text."""
+    steps = []
+    for body in re.findall(r"\*STEP\n(.*?)\*END STEP", text, re.S):
+        forces: dict[int, np.ndarray] = {}
+        block = body.split("*CLOAD, OP=NEW\n", 1)[1].split("*", 1)[0]
+        for line in block.strip().splitlines():
+            node, dof, value = line.split(", ")
+            forces.setdefault(int(node), np.zeros(3))[int(dof) - 1] += float(value)
+        steps.append(forces)
+    return steps
+
+
+def test_the_element_order_is_the_calculix_manuals_and_the_meshs_own():
+    """Figure 63 of the CalculiX 2.23 manual, read off the page: 5 on 1-2, 6 on 2-3, 7 on
+    3-1, 8 on 1-4, 9 on 2-4, 10 on 3-4. The mesh stores exactly that, so no column moves."""
+    assert C3D10_EDGES == TET10_EDGES == ((0, 1), (1, 2), (2, 0), (0, 3), (1, 3), (2, 3))
+    mesh = _plate_mesh()
+    deck = solid_deck(mesh, material=_STEEL, fixed=("bottom",), cases=(_pressed(),))
+    rows = deck.text.split("*ELEMENT, TYPE=C3D10, ELSET=EALL\n", 1)[1].split("*", 1)[0]
+    first = [int(n) - 1 for n in rows.splitlines()[0].split(", ")[1:]]
+    assert first == mesh.elements[0].tolist()
+
+
+def test_the_triangle_rule_is_exact_to_degree_four():
+    """Its six points were typed from a published table, so it is held by what it integrates."""
+    for a in range(5):
+        for b in range(5 - a):
+            exact = math.factorial(a) * math.factorial(b) / math.factorial(a + b + 2)
+            ruled = sum(w * x**a * y**b for x, y, w in _TRIANGLE_RULE) / 2
+            assert ruled == pytest.approx(exact, rel=1e-12), (a, b)
+
+
+def test_a_unit_pressure_on_a_flat_face_loads_only_its_midside_nodes():
+    """The CalculiX manual's Figure 160: corners nothing, each midside node a third."""
+    corners = np.array([[0.0, 0, 0], [4.0, 0, 0], [1.0, 3.0, 0]])
+    nodes = np.vstack(
+        [corners, [(corners[a] + corners[b]) / 2 for a, b in ((0, 1), (1, 2), (2, 0))]]
+    )
+    vector, scalar = _face_integrals(nodes[None])
+    area = 0.5 * 4 * 3
+    assert vector[0, :, 2] == pytest.approx([0, 0, 0, area / 3, area / 3, area / 3], abs=1e-12)
+    assert scalar[0] == pytest.approx([0, 0, 0, area / 3, area / 3, area / 3], abs=1e-12)
+
+
+def test_the_nodal_forces_add_up_to_the_declared_load():
+    """A pressure on the plate's top is its area times the pressure, pointing down; a total
+    force is that force, whatever the mesh."""
+    mesh = _plate_mesh()
+    force = SolidCase(name="lift", loads=(FaceLoad(tag="top", force=(
+        Quantity.parse("1 kN"), Quantity.parse("0 N"), Quantity.parse("-5 kN"))),))  # fmt: skip
+    deck = solid_deck(mesh, material=_STEEL, fixed=("bottom",), cases=(_pressed(), force))
+    pressed, lifted = (sum(step.values()) for step in _cloads(deck.text))
+    assert pressed == pytest.approx([0, 0, -300 * 240], abs=1e-6)
+    assert lifted == pytest.approx([1000, 0, -5000], abs=1e-6)
+    top = set(np.unique(mesh.faces["top"]) + 1)
+    assert set(_cloads(deck.text)[0]) <= top
+
+
+def test_a_pressure_on_a_curved_face_is_loaded_on_its_curve():
+    """The shaft's outside: no net force, and the radial push is the pressure over its area."""
+    built = _shaft()
+    mesh = mesh_solid(built, max_size_mm=12.0)
+    deck = solid_deck(mesh, material=_STEEL, fixed=("drive_end",),
+                      cases=(_pressed(tag="outside_surface"),))  # fmt: skip
+    forces = _cloads(deck.text)[0]
+    total = sum(forces.values())
+    radial = 0.0
+    for node, f in forces.items():
+        x, y, _z = mesh.nodes_mm[node - 1]
+        radial += -(f[0] * x + f[1] * y) / math.hypot(x, y)
+    from anvilate.mesh import face_signatures
+
+    area = next(s.area_mm2 for s in face_signatures(built.faces) if s.tag == "outside_surface")
+    assert np.abs(total).max() < 1e-6 * area
+    assert radial == pytest.approx(area, rel=1e-3)
+
+
+def test_the_deck_says_what_it_is_and_reads_back_in_an_open_reader(tmp_path):
+    meshio = pytest.importorskip("meshio")
+    mesh = _plate_mesh()
+    deck = solid_deck(mesh, material=_STEEL, fixed=("bottom", "west"),
+                      cases=(_pressed(), _pressed("twice", pressure="2 MPa")))  # fmt: skip
+    assert deck.nodes == len(mesh.nodes_mm) and deck.elements == len(mesh.elements)
+    assert deck.cases == ("press", "twice") and deck.unsolved
+    assert "UNSOLVED INPUT" in deck.text.splitlines()[1]
+    assert deck.text.count("*STEP") == 2
+    assert deck.text.count("*NODE PRINT, NSET=bottom, TOTALS=ONLY") == 2
+    assert "*BOUNDARY\nbottom, 1, 3\nwest, 1, 3\n" in deck.text
+    assert "*ELASTIC\n200000.0, 0.3\n" in deck.text
+    path, _side = deck.write(tmp_path / "plate.inp")
+    read = meshio.read(path)
+    assert len(read.points) == len(mesh.nodes_mm)
+    assert np.allclose(read.points, mesh.nodes_mm)
+    assert [len(c.data) for c in read.cells if c.type == "tetra10"] == [len(mesh.elements)]
+    assert sorted(read.point_sets["bottom"] + 1) == sorted(np.unique(mesh.faces["bottom"]) + 1)
+    again = solid_deck(mesh, material=_STEEL, fixed=("bottom", "west"),
+                       cases=(_pressed(), _pressed("twice", pressure="2 MPa")))  # fmt: skip
+    assert again.digest == deck.digest
+
+
+@pytest.mark.parametrize(
+    ("change", "message"),
+    [
+        ({"fixed": ()}, "fixed names no tag"),
+        ({"fixed": "bottom"}, "fixed is a sequence of tags; got the string"),
+        ({"fixed": ("lid",)}, "'lid' is not a tag of this mesh"),
+        ({"fixed": ("top",)}, r"\['top'\] is fixed and loaded"),
+        ({"cases": ()}, "cases must hold at least one SolidCase"),
+        ({"cases": (_pressed(), _pressed())}, r"load cases \['press'\] are named twice"),
+        ({"mesh": "plate"}, "mesh is a SolidMesh"),
+    ],
+)
+def test_a_deck_that_cannot_be_written_is_refused_by_name(change, message):
+    arguments = {"mesh": _plate_mesh(), "material": _STEEL, "fixed": ("bottom",),
+                 "cases": (_pressed(),), **change}  # fmt: skip
+    mesh = arguments.pop("mesh")
+    with pytest.raises(ValueError, match=message):
+        solid_deck(mesh, **arguments)
+
+
+def test_a_tag_calculix_cannot_name_or_tell_apart_is_refused():
+    mesh = _plate_mesh()
+    clash = dataclasses.replace(mesh, faces={**mesh.faces, "Bottom": mesh.faces["bottom"]})
+    with pytest.raises(ValueError, match="'bottom' and 'Bottom' are one set to CalculiX"):
+        solid_deck(clash, material=_STEEL, fixed=("bottom", "Bottom"), cases=(_pressed(),))
+    reserved = dataclasses.replace(mesh, faces={**mesh.faces, "nall": mesh.faces["bottom"]})
+    with pytest.raises(ValueError, match="tag 'nall' cannot name a CalculiX set"):
+        solid_deck(reserved, material=_STEEL, fixed=("nall",), cases=(_pressed(),))
+
+
+def test_a_material_and_a_load_state_what_a_deck_needs():
+    with pytest.raises(ValueError, match="youngs_modulus is 200 mm; it is a positive"):
+        SolidMaterial(name="x", source="y", youngs_modulus=Quantity.parse("200 mm"),
+                      poissons_ratio=0.3)  # fmt: skip
+    with pytest.raises(ValueError, match="less than 0.5"):
+        SolidMaterial(name="x", source="y", youngs_modulus=Quantity.parse("200 GPa"),
+                      poissons_ratio=0.5)  # fmt: skip
+    with pytest.raises(ValueError, match="a pressure or a force, and exactly one"):
+        FaceLoad(tag="top")
+    with pytest.raises(ValueError, match="a pressure or a force, and exactly one"):
+        FaceLoad(tag="top", pressure=Quantity.parse("1 MPa"),
+                 force=(Quantity.parse("1 N"),) * 3)  # fmt: skip
+    with pytest.raises(ValueError, match="pressure is 1 N; it is a"):
+        FaceLoad(tag="top", pressure=Quantity.parse("1 N"))
+
+
+def test_a_deck_whose_digest_is_not_its_text_is_refused():
+    """The digest names the content, so a deck carrying another's is not that deck."""
+    deck = solid_deck(_plate_mesh(), material=_STEEL, fixed=("bottom",), cases=(_pressed(),))
+    with pytest.raises(ValueError, match="digest is not the SHA-256 of text"):
+        type(deck).model_validate({**deck.model_dump(), "text": deck.text + "** edited\n"})
