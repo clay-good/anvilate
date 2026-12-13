@@ -469,6 +469,7 @@ def test_every_docs_page_is_in_the_docs_index():
         "Eighty-five": 85,
         "Eighty-six": 86,
         "Eighty-seven": 87,
+        "Eighty-eight": 88,
         "Fifty-two": 52,
     }
     claimed = re.search(r"^([A-Z][a-z]+(?:-[a-z]+)?) pages,", index, re.M)

@@ -157,6 +157,7 @@ phase 2 needs `add-product-structure`.
       yet read from their source)
 - [ ] 4.2 Contour picture with the labeled peak; deck, mesh and results in the output folder
 - [ ] 4.3 Task execution with progress; content-digest result cache
-- [ ] 4.4 A docs page: what the FEA tier does, its assumptions, how to install the solver
+- [x] 4.4 A docs page: what the FEA tier does, its assumptions, how to install the solver
+      (2026-12-13: `docs/fea.md`, indexed in `docs/README.md`)
 - [ ] 4.5 Owner decision on solver provisioning (see `design.md`), recorded in
       `docs/design-decisions.md` if it adds a decision

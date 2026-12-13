@@ -904,8 +904,9 @@ def t3_entries(spec: Any, *, folder: str | Path, solver: Solver | None = None,
     ``acceptance.fea_convergence_tol``, or :data:`CONVERGENCE_GATE`. The value judged is
     the larger of the finest mesh's and the extrapolated one, so a refinement still to come
     cannot make a pass of a failure. ``sizes_mm`` defaults to the largest extent of the part
-    over 6, 9 and 13.5. Anything the run lacks (no supports, a case with no direction, no
-    solver, no mesher, a tag the part does not have) is an entry saying so, never a pass.
+    over each of :data:`_MESH_DIVISORS`. Anything the run lacks (no supports, a case with no
+    direction, no solver, no mesher, a tag the part does not have) is an entry saying so,
+    never a pass.
     """
     from .scorecard import CheckStatus, Need, ScorecardEntry, ValueSource
     from .units.format import spoken
@@ -962,7 +963,7 @@ def t3_entries(spec: Any, *, folder: str | Path, solver: Solver | None = None,
     if sizes_mm is None:
         box = built.shape.bounding_box().size
         extent = max(box.X, box.Y, box.Z)
-        sizes_mm = (extent / 6, extent / 9, extent / 13.5)
+        sizes_mm = tuple(extent / k for k in _MESH_DIVISORS)
     from .cae import FaceLoad, SolidCase
     from .refusal import RefusalError
 
@@ -1022,6 +1023,10 @@ def t3_entries(spec: Any, *, folder: str | Path, solver: Solver | None = None,
                 safety_factor=factor, required_safety_factor=needed,
             ))  # fmt: skip
     return tuple(entries)
+
+
+# The default three meshes: the part's largest extent over each, a refinement ratio of 1.5.
+_MESH_DIVISORS = (6.0, 9.0, 13.5)
 
 
 def _along(case: Any) -> tuple[Any, Any, Any]:

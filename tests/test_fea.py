@@ -1160,3 +1160,17 @@ def test_a_temperature_field_is_refused_where_it_cannot_be_said():
     assert "*EXPANSION\n1.2e-05\n" in text
     assert "*INITIAL CONDITIONS, TYPE=TEMPERATURE\nNALL, 20.0\n" in text
     assert text.count("*TEMPERATURE\n") == 1 and "\n1, 120.0\n" in text
+
+
+def test_the_fea_page_states_what_the_library_does():
+    """``docs/fea.md`` quotes the admitted version, the install command, the gate and the
+    default meshes; each is held here against the constant it describes."""
+    from anvilate import fea
+
+    page = (Path(__file__).parents[1] / "docs" / "fea.md").read_text(encoding="utf-8")
+    for version in fea.SOLVER_VERSIONS:
+        assert f"Only CalculiX {version} is admitted" in page
+    assert f"`{fea._INSTALL}`" in page
+    assert f"under {fea.CONVERGENCE_GATE:.0%}" in page
+    six, nine, finest = (f"{k:g}" for k in fea._MESH_DIVISORS)
+    assert f"largest extent over {six}, {nine} and {finest}" in page

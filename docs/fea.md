@@ -1,0 +1,56 @@
+# The FEA tier (T3)
+
+**A finite-element answer that says when it is not one.** Anvilate meshes the part it
+built, solves it on CalculiX on your machine, solves it again on two finer meshes, and
+reports a peak only once those three answers agree. A peak that keeps growing as the mesh
+refines is named as a singularity at its place, never reported as a stress. Everything runs
+locally; nothing is sent anywhere.
+
+## Install
+
+| What | Command | Licence |
+| --- | --- | --- |
+| The mesher (Netgen) | `pip install "anvilate[mesh]"` | LGPL-2.1, loaded in-process |
+| The solver (CalculiX 2.24) | `conda install -c conda-forge calculix=2.24` | GPL-2.0-or-later, run as a separate program |
+
+Only CalculiX 2.24 is admitted: its result files were read against that version's manual.
+Anvilate looks for `ccx` in this order: a path you pass, the `ANVILATE_CCX` environment
+variable, the active conda environment, then your `PATH`. Without either piece, T3 entries
+say which is missing and how to install it.
+
+## Run it
+
+Declare where the part is held and which way each load pushes, ask for the T3 tier, and run
+the `run_fea_validation` tool (or `anvilate.fea.t3_entries` from Python). The spec fields and
+the entries they produce are in [CAE handoff: the T3 tier](cae-handoff.md#from-a-spec-the-t3-tier).
+
+## What it assumes
+
+| Modelled as | What that means for your answer |
+| --- | --- |
+| Linear elastic, small displacement | Stress above yield, or a deflection large enough to change the shape, is outside the model |
+| The material's catalogue E, ν and yield | The record's cited values; no temperature dependence |
+| Ten-node tetrahedra from Netgen | Mesh sizes default to the part's largest extent over 6, 9 and 13.5 |
+| A support holds every node of its face in all three directions | Stiffer than a real bolt or pin, and it causes a stress singularity where it meets a free edge |
+| A load is its force spread evenly over its face | No bearing pressure distribution, no contact; a quasi-static case is scaled by its factor |
+| Converged means both refinements change the peak by under 5% | Or your `acceptance.fea_convergence_tol`; the value judged is the larger of the finest and the extrapolated one |
+
+Each mesh runs in its own process group with a CPU-time cap, a 4 GiB file-size cap and,
+where the system enforces one (Linux does, macOS does not), a memory cap. Those limit what a
+run consumes; they do not stop the solver reading files or opening a network connection.
+
+## What it does not do yet
+
+Remote-mass loads, contact, plasticity, buckling, assemblies, judging natural frequencies or
+temperatures against a limit the spec states, and reading stress at a set distance from a
+singularity. The solver half also runs natural frequencies, steady heat transfer and thermal
+stress from Python; see [solving a meshed solid with
+CalculiX](cae-handoff.md#solving-a-meshed-solid-with-calculix).
+
+## How it is checked
+
+Against closed-form answers on CalculiX 2.24: Lamé's thick tube (0.1%), a pulled plate
+(1.3% of FL/EA), a cantilever's first two bending frequencies (0.5% and 2%), conduction in a
+bar and a tube wall (1e-3 K and 0.1 K), and thermal growth and restrained thermal stress
+(1% and 2%). The grid-convergence arithmetic reproduces the published worked example it
+follows (Celik et al., J. Fluids Eng. 130(7), 2008). The NAFEMS benchmarks are still to come.
