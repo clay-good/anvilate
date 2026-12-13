@@ -21,7 +21,9 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 
-_UNIT_TOKEN = r"[A-Za-zµΩ%][A-Za-z0-9_]*(?:\*\*\d+(?:\.\d+)?)?"
+# µ and Ω continue a unit as well as start one: `kΩ` matched as `k` alone, which left the
+# Ω outside the parentheses and let pint read the bare `k` as Boltzmann's constant.
+_UNIT_TOKEN = r"[A-Za-zµΩ%][A-Za-zµΩ0-9_]*(?:\*\*\d+(?:\.\d+)?)?"
 # A compound unit is one token, not the first of several: "20.83 kN*m" and "5.2 kg/m**3"
 # have to be captured whole, or the tail migrates out of the parentheses and lands in
 # whatever operator follows.

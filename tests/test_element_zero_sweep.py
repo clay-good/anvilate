@@ -362,3 +362,70 @@ def test_every_element_in_the_corpus_survives_pickling_and_stays_read_only():
     copied = pickle.loads(pickle.dumps(MappingProxyType({"a": 1})))
     with pytest.raises(TypeError, match="object does not support item assignment"):
         copied["a"] = 2  # type: ignore[index]
+
+
+def _quantity_paths(document: dict, prefix: tuple[str, ...] = ()) -> Iterator[tuple[str, ...]]:
+    for key, value in document.items():
+        if isinstance(value, dict) and "magnitude" in value and "unit" in value:
+            yield (*prefix, key)
+        elif isinstance(value, dict):
+            yield from _quantity_paths(value, (*prefix, key))
+
+
+def _respelled(magnitude: float, unit: str) -> dict | None:
+    """The same quantity in another unit: mm for m and the like, else its SI spelling."""
+    from anvilate.units import Quantity
+    from test_guard_sweep import _in_another_unit
+
+    value = Quantity(magnitude=magnitude, unit=unit)
+    moved = _in_another_unit(value)
+    if moved is None:
+        base = value.pint.to_base_units()
+        moved = Quantity(magnitude=float(base.magnitude), unit=str(base.units))
+    if str(moved.unit) == str(value.unit):
+        return None
+    return {"magnitude": moved.magnitude, "unit": str(moved.unit)}
+
+
+def _verdicts(card) -> list[tuple[str, str]]:
+    return [("card", str(card.status))] + [(e.name, str(e.status)) for e in card.entries]
+
+
+def test_every_element_screens_the_same_in_any_unit_of_its_quantities():
+    """A unit is a spelling. A stair landing exactly as wide as its stair passed in mm and
+    failed in m, because the two were compared in inches and landed one bit apart. This
+    re-spells every quantity of every corpus document, nested section fields included, and
+    requires every verdict on the card to stay where it was."""
+    registry = element_registry()
+    differing, compared = [], 0
+    for label, element_type, document in _corpus():
+        model, screen = registry[element_type]
+        keywords = (
+            {"required_safety_factor": 2.0}
+            if "required_safety_factor" in inspect.signature(screen).parameters
+            else {}
+        )
+        try:
+            before = _verdicts(screen(model.model_validate(document), **keywords))
+        except (ValueError, LookupError):
+            continue
+        for path in _quantity_paths(document):
+            moved = copy.deepcopy(document)
+            holder = moved
+            for key in path[:-1]:
+                holder = holder[key]
+            respelled = _respelled(holder[path[-1]]["magnitude"], holder[path[-1]]["unit"])
+            if respelled is None:
+                continue
+            holder[path[-1]] = respelled
+            try:
+                after = _verdicts(screen(model.model_validate(moved), **keywords))
+            except (ValueError, LookupError):
+                # A speed as kHz is refused as an ambiguous rotation, which is its own rule.
+                continue
+            compared += 1
+            if after != before:
+                changed = [(b, a) for b, a in zip(before, after, strict=False) if b != a][:2]
+                differing.append(f"{label}.{'.'.join(path)}: {changed}")
+    assert compared >= 300, f"only {compared} re-spelled documents screened; the corpus broke"
+    assert differing == [], f"these elements screen differently in another unit: {differing}"

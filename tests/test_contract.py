@@ -2929,6 +2929,19 @@ def test_the_render_truth_gate_can_actually_see_a_fractional_unit_exponent():
     assert stranded.startswith("(190.27 MPa)"), stranded
 
 
+def test_the_render_truth_gate_reads_a_prefixed_ohm_as_one_unit():
+    """`kΩ` matched as the unit `k` with Ω left outside the parentheses, and pint read the
+    bare `k` as Boltzmann's constant: a voltage-drop line with a kΩ term became unreadable
+    the first time a sweep re-spelled a resistance in kohm."""
+    from anvilate.units.registry import UREG
+
+    line = _VALUE_UNIT.sub(r"(\1 \2)", "52.36 A * (0.0480 Ω * 0.85 + 0.000100 kΩ * 0.526783)")
+    assert "(0.000100 kΩ)" in line
+    assert UREG.parse_expression(line).to("V").magnitude == pytest.approx(
+        52.36 * (0.0480 * 0.85 + 0.1 * 0.526783)
+    )
+
+
 def test_the_render_truth_gate_can_actually_see_a_square_root():
     """The checker has to evaluate what the line says, radicals included.
 
