@@ -2713,6 +2713,16 @@ def frequency_scorecard(
     # carries hertz on both sides, so the sentence cannot compare a Hz against a rad/s.
     fn = count_rate_per_second(frequency, name="frequency")
     floor = count_rate_per_second(min_frequency, name="min_frequency")
+    # A natural frequency and an excitation are both rates, never below zero. A negative
+    # required minimum is the dangerous one: every fundamental clears it, so the screen
+    # reported PASS on a structure it never compared against anything.
+    for subject, rate in (("frequency", fn), ("min_frequency", floor)):
+        if rate < 0:
+            raise _dynamics_refusal(
+                f"{subject} must be zero or positive; got {rate:g} Hz",
+                subject=subject,
+                source=_STRUCTURE_SOURCE if subject == "frequency" else _EXCITATION_SOURCE,
+            )
     comparison = Comparison(
         measured=Quantity(magnitude=fn, unit="Hz"),
         limit=Quantity(magnitude=floor, unit="Hz"),

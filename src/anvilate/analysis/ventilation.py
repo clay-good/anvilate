@@ -85,6 +85,18 @@ def breathing_zone_outdoor_airflow(
     require_finite(zone_air_distribution_effectiveness, name="zone_air_distribution_effectiveness")
     _check(people_outdoor_rate, "[length]**3/[time]", "people_outdoor_rate")
     _check(area_outdoor_rate, "[length]/[time]", "area_outdoor_rate")
+    if people_outdoor_rate.magnitude < 0:
+        raise _ventilation_refusal(
+            f"people_outdoor_rate must be zero or positive; got {people_outdoor_rate}",
+            subject="people_outdoor_rate",
+            source=_STANDARD_SOURCE,
+        )
+    if area_outdoor_rate.magnitude < 0:
+        raise _ventilation_refusal(
+            f"area_outdoor_rate must be zero or positive; got {area_outdoor_rate}",
+            subject="area_outdoor_rate",
+            source=_STANDARD_SOURCE,
+        )
     _check(floor_area, "[length]**2", "floor_area")
     # Zero is a real declaration here — a zone with no floor area and no occupancy requires
     # no outdoor air, which the screen reports as not evaluated rather than as a pass. A
@@ -121,6 +133,12 @@ def air_changes_per_hour(*, airflow: Quantity, room_volume: Quantity) -> float:
     air-change rate (per hour).
     """
     _check(airflow, "[length]**3/[time]", "airflow")
+    if airflow.magnitude < 0:
+        raise _ventilation_refusal(
+            f"airflow must be zero or positive; got {airflow}",
+            subject="airflow",
+            source=_AIRFLOW_SOURCE,
+        )
     _check(room_volume, "[length]**3", "room_volume")
     v = room_volume.to("m**3").magnitude
     if v <= 0:
@@ -174,6 +192,13 @@ def dilution_airflow(
     """
     require_finite(mixing_factor, name="mixing_factor")
     _check(contaminant_generation_rate, "[mass]/[time]", "contaminant_generation_rate")
+    if contaminant_generation_rate.magnitude < 0:
+        raise _ventilation_refusal(
+            "contaminant_generation_rate must be zero or positive; got "
+            f"{contaminant_generation_rate}",
+            subject="contaminant_generation_rate",
+            source=_EXPOSURE_SOURCE,
+        )
     _check(target_concentration, "[mass]/[length]**3", "target_concentration")
     if mixing_factor < 1.0:
         raise _ventilation_refusal(

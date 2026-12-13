@@ -428,6 +428,71 @@ def test_a_negative_magnitude_that_has_no_sign_convention_is_refused():
     ).magnitude == pytest.approx(38 / 0.6**0.5)
 
 
+# Each is a magnitude by definition, and each turned a negative typo into an answer. The
+# worst is the frequency screen: a required minimum of -10 Hz passed any fundamental at all.
+_NEGATIVE_MAGNITUDE_CALLS = {
+    "frequency_scorecard(min_frequency)": (
+        "min_frequency",
+        lambda: analysis.frequency_scorecard("x", frequency=Q("3 Hz"), min_frequency=Q("-10 Hz")),
+    ),
+    "frequency_scorecard(frequency)": (
+        "frequency",
+        lambda: analysis.frequency_scorecard("x", frequency=Q("-30 Hz"), min_frequency=Q("10 Hz")),
+    ),
+    "deflection_scorecard(limit)": (
+        "limit",
+        lambda: analysis.deflection_scorecard("x", deflection=Q("5 mm"), limit=Q("-10 mm")),
+    ),
+    "point_source_illuminance": (
+        "luminous_intensity",
+        lambda: analysis.point_source_illuminance(
+            luminous_intensity=Q("-1000 cd"), distance=Q("3 m")
+        ),
+    ),
+    "lighting_power_density": (
+        "input_watts_per_luminaire",
+        lambda: analysis.lighting_power_density(
+            luminaire_count=10, input_watts_per_luminaire=Q("-40 W"), area=Q("100 m**2")
+        ),
+    ),
+    "dilution_airflow": (
+        "contaminant_generation_rate",
+        lambda: analysis.dilution_airflow(
+            contaminant_generation_rate=Q("-1 g/s"), target_concentration=Q("1 g/m**3")
+        ),
+    ),
+    "air_changes_per_hour": (
+        "airflow",
+        lambda: analysis.air_changes_per_hour(airflow=Q("-1 m**3/s"), room_volume=Q("100 m**3")),
+    ),
+    "breathing_zone_outdoor_airflow": (
+        "area_outdoor_rate",
+        lambda: analysis.breathing_zone_outdoor_airflow(
+            people_outdoor_rate=Q("2.5 L/s"),
+            occupancy=10,
+            area_outdoor_rate=Q("-0.3 L/s/m**2"),
+            floor_area=Q("100 m**2"),
+        ),
+    ),
+    "helical_spring_buckling": (
+        "free_length",
+        lambda: analysis.helical_spring_buckling(
+            free_length=Q("-100 mm"),
+            mean_coil_diameter=Q("20 mm"),
+            elastic_modulus=Q("200 GPa"),
+            shear_modulus=Q("79 GPa"),
+        ),
+    ),
+}
+
+
+@pytest.mark.parametrize("case", sorted(_NEGATIVE_MAGNITUDE_CALLS))
+def test_a_negative_magnitude_is_refused_by_name(case):
+    argument, call = _NEGATIVE_MAGNITUDE_CALLS[case]
+    with pytest.raises(ValueError, match=argument):
+        call()
+
+
 def test_an_i_section_whose_flanges_meet_is_refused():
     """Two flanges thicker than half the section leave no web, and the plastic modulus of
     the remainder is a negative area the formula reports as a positive number."""

@@ -2001,6 +2001,12 @@ def deflection_scorecard(
             needs=(_NEEDS_A_DEFLECTION_LIMIT,),
         )
     _require(limit, "[length]", "limit")
+    if limit.magnitude <= 0:
+        raise _beam_refusal(
+            f"limit must be positive; got {limit}",
+            subject="limit",
+            source=_CRITERION_SOURCE,
+        )
     # The two quantities travel, and the sentence is written from them. A screen does not
     # know what unit system its result will be read in, and this one used to state the
     # comparison in millimetres for ever — under a US-customary report that put the verdict

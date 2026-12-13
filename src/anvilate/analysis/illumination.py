@@ -131,6 +131,12 @@ def point_source_illuminance(
     """
     require_finite(incidence_angle, name="incidence_angle")
     _check(luminous_intensity, "[luminosity]", "luminous_intensity")
+    if luminous_intensity.magnitude < 0:
+        raise _illumination_refusal(
+            f"luminous_intensity must be zero or positive; got {luminous_intensity}",
+            subject="luminous_intensity",
+            source=_LUMINAIRE_SOURCE,
+        )
     _check(distance, "[length]", "distance")
     d = distance.to("m").magnitude
     if d <= 0:
@@ -300,6 +306,12 @@ def lighting_power_density(
     room better but push the LPD up toward the allowance. Returns the power density in W/m².
     """
     _check(input_watts_per_luminaire, "[power]", "input_watts_per_luminaire")
+    if input_watts_per_luminaire.magnitude < 0:
+        raise _illumination_refusal(
+            f"input_watts_per_luminaire must be zero or positive; got {input_watts_per_luminaire}",
+            subject="input_watts_per_luminaire",
+            source=_LUMINAIRE_SOURCE,
+        )
     _check(area, "[length]**2", "area")
     if luminaire_count <= 0:
         raise _illumination_refusal(

@@ -344,6 +344,12 @@ def helical_spring_buckling(
     """
     require_finite(end_condition_constant, name="end_condition_constant")
     _require(free_length, "[length]", "free_length")
+    if free_length.magnitude <= 0:
+        raise _spring_refusal(
+            f"free_length must be positive; got {free_length}",
+            subject="free_length",
+            source=_SPRING_GEOMETRY_SOURCE,
+        )
     _require(mean_coil_diameter, "[length]", "mean_coil_diameter")
     _require(elastic_modulus, "[pressure]", "elastic_modulus")
     _require(shear_modulus, "[pressure]", "shear_modulus")

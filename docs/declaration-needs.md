@@ -276,7 +276,7 @@ The complete shaft-torsion input family follows the contract at all 42 refusal s
 loads, speeds, section dimensions, material properties, fatigue factors, and design margins point
 to the operating case, dynamometer record, shaft drawing, material certificate, or governing
 fatigue calculation that supplies the correction.
-The complete spring-analysis family is structured at all 38 refusal sites. Coil, leaf,
+The complete spring-analysis family is structured at all 39 refusal sites. Coil, leaf,
 Belleville, and spiral-spring refusals identify the rejected load, travel, rate, geometry,
 material property, or end condition and point to the operating case, spring drawing,
 manufacturer catalogue, material record, or governing spring design basis.

@@ -12,7 +12,7 @@
 #   other       the answer changes some other way (a non-linear term, a branch)
 #   shape       the answer's shape changed, which no caller can be expecting
 #
-# 3111 arguments reached: magnitude 58, other 85, refused 2868, signed 100.
+# 3111 arguments reached: magnitude 58, other 83, refused 2874, signed 96.
 
 accumulator.accumulator_size_for_volume | maximum_pressure | refused
 accumulator.accumulator_size_for_volume | minimum_pressure | refused
@@ -1513,14 +1513,14 @@ ideal_gas.ideal_gas_volume | temperature | refused
 illumination.diffuse_surface_luminance | illuminance | refused
 illumination.illuminance_for_target_luminance | target_luminance | refused
 illumination.lighting_power_density | area | refused
-illumination.lighting_power_density | input_watts_per_luminaire | signed
+illumination.lighting_power_density | input_watts_per_luminaire | refused
 illumination.lumen_method_illuminance | area | refused
 illumination.lumen_method_illuminance | lumens_per_luminaire | refused
 illumination.lumen_method_luminaire_count | area | refused
 illumination.lumen_method_luminaire_count | lumens_per_luminaire | refused
 illumination.lumen_method_luminaire_count | target_illuminance | refused
 illumination.point_source_illuminance | distance | refused
-illumination.point_source_illuminance | luminous_intensity | signed
+illumination.point_source_illuminance | luminous_intensity | refused
 illumination.room_cavity_ratio | cavity_height | refused
 illumination.room_cavity_ratio | room_length | refused
 illumination.room_cavity_ratio | room_width | refused
@@ -3008,13 +3008,13 @@ vehicle_stability.understeer_gradient | front_cornering_stiffness | refused
 vehicle_stability.understeer_gradient | rear_axle_load | refused
 vehicle_stability.understeer_gradient | rear_cornering_stiffness | refused
 vehicle_stability.vehicle_characteristic_speed | wheelbase | refused
-ventilation.air_changes_per_hour | airflow | signed
+ventilation.air_changes_per_hour | airflow | refused
 ventilation.air_changes_per_hour | room_volume | refused
 ventilation.airflow_for_air_changes | room_volume | refused
-ventilation.breathing_zone_outdoor_airflow | area_outdoor_rate | other
+ventilation.breathing_zone_outdoor_airflow | area_outdoor_rate | refused
 ventilation.breathing_zone_outdoor_airflow | floor_area | refused
-ventilation.breathing_zone_outdoor_airflow | people_outdoor_rate | other
-ventilation.dilution_airflow | contaminant_generation_rate | signed
+ventilation.breathing_zone_outdoor_airflow | people_outdoor_rate | refused
+ventilation.dilution_airflow | contaminant_generation_rate | refused
 ventilation.dilution_airflow | target_concentration | refused
 vortex_shedding.lock_in_velocity | characteristic_length | refused
 vortex_shedding.lock_in_velocity | natural_frequency | refused
