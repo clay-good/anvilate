@@ -317,6 +317,14 @@ def pitting_resistance_equivalent(
             subject="chromium_percent",
             source=_CORROSION_COMPOSITION_SOURCE,
         )
+    total = chromium_percent + molybdenum_percent + nitrogen_percent
+    if total > 100.0:
+        raise _corrosion_refusal(
+            f"chromium, molybdenum and nitrogen add up to {total:g}% of the alloy, past 100%; "
+            "these are mass percentages of one composition",
+            subject="chromium_percent, molybdenum_percent, and nitrogen_percent",
+            source=_CORROSION_COMPOSITION_SOURCE,
+        )
     return chromium_percent + 3.3 * molybdenum_percent + 16.0 * nitrogen_percent
 
 

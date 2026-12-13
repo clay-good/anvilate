@@ -20223,7 +20223,7 @@ def test_materials_degradation_refusals_carry_structured_remedies(
     ("module_name", "helper_name", "site_count"),
     (
         ("wear", "_wear_refusal", 10),
-        ("corrosion", "_corrosion_refusal", 23),
+        ("corrosion", "_corrosion_refusal", 24),
     ),
 )
 def test_every_materials_degradation_refusal_site_is_structured(

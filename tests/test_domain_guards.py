@@ -669,6 +669,23 @@ def test_every_plain_float_angle_says_whether_it_is_degrees_or_radians():
     assert unnamed == [], f"these take an angle without saying in what unit: {unnamed}"
 
 
+@pytest.mark.parametrize(
+    ("chromium", "molybdenum", "nitrogen"),
+    [(150.0, 0.0, 0.0), (25.0, 3.0, 80.0), (90.0, 12.0, 0.0)],
+)
+def test_a_composition_past_one_hundred_percent_is_refused(chromium, molybdenum, nitrogen):
+    """Mass percentages of one alloy cannot sum past 100. A chromium content of 150% came
+    back as a PREN of 150, a super-duplex rating for a composition that cannot exist."""
+    with pytest.raises(ValueError, match="100"):
+        analysis.pitting_resistance_equivalent(
+            chromium_percent=chromium, molybdenum_percent=molybdenum, nitrogen_percent=nitrogen
+        )
+    # A real 316 still reads back: 17% Cr, 2.5% Mo, 0.05% N.
+    assert analysis.pitting_resistance_equivalent(
+        chromium_percent=17.0, molybdenum_percent=2.5, nitrogen_percent=0.05
+    ) == pytest.approx(17.0 + 3.3 * 2.5 + 16.0 * 0.05)
+
+
 def test_an_i_section_whose_flanges_meet_is_refused():
     """Two flanges thicker than half the section leave no web, and the plastic modulus of
     the remainder is a negative area the formula reports as a positive number."""
