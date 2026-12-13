@@ -355,8 +355,13 @@ def solid_deck(
     material: SolidMaterial,
     fixed: Sequence[str],
     cases: Sequence[SolidCase],
+    format: Literal["inp", "bdf"] = "inp",
 ) -> AnalysisDeck:
-    """A meshed solid as a CalculiX keyword deck: C3D10 elements, one step per load case.
+    """A meshed solid as an input deck: ten-node tetrahedra, one step or subcase per case.
+
+    ``format`` is ``"inp"``, a CalculiX keyword deck of C3D10 elements, or ``"bdf"``, large-
+    field bulk data of CTETRA elements under a PSOLID and an MAT1. Both name the midside
+    nodes in the same order, which is the mesh's own.
 
     ``mesh`` is a :class:`~anvilate.mesh.SolidMesh`. Every node of the faces of each tag in
     ``fixed`` is held in all three translations, and the reaction on each is printed as a
@@ -370,7 +375,6 @@ def solid_deck(
     if not isinstance(mesh, SolidMesh):
         raise _refuse(f"mesh is a SolidMesh from anvilate.mesh.mesh_solid; got "
                       f"{type(mesh).__name__}", subject="mesh")  # fmt: skip
-    import numpy as np
 
     if not isinstance(material, SolidMaterial):
         raise _refuse("material is a SolidMaterial", subject="material")
@@ -383,6 +387,9 @@ def solid_deck(
                       subject="fixed")  # fmt: skip
     if not cases:
         raise _refuse("cases must hold at least one SolidCase, one step each", subject="cases")
+    if format not in ("inp", "bdf"):
+        raise _refuse(f"format is 'inp' (keyword) or 'bdf' (bulk data); got {format!r}",
+                      subject="format")  # fmt: skip
     names = [c.name for c in cases]
     twice = sorted({n for n in names if names.count(n) > 1})
     if twice:
@@ -410,12 +417,64 @@ def solid_deck(
         seen[upper] = tag
 
     nodes, elements = mesh.nodes_mm, mesh.elements
+    forces = [_case_forces(mesh, case) for case in cases]
+    writer = _solid_inp if format == "inp" else _solid_bdf
+    text = writer(mesh, material, fixed, cases, forces)
+    return AnalysisDeck(
+        format=format, text=text, nodes=len(nodes), elements=len(elements),
+        cases=tuple(names), digest=hashlib.sha256(text.encode()).hexdigest(),
+    )  # fmt: skip
+
+
+def _case_forces(mesh: Any, case: SolidCase) -> Any:
+    """The nodal forces one case's face loads are equivalent to, ``(n, 3)`` in newtons."""
+    import numpy as np
+
+    nodes = mesh.nodes_mm
+    forces = np.zeros((len(nodes), 3))
+    for load in case.loads:
+        triangles = mesh.faces[load.tag]
+        vector, scalar = _face_integrals(nodes[triangles])
+        if load.pressure is not None:
+            # Pushing into the solid is against the outward area vector.
+            pressure = _value(load.pressure.to("MPa").magnitude, f"pressure on {load.tag}")
+            share = -pressure * vector
+        else:
+            total = np.array([_value(c.to("N").magnitude, f"force on {load.tag}")
+                              for c in load.force or ()])  # fmt: skip
+            share = scalar[:, :, None] * (total / scalar.sum())[None, None, :]
+        np.add.at(forces, triangles, share)
+    return forces
+
+
+def _loaded(forces: Any) -> list[tuple[int, int, float]]:
+    """Each nonzero nodal force component as (one-based node, one-based dof, value)."""
+    import numpy as np
+
+    out = []
+    for node in np.flatnonzero(np.abs(forces).max(axis=1) > 0):
+        for dof in range(3):
+            value = float(forces[node, dof])
+            if value != 0:
+                out.append((int(node) + 1, dof + 1, _value(value, "a nodal force")))
+    return out
+
+
+def _solid_header(mesh: Any, mark: str, element: str) -> list[str]:
+    return [f"{mark} {_UNSOLVED}",
+            f"{mark} Units: {', '.join(f'{q} {u}' for q, u in DECK_UNITS)}.",
+            f"{mark} Mesh: {mesh}.",
+            f"{mark} Elements: {element}."]  # fmt: skip
+
+
+def _solid_inp(mesh: Any, material: SolidMaterial, fixed: tuple[str, ...],
+               cases: tuple[SolidCase, ...], forces: list[Any]) -> str:  # fmt: skip
+    import numpy as np
+
+    nodes, elements = mesh.nodes_mm, mesh.elements
     e = _value(material.youngs_modulus.to("MPa").magnitude, "youngs_modulus")
     lines = ["*HEADING", f"Solid: {_UNSOLVED}"]
-    lines += [f"** {_UNSOLVED}",
-              f"** Units: {', '.join(f'{q} {u}' for q, u in DECK_UNITS)}.",
-              f"** Mesh: {mesh}.",
-              "** Elements: C3D10, node order of the CalculiX manual's Fig. 63."]  # fmt: skip
+    lines += _solid_header(mesh, "**", "C3D10, node order of the CalculiX manual's Fig. 63")
     lines.append("*NODE, NSET=NALL")
     for number, (x, y, z) in enumerate(nodes, start=1):
         lines.append(f"{number}, {_f(_value(x, 'a node'))}, {_f(_value(y, 'a node'))}, "
@@ -435,20 +494,7 @@ def solid_deck(
     lines.append(f"*SOLID SECTION, ELSET=EALL, MATERIAL={_material_name(material.name)}")
     lines.append("*BOUNDARY")
     lines += [f"{tag}, 1, 3" for tag in fixed]
-    for case in cases:
-        forces = np.zeros((len(nodes), 3))
-        for load in case.loads:
-            triangles = mesh.faces[load.tag]
-            vector, scalar = _face_integrals(nodes[triangles])
-            if load.pressure is not None:
-                # Pushing into the solid is against the outward area vector.
-                pressure = _value(load.pressure.to("MPa").magnitude, f"pressure on {load.tag}")
-                share = -pressure * vector
-            else:
-                total = np.array([_value(c.to("N").magnitude, f"force on {load.tag}")
-                                  for c in load.force or ()])  # fmt: skip
-                share = scalar[:, :, None] * (total / scalar.sum())[None, None, :]
-            np.add.at(forces, triangles, share)
+    for case, case_forces in zip(cases, forces, strict=True):
         lines.append(
             f"** load case {case.name}: "
             + "; ".join(f"{_load_text(load)} on {load.tag}" for load in case.loads)
@@ -457,11 +503,7 @@ def solid_deck(
         lines.append("*STATIC")
         # OP=NEW in every step: each case is its own, not an increment on the last.
         lines.append("*CLOAD, OP=NEW")
-        for node in np.flatnonzero(np.abs(forces).max(axis=1) > 0):
-            for dof in range(3):
-                value = forces[node, dof]
-                if value != 0:
-                    lines.append(f"{node + 1}, {dof + 1}, {_f(_value(value, 'a nodal force'))}")
+        lines += [f"{node}, {dof}, {_f(value)}" for node, dof, value in _loaded(case_forces)]
         lines.append("*NODE FILE")
         lines.append("U")
         lines.append("*EL FILE")
@@ -470,11 +512,48 @@ def solid_deck(
             lines.append(f"*NODE PRINT, NSET={tag}, TOTALS=ONLY")
             lines.append("RF")
         lines.append("*END STEP")
-    text = "\n".join(lines) + "\n"
-    return AnalysisDeck(
-        format="inp", text=text, nodes=len(nodes), elements=len(elements),
-        cases=tuple(names), digest=hashlib.sha256(text.encode()).hexdigest(),
-    )  # fmt: skip
+    return "\n".join(lines) + "\n"
+
+
+def _solid_bdf(mesh: Any, material: SolidMaterial, fixed: tuple[str, ...],
+               cases: tuple[SolidCase, ...], forces: list[Any]) -> str:  # fmt: skip
+    """Large-field bulk data. Field orders from the MSC Nastran 2022.1 Quick Reference
+    Guide: CTETRA (Figure 9-69, G5-G10 on edges 1-2, 2-3, 3-1, 1-4, 2-4, 3-4), PSOLID, and
+    MAT1 with G blank so it is computed from E and NU (MAT1 Remark 2)."""
+    import numpy as np
+
+    nodes, elements = mesh.nodes_mm, mesh.elements
+    e = _value(material.youngs_modulus.to("MPa").magnitude, "youngs_modulus")
+    lines = _solid_header(mesh, "$", "CTETRA, node order of the MSC Nastran QRG's Fig. 9-69")
+    lines += ["SOL 101", "CEND", "TITLE = solid: unsolved input written by Anvilate",
+              "ECHO = NONE", "DISPLACEMENT = ALL", "STRESS = ALL", "SPCFORCES = ALL",
+              "SPC = 1"]  # fmt: skip
+    for k, case in enumerate(cases, start=1):
+        lines += [f"SUBCASE {k}", f"  LABEL = {case.name}", f"  LOAD = {k}"]
+    lines.append("BEGIN BULK")
+    for number, (x, y, z) in enumerate(nodes, start=1):
+        lines += _card("GRID", number, None, _value(float(x), "a node"),
+                       _value(float(y), "a node"), _value(float(z), "a node"))  # fmt: skip
+    lines.append(f"$ material 1 = {material.name} ({material.source})")
+    lines += _card("MAT1", 1, e, None, material.poissons_ratio)
+    lines += _card("PSOLID", 1, 1)
+    for number, row in enumerate(elements + 1, start=1):
+        lines += _card("CTETRA", number, 1, *(int(n) for n in row))
+    for tag in fixed:
+        lines.append(f"$ fixed tag {tag}")
+        lines += _card("SPC1", 1, 123, *(int(n) for n in np.unique(mesh.faces[tag]) + 1))
+    for k, (case, case_forces) in enumerate(zip(cases, forces, strict=True), start=1):
+        lines.append(
+            f"$ load case {k} = {case.name}: "
+            + "; ".join(f"{_load_text(load)} on {load.tag}" for load in case.loads)
+        )
+        by_node: dict[int, list[float]] = {}
+        for node, dof, value in _loaded(case_forces):
+            by_node.setdefault(node, [0.0, 0.0, 0.0])[dof - 1] = value
+        for node, (fx, fy, fz) in by_node.items():
+            lines += _card("FORCE", k, node, 0, 1.0, fx, fy, fz)
+    lines.append("ENDDATA")
+    return "\n".join(lines) + "\n"
 
 
 def _material_name(name: str) -> str:

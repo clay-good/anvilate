@@ -194,3 +194,36 @@ def test_a_deck_whose_digest_is_not_its_text_is_refused():
     deck = solid_deck(_plate_mesh(), material=_STEEL, fixed=("bottom",), cases=(_pressed(),))
     with pytest.raises(ValueError, match="digest is not the SHA-256 of text"):
         type(deck).model_validate({**deck.model_dump(), "text": deck.text + "** edited\n"})
+
+
+def _cards(text: str) -> list[list[str]]:
+    """Each large-field card as its name and fields, continuation lines joined."""
+    cards: list[list[str]] = []
+    for line in text.splitlines():
+        if line.startswith("$") or "*" not in line[:8]:
+            continue
+        fields = [line[8 + 16 * i : 24 + 16 * i].strip() for i in range(4)]
+        if line.startswith("*"):
+            cards[-1] += fields
+        else:
+            cards.append([line[:8].rstrip("* "), *fields])
+    return cards
+
+
+def test_the_bulk_data_deck_holds_the_same_mesh_order_support_and_load():
+    """The same solid in bulk data: CTETRA in the QRG's Figure 9-69 order, the mesh's own."""
+    mesh = _plate_mesh()
+    deck = solid_deck(mesh, material=_STEEL, fixed=("bottom",), cases=(_pressed(),),
+                      format="bdf")  # fmt: skip
+    assert deck.format == "bdf" and "UNSOLVED INPUT" in deck.text.splitlines()[0]
+    cards = _cards(deck.text)
+    tetras = [c for c in cards if c[0] == "CTETRA"]
+    assert len(tetras) == len(mesh.elements)
+    assert [int(n) - 1 for n in tetras[0][3:13]] == mesh.elements[0].tolist()
+    assert sum(c[0] == "GRID" for c in cards) == len(mesh.nodes_mm)
+    material = next(c for c in cards if c[0] == "MAT1")
+    assert float(material[2]) == 200e3 and material[3] == "" and float(material[4]) == 0.3
+    held = {int(n) for c in cards if c[0] == "SPC1" for n in c[3:] if n}
+    assert held == set(np.unique(mesh.faces["bottom"]) + 1)
+    total = sum(np.array([float(v) for v in c[5:8]]) for c in cards if c[0] == "FORCE")
+    assert total == pytest.approx([0, 0, -300 * 240], abs=1e-6)

@@ -11,9 +11,13 @@ Depends on the meshing pipeline in `validation-gauntlet` T3 and on
       supports, node, member and gravity loads, a step per frame. A meshed solid is
       written by `solid_deck`: C3D10 in the manual's Figure 63 order, a sourced material,
       a node set per fixed tag, face loads as integrated nodal forces, a step per case)
-- [ ] 1.2 Bulk-data `.bdf` writer with the same content, subcases per load case
+- [x] 1.2 Bulk-data `.bdf` writer with the same content, subcases per load case
       (the same frame deck in large-field bulk data: CBAR, PBAR, MAT1, SPC1, FORCE,
-      MOMENT, PLOAD1, GRAV, a subcase per frame; solid meshes wait as in 1.1)
+      MOMENT, PLOAD1, GRAV, a subcase per frame. A meshed solid: `solid_deck(...,
+      format="bdf")`, CTETRA in the MSC Nastran 2022.1 QRG's Figure 9-69 order, read off
+      the rendered page and equal to the mesh's own, PSOLID, MAT1 with G blank (its
+      Remark 2), SPC1 per fixed tag and FORCE per node per subcase. pyNastran reads it back
+      in CI's optional-adapters job: the element order, the held nodes, both subcases' totals)
 - [x] 1.3 Unit-system header and sidecar; refusal when a value cannot be expressed
 - [x] 1.4 Deck marked as unsolved input in the deck and in the bundle
       (the deck's header and sidecar; the bundle lists each deck under `decks`, outside

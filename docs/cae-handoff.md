@@ -40,8 +40,9 @@ declared one it came from, with its source.
 ## A meshed solid, loaded on its tags
 
 A part built and meshed by [`mesh_solid`](design-decisions.md#d7-the-mesher-is-netgen-lgpl-in-process-gmsh-is-not-a-dependency)
-(the `mesh` extra) is written as a CalculiX keyword deck by `solid_deck`: ten-node
-tetrahedra, held on the faces of the tags you name, loaded on the faces of others.
+(the `mesh` extra) is written by `solid_deck` as a CalculiX keyword deck or, with
+`format="bdf"`, as bulk data: ten-node tetrahedra, held on the faces of the tags you name,
+loaded on the faces of others.
 
 ```python
 from anvilate.cae import FaceLoad, SolidCase, SolidMaterial, solid_deck
@@ -54,13 +55,17 @@ press = SolidCase(name="press", loads=(FaceLoad(tag="top", pressure=Quantity.par
 solid_deck(mesh, material=steel, fixed=("bottom",), cases=(press,)).write("plate.inp")
 ```
 
-| | What the deck holds |
-| --- | --- |
-| Element | `C3D10`, nodes in the order of the CalculiX 2.23 manual's Figure 63, which is the mesh's own |
-| Material | `*MATERIAL` with `*ELASTIC` E and ν, its source in a comment |
-| Support | an `*NSET` per fixed tag, held in all three translations by `*BOUNDARY` |
-| Face load | a pressure pushing into the face, or a total force spread over its area |
-| Load case | one `*STEP` each, `*CLOAD, OP=NEW`; displacements and stresses to the `.frd`, each support's reaction total to the `.dat` |
+| | Keyword deck (`.inp`) | Bulk-data deck (`.bdf`) |
+| --- | --- | --- |
+| Element | `C3D10`, the CalculiX 2.23 manual's Figure 63 order | `CTETRA`, the MSC Nastran 2022.1 QRG's Figure 9-69 order |
+| Material | `*MATERIAL` with `*ELASTIC` E and ν | `MAT1` with E and ν, G left to be computed from them |
+| Support | an `*NSET` per fixed tag, held by `*BOUNDARY` in all three translations | `SPC1` with components 123 on the tag's nodes |
+| Face load | nodal `*CLOAD`s | nodal `FORCE`s |
+| Load case | one `*STEP` each, `OP=NEW`; each support's reaction total to the `.dat` | one `SUBCASE` each, labeled with the case |
+
+Both orders put the midside nodes on edges 1-2, 2-3, 3-1, 1-4, 2-4, 3-4, which is the
+mesh's own layout, so no column is moved to write either. A face load is a pressure
+pushing into the face, or a total force spread over its area.
 
 **A face load is written as nodal forces**, integrated over the tagged faces through their
 midside nodes, so a curved face is loaded on its curve and no face numbering is needed. On
@@ -238,7 +243,7 @@ test corrects that one entry rather than bending the deck to it.
 
 ## Not yet
 
-A solid in the bulk-data format, shell meshes, a solid's material from the declared
+Shell meshes, a solid's material from the declared
 grade rather than stated, reading a solver's native result files (the CSV above is the
 doorway until then), and a fitting screen on imported cases (fastener patterns, weld groups, lifting lugs and
 rolling bearings take them today).

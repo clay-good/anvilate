@@ -252,3 +252,64 @@ def test_the_page_shows_what_the_library_prints_and_writes():
     assert str(deck).startswith(shown) and shown in page
     assert "gravity 9806.65 mm/s²" in page and "9.806650000E+03" in deck.text
     assert "sixteen-column field" in page and "GRID*" in deck.text
+
+
+# --- a meshed solid in bulk data, read back by pyNastran ----------------------------------
+
+
+def _one_tetrahedron():
+    """A single ten-node element built by hand, so this runs where no mesher is installed.
+
+    Corners at the origin and 10 mm along each axis, midside nodes in the mesh's layout;
+    `base` is the face on z = 0 and `slant` the one opposite the origin, each with its
+    corners anticlockwise seen from outside.
+    """
+    np = pytest.importorskip("numpy")
+    from anvilate.mesh import TET10_EDGES, SignatureMatch, SolidMesh
+
+    corners = np.array([[0.0, 0, 0], [10.0, 0, 0], [0, 10.0, 0], [0, 0, 10.0]])
+    nodes = np.vstack([corners, [(corners[a] + corners[b]) / 2 for a, b in TET10_EDGES]])
+    edge = {frozenset(pair): 4 + k for k, pair in enumerate(TET10_EDGES)}
+
+    def face(a, b, c):
+        return [a, b, c, edge[frozenset((a, b))], edge[frozenset((b, c))], edge[frozenset((c, a))]]
+
+    return SolidMesh(nodes_mm=nodes, elements=np.array([list(range(10))]),
+                     faces={"base": np.array([face(0, 2, 1)]), "slant": np.array([face(1, 2, 3)])},
+                     match=SignatureMatch(faces={"base": 0, "slant": 1}), mesher="by hand",
+                     max_size_mm=10.0)  # fmt: skip
+
+
+def test_a_meshed_solid_in_bulk_data_reads_back_with_its_order_support_and_loads(tmp_path):
+    pytest.importorskip("pyNastran")  # CI's optional-adapters job: it pins NumPy below 2
+    from pyNastran.bdf import bdf as reader
+    from pyNastran.bdf.mesh_utils.loads import sum_forces_moments
+
+    from anvilate.cae import FaceLoad, SolidCase, SolidMaterial, solid_deck
+
+    steel = SolidMaterial(name="steel", source="a datasheet",
+                          youngs_modulus=Quantity.parse("200 GPa"), poissons_ratio=0.3)  # fmt: skip
+    up = (Quantity.parse("0 N"), Quantity.parse("0 N"), Quantity.parse("1 kN"))
+    press = FaceLoad(tag="slant", pressure=Quantity.parse("2 MPa"))
+    cases = (SolidCase(name="pull", loads=(FaceLoad(tag="slant", force=up),)),
+             SolidCase(name="press", loads=(press,)))  # fmt: skip
+    deck = solid_deck(_one_tetrahedron(), material=steel, fixed=("base",), cases=cases,
+                      format="bdf")  # fmt: skip
+    path, _side = _written(deck, tmp_path)
+    model = reader.read_bdf(str(path), xref=True, debug=None)
+    assert sorted(model.nodes) == list(range(1, 11))
+    tetra = model.elements[1]
+    assert tetra.type == "CTETRA" and tetra.node_ids == list(range(1, 11))
+    assert list(model.nodes[10].get_position()) == pytest.approx([0.0, 5.0, 5.0])
+    material = model.materials[model.properties[1].mid]
+    assert (material.e, material.nu) == pytest.approx((200e3, 0.3))
+    held = sorted(n for spc in model.spcs[1] for n in spc.node_ids)
+    assert held == [1, 2, 3, 5, 6, 7] and model.spcs[1][0].components == "123"
+    labels = [s.get_parameter("LABEL")[0]
+              for k, s in model.case_control_deck.subcases.items() if k]  # fmt: skip
+    assert labels == ["pull", "press"]
+    pulled, _ = sum_forces_moments(model, [0.0, 0.0, 0.0], 1)
+    assert list(pulled) == pytest.approx([0.0, 0.0, 1000.0])
+    pressed, _ = sum_forces_moments(model, [0.0, 0.0, 0.0], 2)
+    area = 10 * 10 * math.sqrt(3) / 2
+    assert list(pressed) == pytest.approx([-2 * area / math.sqrt(3)] * 3)
