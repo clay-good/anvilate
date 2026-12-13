@@ -507,6 +507,21 @@ def test_a_polytropic_efficiency_above_one_is_refused():
         analysis.turbine_polytropic_efficiency(
             inlet_temperature=Q("1000 K"), actual_outlet_temperature=Q("500 K"), expansion_ratio=2.0
         )
+    # No sweep can build a turbine stage inside the reversible limit, so its non-finite
+    # inputs are checked here rather than by the guard sweep.
+    for bad in (math.nan, math.inf):
+        with pytest.raises(ValueError, match="expansion_ratio"):
+            analysis.turbine_polytropic_efficiency(
+                inlet_temperature=Q("1000 K"),
+                actual_outlet_temperature=Q("800 K"),
+                expansion_ratio=bad,
+            )
+        with pytest.raises(ValueError, match="actual_outlet_temperature"):
+            analysis.turbine_polytropic_efficiency(
+                inlet_temperature=Q("1000 K"),
+                actual_outlet_temperature=Quantity(magnitude=bad, unit="K"),
+                expansion_ratio=4.0,
+            )
     # A real stage still reads back: 300 K to 480 K at r = 4 is about 0.87.
     assert analysis.compressor_polytropic_efficiency(
         inlet_temperature=Q("300 K"), actual_outlet_temperature=Q("480 K"), pressure_ratio=4.0
