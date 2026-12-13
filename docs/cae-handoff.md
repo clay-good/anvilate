@@ -284,6 +284,10 @@ Celik et al. (J. Fluids Eng. 130(7), 2008), which reproduces that paper's Table 
 | diverging | the peak grows at both refinements, by at least 5% and more at the finer | a singularity at the reported place: a sharp corner, point load or point support has no finite stress, so read away from it |
 | not converged | anything else, including a value that swings | refine further; not a result |
 
+Checked against closed form on CalculiX 2.24: a thick tube under bore pressure matches
+Lamé's hoop stress and bore growth within 0.1%, and a plate pulled from a clamp moves
+within 1.3% of FL/EA.
+
 On the plate clamped at one end and pulled at the other, the end displacement converges
 (within 2% of FL/EA) while the peak stress rises 12% then 14% where the clamp meets a free
 edge, and is reported as diverging there.

@@ -493,3 +493,71 @@ def test_a_study_reads_each_case_at_its_place():
     )
     assert str(judged).startswith("diverging: 2.223 -> 2.528 -> 2.939 on 853, 2171, 10421 "
                                   "cells (changes 12.1% then 14.0%, gate 5%;")  # fmt: skip
+
+
+def _thick_tube(inner: float, outer: float, length: float):
+    """A thick tube standing on z = 0, its bore, outside, top and bottom tagged apart."""
+    pytest.importorskip("build123d")
+    from build123d import Align, Cylinder, GeomType
+
+    from anvilate.geometry import BuiltGeometry
+
+    low = (Align.CENTER, Align.CENTER, Align.MIN)
+    shape = Cylinder(outer / 2, length, align=low) - Cylinder(inner / 2, length, align=low)
+    faces: dict[str, tuple] = {}
+    for face in shape.faces():
+        if face.geom_type == GeomType.CYLINDER:
+            tag = "bore" if face.bounding_box().size.X < (inner + outer) / 2 else "outside"
+        else:
+            tag = "top" if face.center().Z > length / 2 else "bottom"
+        faces[tag] = (*faces.get(tag, ()), face)
+    return BuiltGeometry(name="tube", pattern="test tube", shape=shape, faces=faces,
+                         dimensions_mm={})  # fmt: skip
+
+
+def test_a_thick_tube_under_bore_pressure_against_lame(tmp_path):
+    """Lame's thick cylinder, open ends: bore 100 mm, outside 200 mm, 10 MPa inside.
+
+    Hoop stress p (b^2 + a^2) / (b^2 - a^2) = 16.667 MPa at the bore and 2 p a^2 / (b^2 -
+    a^2) = 6.667 MPa outside; the bore grows a p / E ((b^2 + a^2) / (b^2 - a^2) + nu) =
+    0.004917 mm. The tube is held on its bottom, which spoils the answer near that end, so
+    it is read 300 mm up a 400 mm tube, where the free top end is Lame's own condition. Each
+    lands within 1% (they read 0.1% here). The radial stress at the bore, -p, reads 3.6%
+    light: a nodal stress at a surface is extrapolated, so it is held to 5%.
+    """
+    solver = _ccx()
+    pytest.importorskip("netgen")
+    from anvilate.cae import FaceLoad, SolidCase, SolidMaterial, solid_deck
+    from anvilate.mesh import mesh_solid
+    from anvilate.units import Quantity
+
+    a, b, p = 50.0, 100.0, 10.0
+    mesh = mesh_solid(_thick_tube(2 * a, 2 * b, 400.0), max_size_mm=12.0)
+    steel = SolidMaterial(name="steel", source="x", youngs_modulus=Quantity.parse("200 GPa"),
+                          poissons_ratio=0.3)  # fmt: skip
+    inside = FaceLoad(tag="bore", pressure=Quantity.parse(f"{p} MPa"))
+    case = SolidCase(name="inside", loads=(inside,))
+    deck = solid_deck(mesh, material=steel, fixed=["bottom"], cases=[case])
+    found = read_results(run_deck(deck, solver=solver, folder=tmp_path / "run")).case("inside")
+
+    xyz = mesh.nodes_mm
+    r = np.hypot(xyz[:, 0], xyz[:, 1])
+    radial = np.stack([xyz[:, 0] / r, xyz[:, 1] / r, 0 * r], axis=1)
+    hoop = np.stack([-xyz[:, 1] / r, xyz[:, 0] / r, 0 * r], axis=1)
+    s = found.stress_mpa
+    tensor = np.zeros((len(s), 3, 3))
+    for k, (i, j) in enumerate(((0, 0), (1, 1), (2, 2), (0, 1), (1, 2), (0, 2))):
+        tensor[:, i, j] = tensor[:, j, i] = s[:, k]
+
+    def along(direction):
+        return np.einsum("ni,nij,nj->n", direction, tensor, direction)
+
+    band = np.abs(xyz[:, 2] - 300.0) < 15.0
+    at_bore, outside = band & np.isclose(r, a), band & np.isclose(r, b)
+    assert at_bore.sum() > 10 and outside.sum() > 10
+    k = (b**2 + a**2) / (b**2 - a**2)
+    assert along(hoop)[at_bore].mean() == pytest.approx(p * k, rel=0.01)
+    assert along(hoop)[outside].mean() == pytest.approx(2 * p * a**2 / (b**2 - a**2), rel=0.01)
+    assert along(radial)[at_bore].mean() == pytest.approx(-p, rel=0.05)
+    grows = np.einsum("ni,ni->n", found.displacement_mm, radial)[at_bore].mean()
+    assert grows == pytest.approx(a * p / 200_000 * (k + 0.3), rel=0.01)

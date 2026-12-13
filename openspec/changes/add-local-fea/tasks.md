@@ -111,6 +111,12 @@ phase 2 needs `add-product-structure`.
 
 - [ ] 4.1 NAFEMS LE1, LE10 and T4 with re-derived targets; closed-form cases; the gate on
       version changes
+      (Partly, 2026-12-13: two closed-form cases run on CalculiX 2.24 in `tests/test_fea.py`.
+      A thick tube under bore pressure lands on Lame's hoop stress, outside hoop stress and
+      bore growth within 0.1%, read 300 mm from its held end; a plate pulled from a clamp
+      lands within 1.3% of FL/EA with its reaction exact. The version gate is
+      `SOLVER_VERSIONS`. Open: the NAFEMS cases, whose targets this repository has not
+      yet read from their source)
 - [ ] 4.2 Contour picture with the labeled peak; deck, mesh and results in the output folder
 - [ ] 4.3 Task execution with progress; content-digest result cache
 - [ ] 4.4 A docs page: what the FEA tier does, its assumptions, how to install the solver
