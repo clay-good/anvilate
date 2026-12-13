@@ -78,6 +78,9 @@ _TASK_METADATA_NONDETERMINISM = {
     # the confirmation ledger as the date of their act. None reaches a bundle digest except
     # through the spec's own confirmed_on, which is the person's date, as it is at the shell.
     "mcp.py": ("os.urandom(32)", "time.time()", "date.today()"),
+    # The CalculiX run's wall-clock limit: elapsed time decides when to stop the solver and
+    # nothing else. No duration is kept on the run or written to any file.
+    "fea.py": ("time.monotonic()",),
     "_mcp_tasks.py": (
         "datetime.now(UTC)",
         "secrets.token_hex(32)",

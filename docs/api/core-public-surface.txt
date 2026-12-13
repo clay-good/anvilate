@@ -394,6 +394,15 @@ fetch.attribution
 fetch.cache_root
 fetch.cached_dataset
 fetch.fetch_dataset
+fea.SOLVER_VERSIONS
+fea.CaseResults
+fea.SolidResults
+fea.Solver
+fea.SolverError
+fea.SolverRun
+fea.find_solver
+fea.read_results
+fea.run_deck
 explore.ObjectiveSense
 explore.SamplingStrategy
 explore.Parameter

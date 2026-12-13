@@ -32,6 +32,9 @@ scratch/
 *.cvg
 *.sta
 run_*/
+# Real CalculiX 2.24 output the result reader is tested against (tests/test_fea.py).
+!tests/calculix/*.frd
+!tests/calculix/*.dat
 
 # ---- OS / editor ----
 .DS_Store

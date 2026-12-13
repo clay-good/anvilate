@@ -5303,7 +5303,11 @@ _FORBIDDEN_CALL_PREFIXES = ("os.exec", "os.spawn", "os.posix_spawn", "os.fork", 
 # infrastructure, but it is not a route from document content to a command: the operation
 # and its arguments stay in a task record consumed by Anvilate code, never in argv.
 _ALLOWED_PROCESS_IMPORTS = frozenset(
-    {("src/anvilate/_mcp_tasks.py", "subprocess"), ("src/anvilate/thirdparty.py", "subprocess")}
+    {
+        ("src/anvilate/_mcp_tasks.py", "subprocess"),
+        ("src/anvilate/thirdparty.py", "subprocess"),
+        ("src/anvilate/fea.py", "subprocess"),
+    }
 )
 
 
@@ -5382,10 +5386,11 @@ def test_the_library_runs_nothing_it_reads():
     at the moment the call is *added*, when the author still has the reason in front of
     them, rather than at the moment somebody finds a way to reach it.
 
-    `subprocess` stays on the list with two narrow exceptions: the MCP task launcher invokes
-    its own fixed worker module, and the third-party module runner starts its own fixed,
-    confined child. A separate test holds both argvs to fixed values and confirms no third
-    process boundary appeared.
+    `subprocess` stays on the list with three narrow exceptions: the MCP task launcher invokes
+    its own fixed worker module, the third-party module runner starts its own fixed,
+    confined child, and the FEA runner starts the CalculiX executable the user installed. A
+    separate test holds all three argvs to fixed values and confirms no fourth process
+    boundary appeared.
 
     **The call is judged on what it resolves to, not on how it is spelled.** This gate
     compared `ast.unparse(node.func)` against a set of dotted names, so it read `os.system(cmd)`
@@ -5428,13 +5433,16 @@ def test_the_library_runs_nothing_it_reads():
     )
 
 
-def test_the_process_boundaries_are_the_two_fixed_ones():
-    """Two subprocess launches, each fixed infrastructure, neither a command from a document.
+def test_the_process_boundaries_are_the_three_fixed_ones():
+    """Three subprocess boundaries, each fixed, none a command from a document.
 
     The MCP task launcher runs Anvilate's own worker module. The third-party module runner
     starts its own confined child by file path in isolated mode; the module it loads is named
     only by the user (`--module PATH`), and what that child may do is held by
-    `tests/test_thirdparty.py`.
+    `tests/test_thirdparty.py`. The FEA runner starts CalculiX: the executable is the one
+    `find_solver` admitted, named by the caller, ANVILATE_CCX, the conda environment or the
+    path and never by a deck, and its arguments are fixed — ``-v`` to read the version and
+    ``-i job`` to solve the deck written to the run's own folder (`tests/test_fea.py`).
     """
     import ast
 
@@ -5447,7 +5455,11 @@ def test_the_process_boundaries_are_the_two_fixed_ones():
                 for alias in node.names:
                     if alias.name == "subprocess":
                         process_imports.append(str(path.relative_to(_REPO)))
-    assert process_imports == ["src/anvilate/_mcp_tasks.py", "src/anvilate/thirdparty.py"]
+    assert process_imports == [
+        "src/anvilate/_mcp_tasks.py",
+        "src/anvilate/fea.py",
+        "src/anvilate/thirdparty.py",
+    ]
 
     def launches(module: str) -> list[ast.Call]:
         tree = parsed_source(src / module)
@@ -5470,6 +5482,12 @@ def test_the_process_boundaries_are_the_two_fixed_ones():
         "-m",
         "anvilate._mcp_tasks",
     ]
+
+    probe, solve = launches("fea.py")
+    for call, argv in ((probe, ["str(executable)", "'-v'"]),
+                       (solve, ["str(solver.path)", "'-i'", "_JOB"])):  # fmt: skip
+        assert isinstance(call.args[0], ast.List)
+        assert [ast.unparse(item) for item in call.args[0].elts] == argv
 
     (child,) = launches("thirdparty.py")
     command = child.args[0]

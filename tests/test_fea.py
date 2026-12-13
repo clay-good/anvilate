@@ -1,0 +1,364 @@
+"""CalculiX found, run in a box, and read back.
+
+Three layers, so most of this runs where no solver is installed (CI has none):
+
+- the reader, on ``tests/calculix/job.frd`` and ``job.dat``: real ccx 2.24 output for the
+  base plate meshed at 60 mm, fixed on ``west``, pulled 10 kN on ``east`` ("pull") and
+  pressed 0.01 MPa on ``top`` ("press"). :func:`test_the_fixture_is_what_ccx_writes_today`
+  regenerates it where a solver is installed, so it cannot drift from the program;
+- discovery and the box, against small shell scripts standing in for ccx;
+- the solver itself, against closed form, where one is installed.
+"""
+
+from __future__ import annotations
+
+import dataclasses
+import hashlib
+import os
+import shutil
+import stat
+import threading
+import time
+from pathlib import Path
+
+import pytest
+
+np = pytest.importorskip("numpy")
+
+from anvilate.fea import (  # noqa: E402
+    SOLVER_VERSIONS,
+    Solver,
+    SolverError,
+    SolverRun,
+    _SolverMissing,
+    find_solver,
+    read_results,
+    run_deck,
+)
+from anvilate.refusal import CapabilityUnavailable  # noqa: E402
+
+_FIXTURE = Path(__file__).parent / "calculix"
+_POSIX = pytest.mark.skipif(os.name != "posix", reason="the stand-in solvers are sh scripts")
+
+
+def _fixture_run(folder: Path = _FIXTURE, cases=("pull", "press")) -> SolverRun:
+    solver = Solver(path=Path("ccx"), version="2.24", sha256="0" * 64, found_by="a test")
+    return SolverRun(solver=solver, folder=folder, cases=tuple(cases), deck_digest="0" * 64)
+
+
+def _copy_with(tmp_path: Path, old: str, new: str, *, count: int = 1) -> SolverRun:
+    folder = tmp_path / "run"
+    folder.mkdir()
+    shutil.copy(_FIXTURE / "job.dat", folder / "job.dat")
+    text = (_FIXTURE / "job.frd").read_text(encoding="ascii")
+    assert old in text
+    (folder / "job.frd").write_text(text.replace(old, new, count), encoding="ascii")
+    return _fixture_run(folder)
+
+
+def test_the_reader_takes_every_case_back_with_its_reactions():
+    results = read_results(_fixture_run())
+    assert results.version == "2.24"
+    assert [c.name for c in results.cases] == ["pull", "press"]
+    pull, press = results.case("pull"), results.case("press")
+    assert pull.displacement_mm.shape == (364, 3) and pull.stress_mpa.shape == (364, 6)
+    assert not np.isnan(pull.stress_mpa).any()
+    # The supports hold exactly what was applied (the deck's fixed set prints upper case).
+    assert pull.reactions_n["WEST"][0] == pytest.approx(-10_000.0, rel=1e-6)
+    assert abs(pull.reactions_n["WEST"][1]) < 1e-6 and abs(pull.reactions_n["WEST"][2]) < 1e-6
+    # 720 N of pressure, less the share applied on WEST's own nodes, which the solver's
+    # total leaves out (it goes straight into the support).
+    assert 700 < press.reactions_n["WEST"][2] < 720
+    # The pull moves the plate along +x and stretches it; nothing moves at the clamp.
+    assert pull.displacement_mm[:, 0].max() > 0.002
+    assert (pull.von_mises_mpa >= 0).all()
+
+
+def test_von_mises_is_the_textbook_formula():
+    case = read_results(_fixture_run()).case("pull")
+    s = case.stress_mpa[7]
+    expected = np.sqrt(0.5 * ((s[0] - s[1]) ** 2 + (s[1] - s[2]) ** 2 + (s[2] - s[0]) ** 2)
+                       + 3 * (s[3] ** 2 + s[4] ** 2 + s[5] ** 2))  # fmt: skip
+    assert case.von_mises_mpa[7] == pytest.approx(expected)
+    uniaxial = dataclasses.replace(case, stress_mpa=np.array([[100.0, 0, 0, 0, 0, 0]]))
+    assert uniaxial.von_mises_mpa[0] == pytest.approx(100.0)
+    shear = dataclasses.replace(case, stress_mpa=np.array([[0, 0, 0, 50.0, 0, 0]]))
+    assert shear.von_mises_mpa[0] == pytest.approx(50.0 * np.sqrt(3))
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "match"),
+    [
+        ("Version 2.24", "Version 2.19", r"written by CalculiX 2\.19; this reader was checked"),
+        ("    1UVERSION", "    1UVERSIOX", "names no version before its results"),
+        (
+            "     364                                     1",
+            "     364                                     2",
+            "binary format 2; only the ASCII",
+        ),  # fmt: skip
+        (" -5  SXX ", " -5  SQQ ", r"STRESS holds \['SQQ'"),
+        ("1ALL\n -1         1 ", "1ALL\n -1      9999 ", "node 9999 is not one of the 364"),
+    ],
+)
+def test_a_file_the_reader_was_not_checked_against_is_refused(tmp_path, old, new, match):
+    run = _copy_with(tmp_path, old, new)
+    with pytest.raises(SolverError, match=match):
+        read_results(run)
+
+
+def test_a_truncated_or_mispaired_file_is_refused(tmp_path):
+    folder = tmp_path / "cut"
+    folder.mkdir()
+    text = (_FIXTURE / "job.frd").read_text(encoding="ascii")
+    (folder / "job.frd").write_text(text[: len(text) // 2], encoding="ascii")
+    shutil.copy(_FIXTURE / "job.dat", folder / "job.dat")
+    with pytest.raises(SolverError, match="ends inside a block"):
+        read_results(_fixture_run(folder))
+    with pytest.raises(SolverError, match=r"holds 2 step\(s\) and the deck 3 case"):
+        read_results(_fixture_run(cases=("a", "b", "c")))
+    dat = tmp_path / "dat"
+    dat.mkdir()
+    shutil.copy(_FIXTURE / "job.frd", dat / "job.frd")
+    lines = (_FIXTURE / "job.dat").read_text(encoding="ascii").splitlines()
+    (dat / "job.dat").write_text("\n".join(lines[:10]) + "\n", encoding="ascii")
+    with pytest.raises(SolverError, match=r"job\.dat holds 1 step\(s\) and the results 2"):
+        read_results(_fixture_run(dat))
+    with pytest.raises(SolverError, match="no case named 'lift'"):
+        read_results(_fixture_run()).case("lift")
+    with pytest.raises(SolverError, match="run is a SolverRun"):
+        read_results(str(_FIXTURE))
+
+
+# --- discovery and the box, against stand-ins ----------------------------------------------
+
+
+def _script(folder: Path, body: str) -> Path:
+    folder.mkdir(parents=True, exist_ok=True)
+    path = folder / "ccx"
+    path.write_text("#!/bin/sh\n" + body, encoding="utf-8")
+    path.chmod(path.stat().st_mode | stat.S_IXUSR)
+    return path
+
+
+def _no_solver_anywhere(monkeypatch):
+    monkeypatch.delenv("ANVILATE_CCX", raising=False)
+    monkeypatch.delenv("CONDA_PREFIX", raising=False)
+    monkeypatch.setenv("PATH", "")
+
+
+def test_no_solver_is_a_missing_capability_naming_the_install_command(monkeypatch):
+    _no_solver_anywhere(monkeypatch)
+    with pytest.raises(_SolverMissing, match=r"conda install -c conda-forge calculix=2\.24") as e:
+        find_solver()
+    assert isinstance(e.value, CapabilityUnavailable)
+
+
+@_POSIX
+def test_discovery_order_and_the_version_gate(tmp_path, monkeypatch):
+    _no_solver_anywhere(monkeypatch)
+    good = _script(tmp_path / "good", 'echo; echo " This is Version 2.24"; echo; exit 201\n')
+    old = _script(tmp_path / "old", 'echo " This is Version 2.19"\n')
+    mute = _script(tmp_path / "mute", "echo hello\n")
+    found = find_solver(good)
+    assert (found.version, found.found_by) == ("2.24", "named by the caller")
+    assert found.sha256 == hashlib.sha256(good.read_bytes()).hexdigest()
+    assert str(found) == (f"CalculiX 2.24 at {good.resolve()} (named by the caller; sha256 "
+                          f"{found.sha256[:12]})")  # fmt: skip
+    monkeypatch.setenv("PATH", str(old.parent))
+    with pytest.raises(SolverError, match=r"is CalculiX 2\.19; this release reads the files of"):
+        find_solver()
+    monkeypatch.setenv("CONDA_PREFIX", str(tmp_path / "env"))
+    _script(tmp_path / "env" / "bin", 'echo "This is Version 2.24"\n')
+    assert find_solver().found_by == "the active conda environment"
+    monkeypatch.setenv("ANVILATE_CCX", str(mute))
+    with pytest.raises(SolverError, match="did not say it is CalculiX"):
+        find_solver()
+    with pytest.raises(SolverError, match="is not an executable file"):
+        find_solver(tmp_path / "nothing-here")
+    with pytest.raises(SolverError, match="path is the path of a ccx executable"):
+        find_solver(42)
+
+
+def _deck():
+    from anvilate.cae import AnalysisDeck
+
+    text = "*HEADING\nstand-in\n"
+    return AnalysisDeck(format="inp", text=text, nodes=1, elements=1, cases=("only",),
+                        digest=hashlib.sha256(text.encode()).hexdigest())  # fmt: skip
+
+
+def _stand_in(tmp_path: Path, body: str) -> Solver:
+    path = _script(tmp_path / "bin", body)
+    return Solver(path=path, version="2.24", sha256="0" * 64, found_by="a test")
+
+
+def _gone(pid: int) -> bool:
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return True
+    return False
+
+
+def _wait_for(path: Path) -> int:
+    for _ in range(200):
+        if path.exists() and path.read_text().strip():
+            return int(path.read_text())
+        time.sleep(0.01)
+    raise AssertionError(f"{path} was never written")
+
+
+@_POSIX
+@pytest.mark.parametrize("how", ["time", "cancel"])
+def test_a_stopped_run_leaves_no_process_behind(tmp_path, how):
+    """The stand-in starts a grandchild and sleeps. Stopping it kills the whole group."""
+    pids = tmp_path / "grandchild.pid"
+    solver = _stand_in(tmp_path, f"sleep 60 &\necho $! > {pids}\nwait\n")
+    cancel = threading.Event()
+    if how == "cancel":
+        threading.Timer(0.5, cancel.set).start()
+    start = time.monotonic()
+    with pytest.raises(SolverError, match="cancelled" if how == "cancel" else "time limit"):
+        run_deck(_deck(), solver=solver, folder=tmp_path / "run", cancel=cancel,
+                 time_s=0.5 if how == "time" else 30.0)  # fmt: skip
+    assert time.monotonic() - start < 10
+    grandchild = _wait_for(pids)
+    for _ in range(100):
+        if _gone(grandchild):
+            break
+        time.sleep(0.01)
+    assert _gone(grandchild), "the solver's child outlived the run"
+
+
+@_POSIX
+def test_the_solvers_own_word_is_not_taken_for_success(tmp_path):
+    cases = {
+        "error": (
+            'echo " *ERROR in readinput: cannot open file job.inp"; exit 201\n',
+            r"\*ERROR in readinput: cannot open file",
+        ),
+        "status": ("echo Job finished; touch job.frd; exit 3\n", "exit status 3"),
+        "silent": ("touch job.frd; exit 0\n", "did not report 'Job finished'"),
+        "nofile": ("echo Job finished; exit 0\n", "did not report|did not finish"),
+    }
+    for name, (body, match) in cases.items():
+        solver = _stand_in(tmp_path / name, body)
+        with pytest.raises(SolverError, match=match):
+            run_deck(_deck(), solver=solver, folder=tmp_path / name / "run")
+    solver = _stand_in(tmp_path / "ok", "echo Job finished; touch job.frd; env > env.txt\n")
+    run = run_deck(_deck(), solver=solver, folder=tmp_path / "ok" / "run", threads=2)
+    assert run.cases == ("only",) and (run.folder / "job.inp").read_text() == _deck().text
+    assert str(run) == f"1 case(s) solved by CalculiX 2.24; files in {run.folder}"
+    env = dict(line.split("=", 1) for line in (run.folder / "env.txt").read_text().splitlines()
+               if "=" in line)  # fmt: skip
+    assert env["HOME"] == str(run.folder) and env["OMP_NUM_THREADS"] == "2"
+    assert "PYTHONPATH" not in env and "VIRTUAL_ENV" not in env
+
+
+@_POSIX
+def test_a_run_refuses_what_it_cannot_run(tmp_path):
+    solver = _stand_in(tmp_path, "exit 0\n")
+    taken = tmp_path / "taken"
+    taken.mkdir()
+    (taken / "old.frd").write_text("x")
+    with pytest.raises(SolverError, match="not a new or empty folder"):
+        run_deck(_deck(), solver=solver, folder=taken)
+    bdf = _deck().model_copy(update={"format": "bdf"})
+    with pytest.raises(SolverError, match="reads the keyword deck"):
+        run_deck(bdf, solver=solver, folder=tmp_path / "a")
+    with pytest.raises(SolverError, match="deck is an AnalysisDeck"):
+        run_deck("*HEADING", solver=solver, folder=tmp_path / "b")
+    with pytest.raises(SolverError, match="solver is a Solver"):
+        run_deck(_deck(), solver="ccx", folder=tmp_path / "c")
+    for kwargs, match in (({"time_s": 0}, "time_s is a positive"),
+                          ({"time_s": float("nan")}, "time_s is a positive"),
+                          ({"threads": 1.5}, "threads is a whole number"),
+                          ({"memory_mb": True}, "memory_mb is a positive"),
+                          ({"cancel": True}, "cancel is a threading.Event")):  # fmt: skip
+        with pytest.raises(SolverError, match=match):
+            run_deck(_deck(), solver=solver, folder=tmp_path / "d", **kwargs)
+    assert not (tmp_path / "d").exists(), "a refused run created its folder"
+
+
+# --- the solver itself ---------------------------------------------------------------------
+
+
+def _ccx() -> Solver:
+    try:
+        return find_solver()
+    except SolverError as missing:
+        pytest.skip(f"no admitted CalculiX here: {missing}")
+
+
+def _plate_cases(size: float):
+    pytest.importorskip("netgen")
+    pytest.importorskip("build123d")
+    from test_solid_mesh import _plate_solid  # noqa: I001
+
+    from anvilate.cae import FaceLoad, SolidCase, SolidMaterial, solid_deck
+    from anvilate.mesh import mesh_solid
+    from anvilate.units import Quantity
+
+    q = Quantity.parse
+    mesh = mesh_solid(_plate_solid(), max_size_mm=size)
+    steel = SolidMaterial(name="steel", source="x", youngs_modulus=q("200 GPa"),
+                          poissons_ratio=0.3)  # fmt: skip
+    cases = [SolidCase(name="pull", loads=(FaceLoad(tag="east", force=(
+                 q("10000 N"), q("0 N"), q("0 N"))),)),
+             SolidCase(name="press", loads=(
+                 FaceLoad(tag="top", pressure=q("0.01 MPa")),))]  # fmt: skip
+    return mesh, cases, solid_deck(mesh, material=steel, fixed=["west"], cases=cases)
+
+
+def test_the_fixture_is_what_ccx_writes_today(tmp_path):
+    solver = _ccx()
+    _mesh, _cases, deck = _plate_cases(60.0)
+    run = run_deck(deck, solver=solver, folder=tmp_path / "run")
+
+    def body(path: Path) -> list[str]:
+        return [x for x in path.read_text(encoding="ascii").splitlines()
+                if not x.startswith(("    1UDATE", "    1UTIME", "    1UCOMPILETIME"))]  # fmt: skip
+
+    assert body(run.frd) == body(_FIXTURE / "job.frd")
+    assert body(run.dat) == body(_FIXTURE / "job.dat")
+
+
+def test_a_pulled_plate_against_closed_form(tmp_path):
+    """300 x 240 x 25 mm steel, fixed on one end, pulled 10 kN on the other.
+
+    F L / (E A) = 10,000 x 300 / (200,000 x 6,000) = 0.0025 mm. The clamp also holds the
+    Poisson contraction, which stiffens the plate slightly, so the solver reads 1.3% less;
+    2% is the band. The supports carry exactly what was applied, and the mid-span stress
+    is F / A = 1.667 MPa within 5% at every node on that plane.
+    """
+    solver = _ccx()
+    mesh, _cases, deck = _plate_cases(20.0)
+    results = read_results(run_deck(deck, solver=solver, folder=tmp_path / "run"))
+    pull = results.case("pull")
+    east = np.unique(mesh.faces["east"])
+    assert pull.displacement_mm[east, 0].mean() == pytest.approx(0.0025, rel=0.02)
+    assert pull.reactions_n["WEST"][0] == pytest.approx(-10_000.0, rel=1e-6)
+    mid = np.abs(mesh.nodes_mm[:, 0]) < 1e-9
+    assert mid.any()
+    assert np.allclose(pull.stress_mpa[mid, 0], 10_000 / 6_000, rtol=0.05)
+
+
+def test_the_reaction_total_leaves_out_the_load_on_the_supports_own_nodes(tmp_path):
+    """The press case: 720 N on top, of which the nodes top shares with west take a part
+    straight into the support. The solver's total is the rest, to the deck's precision."""
+    from anvilate.cae import _case_forces
+
+    solver = _ccx()
+    mesh, cases, deck = _plate_cases(20.0)
+    press = read_results(run_deck(deck, solver=solver, folder=tmp_path / "run")).case("press")
+    forces = _case_forces(mesh, cases[1])
+    on_support = forces[np.unique(mesh.faces["west"])].sum(axis=0)
+    assert forces.sum(axis=0)[2] == pytest.approx(-720.0)
+    assert -press.reactions_n["WEST"][2] == pytest.approx(forces.sum(axis=0)[2] - on_support[2],
+                                                          rel=1e-5)  # fmt: skip
+    assert on_support[2] < -1.0, "the case no longer loads the support's nodes; pick another"
+
+
+def test_the_versions_admitted_are_the_ones_read_here():
+    assert SOLVER_VERSIONS == ("2.24",)
+    assert "Version 2.24" in (_FIXTURE / "job.frd").read_text(encoding="ascii")

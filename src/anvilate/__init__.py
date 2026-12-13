@@ -179,6 +179,9 @@ that already ran and does one more thing with them:
   lands on ``top`` after a STEP write and a mesher's read have had the name. The
   match is verified and never assumed — a tag matching nothing, a tag matching two
   faces, and a face two tags both claim are each refused by name.
+- :mod:`anvilate.fea` — the CalculiX solver found and its version pinned, a deck run in
+  its own process group under CPU, memory and time caps that leave no process behind, and
+  its ``.frd`` and ``.dat`` files read back by the manual's columns.
 - :mod:`anvilate.modules` — what each discipline module declares about itself —
   version, standards, material properties, tiers, screens — held against the pack it names.
 - :mod:`anvilate.needs` — every declaration a build needed and did not get, in one

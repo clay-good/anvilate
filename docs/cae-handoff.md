@@ -244,6 +244,34 @@ test corrects that one entry rather than bending the deck to it.
 ## Not yet
 
 Shell meshes, a solid's material from the declared
-grade rather than stated, reading a solver's native result files (the CSV above is the
-doorway until then), and a fitting screen on imported cases (fastener patterns, weld groups, lifting lugs and
+grade rather than stated, reading another solver's native result files (the CSV above is
+the doorway for those; CalculiX 2.24's own `.frd` and `.dat` are read by `anvilate.fea`, see
+below), and a fitting screen on imported cases (fastener patterns, weld groups, lifting lugs and
 rolling bearings take them today).
+
+## Solving a meshed solid with CalculiX
+
+`anvilate.fea` runs the keyword deck above on a CalculiX the user installed and reads the
+answer back. CalculiX is GPL-2.0+ and not on PyPI, so it is never installed for you:
+`conda install -c conda-forge calculix=2.24`, then let Anvilate find it.
+
+| Step | Call | What it guarantees |
+| --- | --- | --- |
+| Find | `find_solver(path=None)` | Looks at `path`, then `ANVILATE_CCX`, then the active conda environment, then `ccx` on the path. Runs `ccx -v` and admits only 2.24, the version whose files were read here. Records the executable's SHA-256. |
+| Run | `run_deck(deck, solver=, folder=, time_s=600, memory_mb=8192, threads=1, cancel=None)` | A new or empty folder, the solver's own process group, a scrubbed environment, CPU and file-size caps (and memory where the OS enforces it: Linux, not macOS), a wall-clock limit, and a `threading.Event` to cancel. Whatever stops it kills the whole group, so nothing is left running. |
+| Read | `read_results(run)` | Per case: displacement (mm), the six stress components and von Mises (MPa), and each fixed set's reaction total (N), read by the fixed columns of the CalculiX GraphiX 2.24 manual, chapter 11. |
+
+The solver's own word is not taken for success. Seen on 2.24: `ccx -v` exits 201 having
+worked, and a part with no support solves to "Job finished" with exit 0 and displacements
+of 10^10 mm. A run counts only with exit 0, "Job finished", no `*ERROR` line and a result
+file.
+
+One thing to know when checking equilibrium: CalculiX's reaction total for a fixed set
+leaves out load applied on that set's own nodes, because it goes straight into the support.
+A pressure on `top` next to a fixed `west` therefore reports slightly less than the
+pressure times the area; the difference is exactly the deck's force on the shared edge.
+
+Not yet: the box does not stop the solver opening a socket or reading files (it caps
+consumption, it is not a boundary against a native program); convergence studies, the
+checks against spec limits, and recording the run in the evidence bundle are the next
+tasks of `add-local-fea`.
