@@ -391,6 +391,7 @@ def differential_band_brake_actuation_force(
     brake; see :func:`differential_band_brake_is_self_locking`). Arms and lever
     must be lengths (a, L positive; b non-negative). Returns the force in
     newtons, signed.
+    ``wrap_angle`` is in radians.
     """
     require_finite(friction_coefficient, name="friction_coefficient")
     require_finite(wrap_angle, name="wrap_angle")
@@ -429,6 +430,7 @@ def differential_band_brake_is_self_locking(
     self-locking geometry a controllable brake must stay clear of (at the
     lining's *highest* plausible μ) and a backstop deliberately adopts. Arms are
     as in :func:`differential_band_brake_actuation_force`.
+    ``wrap_angle`` is in radians.
     """
     require_finite(friction_coefficient, name="friction_coefficient")
     require_finite(wrap_angle, name="wrap_angle")

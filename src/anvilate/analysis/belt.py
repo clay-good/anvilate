@@ -132,6 +132,7 @@ def belt_slack_tension(
     :func:`capstan_tension_ratio` — the hand force on a bollard, or the spring
     preload a band brake needs. ``tight_tension`` must be a force; the friction and
     wrap arguments are as there. Returns the slack tension in newtons.
+    ``wrap_angle`` is in radians.
     """
     require_finite(friction_coefficient, name="friction_coefficient")
     require_finite(wrap_angle, name="wrap_angle")
@@ -154,6 +155,7 @@ def belt_max_transmissible_force(
     e^(μ·β) maximum. Multiply by the pulley radius for the transmissible torque.
     ``tight_tension`` T₁ must be a force; the friction and wrap arguments are as in
     :func:`capstan_tension_ratio`. Returns the force in newtons.
+    ``wrap_angle`` is in radians.
     """
     require_finite(friction_coefficient, name="friction_coefficient")
     require_finite(wrap_angle, name="wrap_angle")
@@ -253,6 +255,7 @@ def belt_max_transmissible_force_at_speed(
     it falls to zero at the speed where the belt's whole tension goes to carrying
     itself (past that the belt cannot transmit; this raises). ``tight_tension``
     T₁ is the belt's allowable (maximum) tension. Returns the force in newtons.
+    ``wrap_angle`` is in radians.
     """
     require_finite(friction_coefficient, name="friction_coefficient")
     require_finite(wrap_angle, name="wrap_angle")
@@ -535,6 +538,7 @@ def belt_tight_tension_for_power(
     the installation tension a belt must be tensioned to — set it higher than this or the
     belt slips. Centrifugal tension is neglected (a low-speed / first-cut selection). P and v
     must be positive; μ and θ as in :func:`capstan_tension_ratio`. Returns T₁ in N.
+    ``wrap_angle`` is in radians.
     """
     require_finite(friction_coefficient, name="friction_coefficient")
     require_finite(wrap_angle, name="wrap_angle")

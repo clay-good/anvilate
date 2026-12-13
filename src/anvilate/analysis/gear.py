@@ -266,6 +266,7 @@ def bevel_gear_axial_load(
     γ are as in :func:`bevel_gear_radial_load`. At γ = 0 (a spur gear) the thrust
     vanishes; W_r and W_a together always resolve to the same W_t·tan(φ)
     separating force (W_r² + W_a² = (W_t·tan φ)²). Returns the thrust in newtons.
+    ``pressure_angle`` and ``pitch_cone_angle`` are in degrees.
     """
     require_finite(pressure_angle, name="pressure_angle")
     require_finite(pitch_cone_angle, name="pitch_cone_angle")
@@ -1339,6 +1340,7 @@ def profile_shift_sum_for_center_distance(
     in :func:`operating_pressure_angle`; how the sum is split between the two gears is
     a separate design choice. A standard-centre pair (a_w = a) returns 0. Returns the
     dimensionless total profile-shift coefficient x₁ + x₂.
+    ``pressure_angle`` is in degrees.
     """
     require_finite(pressure_angle, name="pressure_angle")
     z1 = _check_tooth_count(pinion_teeth, "pinion_teeth")

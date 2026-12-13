@@ -595,6 +595,7 @@ def bearing_ball_pass_frequency_inner(
     :func:`bearing_ball_pass_frequency_outer`. It is always higher than the BPFO, and their sum
     equals N_b·f_r. A BPFI peak — usually modulated by the shaft speed because the defect moves in
     and out of the load zone — signals inner-race spalling. Returns the frequency in Hz.
+    ``contact_angle`` is in degrees.
     """
     require_finite(contact_angle, name="contact_angle")
     fr, nb, ratio = _defect_frequency_inputs(
@@ -625,6 +626,7 @@ def bearing_fundamental_train_frequency(
     defect frequencies share one set of bearing inputs and one validation, and a caller reading
     an answer back should know which of the numbers they supplied produced it. Returns the
     frequency in Hz.
+    ``contact_angle`` is in degrees.
     """
     require_finite(contact_angle, name="contact_angle")
     fr, _nb, ratio = _defect_frequency_inputs(
@@ -655,6 +657,7 @@ def bearing_ball_spin_frequency(
     geometry it rolls on, so ``number_of_rolling_elements`` does *not* enter this formula — it is
     taken and validated for the same reason as in :func:`bearing_fundamental_train_frequency`.
     Returns the frequency in Hz.
+    ``contact_angle`` is in degrees.
     """
     require_finite(contact_angle, name="contact_angle")
     _require(rolling_element_diameter, "[length]", "rolling_element_diameter")

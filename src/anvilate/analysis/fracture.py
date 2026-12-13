@@ -796,6 +796,7 @@ def newman_raju_surface_flaw_sif(
     :meth:`SurfaceFlaw.outside_validity`). The fit does not extrapolate: past a/c = 1 the
     published solution uses different coefficients entirely, so a number produced here
     would be wrong rather than approximate.
+    ``parametric_angle`` is in radians.
     """
     require_finite(parametric_angle, name="parametric_angle")
     if not isinstance(flaw, SurfaceFlaw):

@@ -397,6 +397,7 @@ def rankine_passive_pressure_cohesive(
     pressure is much larger than active — often an order of magnitude — which is why the passive toe
     can anchor a wall, though it is frequently discounted because it needs large movement to
     mobilize. Returns σ_p in kPa; multiply by area for the resisting force.
+    ``friction_angle`` is in degrees.
     """
     require_finite(friction_angle, name="friction_angle")
     _require(depth, "[length]", "depth")
@@ -430,6 +431,7 @@ def tension_crack_depth(
     z_c = 2c/(γ·√K_a), from the ``cohesion`` c, ``unit_weight`` γ, and ``friction_angle`` φ. This is
     also how deep a temporary vertical cut in clay can stand unsupported (briefly), and the crack
     fills with water in rain — a worst case for wall design. Returns z_c in meters.
+    ``friction_angle`` is in degrees.
     """
     require_finite(friction_angle, name="friction_angle")
     _require(cohesion, "[pressure]", "cohesion")

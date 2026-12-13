@@ -243,6 +243,7 @@ def worm_output_torque(
     ``normal_pressure_angle`` φ_n). Skipping η badly over-predicts the output — a
     single-start worm often keeps barely half. The input torque must be a torque.
     Returns the output torque in N·m.
+    ``lead_angle`` and ``normal_pressure_angle`` are in degrees.
     """
     require_finite(lead_angle, name="lead_angle")
     require_finite(friction_coefficient, name="friction_coefficient")
@@ -271,6 +272,7 @@ def worm_is_self_locking(
     φ_n are as in :func:`worm_gear_efficiency`. Fine single-start worms self-lock
     (hoists, holding fixtures); coarse multi-start ones back-drive. Returns True
     when the set is self-locking.
+    ``lead_angle`` and ``normal_pressure_angle`` are in degrees.
     """
     require_finite(lead_angle, name="lead_angle")
     require_finite(friction_coefficient, name="friction_coefficient")
@@ -301,6 +303,7 @@ def worm_tangential_force(
     efficiency η exactly as in :func:`worm_gear_efficiency`. A frictionless mesh
     needs only W_Gt·tan λ; friction raises the input force by 1/η. Returns the
     worm tangential force in newtons.
+    ``lead_angle`` and ``normal_pressure_angle`` are in degrees.
     """
     require_finite(lead_angle, name="lead_angle")
     require_finite(friction_coefficient, name="friction_coefficient")

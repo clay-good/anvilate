@@ -78,6 +78,7 @@ def compton_scattered_wavelength(
     Compton shift for the ``scattering_angle`` theta. The scattered photon is always longer in
     wavelength (lower-energy) than the incident one, having given energy to the electron. Returns it
     in m.
+    ``scattering_angle`` is in degrees.
     """
     require_finite(scattering_angle, name="scattering_angle")
     _check(incident_wavelength, "[length]", "incident_wavelength")
@@ -101,6 +102,7 @@ def compton_electron_energy(*, incident_wavelength: Quantity, scattering_angle: 
     the ``incident_wavelength`` lambda and the scattered wavelength lambda' for the
     ``scattering_angle`` theta. It is zero for forward scatter, greatest for backscatter, and what a
     detector measures. Returns the electron energy in J (convert to keV for x-ray/gamma scales).
+    ``scattering_angle`` is in degrees.
     """
     require_finite(scattering_angle, name="scattering_angle")
     _check(incident_wavelength, "[length]", "incident_wavelength")

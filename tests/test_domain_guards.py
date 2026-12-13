@@ -641,6 +641,34 @@ def test_the_radian_slots_still_take_their_own_values():
     ).to("m").magnitude == pytest.approx(633e-9 / (math.pi * 1e-3))
 
 
+def test_every_plain_float_angle_says_whether_it_is_degrees_or_radians():
+    """A plain-float angle carries no unit, and this library takes both: ninety-odd
+    functions read degrees and ten read radians. A docstring that names neither leaves a
+    caller to guess, and a wrong guess is a cosine of 30 radians, not a refusal. So each
+    function taking one names the unit, in its docstring or its parameter's name."""
+    import inspect
+    import re
+
+    unnamed, seen = [], 0
+    for name in sorted(analysis.__all__):
+        function = getattr(analysis, name)
+        if not inspect.isfunction(function):
+            continue
+        angles = [
+            p.name
+            for p in inspect.signature(function).parameters.values()
+            if "angle" in p.name and p.annotation in ("float", "float | None")
+        ]
+        if not angles:
+            continue
+        seen += 1
+        text = (inspect.getdoc(function) or "") + " " + " ".join(angles)
+        if not re.search(r"degree|°|_deg\b|radian", text, re.IGNORECASE):
+            unnamed.append(f"{name}{angles}")
+    assert seen >= 100, f"only {seen} functions take a plain-float angle; the scan broke"
+    assert unnamed == [], f"these take an angle without saying in what unit: {unnamed}"
+
+
 def test_an_i_section_whose_flanges_meet_is_refused():
     """Two flanges thicker than half the section leave no web, and the plastic modulus of
     the remainder is a negative area the formula reports as a positive number."""
