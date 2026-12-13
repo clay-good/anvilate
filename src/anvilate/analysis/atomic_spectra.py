@@ -22,7 +22,7 @@ K-alpha line.
 from __future__ import annotations
 
 from ..refusal import RefusalError, Remedy
-from ..units import Quantity
+from ..units import Quantity, require_count
 
 _RYDBERG_ENERGY_EV = 13.605693  # eV, hydrogen ground-state binding energy
 _RYDBERG_CONSTANT = 1.0973731568e7  # 1/m
@@ -56,6 +56,9 @@ def bohr_energy_level(*, principal_quantum_number: int, atomic_number: int = 1) 
     ``atomic_number`` Z (1 for hydrogen): E_n = −13.606·Z²/n² eV. It is negative (the electron is
     bound) and climbs toward zero as n grows; n = 1 is the ground state. Returns the energy in eV.
     """
+    principal_quantum_number = require_count(
+        principal_quantum_number, name="principal_quantum_number"
+    )
     if not principal_quantum_number >= 1:
         raise _atomic_spectra_refusal(
             "principal_quantum_number must be a positive integer",
@@ -76,6 +79,9 @@ def bohr_orbit_radius(*, principal_quantum_number: int, atomic_number: int = 1) 
     ion of ``atomic_number`` Z: r_n = n²·a₀/Z, with the Bohr radius a₀ ≈ 52.9 pm. The orbits grow
     as n² and shrink with the nuclear charge Z. Returns the radius in m.
     """
+    principal_quantum_number = require_count(
+        principal_quantum_number, name="principal_quantum_number"
+    )
     if not principal_quantum_number >= 1:
         raise _atomic_spectra_refusal(
             "principal_quantum_number must be a positive integer",
@@ -128,6 +134,7 @@ def moseley_k_alpha_wavelength(*, atomic_number: int) -> Quantity:
     identification — copper's K_α is 1.54 Å. ``atomic_number`` must be at least 2. Returns the K_α
     wavelength in metres.
     """
+    atomic_number = require_count(atomic_number, name="atomic_number")
     if not atomic_number >= 2:
         raise _atomic_spectra_refusal(
             "atomic_number must be at least 2 (a K_alpha line needs an L shell)",

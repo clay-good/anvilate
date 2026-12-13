@@ -27,7 +27,7 @@ from __future__ import annotations
 from math import log2
 
 from ..refusal import RefusalError, Remedy
-from ..units import Quantity, require_finite
+from ..units import Quantity, require_count, require_finite
 from ..units.rotation import count_rate_per_second
 
 _CHANNEL_SOURCE = "the channel's allocated bandwidth"
@@ -123,6 +123,7 @@ def nyquist_channel_capacity(*, bandwidth: Quantity, signal_levels: int) -> floa
     bits per symbol, but a real (noisy) channel caps how many the SNR can keep distinct — where the
     Shannon limit of :func:`shannon_capacity` takes over. Returns the capacity as a float in bit/s.
     """
+    signal_levels = require_count(signal_levels, name="signal_levels")
     _check(bandwidth, "1/[time]", "bandwidth")
     b = count_rate_per_second(bandwidth, name="bandwidth")
     if b < 0:

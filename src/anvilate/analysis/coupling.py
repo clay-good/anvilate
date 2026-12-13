@@ -23,7 +23,7 @@ torque requires.
 from __future__ import annotations
 
 from ..refusal import RefusalError, Remedy
-from ..units import Quantity, require_finite
+from ..units import Quantity, require_count, require_finite
 from ._counting import whole_count_ceil
 
 _COUPLING_DRAWING_SOURCE = "the coupling drawing (bolt count and bolt-circle radius)"
@@ -90,6 +90,7 @@ def flange_coupling_torque(
     the torque. F must be a force, R a positive length, and n a positive integer.
     Returns the torque in N·m.
     """
+    num_bolts = require_count(num_bolts, name="num_bolts")
     _require(bolt_shear_force, "[force]", "bolt_shear_force")
     _require(bolt_circle_radius, "[length]", "bolt_circle_radius")
     if num_bolts < 1:
@@ -122,6 +123,7 @@ def flange_coupling_bolt_force(
     torque, R a positive length, and n a positive integer. Returns the force in
     newtons.
     """
+    num_bolts = require_count(num_bolts, name="num_bolts")
     _require(torque, "[force] * [length]", "torque")
     _require(bolt_circle_radius, "[length]", "bolt_circle_radius")
     if num_bolts < 1:

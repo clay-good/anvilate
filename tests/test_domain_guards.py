@@ -686,6 +686,103 @@ def test_a_composition_past_one_hundred_percent_is_refused(chromium, molybdenum,
     ) == pytest.approx(17.0 + 3.3 * 2.5 + 16.0 * 0.05)
 
 
+# A count of bolts, leaves, luminaires, piles or electrons is a whole number, and each
+# of these took 2.5 and answered as if half a bolt carried load. The answer is a smooth
+# interpolation between two real designs, so nothing downstream looks wrong.
+_WHOLE_COUNT_CALLS = {
+    ("binding_energy_per_nucleon", "nucleon_count"): {"binding_energy": "1 J"},
+    ("bohr_energy_level", "principal_quantum_number"): {},
+    ("bohr_orbit_radius", "principal_quantum_number"): {},
+    ("particle_in_box_energy", "quantum_number"): {
+        "particle_mass": "1 kg",
+        "box_length": "1 m",
+    },
+    ("drum_rope_capacity", "layers"): {
+        "core_diameter": "300 mm",
+        "rope_diameter": "10 mm",
+        "wraps_per_layer": 20,
+    },
+    ("drum_working_radius", "layer"): {"core_diameter": "300 mm", "rope_diameter": "10 mm"},
+    ("declining_balance_depreciation", "period"): {
+        "initial_cost": 10000.0,
+        "salvage_value": 1000.0,
+        "useful_life": 10.0,
+    },
+    ("flange_coupling_bolt_force", "num_bolts"): {
+        "torque": "1 kN*m",
+        "bolt_circle_radius": "100 mm",
+    },
+    ("flange_coupling_torque", "num_bolts"): {
+        "bolt_shear_force": "10 kN",
+        "bolt_circle_radius": "100 mm",
+    },
+    ("grating_resolved_wavelength_separation", "illuminated_lines"): {"wavelength": "500 nm"},
+    ("grating_resolving_power", "illuminated_lines"): {},
+    ("leaf_spring_rate", "num_leaves"): {
+        "length": "1 m",
+        "leaf_width": "50 mm",
+        "leaf_thickness": "8 mm",
+        "elastic_modulus": "200 GPa",
+    },
+    ("leaf_spring_stress", "num_leaves"): {
+        "load": "5 kN",
+        "length": "1 m",
+        "leaf_width": "50 mm",
+        "leaf_thickness": "8 mm",
+    },
+    ("lighting_power_density", "luminaire_count"): {
+        "input_watts_per_luminaire": "40 W",
+        "area": "100 m**2",
+    },
+    ("lumen_method_illuminance", "luminaire_count"): {
+        "lumens_per_luminaire": "4000 lm",
+        "coefficient_of_utilization": 0.6,
+        "light_loss_factor": 0.8,
+        "area": "100 m**2",
+    },
+    ("moseley_k_alpha_wavelength", "atomic_number"): {},
+    ("nernst_potential", "electrons_transferred"): {
+        "standard_potential": "1 V",
+        "temperature": "298 K",
+        "reaction_quotient": 0.5,
+    },
+    ("nernst_reaction_quotient", "electrons_transferred"): {
+        "standard_potential": "1 V",
+        "potential": "0.9 V",
+        "temperature": "298 K",
+    },
+    ("nernst_slope", "electrons_transferred"): {"temperature": "298 K"},
+    ("net_width_staggered_holes", "hole_count"): {
+        "gross_width": "200 mm",
+        "hole_diameter": "20 mm",
+    },
+    ("nyquist_channel_capacity", "signal_levels"): {"bandwidth": "3 kHz"},
+    ("parallel_ground_electrodes_resistance", "rod_count"): {
+        "single_rod_resistance": "25 ohm",
+        "arrangement_efficiency": 0.8,
+    },
+    ("pile_group_efficiency", "rows"): {"pile_diameter": "0.5 m", "spacing": "1.5 m", "columns": 3},
+    ("pile_group_efficiency", "columns"): {"pile_diameter": "0.5 m", "spacing": "1.5 m", "rows": 3},
+    ("tackle_mechanical_advantage", "supporting_parts"): {"sheave_efficiency": 0.96},
+}
+
+
+def _whole_count_call(function, count, others, value):
+    kwargs = {k: (Q(v) if isinstance(v, str) else v) for k, v in others.items()}
+    return getattr(analysis, function)(**kwargs, **{count: value})
+
+
+@pytest.mark.parametrize(("function", "count"), sorted(_WHOLE_COUNT_CALLS))
+def test_a_fractional_count_is_refused(function, count):
+    others = _WHOLE_COUNT_CALLS[(function, count)]
+    with pytest.raises(ValueError, match="whole number"):
+        _whole_count_call(function, count, others, 2.5)
+    # A whole number written as a float is the same count, and still answers.
+    assert _whole_count_call(function, count, others, 3.0) == _whole_count_call(
+        function, count, others, 3
+    )
+
+
 def test_an_i_section_whose_flanges_meet_is_refused():
     """Two flanges thicker than half the section leave no web, and the plastic modulus of
     the remainder is a negative area the formula reports as a positive number."""

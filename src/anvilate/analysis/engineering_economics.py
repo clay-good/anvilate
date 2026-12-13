@@ -24,7 +24,7 @@ from collections.abc import Sequence
 from math import log
 
 from ..refusal import RefusalError, Remedy
-from ..units import require_finite
+from ..units import require_count, require_finite
 
 _RATE_SOURCE = "the organization's discount rate and analysis period policy"
 _CASH_FLOW_SOURCE = "the project's cash-flow forecast in the business case"
@@ -370,6 +370,7 @@ def declining_balance_depreciation(
     plain floats in consistent units. Returns the depreciation charged in that period as a plain
     float.
     """
+    period = require_count(period, name="period")
     require_finite(factor, name="factor")
     require_finite(useful_life, name="useful_life")
     require_finite(period, name="period")

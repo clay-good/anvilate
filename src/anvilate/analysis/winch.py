@@ -30,7 +30,7 @@ from __future__ import annotations
 
 from math import pi
 
-from ..units import Quantity, require_finite
+from ..units import Quantity, require_count, require_finite
 from ._lifting import _LiftingInputError
 
 __all__ = [
@@ -106,6 +106,7 @@ def drum_working_radius(
     drum pulls less and pays out faster at the same shaft torque and speed.
     Returns the working radius in mm.
     """
+    layer = require_count(layer, name="layer")
     core = _positive_mm(core_diameter, "core_diameter")
     rope = _positive_mm(rope_diameter, "rope_diameter")
     k = _check_layer(layer)
@@ -160,6 +161,7 @@ def drum_rope_capacity(
     spooling runs a few percent looser — so treat it as an upper bound and leave
     margin. Returns the rope length in m.
     """
+    layers = require_count(layers, name="layers")
     core = _positive_mm(core_diameter, "core_diameter")
     rope = _positive_mm(rope_diameter, "rope_diameter")
     if not wraps_per_layer >= 1:

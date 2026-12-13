@@ -21,6 +21,7 @@ from .quantity import (
     MissingUnitError,
     Quantity,
     UnitError,
+    require_count,
     require_dimension,
     require_finite,
 )
@@ -41,6 +42,7 @@ __all__ = [
     "UnitError",
     "MissingUnitError",
     "DimensionError",
+    "require_count",
     "require_dimension",
     "require_finite",
     "UnitSystem",

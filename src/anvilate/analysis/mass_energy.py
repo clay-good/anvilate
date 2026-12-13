@@ -20,7 +20,7 @@ corresponds to, and the binding energy per nucleon a mass defect gives.
 from __future__ import annotations
 
 from ..refusal import RefusalError, Remedy
-from ..units import Quantity, require_finite
+from ..units import Quantity, require_count, require_finite
 
 _SPEED_OF_LIGHT = 299792458.0  # m/s
 _MASS_ENERGY_MASS_SOURCE = "the mass inventory or calibrated mass measurement"
@@ -92,6 +92,7 @@ def binding_energy_per_nucleon(*, binding_energy: Quantity, nucleon_count: int) 
     fissioning heavy ones toward the peak both release energy. Returns the binding energy per
     nucleon as an energy (report in MeV).
     """
+    nucleon_count = require_count(nucleon_count, name="nucleon_count")
     _check(binding_energy, "[energy]", "binding_energy")
     b = binding_energy.to("J").magnitude
     if b < 0:

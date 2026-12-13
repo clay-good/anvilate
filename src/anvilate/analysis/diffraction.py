@@ -24,7 +24,7 @@ from __future__ import annotations
 from math import asin, cos, degrees, radians, sin
 
 from ..refusal import RefusalError, Remedy
-from ..units import Quantity, require_finite
+from ..units import Quantity, require_count, require_finite
 
 _SOURCE_SPEC_SOURCE = "the radiation source's wavelength specification"
 _CRYSTAL_SOURCE = "the crystal's lattice spacing from the cited diffraction table"
@@ -168,6 +168,7 @@ def grating_resolving_power(*, order: int = 1, illuminated_lines: int) -> float:
     both sharpen it, which is why a spectrometer's resolution scales with beam width. ``order`` and
     ``illuminated_lines`` are positive integers. Returns the dimensionless resolving power.
     """
+    illuminated_lines = require_count(illuminated_lines, name="illuminated_lines")
     if not order >= 1:
         raise _diffraction_refusal(
             "order must be a positive integer", subject="order", source=_SETUP_SOURCE
@@ -192,6 +193,7 @@ def grating_resolved_wavelength_separation(
     line. ``wavelength`` is a length; ``order`` and ``illuminated_lines`` are positive integers.
     Returns the resolvable wavelength separation as a length.
     """
+    illuminated_lines = require_count(illuminated_lines, name="illuminated_lines")
     _check(wavelength, "[length]", "wavelength")
     lam = wavelength.to("m").magnitude
     if lam <= 0:

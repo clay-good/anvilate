@@ -26,7 +26,7 @@ from __future__ import annotations
 from math import acos, log, pi, sqrt, tan
 
 from ..refusal import RefusalError, Remedy
-from ..units import Quantity, require_finite
+from ..units import Quantity, require_count, require_finite
 from ..units.rotation import count_rate_per_second, revolutions_per_minute
 
 _SYSTEM_SOURCE = "the one-line diagram's system voltage, frequency, and load schedule"
@@ -884,6 +884,7 @@ def parallel_ground_electrodes_resistance(
     above the ideal R₁/N, which is why grounding grids gain less than proportionally from added
     rods. Returns the combined resistance in ohms.
     """
+    rod_count = require_count(rod_count, name="rod_count")
     require_finite(arrangement_efficiency, name="arrangement_efficiency")
     _check(single_rod_resistance, "[resistance]", "single_rod_resistance")
     if rod_count <= 0:

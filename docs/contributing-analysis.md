@@ -261,6 +261,13 @@ unreachable for exactly the input it describes.
 `float` or `int` parameter has no helper, so it is the one you have to remember: a count, an
 exponent, a ratio, a coefficient.
 
+A count of parts (bolts, leaves, luminaires, piles, electrons) takes
+`n = require_count(n, name="n")` instead. It runs `require_finite`, then refuses a value
+that is not a whole number; 3.0 passes as 3. An `int` annotation enforces nothing, and
+2.5 bolts would otherwise pass every range guard and interpolate smoothly between two
+real designs. The range (at least one, at least two) stays your own check. A ratio that
+only looks like a count, such as a drum's flange width over its rope diameter, is not one.
+
 ## Finding a constant nothing pins
 
 A module-level constant can be correct, exported, documented, and still have nothing

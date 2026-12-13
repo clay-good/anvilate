@@ -737,6 +737,7 @@ units.registry.UREG
 units.registry.build_registry
 units.render
 units.render_dual
+units.require_count
 units.require_dimension
 units.require_finite
 units.revolutions_per_minute

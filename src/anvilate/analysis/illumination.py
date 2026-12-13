@@ -30,7 +30,7 @@ from __future__ import annotations
 from math import cos, pi
 
 from ..refusal import RefusalError, Remedy
-from ..units import Quantity, require_finite
+from ..units import Quantity, require_count, require_finite
 
 _ROOM_SOURCE = "the architectural drawing (room dimensions, cavity height, and area)"
 _LUMINAIRE_SOURCE = "the luminaire photometric report (intensity, lumens, input watts, and CU)"
@@ -221,6 +221,7 @@ def lumen_method_illuminance(
     and the floor ``area`` A. CU and LLF are supplied photometric coefficients, dimensionless and in
     (0, 1]. Returns the maintained illuminance as a Quantity in lux.
     """
+    luminaire_count = require_count(luminaire_count, name="luminaire_count")
     require_finite(coefficient_of_utilization, name="coefficient_of_utilization")
     require_finite(light_loss_factor, name="light_loss_factor")
     _check(lumens_per_luminaire, "[luminosity]", "lumens_per_luminaire")
@@ -305,6 +306,7 @@ def lighting_power_density(
     lever a code like ASHRAE 90.1 or the IECC pulls against illuminance: more fixtures light the
     room better but push the LPD up toward the allowance. Returns the power density in W/m².
     """
+    luminaire_count = require_count(luminaire_count, name="luminaire_count")
     _check(input_watts_per_luminaire, "[power]", "input_watts_per_luminaire")
     if input_watts_per_luminaire.magnitude < 0:
         raise _illumination_refusal(

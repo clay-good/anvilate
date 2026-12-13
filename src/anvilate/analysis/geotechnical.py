@@ -31,7 +31,7 @@ from __future__ import annotations
 from math import atan, cos, degrees, exp, log10, pi, radians, sin, sqrt, tan
 
 from ..refusal import RefusalError, Remedy
-from ..units import Quantity, require_finite
+from ..units import Quantity, require_count, require_finite
 from ._flags import require_flag
 
 _SOIL_SOURCE = "the site investigation report's laboratory and in-situ soil parameters"
@@ -1586,6 +1586,8 @@ def pile_group_efficiency(
     single-pile capacity by η·(number of piles) for the group's working capacity. Returns the
     dimensionless efficiency (0 to 1).
     """
+    rows = require_count(rows, name="rows")
+    columns = require_count(columns, name="columns")
     _require(pile_diameter, "[length]", "pile_diameter")
     _require(spacing, "[length]", "spacing")
     d = pile_diameter.to("m").magnitude

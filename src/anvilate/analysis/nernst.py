@@ -22,7 +22,7 @@ from __future__ import annotations
 from math import exp, log
 
 from ..refusal import RefusalError, Remedy
-from ..units import Quantity, require_finite
+from ..units import Quantity, require_count, require_finite
 
 _LARGEST_EXPONENT = 709.0
 _CELL_STATE_SOURCE = "the cell's measured absolute temperature"
@@ -77,6 +77,7 @@ def nernst_potential(
     ``electrons_transferred`` n. Q < 1 (excess reactant) raises the potential; Q > 1 lowers it. This
     is the open-circuit voltage of a cell at a given state of charge. Returns the potential in V.
     """
+    electrons_transferred = require_count(electrons_transferred, name="electrons_transferred")
     require_finite(reaction_quotient, name="reaction_quotient")
     _check(standard_potential, "[electric_potential]", "standard_potential")
     _check(temperature, "[temperature]", "temperature")
@@ -112,6 +113,7 @@ def nernst_slope(*, temperature: Quantity, electrons_transferred: int) -> Quanti
     one-electron reaction at 25 C — the calibration slope of a pH or ion-selective electrode, the
     sensitivity a potentiometric sensor achieves. Returns the slope in V (per decade).
     """
+    electrons_transferred = require_count(electrons_transferred, name="electrons_transferred")
     _check(temperature, "[temperature]", "temperature")
     t = temperature.to("K").magnitude
     if t <= 0:
@@ -146,6 +148,7 @@ def nernst_reaction_quotient(
     Q = exp(n*F*(E0 - E)/(R*T)). It is how a potentiometric electrode turns a voltage into a
     concentration. Returns the reaction quotient as a plain float.
     """
+    electrons_transferred = require_count(electrons_transferred, name="electrons_transferred")
     _check(standard_potential, "[electric_potential]", "standard_potential")
     _check(potential, "[electric_potential]", "potential")
     _check(temperature, "[temperature]", "temperature")

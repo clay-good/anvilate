@@ -27,7 +27,7 @@ from collections.abc import Sequence
 from math import log, pi, sqrt
 
 from ..refusal import RefusalError, Remedy
-from ..units import Quantity, require_finite
+from ..units import Quantity, require_count, require_finite
 from ._flags import require_flag
 from .fatigue import CyclicStress, cyclic_stress_components
 
@@ -671,6 +671,7 @@ def net_width_staggered_holes(
     Check every plausible path and take the smallest; multiply by thickness for the net
     area, then A_e = U·A_n for rupture. Returns the net width in mm.
     """
+    hole_count = require_count(hole_count, name="hole_count")
     _require(gross_width, "[length]", "gross_width")
     _require(hole_diameter, "[length]", "hole_diameter")
     w = gross_width.to("mm").magnitude

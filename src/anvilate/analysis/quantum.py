@@ -29,7 +29,7 @@ from __future__ import annotations
 from math import sqrt
 
 from ..refusal import RefusalError, Remedy
-from ..units import Quantity, require_finite
+from ..units import Quantity, require_count, require_finite
 from ..units.rotation import count_rate_per_second
 
 _RADIATION_SOURCE = "the light source's spectral specification (photon frequency)"
@@ -242,6 +242,7 @@ def particle_in_box_energy(
     as the box shrinks, which is why quantum confinement (a smaller box) blue-shifts a quantum dot.
     ``quantum_number`` is a positive integer. Returns the energy in joules.
     """
+    quantum_number = require_count(quantum_number, name="quantum_number")
     _check(particle_mass, "[mass]", "particle_mass")
     _check(box_length, "[length]", "box_length")
     if quantum_number < 1:

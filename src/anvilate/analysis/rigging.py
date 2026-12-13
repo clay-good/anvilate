@@ -45,7 +45,7 @@ from __future__ import annotations
 
 from math import radians, sin, tan
 
-from ..units import Quantity, require_finite
+from ..units import Quantity, require_count, require_finite
 from ._lifting import _LiftingInputError
 
 __all__ = [
@@ -148,6 +148,7 @@ def tackle_mechanical_advantage(
     η = 1 — friction always costs, so the actual advantage is always below the part
     count. Returns the dimensionless mechanical advantage.
     """
+    supporting_parts = require_count(supporting_parts, name="supporting_parts")
     require_finite(sheave_efficiency, name="sheave_efficiency")
     require_finite(supporting_parts, name="supporting_parts")
     n = _check_parts(supporting_parts)

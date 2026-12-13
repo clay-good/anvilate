@@ -893,6 +893,27 @@ def require_finite(value: Quantity | float, *, name: str) -> float:
     return magnitude
 
 
+def require_count(value: float, *, name: str) -> int:
+    """``value`` as an int, having refused one that is not a whole number.
+
+    A count of bolts, leaves, luminaires or electrons is typed ``int``, but nothing
+    enforces that: 2.5 bolts passes every range guard and the formula interpolates
+    smoothly between two real designs, so the answer looks fine. A whole number written
+    as a float (3.0) is the same count and is accepted. The range of the count (at least
+    one, at least two) stays the caller's own check.
+    """
+    require_finite(value, name=name)
+    if isinstance(value, bool) or int(value) != value:
+        raise UnitError(
+            f"{name} must be a whole number; got {value!r}. A count of parts has no "
+            f"fraction, and a formula fed one interpolates between two real designs",
+            action="replace",
+            subject=name,
+            source="the drawing, schedule or specification the count is read from",
+        )
+    return int(value)
+
+
 def require_dimension(expected: str, *, name: str) -> Any:
     """Build a Pydantic ``AfterValidator`` that enforces a quantity's dimension.
 

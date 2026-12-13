@@ -23,7 +23,7 @@ from math import log, pi, sqrt
 from pydantic import BaseModel, ConfigDict
 
 from ..refusal import RefusalError, Remedy
-from ..units import Quantity, require_finite
+from ..units import Quantity, require_count, require_finite
 
 _SPRING_LOAD_SOURCE = "the spring operating load and travel case"
 _SPRING_GEOMETRY_SOURCE = "the spring drawing or selected manufacturer catalogue"
@@ -612,6 +612,7 @@ def leaf_spring_stress(
     The load is a force and the geometry positive lengths; n ≥ 1. Returns the stress
     in MPa.
     """
+    num_leaves = require_count(num_leaves, name="num_leaves")
     _require(load, "[force]", "load")
     ell, nb, t = _leaf_geometry(length, num_leaves, leaf_width, leaf_thickness)
     f = load.to("N").magnitude
@@ -635,6 +636,7 @@ def leaf_spring_rate(
     with ``num_leaves`` n, ``leaf_width`` b, ``leaf_thickness`` t, and cantilever
     ``length`` L as in :func:`leaf_spring_stress`. Returns the rate in N/mm.
     """
+    num_leaves = require_count(num_leaves, name="num_leaves")
     _require(elastic_modulus, "[pressure]", "elastic_modulus")
     _require_positive(elastic_modulus, "elastic_modulus")
     ell, nb, t = _leaf_geometry(length, num_leaves, leaf_width, leaf_thickness)
