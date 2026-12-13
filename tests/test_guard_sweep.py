@@ -359,3 +359,58 @@ def test_every_out_of_range_argument_meets_a_structured_refusal_or_a_number() ->
     assert tally["swept"] > 1_400, tally
     assert tally["refused"] > 10_000, tally
     assert not failures, f"{len(failures)} of {sum(tally.values())}:\n" + "\n".join(failures)
+
+
+# An int slot that is not a count of parts: a ratio or an estimate that takes a fraction.
+_FRACTIONAL_BY_NATURE = {
+    # The flange width over the rope diameter; a drum rarely holds a whole number of wraps.
+    ("drum_rope_capacity", "wraps_per_layer"),
+    # A solar position partway through a day is the ordinary case.
+    ("solar_declination", "day_of_year"),
+    # A design-life estimate, often written 2.5e5; only its class boundaries matter.
+    ("service_class_for_cycles", "load_cycles"),
+}
+
+
+def test_every_count_the_binder_can_call_refuses_a_fraction() -> None:
+    """An int annotation enforces nothing, and 2.5 bolts passes every range guard while the
+    formula interpolates between two real designs. Thirty-four count slots answered a
+    fraction until units.require_count refused it; this keeps a new one from joining them.
+    A count passes 2.5 only if it is listed above with the reason it is not a count."""
+    accepting, probed = [], 0
+    dimensions = _checked_dimensions()
+    for name in sorted(analysis.__all__):
+        function = getattr(analysis, name)
+        if not inspect.isfunction(function):
+            continue
+        counts = [
+            p.name
+            for p in inspect.signature(function).parameters.values()
+            if p.annotation in ("int", "int | None")
+        ]
+        if not counts:
+            continue
+        kwargs = None
+        if name in dimensions:
+            kwargs = _baseline(function, dimensions[name])
+            if kwargs is not None:
+                kwargs = _succeeding(function, kwargs, dimensions[name])
+        if kwargs is None:
+            kwargs = _discovered(function)
+        if kwargs is None:
+            continue
+        for count in counts:
+            if count not in kwargs or (name, count) in _FRACTIONAL_BY_NATURE:
+                continue
+            probed += 1
+            try:
+                function(**{**kwargs, count: 2.5})
+            except ValueError:
+                continue
+            except Exception as crashed:  # noqa: BLE001 - reported, not swallowed
+                # range(2.5) or comb(2.5, k): Python's complaint, not this library's refusal.
+                accepting.append(f"{name}({count}=2.5) raised {type(crashed).__name__}")
+                continue
+            accepting.append(f"{name}({count}=2.5)")
+    assert probed >= 60, f"only {probed} count slots were probed; the binder broke"
+    assert accepting == [], f"these take a fractional count: {accepting}"

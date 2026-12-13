@@ -25,7 +25,7 @@ from collections.abc import Sequence
 from math import comb, exp, gamma, log
 
 from ..refusal import RefusalError, Remedy
-from ..units import Quantity, require_finite
+from ..units import Quantity, require_count, require_finite
 
 _LIFE_DATA_SOURCE = "the Weibull fit to the component's life test or field failure record"
 _MISSION_SOURCE = "the mission profile's operating time and reliability target"
@@ -371,10 +371,10 @@ def parallel_system_mtbf(*, failure_rate: Quantity, unit_count: int) -> Quantity
             subject="failure_rate",
             source=_RATE_SOURCE,
         )
-    # A NaN passes the comparison below and then reaches `range()`, which answers
-    # `TypeError` — Python's complaint that an int is not an int, rather than this
+    # A NaN or a fraction passes the comparison below and then reaches `range()`, which
+    # answers `TypeError` — Python's complaint that an int is not an int, rather than this
     # function's own refusal, which is right there and says what it wants.
-    require_finite(unit_count, name="unit_count")
+    unit_count = require_count(unit_count, name="unit_count")
     if unit_count < 1:
         raise _reliability_refusal(
             f"unit_count must be at least 1; got {unit_count}",

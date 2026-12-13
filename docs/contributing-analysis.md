@@ -267,6 +267,9 @@ that is not a whole number; 3.0 passes as 3. An `int` annotation enforces nothin
 2.5 bolts would otherwise pass every range guard and interpolate smoothly between two
 real designs. The range (at least one, at least two) stays your own check. A ratio that
 only looks like a count, such as a drum's flange width over its rope diameter, is not one.
+`test_every_count_the_binder_can_call_refuses_a_fraction` passes 2.5 to every `int` slot it
+can reach; a slot that legitimately takes a fraction joins `_FRACTIONAL_BY_NATURE` in
+`tests/test_guard_sweep.py` with the reason beside it.
 
 ## Finding a constant nothing pins
 
