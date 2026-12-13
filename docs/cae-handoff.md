@@ -271,6 +271,14 @@ leaves out load applied on that set's own nodes, because it goes straight into t
 A pressure on `top` next to a fixed `west` therefore reports slightly less than the
 pressure times the area; the difference is exactly the deck's force on the shared edge.
 
+### Natural frequencies
+
+Give the material a `density` and `modal_deck(mesh, material=, fixed=, modes=)` writes one
+CalculiX `*FREQUENCY` step for the lowest `modes` (1 to 100). Run it with `run_deck` and
+`read_modes(run)` returns the frequencies in hertz, lowest first, and each mode shape on the
+mesh's nodes. A 400 x 20 x 20 mm steel bar clamped at one end rings at 102 Hz against
+Euler-Bernoulli's 101.9 Hz.
+
 ### Is the answer converged?
 
 `convergence_study(built, sizes_mm=(coarse, medium, fine), material=, fixed=, cases=,

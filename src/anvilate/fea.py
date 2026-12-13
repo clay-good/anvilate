@@ -51,6 +51,7 @@ __all__ = [
     "CaseResults",
     "ConvergenceStudy",
     "GridConvergence",
+    "ModalResults",
     "SolidResults",
     "Solver",
     "SolverError",
@@ -58,6 +59,7 @@ __all__ = [
     "convergence_study",
     "find_solver",
     "grid_convergence",
+    "read_modes",
     "read_results",
     "run_deck",
 ]
@@ -366,18 +368,44 @@ def read_results(run: SolverRun) -> SolidResults:
     is matched to the deck's case of the same position, and a count that differs is
     refused rather than paired up.
     """
-    import numpy as np
-
     if not isinstance(run, SolverRun):
         raise _refuse("run is a SolverRun from anvilate.fea.run_deck", subject="run")
     name = run.frd.name
+    version, blocks = _frd_blocks(run.frd)
+    steps: dict[int, dict[str, Any]] = {}
+    for step, kind, _value, dataset, values in blocks:
+        if kind == 0 and dataset in _NAMES:  # ICTYPE 0: static
+            steps.setdefault(step, {})[dataset] = values
+    order = sorted(steps)
+    if len(order) != len(run.cases):
+        raise _refuse(f"{name} holds {len(order)} step(s) and the deck {len(run.cases)} "
+                      "case(s)", subject="run")  # fmt: skip
+    reactions = _dat_totals(run.dat, len(order))
+    cases = []
+    for case, step, totals in zip(run.cases, order, reactions, strict=True):
+        found = steps[step]
+        missing = [k for k in _NAMES if k not in found]
+        if missing:
+            raise _refuse(f"{name} step {step} has no {', '.join(missing)} block",
+                          subject="run")  # fmt: skip
+        cases.append(CaseResults(name=case, displacement_mm=found["DISP"],
+                                 stress_mpa=found["STRESS"], reactions_n=totals))  # fmt: skip
+    return SolidResults(version=version, cases=tuple(cases))
+
+
+def _frd_blocks(path: Path) -> tuple[str, list[tuple[int, int, float, str, Any]]]:
+    """The version a ``.frd`` names and its nodal result blocks, each as ``(NUMSTP, ICTYPE,
+    VALUE, dataset, (nodes, k) array)``, read by the GraphiX 2.24 manual's columns."""
+    import numpy as np
+
+    name = path.name
     try:
-        lines = run.frd.read_text(encoding="ascii").splitlines()
+        lines = path.read_text(encoding="ascii").splitlines()
     except (OSError, UnicodeDecodeError) as failure:
         raise _refuse(f"{name} could not be read as ASCII: {failure}", subject="run") from None
     version = None
     nodes = 0
-    steps: dict[int, dict[str, Any]] = {}
+    blocks: list[tuple[int, int, float, str, Any]] = []
     i = 0
     while i < len(lines):
         line = lines[i]
@@ -403,33 +431,93 @@ def read_results(run: SolverRun) -> SolidResults:
             if version is None:
                 raise _refuse(f"{name} names no version before its results", subject="run")
             # (1X,' 100','C',6A1,E12.5,I12,20A1,I2,I5,10A1,I2)
+            try:
+                value = float(line[12:24])
+            except ValueError:
+                raise _refuse(f"{name} line {i + 1}: the block's value is not a number",
+                              subject="run") from None  # fmt: skip
+            kind = _int(line[56:58], name, i)
             step = _int(line[58:63], name, i)
             fmt = _int(line[73:75], name, i)
             if fmt not in (0, 1):
                 raise _refuse(f"{name} line {i + 1}: binary format {fmt}; only the ASCII "
                               "forms are read", subject="run")  # fmt: skip
             dataset, values, i = _result_block(lines, i + 1, nodes, fmt, name, np)
-            if dataset in _NAMES:
-                steps.setdefault(step, {})[dataset] = values
+            blocks.append((step, kind, value, dataset, values))
             continue
         i += 1
     if version is None:
         raise _refuse(f"{name} names no CalculiX version", subject="run")
-    order = sorted(steps)
-    if len(order) != len(run.cases):
-        raise _refuse(f"{name} holds {len(order)} step(s) and the deck {len(run.cases)} "
-                      "case(s)", subject="run")  # fmt: skip
-    reactions = _dat_totals(run.dat, len(order))
-    cases = []
-    for case, step, totals in zip(run.cases, order, reactions, strict=True):
-        found = steps[step]
-        missing = [k for k in _NAMES if k not in found]
-        if missing:
-            raise _refuse(f"{name} step {step} has no {', '.join(missing)} block",
-                          subject="run")  # fmt: skip
-        cases.append(CaseResults(name=case, displacement_mm=found["DISP"],
-                                 stress_mpa=found["STRESS"], reactions_n=totals))  # fmt: skip
-    return SolidResults(version=version, cases=tuple(cases))
+    return version, blocks
+
+
+@dataclass(frozen=True)
+class ModalResults:
+    """A run's natural frequencies, lowest first, and the mode shape of each.
+
+    ``frequencies_hz`` are the cycles-per-time column of the ``.dat`` eigenvalue table, in
+    hertz because the deck's time is the second. ``shapes`` are ``(n, 3)`` displacement
+    fields, indexed like the mesh's nodes, each scaled as CalculiX scales it (mass-
+    normalised), so only their shape is meaningful, not their size.
+    """
+
+    version: str
+    frequencies_hz: tuple[float, ...]
+    shapes: tuple[Any, ...]
+
+    def __str__(self) -> str:
+        listed = ", ".join(f"{f:.4g}" for f in self.frequencies_hz)
+        return f"{len(self.frequencies_hz)} natural frequencies (Hz): {listed}"
+
+
+_EIGEN_ROW = re.compile(r"\s*(\d+)\s+(\S+)\s+(\S+)\s+(\S+)\s+(\S+)\s*")
+
+
+def read_modes(run: SolverRun) -> ModalResults:
+    """The natural frequencies and mode shapes of a :func:`~anvilate.cae.modal_deck` run.
+
+    The frequencies are read from the ``.dat`` file's eigenvalue table, and each is checked
+    against the value its mode-shape block in the ``.frd`` carries; a count or a value that
+    differs is refused rather than paired up.
+    """
+    if not isinstance(run, SolverRun):
+        raise _refuse("run is a SolverRun from anvilate.fea.run_deck", subject="run")
+    version, blocks = _frd_blocks(run.frd)
+    shapes = sorted((step, value, values) for step, kind, value, dataset, values in blocks
+                    if kind == 2 and dataset == "DISP")  # fmt: skip
+    try:
+        lines = run.dat.read_text(encoding="ascii").splitlines()
+    except (OSError, UnicodeDecodeError) as failure:
+        raise _refuse(f"{run.dat.name} could not be read as ASCII: {failure}", subject="run") \
+            from None  # fmt: skip
+    frequencies: list[float] = []
+    reading = False
+    for line in lines:
+        if "E I G E N V A L U E   O U T P U T" in line:
+            reading = True
+            continue
+        if not reading:
+            continue
+        row = _EIGEN_ROW.fullmatch(line)
+        if row is not None:
+            if int(row.group(1)) != len(frequencies) + 1:
+                raise _refuse(f"{run.dat.name}: mode {row.group(1)} out of order",
+                              subject="run")  # fmt: skip
+            frequencies.append(float(row.group(4)))
+        elif frequencies and not line.strip():
+            break
+    if not frequencies:
+        raise _refuse(f"{run.dat.name} holds no eigenvalue table; was the deck a modal one?",
+                      subject="run")  # fmt: skip
+    if len(shapes) != len(frequencies):
+        raise _refuse(f"{run.frd.name} holds {len(shapes)} mode shape(s) and {run.dat.name} "
+                      f"{len(frequencies)} frequencies", subject="run")  # fmt: skip
+    for (step, value, _values), frequency in zip(shapes, frequencies, strict=True):
+        if not math.isclose(value, frequency, rel_tol=1e-6):
+            raise _refuse(f"mode {step}: {run.frd.name} says {value} Hz and {run.dat.name} "
+                          f"{frequency} Hz", subject="run")  # fmt: skip
+    return ModalResults(version=version, frequencies_hz=tuple(frequencies),
+                        shapes=tuple(values for _s, _v, values in shapes))  # fmt: skip
 
 
 def _int(text: str, name: str, index: int) -> int:

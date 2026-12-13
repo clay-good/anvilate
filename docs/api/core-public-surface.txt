@@ -399,6 +399,7 @@ fea.CONVERGENCE_GATE
 fea.CaseResults
 fea.ConvergenceStudy
 fea.GridConvergence
+fea.ModalResults
 fea.SolidResults
 fea.Solver
 fea.SolverError
@@ -406,6 +407,7 @@ fea.SolverRun
 fea.convergence_study
 fea.find_solver
 fea.grid_convergence
+fea.read_modes
 fea.read_results
 fea.run_deck
 explore.ObjectiveSense
@@ -429,6 +431,7 @@ cae.SolidMaterial
 cae.FaceLoad
 cae.SolidCase
 cae.solid_deck
+cae.modal_deck
 cae.C3D10_EDGES
 cae.RESULT_UNITS
 cae.ResultSource

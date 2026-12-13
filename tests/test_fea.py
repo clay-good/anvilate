@@ -15,6 +15,7 @@ from __future__ import annotations
 import dataclasses
 import hashlib
 import os
+import re
 import shutil
 import stat
 import threading
@@ -561,3 +562,136 @@ def test_a_thick_tube_under_bore_pressure_against_lame(tmp_path):
     assert along(radial)[at_bore].mean() == pytest.approx(-p, rel=0.05)
     grows = np.einsum("ni,ni->n", found.displacement_mm, radial)[at_bore].mean()
     assert grows == pytest.approx(a * p / 200_000 * (k + 0.3), rel=0.01)
+
+
+# --- natural frequencies -------------------------------------------------------------------
+
+
+def _bar(length: float, side: float):
+    """A square bar along +x from x = 0, its end faces tagged root and tip."""
+    pytest.importorskip("build123d")
+    from build123d import Align, Box
+
+    from anvilate.geometry import BuiltGeometry
+
+    shape = Box(length, side, side, align=(Align.MIN, Align.CENTER, Align.CENTER))
+    faces = {}
+    for k, face in enumerate(shape.faces()):
+        x = round(face.normal_at().X)
+        faces[{1: "tip", -1: "root"}.get(x, f"side{k}")] = (face,)
+    return BuiltGeometry(name="bar", pattern="test bar", shape=shape, faces=faces,
+                         dimensions_mm={})  # fmt: skip
+
+
+def _cantilever_modal_deck(size: float, modes: int = 4):
+    pytest.importorskip("netgen")
+    from anvilate.cae import SolidMaterial, modal_deck
+    from anvilate.mesh import mesh_solid
+    from anvilate.units import Quantity
+
+    steel = SolidMaterial(name="steel", source="x", youngs_modulus=Quantity.parse("200 GPa"),
+                          poissons_ratio=0.3, density=Quantity.parse("7850 kg/m**3"))  # fmt: skip
+    return modal_deck(mesh_solid(_bar(400.0, 20.0), max_size_mm=size), material=steel,
+                      fixed=["root"], modes=modes)  # fmt: skip
+
+
+_MODAL = _FIXTURE / "modal"
+
+
+def test_the_modal_reader_takes_back_each_frequency_and_its_shape():
+    """``tests/calculix/modal``: ccx 2.24's four lowest modes of a 400 x 20 x 20 mm steel
+    bar held at one end, meshed at 20 mm. A square bar bends alike both ways, so they pair."""
+    from anvilate.fea import read_modes
+
+    modes = read_modes(_fixture_run(_MODAL, cases=("modes",)))
+    assert modes.version == "2.24" and len(modes.frequencies_hz) == 4
+    f = modes.frequencies_hz
+    # One element across the bar at 20 mm, so each pair splits by up to 0.1%.
+    assert f[0] == pytest.approx(f[1], rel=2e-3) and f[2] == pytest.approx(f[3], rel=2e-3)
+    assert 95 < f[0] < 110 and 600 < f[2] < 680
+    assert all(shape.shape == modes.shapes[0].shape for shape in modes.shapes)
+    assert str(modes).startswith("4 natural frequencies (Hz): ")
+
+
+def test_the_modal_reader_refuses_a_pairing_it_cannot_make(tmp_path):
+    from anvilate.fea import read_modes
+
+    def copy(frd_edit=None, dat_edit=None):
+        folder = tmp_path / f"run{len(list(tmp_path.iterdir()))}"
+        folder.mkdir()
+        for name, edit in (("job.frd", frd_edit), ("job.dat", dat_edit)):
+            text = (_MODAL / name).read_text(encoding="ascii")
+            (folder / name).write_text(edit(text) if edit else text, encoding="ascii")
+        return _fixture_run(folder, cases=("modes",))
+
+    with pytest.raises(SolverError, match="holds no eigenvalue table"):
+        read_modes(copy(dat_edit=lambda t: t.replace("E I G E N V A L U E", "E I G E N")))
+    with pytest.raises(SolverError, match=r"holds 4 mode shape\(s\) and job\.dat 3"):
+        read_modes(copy(dat_edit=lambda t: re.sub(r"\n +4 +\S+ +\S+ +\S+ +\S+\n", "\n\n", t,
+                                                   count=1)))  # fmt: skip
+    with pytest.raises(SolverError, match="mode 1: job.frd says"):
+        read_modes(copy(frd_edit=lambda t: re.sub(r"(  100CL  101 )\S+", r"\g<1>1.000000000",
+                                                   t, count=1)))  # fmt: skip
+    with pytest.raises(SolverError, match=r"holds 0 step\(s\)"):
+        read_results(_fixture_run(_MODAL, cases=("modes",)))
+    with pytest.raises(SolverError, match="run is a SolverRun"):
+        read_modes(str(_MODAL))
+
+
+def test_a_modal_deck_refuses_what_it_cannot_say():
+    pytest.importorskip("netgen")
+    from anvilate.cae import DeckError, SolidMaterial, modal_deck
+    from anvilate.mesh import mesh_solid
+    from anvilate.units import Quantity
+
+    mesh = mesh_solid(_bar(400.0, 20.0), max_size_mm=40.0)
+    plain = SolidMaterial(name="steel", source="x", youngs_modulus=Quantity.parse("200 GPa"),
+                          poissons_ratio=0.3)  # fmt: skip
+    dense = plain.model_copy(update={"density": Quantity.parse("7850 kg/m**3")})
+    for kwargs, match in (({"material": plain}, "states no density"),
+                          ({"modes": 0}, "modes is a whole number from 1 to 100"),
+                          ({"modes": True}, "modes is a whole number"),
+                          ({"fixed": "root"}, "fixed is a sequence of tags"),
+                          ({"fixed": []}, "fixed names no tag"),
+                          ({"fixed": ["base"]}, "'base' is not a tag of this mesh")):  # fmt: skip
+        arguments = {"material": dense, "fixed": ["root"], "modes": 4, **kwargs}
+        with pytest.raises(DeckError, match=match):
+            modal_deck(mesh, **arguments)
+    with pytest.raises(DeckError, match="mesh is a SolidMesh"):
+        modal_deck("mesh", material=dense, fixed=["root"], modes=4)
+    with pytest.raises(ValueError, match=r"density is .*; it is a positive \[mass\]"):
+        SolidMaterial(name="s", source="x", youngs_modulus=Quantity.parse("200 GPa"),
+                      poissons_ratio=0.3, density=Quantity.parse("7850 kg/m**2"))  # fmt: skip
+    text = modal_deck(mesh, material=dense, fixed=["root"], modes=4).text
+    assert "*DENSITY\n7.85e-09\n" in text and "*FREQUENCY\n4\n" in text
+    assert "*CLOAD" not in text and text.count("*STEP") == 1
+
+
+def test_the_modal_fixture_is_what_ccx_writes_today(tmp_path):
+    solver = _ccx()
+    run = run_deck(_cantilever_modal_deck(20.0), solver=solver, folder=tmp_path / "run")
+
+    def body(path: Path) -> list[str]:
+        return [x for x in path.read_text(encoding="ascii").splitlines()
+                if not x.startswith(("    1UDATE", "    1UTIME", "    1UCOMPILETIME"))]  # fmt: skip
+
+    assert body(run.frd) == body(_MODAL / "job.frd")
+    assert body(run.dat) == body(_MODAL / "job.dat")
+
+
+def test_a_cantilever_bar_rings_at_euler_bernoulli(tmp_path):
+    """400 x 20 x 20 mm steel, clamped at one end. Euler-Bernoulli: f = (beta^2 / 2 pi)
+    sqrt(EI / (rho A L^4)), beta L = 1.8751 and 4.6941, so 101.92 Hz and 638.6 Hz. The bar
+    is 20 sides long, so the first lands within 0.5%; the second sits 1% low, where shear
+    and rotary inertia, which beam theory leaves out, begin to count; it is held to 2%."""
+    from anvilate.fea import read_modes
+
+    solver = _ccx()
+    modes = read_modes(run_deck(_cantilever_modal_deck(8.0), solver=solver,
+                                folder=tmp_path / "run"))  # fmt: skip
+    e, i, rho, area, length = 200_000.0, 20.0**4 / 12, 7.85e-9, 400.0, 400.0
+    root = np.sqrt(e * i / (rho * area * length**4)) / (2 * np.pi)
+    f = modes.frequencies_hz
+    assert f[0] == pytest.approx(1.875104**2 * root, rel=0.005)
+    assert f[1] == pytest.approx(f[0], rel=1e-3)
+    assert f[2] == pytest.approx(4.694091**2 * root, rel=0.02)

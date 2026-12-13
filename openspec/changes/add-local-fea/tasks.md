@@ -94,6 +94,14 @@ phase 2 needs `add-product-structure`.
 ## 2. Physics
 
 - [ ] 2.1 Linear static and modal checks against spec limits
+      (Partly, 2026-12-13: the analyses exist and are checked against closed form, the
+      checks against spec limits do not. Static: `solid_deck` plus `read_results`. Modal:
+      `anvilate.cae.modal_deck` writes one `*FREQUENCY` step with the material's
+      `*DENSITY` (CalculiX 2.24 manual 7.63 and 7.36), and `anvilate.fea.read_modes` reads
+      the `.dat` eigenvalue table and each mode shape, refusing a frequency the two files
+      disagree on. A 400 x 20 x 20 mm steel cantilever rings within 0.5% of Euler-Bernoulli
+      at 101.9 Hz. Open: judging either against a spec, which waits on the spec carrying
+      supports and load directions)
 - [ ] 2.2 Steady-state heat transfer: temperatures, fluxes, generation, film convection
 - [ ] 2.3 Thermal stress by sequential `*TEMPERATURE` read on the same mesh
 - [ ] 2.4 T1-versus-T3 comparison entries with a stated agreement band

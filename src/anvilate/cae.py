@@ -60,6 +60,7 @@ __all__ = [
     "FaceLoad",
     "SolidCase",
     "solid_deck",
+    "modal_deck",
     "C3D10_EDGES",
     "RESULT_UNITS",
     "ResultSource",
@@ -258,6 +259,17 @@ class SolidMaterial(StatableModel):
     source: Named
     youngs_modulus: Quantity
     poissons_ratio: float = Field(gt=-1.0, lt=0.5, allow_inf_nan=False)
+    #: Needed only for a modal deck; a static one does not write it.
+    density: Quantity | None = None
+
+    @field_validator("density")
+    @classmethod
+    def _a_density(cls, value: Quantity | None) -> Quantity | None:
+        if value is not None and (not value.has_dimension("[mass] / [length] ** 3")
+                                  or not value.magnitude > 0):  # fmt: skip
+            raise _refuse(f"density is {value}; it is a positive [mass] / [length] ** 3",
+                          subject="density")  # fmt: skip
+        return value
 
     @field_validator("youngs_modulus")
     @classmethod
@@ -404,6 +416,20 @@ def solid_deck(
     if both:
         raise _refuse(f"{both} is fixed and loaded; a load on a held face goes straight into "
                       "the support and never reaches the part", subject="cases")  # fmt: skip
+    _set_names(fixed)
+
+    nodes, elements = mesh.nodes_mm, mesh.elements
+    forces = [_case_forces(mesh, case) for case in cases]
+    writer = _solid_inp if format == "inp" else _solid_bdf
+    text = writer(mesh, material, fixed, cases, forces)
+    return AnalysisDeck(
+        format=format, text=text, nodes=len(nodes), elements=len(elements),
+        cases=tuple(names), digest=hashlib.sha256(text.encode()).hexdigest(),
+    )  # fmt: skip
+
+
+def _set_names(fixed: tuple[str, ...]) -> None:
+    """Each fixed tag names a CalculiX node set, and no two of them name the same one."""
     seen: dict[str, str] = {}
     for tag in fixed:
         upper = tag.upper()
@@ -416,14 +442,45 @@ def solid_deck(
                           "reads names in upper case", subject="fixed")  # fmt: skip
         seen[upper] = tag
 
-    nodes, elements = mesh.nodes_mm, mesh.elements
-    forces = [_case_forces(mesh, case) for case in cases]
-    writer = _solid_inp if format == "inp" else _solid_bdf
-    text = writer(mesh, material, fixed, cases, forces)
-    return AnalysisDeck(
-        format=format, text=text, nodes=len(nodes), elements=len(elements),
-        cases=tuple(names), digest=hashlib.sha256(text.encode()).hexdigest(),
-    )  # fmt: skip
+
+def modal_deck(mesh: Any, *, material: SolidMaterial, fixed: Sequence[str],
+               modes: int) -> AnalysisDeck:  # fmt: skip
+    """A meshed solid's lowest ``modes`` natural frequencies, as a CalculiX keyword deck.
+
+    One ``*FREQUENCY`` step (CalculiX 2.24 manual, section 7.63) on the same C3D10 mesh,
+    supports and material a static deck writes, with the material's ``*DENSITY`` (7.36),
+    which a frequency step needs and a static one does not. ``modes`` is 1 to 100.
+    """
+    from .mesh import SolidMesh
+
+    if not isinstance(mesh, SolidMesh):
+        raise _refuse(f"mesh is a SolidMesh from anvilate.mesh.mesh_solid; got "
+                      f"{type(mesh).__name__}", subject="mesh")  # fmt: skip
+    if not isinstance(material, SolidMaterial):
+        raise _refuse("material is a SolidMaterial", subject="material")
+    if material.density is None:
+        raise _refuse(f"material {material.name} states no density, and a natural frequency "
+                      "is stiffness over mass", subject="density")  # fmt: skip
+    if isinstance(fixed, str):
+        raise _refuse(f"fixed is a sequence of tags; got the string {fixed!r}", subject="fixed")
+    fixed = each_one(fixed, str, named="fixed")
+    if not fixed:
+        raise _refuse("fixed names no tag; a solid held nowhere has six frequencies of zero",
+                      subject="fixed")  # fmt: skip
+    for tag in fixed:
+        if tag not in mesh.faces:
+            raise _refuse(f"'{tag}' is not a tag of this mesh; its tags are "
+                          f"{sorted(mesh.faces)}", subject="fixed")  # fmt: skip
+    _set_names(fixed)
+    if isinstance(modes, bool) or not isinstance(modes, int) or not 1 <= modes <= 100:
+        raise _refuse(f"modes is a whole number from 1 to 100; got {modes!r}", subject="modes")
+    lines = _solid_inp(mesh, material, fixed, (), []).splitlines()
+    lines += ["** natural frequencies", "*STEP", "*FREQUENCY", str(modes), "*NODE FILE", "U",
+              "*END STEP"]  # fmt: skip
+    text = "\n".join(lines) + "\n"
+    return AnalysisDeck(format="inp", text=text, nodes=len(mesh.nodes_mm),
+                        elements=len(mesh.elements), cases=("modes",),
+                        digest=hashlib.sha256(text.encode()).hexdigest())  # fmt: skip
 
 
 def _case_forces(mesh: Any, case: SolidCase) -> Any:
@@ -491,6 +548,10 @@ def _solid_inp(mesh: Any, material: SolidMaterial, fixed: tuple[str, ...],
     lines.append(f"*MATERIAL, NAME={_material_name(material.name)}")
     lines.append("*ELASTIC")
     lines.append(f"{_f(e)}, {_f(material.poissons_ratio)}")
+    if material.density is not None and not cases:
+        lines.append("*DENSITY")
+        density = material.density.to("t/mm**3").magnitude
+        lines.append(_f(_value(density, "density")))
     lines.append(f"*SOLID SECTION, ELSET=EALL, MATERIAL={_material_name(material.name)}")
     lines.append("*BOUNDARY")
     lines += [f"{tag}, 1, 3" for tag in fixed]
