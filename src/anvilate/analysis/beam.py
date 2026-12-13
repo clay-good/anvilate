@@ -2001,9 +2001,9 @@ def deflection_scorecard(
             needs=(_NEEDS_A_DEFLECTION_LIMIT,),
         )
     _require(limit, "[length]", "limit")
-    if limit.magnitude <= 0:
+    if limit.magnitude < 0:
         raise _beam_refusal(
-            f"limit must be positive; got {limit}",
+            f"limit must be zero or positive; got {limit}",
             subject="limit",
             source=_CRITERION_SOURCE,
         )
