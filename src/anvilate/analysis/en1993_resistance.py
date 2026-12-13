@@ -142,7 +142,9 @@ def _quantity(value: object, dimension: str, name: str, *, source: str) -> float
         raise _refuse(f"{name} must be finite; got {value}", subject=name, source=source)
     if value.magnitude <= 0:
         raise _refuse(f"{name} must be positive; got {value}", subject=name, source=source)
-    return value.magnitude
+    # In SI, as the docstring says: the raw magnitude is in the caller's unit, and a ratio
+    # of two of them (h_w/t_w with the web in m and the plate in mm) was off by 1000.
+    return float(value.pint.to_base_units().magnitude)
 
 
 def _moment(value: object, dimension: str, name: str) -> float:

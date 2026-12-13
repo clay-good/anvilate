@@ -381,7 +381,11 @@ def rc_doubly_reinforced_moment(
         qa = _ACI_STRESS_BLOCK_FACTOR * fc * beta1 * b
         qb = a_sp * ecu * es - a_s * fy
         qc = -a_sp * ecu * es * dp
-        c = (-qb + sqrt(qb * qb - 4.0 * qa * qc)) / (2.0 * qa)
+        # The stable form of the positive root. The textbook (-qb + sqrt(D))/(2qa) cancels
+        # when qb is large and positive (much more compression steel than tension steel),
+        # and the rounding noise left over decided the moment's sign.
+        root = sqrt(qb * qb - 4.0 * qa * qc)
+        c = (2.0 * -qc) / (qb + root) if qb > 0 else (-qb + root) / (2.0 * qa)
         a = beta1 * c
         stress_comp = min(ecu * (c - dp) / c * es, fy)
         force_comp = a_sp * stress_comp

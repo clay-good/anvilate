@@ -271,6 +271,12 @@ only looks like a count, such as a drum's flange width over its rope diameter, i
 can reach; a slot that legitimately takes a fraction joins `_FRACTIONAL_BY_NATURE` in
 `tests/test_guard_sweep.py` with the reason beside it.
 
+Convert with `.to(unit)` before you take a ratio. A bare `.magnitude` is in whatever unit
+the caller chose, and two of them divided disagree by the factor between those units:
+`shear_buckling_check_needed` read a 1 m web over a 10 mm plate as 1/10.
+`test_every_answer_is_the_same_in_any_unit_of_the_same_quantity` re-spells each argument the
+binder passes (mm for m, psi for Pa) and requires the same answer.
+
 ## Finding a constant nothing pins
 
 A module-level constant can be correct, exported, documented, and still have nothing

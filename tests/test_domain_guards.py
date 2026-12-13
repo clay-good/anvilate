@@ -875,6 +875,40 @@ def test_a_sprocket_of_fewer_than_three_teeth_is_refused(teeth):
         )
 
 
+@pytest.mark.parametrize("depth", ["1 m", "1000 mm", "39.37 inch"])
+def test_the_shear_buckling_trigger_reads_the_web_in_any_length_unit(depth):
+    """h_w/t_w was taken as the raw magnitudes' ratio, so a 1 m web over a 10 mm plate read
+    as 1/10 and skipped a buckling check that 1000 mm over 10 mm (100 > 72) required. The
+    helper's docstring said SI; it returned whatever unit the caller used."""
+    assert analysis.shear_buckling_check_needed(
+        web_depth=Q(depth), web_thickness=Q("10 mm"), epsilon=1.0
+    )
+    assert not analysis.shear_buckling_check_needed(
+        web_depth=Q(depth), web_thickness=Q("0.02 m"), epsilon=1.0
+    )
+
+
+def test_a_doubly_reinforced_moment_is_the_same_in_either_strength_unit():
+    """With far more compression steel than tension steel the quadratic for c cancelled,
+    and the last digit a unit conversion moved decided its sign: the same section came back
+    as -0.000216 kN*m in Pa and +0.000180 kN*m in psi."""
+    section = dict(
+        tension_steel_area=Q("0.1 m**2"),
+        compression_steel_area=Q("10 m**2"),
+        steel_yield=Q("1 Pa"),
+        beam_width=Q("1000 m"),
+        effective_depth=Q("0.1 m"),
+        compression_steel_depth=Q("1e-6 m"),
+    )
+    in_pa = analysis.rc_doubly_reinforced_moment(**section, concrete_strength=Q("1e6 Pa"))
+    in_psi = analysis.rc_doubly_reinforced_moment(
+        **section, concrete_strength=Q("1e6 Pa").to("psi")
+    )
+    # A section this ill-conditioned still moves in the fifth digit; it no longer moves sign.
+    assert in_pa.to("N*m").magnitude > 0 and in_psi.to("N*m").magnitude > 0
+    assert in_pa.to("N*m").magnitude == pytest.approx(in_psi.to("N*m").magnitude, rel=1e-3)
+
+
 def test_an_i_section_whose_flanges_meet_is_refused():
     """Two flanges thicker than half the section leave no web, and the plastic modulus of
     the remainder is a negative area the formula reports as a positive number."""

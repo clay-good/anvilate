@@ -414,3 +414,71 @@ def test_every_count_the_binder_can_call_refuses_a_fraction() -> None:
             accepting.append(f"{name}({count}=2.5)")
     assert probed >= 60, f"only {probed} count slots were probed; the binder broke"
     assert accepting == [], f"these take a fractional count: {accepting}"
+
+
+# One alternate spelling per dimension, chosen to differ from the SI the binder passes by
+# a factor no rounding can hide (1000, 6.9e3, 25.4) rather than by a power of ten alone.
+_ALTERNATE_UNITS = (
+    "mm", "lbf", "psi", "lb", "ms", "degR", "kW", "kJ", "lbf*ft", "mm**2", "L",
+    "kHz", "km/h", "g/cm**3", "inch**3", "inch**4", "mA", "kV", "kohm",
+)  # fmt: skip
+
+
+def _in_another_unit(value: Quantity) -> Quantity | None:
+    for unit in _ALTERNATE_UNITS:
+        try:
+            moved = value.to(unit)
+        except Exception:  # noqa: BLE001 - a unit of another dimension is simply skipped
+            continue
+        if str(moved.unit) != str(value.unit):
+            return moved
+    return None
+
+
+def _same_answer(first: object, second: object) -> bool:
+    if isinstance(first, Quantity) and isinstance(second, Quantity):
+        first, second = first.magnitude, second.to(str(first.unit)).magnitude
+    if isinstance(first, bool) or isinstance(second, bool):
+        return first == second
+    if isinstance(first, (int, float)) and isinstance(second, (int, float)):
+        return math.isclose(first, second, rel_tol=1e-4, abs_tol=1e-12)
+    return True  # a record: its fields are checked by the function-level tests
+
+
+def test_every_answer_is_the_same_in_any_unit_of_the_same_quantity() -> None:
+    """A unit is a spelling. shear_buckling_check_needed took h_w/t_w from raw magnitudes
+    and answered False for a 1 m web over 10 mm and True for the same web in mm. This
+    re-spells each quantity the binder passes in another unit of its dimension and requires
+    the same answer. An argument whose re-spelled call refuses is skipped: the probe values
+    sit on some functions' boundaries, where a conversion's last digit decides the side."""
+    differing, compared = [], 0
+    dimensions = _checked_dimensions()
+    for name in sorted(analysis.__all__):
+        function = getattr(analysis, name)
+        if not inspect.isfunction(function):
+            continue
+        kwargs = None
+        if name in dimensions:
+            kwargs = _baseline(function, dimensions[name])
+            if kwargs is not None:
+                kwargs = _succeeding(function, kwargs, dimensions[name])
+        if kwargs is None:
+            kwargs = _discovered(function)
+        if kwargs is None:
+            continue
+        try:
+            answer = function(**kwargs)
+        except ValueError:
+            continue
+        for argument, value in kwargs.items():
+            if not isinstance(value, Quantity) or (moved := _in_another_unit(value)) is None:
+                continue
+            try:
+                again = function(**{**kwargs, argument: moved})
+            except ValueError:
+                continue
+            compared += 1
+            if not _same_answer(answer, again):
+                differing.append(f"{name}({argument}: {value} vs {moved}): {answer} vs {again}")
+    assert compared >= 2000, f"only {compared} re-spelled calls compared; the binder broke"
+    assert differing == [], f"these answer differently in another unit: {differing}"
