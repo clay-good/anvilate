@@ -23,24 +23,36 @@ surface sits ON the surface, a radius off the axis — and a parametric point is
 of how the face happens to be parameterised, which is exactly what a round trip is free to
 change. For the same reason a curved face records no normal: it does not have one, and the
 normal at its parametric centre would be recording the artefact again.
+
+:func:`mesh_solid` is the other side of that trip. It hands the solid to Netgen
+(``netgen-mesher``, LGPL-2.1, the ``mesh`` extra) as BREP rather than STEP, because BREP is
+OCCT's own format and the faces Netgen reads back are the faces that were written: the
+areas and centroids come back identical, where STEP's translation is free to move them.
+The tags are then found again by :func:`match_face_signatures` and nothing else, sized and
+named on the faces they matched, and the solid is meshed into second-order tetrahedra.
 """
 
 from __future__ import annotations
 
 import math
 from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, field
 from typing import Any
 
 from pydantic import ConfigDict, Field, model_validator
 
 from ._models import FrozenMap, Named, StatableModel, each_one
-from .refusal import RefusalError, Remedy
+from .refusal import CapabilityUnavailable, RefusalError, Remedy
 
 __all__ = [
     "FaceSignature",
     "SignatureMatch",
+    "SolidMesh",
+    "TET10_EDGES",
+    "TRI6_EDGES",
     "face_signatures",
     "match_face_signatures",
+    "mesh_solid",
     "ROUND_TRIP_AREA_TOLERANCE",
     "ROUND_TRIP_DISTANCE_TOLERANCE_MM",
 ]
@@ -49,8 +61,9 @@ __all__ = [
 #: noise through a STEP write and read, not a physical tolerance: a mesher that moves a
 #: centroid further than this has not re-read the face, it has changed it, and a match that
 #: refuses is the right answer. The value a particular mesher needs is that mesher's to
-#: state, which is why both are parameters; these are what they default to until one is
-#: wired in and measured.
+#: state, which is why both are parameters. Netgen is wired in and measured: a solid written
+#: as BREP comes back with every area and centroid identical to the bit, so these defaults
+#: are its round trip with margin, not a guess at one.
 ROUND_TRIP_AREA_TOLERANCE = 1e-6
 ROUND_TRIP_DISTANCE_TOLERANCE_MM = 1e-6
 
@@ -211,3 +224,171 @@ def match_face_signatures(
         matched[signature.tag] = hits[0]
         claimed[hits[0]] = signature.tag
     return SignatureMatch(faces=matched)
+
+
+#: The midside nodes of a ten-node tetrahedron, as the corner pairs each one bisects, in the
+#: order :class:`SolidMesh` stores them after its four corners. The corners are ordered so
+#: that ``(c1 - c0) x (c2 - c0) . (c3 - c0)`` is positive. This is the mesh's own layout,
+#: held by its tests against the node positions; a solver deck maps it to the solver's.
+TET10_EDGES: tuple[tuple[int, int], ...] = ((0, 1), (1, 2), (2, 0), (0, 3), (1, 3), (2, 3))
+#: The same for a six-node boundary triangle, whose corners run anticlockwise seen from
+#: outside the solid, so the right-hand normal points out of it.
+TRI6_EDGES: tuple[tuple[int, int], ...] = ((0, 1), (1, 2), (2, 0))
+
+# Netgen's own layouts, read off its node positions and held by the same tests: its
+# tetrahedra are negatively oriented, with the midside nodes in lexicographic pair order,
+# and its triangles put each midside node opposite the corner it does not touch.
+_NETGEN_TET_EDGES = ((0, 1), (0, 2), (0, 3), (1, 2), (1, 3), (2, 3))
+_NETGEN_TRI_EDGES = ((1, 2), (0, 2), (0, 1))
+
+
+def _layout(corners: tuple[int, ...], ours: tuple[tuple[int, int], ...],
+            theirs: tuple[tuple[int, int], ...]) -> list[int]:  # fmt: skip
+    """The column order taking Netgen's nodes of one element to ours."""
+    mids = [len(corners) + theirs.index(tuple(sorted((corners[a], corners[b]))))
+            for a, b in ours]  # fmt: skip
+    return [*corners, *mids]
+
+
+# Swapping two corners turns Netgen's negative orientation positive.
+_TET_COLUMNS = _layout((0, 2, 1, 3), TET10_EDGES, _NETGEN_TET_EDGES)
+_TRI_COLUMNS = _layout((0, 1, 2), TRI6_EDGES, _NETGEN_TRI_EDGES)
+
+
+class _MesherUnavailable(CapabilityUnavailable, _MeshInputError):
+    """The mesher is not installed. Not a statement about the solid handed to it."""
+
+
+@dataclass(frozen=True)
+class SolidMesh:
+    """A built solid as second-order tetrahedra, with its tagged faces still named.
+
+    ``nodes_mm`` is an ``(n, 3)`` array of node positions in millimetres; ``elements`` an
+    ``(m, 10)`` array of zero-based node indices, four corners then the midside nodes of
+    :data:`TET10_EDGES`; and ``faces`` the boundary triangles of each tag, ``(k, 6)`` the
+    same way by :data:`TRI6_EDGES`. A tag's faces are its physical group: what a support or
+    a load is applied to. ``match`` says which imported face each tag was found on.
+    """
+
+    nodes_mm: Any
+    elements: Any
+    faces: Mapping[str, Any]
+    match: SignatureMatch
+    mesher: str
+    max_size_mm: float
+    sizes_mm: Mapping[str, float] = field(default_factory=dict)
+
+    def __str__(self) -> str:
+        sized = "".join(f", {tag} at {size:g} mm" for tag, size in sorted(self.sizes_mm.items()))
+        return (f"{len(self.elements)} ten-node tetrahedra on {len(self.nodes_mm)} nodes, "
+                f"{self.max_size_mm:g} mm at most{sized}; {len(self.faces)} tagged faces; "
+                f"{self.mesher}")  # fmt: skip
+
+
+def _a_size(value: object, named: str) -> float:
+    if (isinstance(value, bool) or not isinstance(value, int | float)
+            or not math.isfinite(value) or value <= 0):  # fmt: skip
+        raise _refuse(f"{named} is a positive number of millimetres; got {value!r}",
+                      subject=named)  # fmt: skip
+    return float(value)
+
+
+def _netgen() -> Any:
+    try:
+        import netgen
+        import netgen.meshing
+        import netgen.occ
+    except ImportError:
+        from .capabilities import install_remedy
+
+        raise _MesherUnavailable(
+            f"meshing a solid needs Netgen; {install_remedy('mesh')}",
+            remedies=(Remedy(action="add", subject="the mesh extra",
+                             source="pyproject.toml [project.optional-dependencies] mesh"),),
+        ) from None  # fmt: skip
+    return netgen
+
+
+def _found_signatures(shape: Any, surface: Any) -> tuple[FaceSignature, ...]:
+    """Each face Netgen read, signed the way :func:`face_signatures` signs a built one.
+
+    The area and centroid are the kernel's own. Whether the face is flat, and which way it
+    faces, are read off its surface mesh: a flat face's triangles share one outward normal,
+    and a curved face's do not. A curved face small enough to be one triangle would read as
+    flat, and then match nothing a curved face recorded, which refuses rather than guesses.
+    """
+    import numpy as np
+
+    points = surface.Coordinates()
+    triangles = surface.Elements2D().NumPy()
+    signed = []
+    for number, face in enumerate(shape.faces, start=1):
+        corners = triangles["nodes"][triangles["index"] == number][:, :3] - 1
+        a, b, c = (points[corners[:, i]] for i in range(3))
+        normals = np.cross(b - a, c - a)
+        units = normals / np.linalg.norm(normals, axis=1)[:, None]
+        normal = None
+        if len(units) and np.allclose(units, units[0], rtol=0.0, atol=1e-9):
+            total = normals.sum(axis=0)
+            normal = tuple(round(float(x), 12) for x in total / np.linalg.norm(total))
+        centre = face.center
+        signed.append(FaceSignature(tag=f"face {number - 1}", area_mm2=float(face.mass),
+                                    centroid_mm=(centre.x, centre.y, centre.z),
+                                    normal=normal))  # fmt: skip
+    return tuple(signed)
+
+
+def mesh_solid(
+    built: Any,
+    *,
+    max_size_mm: float,
+    sizes_mm: Mapping[str, float] | None = None,
+) -> SolidMesh:
+    """Mesh a built solid into second-order tetrahedra, its tags kept as physical groups.
+
+    ``built`` is a :class:`~anvilate.geometry.BuiltGeometry`. ``max_size_mm`` is the
+    largest element edge anywhere, and ``sizes_mm`` a smaller one on the faces of a tag,
+    which is where a load lands or a stress concentrates. Every tag is found again on the
+    meshed solid by its shape (:func:`match_face_signatures`), never by its name, and a tag
+    that cannot be found once and only once refuses the mesh.
+
+    Midside nodes on a curved face sit on the face, not on the chord between its corners.
+    """
+    netgen = _netgen()
+    import tempfile
+    from pathlib import Path
+
+    import numpy as np
+    from build123d import export_brep
+
+    largest = _a_size(max_size_mm, "max_size_mm")
+    if sizes_mm is not None and not isinstance(sizes_mm, Mapping):
+        raise _refuse(f"sizes_mm maps a tag to a size; got {sizes_mm!r}", subject="sizes_mm")
+    sizes = {tag: _a_size(size, f"sizes_mm[{tag!r}]") for tag, size in (sizes_mm or {}).items()}
+    unknown = sorted(set(sizes) - set(built.faces))
+    if unknown:
+        raise _refuse(f"sizes_mm names {unknown}, which this solid does not tag; its tags are "
+                      f"{sorted(built.faces)}", subject="sizes_mm")  # fmt: skip
+    recorded = face_signatures(built.faces)
+    with tempfile.TemporaryDirectory() as folder:
+        path = Path(folder) / "solid.brep"
+        export_brep(built.shape, str(path))
+        shape = netgen.occ.OCCGeometry(str(path)).shape
+    surface = netgen.occ.OCCGeometry(shape).GenerateMesh(
+        maxh=largest, perfstepsend=netgen.meshing.MeshingStep.MESHSURFACE)  # fmt: skip
+    match = match_face_signatures(recorded, _found_signatures(shape, surface))
+    faces = list(shape.faces)
+    for tag, index in match.faces.items():
+        faces[index].name = tag
+        if tag in sizes:
+            faces[index].maxh = sizes[tag]
+    mesh = netgen.occ.OCCGeometry(shape).GenerateMesh(maxh=largest)
+    mesh.SecondOrder()
+    points = np.array(mesh.Coordinates(), dtype=float)
+    elements = mesh.Elements3D().NumPy()["nodes"][:, _TET_COLUMNS] - 1
+    triangles = mesh.Elements2D().NumPy()
+    nodes = triangles["nodes"][:, _TRI_COLUMNS] - 1
+    tagged = {tag: nodes[triangles["index"] == index + 1] for tag, index in match.faces.items()}
+    return SolidMesh(nodes_mm=points, elements=np.ascontiguousarray(elements),
+                     faces=tagged, match=match, mesher=f"netgen-mesher {netgen.__version__}",
+                     max_size_mm=largest, sizes_mm=sizes)  # fmt: skip

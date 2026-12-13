@@ -69,3 +69,11 @@ What it changes is the shape of the decision. The owner now chooses among four o
 rather than three, one of which stays inside the licence class the project already accepts,
 and two of the obvious-looking alternatives are ruled out on their own metadata rather than
 on anybody's recollection.
+
+## Decided 2026-12-13
+
+The owner chose `netgen-mesher`; see D7 in `docs/design-decisions.md`. The first open
+point above was read before anything was built: `netgen-occt` 7.8.1 declares
+`License :: OSI Approved :: GNU Lesser General Public License v2 or later (LGPLv2+)`, so
+the OCCT beneath Netgen is no stricter than Netgen. The third is now measured too: the
+wheel installed on Python 3.11 on macOS arm64, and it meshes.

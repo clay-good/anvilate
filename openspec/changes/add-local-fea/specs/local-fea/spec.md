@@ -12,12 +12,13 @@ other check.
 ### Requirement: The pipeline runs locally from tags to verdicts
 
 The system SHALL run the T3 tier end to end with no human step: export the built solid
-with its semantic tags; mesh it with Gmsh, mapping every tag a load case or support names
+with its semantic tags; mesh it with Netgen, mapping every tag a load case or support names
 to a physical group; write a CalculiX input deck; run the solver as a subprocess; and read
 displacements, stresses, temperatures and reactions from its result files into typed
-check entries. The mesher and solver SHALL run as separate processes with file
-interchange only, inside the sandbox (no network, scratch directory only, CPU, memory and
-time caps). Tags SHALL be carried to the mesh by geometric signature (each tagged face's
+check entries. The solver SHALL run as a separate process with file interchange only,
+inside the sandbox (no network, scratch directory only, CPU, memory and time caps). The
+mesher is Netgen (LGPL-2.1), imported in-process from the `mesh` extra and handed the solid
+as BREP, the license class the project already takes in-process (decision D7). Tags SHALL be carried to the mesh by geometric signature (each tagged face's
 area, centroid and normal recorded at build time and matched after import), never by
 entity name alone, and the match SHALL be verified: a tag that resolves to no face, to a
 face whose area differs from the recorded one, or to more faces than were tagged SHALL
@@ -37,9 +38,10 @@ abort the run as a setup failure naming the tag.
 
 ### Requirement: The solver is found, pinned and reported, never fetched silently
 
-The system SHALL locate the CalculiX and Gmsh executables from an explicit setting, the
-active environment, or the path, in that order, and SHALL run each only when its reported
-version lies in the release's pinned range. The version, the executable's digest and the
+The system SHALL locate the CalculiX executable from an explicit setting, the active
+environment, or the path, in that order, and SHALL run it only when its reported version
+lies in the release's pinned range; the mesher is the `mesh` extra, pinned to one Netgen
+release and named with its version on every mesh. The version, the executable's digest and the
 solver options SHALL be recorded in the evidence bundle of every run. When the solver or
 mesher is absent, every FEA entry SHALL be not evaluated, naming the capability and the
 command that installs it on the user's platform; no executable SHALL be downloaded

@@ -133,3 +133,18 @@ and physical groups, which is Gmsh's model, so choosing it rewrites what 1.3 is.
 
 `docs/research/2026-12-10-mesher-licences.md` records the metadata for five meshers, including
 why `tetgen`'s declared MIT is the wrapper's and not the AGPL library's underneath it.
+
+#### Decided 2026-12-13: the LGPL mesher
+
+The owner chose the fourth option. The mesher is Netgen, imported in-process from a `mesh`
+extra; Gmsh is not a dependency in any form. Recorded as D7 in `docs/design-decisions.md`.
+The open point above was closed first: `netgen-occt` 7.8.1, the OCCT build Netgen pins,
+declares LGPLv2+ in its PyPI classifiers, so nothing beneath the LGPL front end is stricter.
+Netgen and the geometry extra's own OCCT bindings were then imported into one process in
+both orders and each meshed a build123d solid; neither crashed.
+
+What it changed in the design: task 1.3 is Netgen's model, not Gmsh's. A size field is a
+face's own maximum size and a physical group is a face's name, both set on the faces the
+signature match found. The solid crosses as BREP, which Netgen reads exactly, so the
+signatures come back unchanged. The solver is unchanged: CalculiX, GPL-2.0+, run as a
+subprocess, which is not linking.

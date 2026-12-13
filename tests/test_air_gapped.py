@@ -54,6 +54,7 @@ _IMPORT_NAME = {
     "cadquery-ocp-novtk": "OCP",
     "pyyaml": "yaml",
     "pdfminer.six": "pdfminer",
+    "netgen-mesher": "netgen",
 }
 
 

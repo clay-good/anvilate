@@ -1,0 +1,219 @@
+"""A built solid meshed by Netgen: second-order tetrahedra, its tags still on their faces.
+
+What is held here is what a solver deck will trust without looking: that every element is
+right-handed, that each midside node is where the layout says it is, that a tag's triangles
+are the face that tag was recorded on and face out of the solid, that a size asked for on a
+tag is the size that tag gets, and that a curved face's midside nodes sit on the face.
+Each is checked against the node positions, not against Netgen's word for it.
+"""
+
+from __future__ import annotations
+
+import math
+import sys
+from pathlib import Path
+
+import pytest
+
+pytest.importorskip("build123d")
+np = pytest.importorskip("numpy")
+pytest.importorskip("netgen")
+
+from anvilate._models import parse_yaml  # noqa: E402
+from anvilate.capabilities import install_command  # noqa: E402
+from anvilate.geometry import build_base_plate, build_spec  # noqa: E402
+from anvilate.mesh import (  # noqa: E402
+    TET10_EDGES,
+    TRI6_EDGES,
+    face_signatures,
+    match_face_signatures,
+    mesh_solid,
+)
+from anvilate.refusal import CapabilityUnavailable  # noqa: E402
+from anvilate.spec import parse_spec  # noqa: E402
+from test_geometry import _plate  # noqa: E402
+
+_EXAMPLES = Path(__file__).parents[1] / "examples"
+
+
+def _plate_solid():
+    return build_base_plate(_plate())
+
+
+def _shaft():
+    document = _EXAMPLES / "transmission_shaft.spec.yaml"
+    return build_spec(parse_spec(parse_yaml(document.read_text(encoding="utf-8"))))
+
+
+def _corner_volumes(mesh) -> np.ndarray:
+    v = mesh.nodes_mm[mesh.elements[:, :4]]
+    return np.einsum("ij,ij->i", np.cross(v[:, 1] - v[:, 0], v[:, 2] - v[:, 0]),
+                     v[:, 3] - v[:, 0]) / 6  # fmt: skip
+
+
+def test_every_element_is_right_handed_and_its_midside_nodes_bisect_the_stated_edges():
+    """The layout is read off the positions, so a deck can map it without trusting Netgen.
+
+    The plate has straight edges only, so every midside node is exactly the midpoint of the
+    two corners :data:`TET10_EDGES` pairs it with, and the corners' signed volume is the
+    element's own volume and positive.
+    """
+    mesh = mesh_solid(_plate_solid(), max_size_mm=60.0)
+    assert mesh.elements.shape[1] == 10 and len(mesh.elements) > 100
+    volumes = _corner_volumes(mesh)
+    assert volumes.min() > 0
+    assert volumes.sum() == pytest.approx(300 * 240 * 25, rel=1e-9)
+    points = mesh.nodes_mm[mesh.elements]
+    for column, (a, b) in enumerate(TET10_EDGES, start=4):
+        midpoint = (points[:, a] + points[:, b]) / 2
+        assert np.abs(points[:, column] - midpoint).max() < 1e-9, (column, a, b)
+
+
+def test_a_tags_triangles_are_its_face_and_face_out_of_the_solid():
+    """The physical group of each tag: its area is the face's, its normal the face's own."""
+    built = _plate_solid()
+    mesh = mesh_solid(built, max_size_mm=60.0)
+    signed = {s.tag: s for s in face_signatures(built.faces)}
+    assert set(mesh.faces) == set(signed)
+    for tag, triangles in mesh.faces.items():
+        points = mesh.nodes_mm[triangles]
+        for column, (a, b) in enumerate(TRI6_EDGES, start=3):
+            midpoint = (points[:, a] + points[:, b]) / 2
+            assert np.abs(points[:, column] - midpoint).max() < 1e-9, (tag, column)
+        normals = np.cross(points[:, 1] - points[:, 0], points[:, 2] - points[:, 0]) / 2
+        assert np.linalg.norm(normals, axis=1).sum() == pytest.approx(signed[tag].area_mm2)
+        outward = normals / np.linalg.norm(normals, axis=1)[:, None]
+        assert np.abs(outward - np.array(signed[tag].normal)).max() < 1e-9, tag
+    # The two faces that differ only in which way they face are different groups.
+    assert not set(map(tuple, mesh.faces["top"])) & set(map(tuple, mesh.faces["bottom"]))
+
+
+def test_a_size_asked_for_on_a_tag_is_the_size_that_tag_gets():
+    """`sizes_mm` refines the faces of one tag and leaves the rest at the global size."""
+    built = _plate_solid()
+    coarse = mesh_solid(built, max_size_mm=60.0)
+    fine = mesh_solid(built, max_size_mm=60.0, sizes_mm={"top": 10.0})
+
+    def longest(mesh, tag):
+        points = mesh.nodes_mm[mesh.faces[tag][:, :3]]
+        edges = [np.linalg.norm(points[:, a] - points[:, b], axis=1) for a, b in TRI6_EDGES]
+        return np.max(edges)
+
+    assert longest(fine, "top") < 1.5 * 10.0 < longest(coarse, "top")
+    assert len(fine.faces["top"]) > 10 * len(coarse.faces["top"])
+    assert len(fine.elements) > len(coarse.elements)
+    assert fine.sizes_mm == {"top": 10.0} and coarse.sizes_mm == {}
+
+
+def test_a_curved_faces_midside_nodes_sit_on_the_face_and_not_on_the_chord():
+    """Second order means curved: every node of the shaft's outside surface is on its radius.
+
+    On a chord the midside nodes would sit inside the cylinder, and the corners' straight-
+    sided volume is short of the solid's by exactly that. The quadratic element's own
+    volume, integrated through its midside nodes, closes most of the gap.
+    """
+    built = _shaft()
+    mesh = mesh_solid(built, max_size_mm=12.0)
+    outside = mesh.nodes_mm[np.unique(mesh.faces["outside_surface"])]
+    radii = np.hypot(outside[:, 0], outside[:, 1])
+    assert radii.max() - radii.min() < 1e-6 * radii.max()
+
+    # The ten-node element's volume: the determinant of its Jacobian at four Gauss points.
+    alpha, beta = 0.5854101966249685, 0.1381966011250105
+    points = mesh.nodes_mm[mesh.elements]
+    quadratic = 0.0
+    for gauss in ((alpha, beta, beta), (beta, alpha, beta), (beta, beta, alpha),
+                  (beta, beta, beta)):  # fmt: skip
+        r, s, t = gauss
+        u = 1 - r - s - t
+        # Derivatives of the shape functions of corners 1-3 (parameters r, s, t) and 0 (u),
+        # with each midside node in the order TET10_EDGES gives it.
+        barycentric = (u, r, s, t)
+        grads = np.array([[-1, -1, -1], [1, 0, 0], [0, 1, 0], [0, 0, 1]], dtype=float)
+        dshape = np.zeros((10, 3))
+        for corner in range(4):
+            dshape[corner] = (4 * barycentric[corner] - 1) * grads[corner]
+        for column, (a, b) in enumerate(TET10_EDGES, start=4):
+            dshape[column] = 4 * (barycentric[a] * grads[b] + barycentric[b] * grads[a])
+        jacobians = np.einsum("enk,nj->ekj", points, dshape)
+        quadratic += np.linalg.det(jacobians).sum() / 24
+    straight = _corner_volumes(mesh).sum()
+    assert abs(quadratic - built.volume_mm3) < 0.1 * abs(straight - built.volume_mm3)
+    assert quadratic == pytest.approx(built.volume_mm3, rel=1e-3)
+
+
+def test_the_round_trip_through_brep_returns_every_tagged_face_exactly():
+    """The measurement the default tolerances rest on: no face moves at all.
+
+    Tightened a million times below the defaults, the match still finds every tag once.
+    """
+    from anvilate.mesh import _found_signatures, _netgen
+
+    netgen = _netgen()
+    import tempfile
+
+    from build123d import export_brep
+
+    for built in (_plate_solid(), _shaft()):
+        with tempfile.TemporaryDirectory() as folder:
+            path = str(Path(folder) / "solid.brep")
+            export_brep(built.shape, path)
+            shape = netgen.occ.OCCGeometry(path).shape
+        surface = netgen.occ.OCCGeometry(shape).GenerateMesh(
+            maxh=20.0, perfstepsend=netgen.meshing.MeshingStep.MESHSURFACE)  # fmt: skip
+        recorded = face_signatures(built.faces)
+        found = _found_signatures(shape, surface)
+        match = match_face_signatures(recorded, found, area_tolerance=1e-12,
+                                      distance_tolerance_mm=1e-12)  # fmt: skip
+        assert set(match.faces) == {s.tag for s in recorded}
+
+
+def test_the_same_solid_meshes_the_same_way_twice():
+    """A mesh is product behavior: two runs on one solid are one mesh, node for node."""
+    built = _shaft()
+    first, second = (mesh_solid(built, max_size_mm=15.0) for _ in range(2))
+    assert np.array_equal(first.nodes_mm, second.nodes_mm)
+    assert np.array_equal(first.elements, second.elements)
+    for tag in first.faces:
+        assert np.array_equal(first.faces[tag], second.faces[tag])
+
+
+def test_the_mesh_reads_as_its_size_and_the_mesher_that_made_it():
+    mesh = mesh_solid(_plate_solid(), max_size_mm=60.0, sizes_mm={"top": 30.0})
+    rendered = str(mesh)
+    assert rendered.startswith(
+        f"{len(mesh.elements)} ten-node tetrahedra on {len(mesh.nodes_mm)} nodes, "
+        "60 mm at most, top at 30 mm"
+    )
+    assert rendered.endswith("; 6 tagged faces; netgen-mesher 6.2.2608")
+    assert mesh.match.faces.keys() == mesh.faces.keys()
+
+
+@pytest.mark.parametrize(
+    ("arguments", "message"),
+    [
+        ({"max_size_mm": 0.0}, "max_size_mm is a positive number of millimetres; got 0.0"),
+        ({"max_size_mm": math.nan}, "max_size_mm is a positive number"),
+        ({"max_size_mm": True}, "max_size_mm is a positive number"),
+        ({"max_size_mm": "40"}, "max_size_mm is a positive number"),
+        ({"max_size_mm": 40.0, "sizes_mm": {"top": -1.0}}, r"sizes_mm\['top'\] is a positive"),
+        ({"max_size_mm": 40.0, "sizes_mm": [("top", 5.0)]}, "sizes_mm maps a tag to a size"),
+        ({"max_size_mm": 40.0, "sizes_mm": {"lid": 5.0}},
+         r"sizes_mm names \['lid'\], which this solid does not tag; its tags are"),
+    ],
+)  # fmt: skip
+def test_a_mesh_that_cannot_be_asked_for_is_refused_by_name(arguments, message):
+    with pytest.raises(ValueError, match=message):
+        mesh_solid(_plate_solid(), **arguments)
+
+
+def test_without_the_mesh_extra_the_refusal_is_the_install_command(monkeypatch):
+    """Missing Netgen is a missing capability, said the way every other one is said."""
+    monkeypatch.setitem(sys.modules, "netgen", None)
+    with pytest.raises(CapabilityUnavailable) as refused:
+        mesh_solid(_plate_solid(), max_size_mm=40.0)
+    assert "meshing a solid needs Netgen; volume mesher is an optional capability" in str(
+        refused.value
+    )
+    assert install_command("mesh") in str(refused.value)
+    assert isinstance(refused.value, ValueError)

@@ -115,3 +115,24 @@ screen given the document's `element_params` as JSON and nothing else.
 - **Held by:** `test_a_screen_is_given_its_declared_params_and_nothing_else`
   (tests/test_thirdparty.py), `test_every_bundled_rule_has_a_violating_and_a_passing_part`
   and `test_a_rule_fails_its_violating_part_and_passes_its_passing_one` (tests/test_dfm.py).
+
+## D7. The mesher is Netgen, LGPL, in-process. Gmsh is not a dependency.
+
+**Decided 2026-12-13**, answering the licensing question in `add-local-fea`'s design.
+Anvilate is MIT. Gmsh is GPL-2.0+, and importing it in-process is linking. Netgen
+(`netgen-mesher`) is LGPL-2.1-only over its own OCCT build (`netgen-occt`, LGPLv2+), which
+is the license class the `ifc` extra and the OCCT bindings already take in-process.
+
+- **How:** an optional `mesh` extra, pinned to one release (`netgen-mesher==6.2.2608`)
+  because the mesh is product behavior. `anvilate.mesh.mesh_solid` hands the built solid
+  to Netgen as BREP, finds each tag again by its shape, and meshes second-order
+  tetrahedra. Without the extra it refuses with the install command, like every other
+  missing extra.
+- **Not changed:** the solver. CalculiX is GPL-2.0+ and stays a subprocess that reads a
+  deck and writes result files, which is running a program, not linking it.
+- **Not built:** any Gmsh path, in-process or as a subprocess. The mesher is not inside the
+  solver's sandbox caps, because it runs in the caller's process.
+- **Held by:** `test_without_the_mesh_extra_the_refusal_is_the_install_command` and the
+  layout tests (tests/test_solid_mesh.py), and
+  `test_the_packages_third_party_imports_are_exactly_its_declared_dependencies`
+  (tests/test_air_gapped.py), which fails if `netgen` is imported without the extra.

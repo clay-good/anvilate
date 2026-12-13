@@ -51,6 +51,8 @@ CAPABILITIES: tuple[Capability, ...] = (
                purpose="writing and reading DXF drawings"),
     Capability(name="IFC writer", extra="ifc", module="ifcopenshell",
                purpose="exporting structural parts as IFC"),
+    Capability(name="volume mesher", extra="mesh", module="netgen",
+               purpose="meshing a built solid into second-order tetrahedra"),
     Capability(name="PDF reader", extra="pdf", module="pdfminer",
                purpose="reading requirements out of PDF documents"),
 )  # fmt: skip

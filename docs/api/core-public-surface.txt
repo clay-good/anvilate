@@ -647,6 +647,10 @@ mesh.face_signatures
 mesh.match_face_signatures
 mesh.ROUND_TRIP_AREA_TOLERANCE
 mesh.ROUND_TRIP_DISTANCE_TOLERANCE_MM
+mesh.SolidMesh
+mesh.TET10_EDGES
+mesh.TRI6_EDGES
+mesh.mesh_solid
 modules.Deprecation
 modules.ModuleManifest
 modules.ModuleRegistry

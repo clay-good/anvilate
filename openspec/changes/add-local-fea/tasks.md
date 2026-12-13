@@ -7,8 +7,10 @@ phase 2 needs `add-product-structure`.
 
 - [ ] 1.1 Solver and mesher discovery (setting, environment, path), version pins, digest
       and solver build recorded in the bundle; `doctor` entries per `add-guided-design-journey`
-      — **waits on the owner's licensing decision** (design.md, "The licensing question"):
-      what this discovers depends on whether Gmsh may be imported or must be a subprocess.
+      (the MESHER half is settled by decision D7 on 2026-12-13: Netgen, imported from the
+      `mesh` extra, pinned to exactly `netgen-mesher==6.2.2608`, its version named on every
+      `SolidMesh`, and a missing extra refused with the install command. What is open is the
+      solver: CalculiX is not installed here, so its discovery and version pin are not.)
       Two further notes from 2026-11-24. The version pins cannot be written from here:
       neither program is installed on this machine, so what `ccx -v` and `gmsh --version`
       actually print has not been READ, and a parser written from a remembered format is
@@ -16,7 +18,7 @@ phase 2 needs `add-product-structure`.
       the pipeline exists — it says no FEA backend is shipped, which is true; telling a
       user to install CalculiX before 1.3 to 1.7 are built would point them at something
       Anvilate cannot yet use
-- [ ] 1.2 Tag signatures recorded at build; signature matching after import, verified
+- [x] 1.2 Tag signatures recorded at build; signature matching after import, verified
       (`anvilate.mesh`: `face_signatures` records each tagged face's area, its AREA
       centroid and — where the face is flat — the way it faces, and `match_face_signatures`
       puts those against the faces that came back. Verified, never assumed: a tag matching
@@ -24,17 +26,25 @@ phase 2 needs `add-product-structure`.
       name, because a load on the wrong face is a different problem solved correctly and
       nothing downstream says so. The centroid is `CenterOf.MASS` and not the parametric
       centre — on a shaft's outside surface those differ by a radius — and a curved face
-      records no normal rather than the one at its parametric centre. What waits on 1.3 is
-      the other side: no mesher is wired in, so the signatures of an IMPORTED solid have no
-      producer yet, and the round-trip tolerances are float-noise defaults rather than a
-      mesher's measured ones)
-- [ ] 1.3 Gmsh meshing: second-order tets, size fields from tagged features, physical groups
-      — **waits on the same decision.** "Meshing with size fields and physical groups"
-      reads as the Python API, which is in-process and therefore linking a GPL-2.0+ library
-      into an MIT project; a subprocess pipeline over `.geo`/`.msh` is the alternative and
-      is a different design. The wheel is not the obstacle: gmsh 4.15.2 publishes
-      `py2.py3-none` wheels that install on every Python here and in CI (checked
-      2026-11-24), which is precisely why the licence has to be settled first
+      records no normal rather than the one at its parametric centre. The imported side now
+      has its producer: `mesh_solid` signs every face Netgen read, its area and centroid
+      from the kernel and its flatness and outward normal from its surface mesh. The
+      round trip is measured, not assumed: through BREP the plate and the shaft come back
+      with every face identical, and the match still holds with the tolerances tightened a
+      million times below the defaults)
+- [x] 1.3 Netgen meshing: second-order tets, size fields from tagged features, physical groups
+      (rewritten from "Gmsh meshing" by decision D7, 2026-12-13: Gmsh is GPL-2.0+ and
+      Netgen LGPL-2.1, the class the `ifc` extra already takes in-process.
+      `anvilate.mesh.mesh_solid` hands the built solid to Netgen as BREP, finds every tag
+      again by its signature, names the face it matched (the physical group) and gives it
+      the size `sizes_mm` asks for, then meshes into ten-node tetrahedra. The layout is the
+      mesh's own and is read off the node positions by its tests: every element
+      right-handed, every midside node the midpoint of the corners `TET10_EDGES` pairs it
+      with, every tag's triangles of the face's area and facing out of the solid. A curved
+      face's midside nodes sit on the face: the shaft's outside nodes share one radius, and
+      the quadratic elements' integrated volume is within 0.1% of the solid's. One solid
+      meshes the same way twice, node for node. Not done here: the mesher runs in-process,
+      so the sandbox's caps in 1.5 bound the solver and not the mesh)
 - [ ] 1.4 Deck writer (shared with `add-cae-handoff`): materials with sources, supports and
       loads by tag, one step per load case, unit system stated
 - [ ] 1.5 Sandboxed ccx subprocess with CPU, memory and time caps; cancellation leaves no

@@ -17,6 +17,7 @@ import ast
 import re
 from pathlib import Path
 
+from anvilate.capabilities import CAPABILITIES
 from conftest import parsed_source
 
 _ROOT = Path(__file__).parents[1] / "src/anvilate"
@@ -77,6 +78,10 @@ def _unresolvable_subjects() -> tuple[int, list[str]]:
             if set(_WORD.findall(subject)) & public:
                 continue
             if "--" in subject or "element_params." in subject:
+                continue
+            # A missing extra is corrected by installing it, so "the mesh extra" resolves
+            # when it names an extra that exists, and only then.
+            if subject in {f"the {c.extra} extra" for c in CAPABILITIES}:
                 continue
             raise_node, guard = node, None
             while raise_node in parents and not isinstance(raise_node, ast.Raise):

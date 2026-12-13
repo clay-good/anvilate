@@ -600,10 +600,10 @@ _CAPABILITY_PROBES = (
 def test_the_probes_cover_every_extra_that_has_a_surface():
     """Keyed on `pyproject.toml`, so a new extra is not silently left unprobed.
 
-    `dev` is the toolchain and `pdf` has no surface: `extract_requirements_from_pdf` is
-    exported but nothing in the library calls it, so no command or tool can reach its
-    refusal. Both are named here rather than omitted, so adding a surface for `pdf` -- or a
-    new extra -- fails this test until a probe is written.
+    `dev` is the toolchain, and `pdf` and `mesh` have no surface: `extract_requirements_from_pdf`
+    and `mesh_solid` are exported but no command or tool calls them, so nothing can reach
+    their refusals. They are named here rather than omitted, so adding a surface for either
+    -- or a new extra -- fails this test until a probe is written.
     """
     import tomllib
 
@@ -611,8 +611,8 @@ def test_the_probes_cover_every_extra_that_has_a_surface():
     declared = set(manifest["project"]["optional-dependencies"])
     probed = {extra for extra, _module, _command, _arguments in _CAPABILITY_PROBES}
     assert declared, "no optional extras were read out of pyproject.toml"
-    assert declared - probed == {"dev", "pdf"}, (
-        f"an extra has no core-install probe: {declared - probed - {'dev', 'pdf'}}"
+    assert declared - probed == {"dev", "pdf", "mesh"}, (
+        f"an extra has no core-install probe: {declared - probed - {'dev', 'pdf', 'mesh'}}"
     )
 
 
