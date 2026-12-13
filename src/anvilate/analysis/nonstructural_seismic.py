@@ -152,7 +152,7 @@ def _check(value: Quantity, expected: str, name: str, *, source: str) -> float:
         )
     if not isfinite(value.magnitude):
         raise _refuse(f"{name} must be finite; got {value}", subject=name, source=source)
-    return value.magnitude
+    return float(value.pint.to_base_units().magnitude)
 
 
 def _positive(value: float, name: str, *, source: str) -> float:

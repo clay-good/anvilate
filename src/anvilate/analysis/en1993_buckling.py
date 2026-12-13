@@ -118,7 +118,7 @@ def _refuse(message: str, *, subject: str, source: str) -> _En1993BucklingInputE
 
 
 def _quantity(value: object, dimension: str, name: str, *, source: str) -> float:
-    """``value`` as a finite, positive magnitude of ``dimension``, in its own unit."""
+    """``value`` as a finite, positive magnitude of ``dimension``, in SI."""
     if not isinstance(value, Quantity):
         raise _refuse(
             f"{name} must be a {dimension} quantity; got {value!r}", subject=name, source=source
@@ -133,7 +133,7 @@ def _quantity(value: object, dimension: str, name: str, *, source: str) -> float
         raise _refuse(f"{name} must be finite; got {value}", subject=name, source=source)
     if value.magnitude <= 0:
         raise _refuse(f"{name} must be positive; got {value}", subject=name, source=source)
-    return value.magnitude
+    return float(value.pint.to_base_units().magnitude)
 
 
 def _slenderness(value: float, name: str = "slenderness") -> float:
@@ -375,7 +375,7 @@ def rolled_i_flexural_buckling_curve(
     h = _quantity(height, "[length]", "height", source=_SECTION_SOURCE)
     b = _quantity(width, "[length]", "width", source=_SECTION_SOURCE)
     tf = _quantity(flange_thickness, "[length]", "flange_thickness", source=_SECTION_SOURCE)
-    fy = _quantity(yield_strength, "[pressure]", "yield_strength", source=_STEEL_SOURCE)
+    _quantity(yield_strength, "[pressure]", "yield_strength", source=_STEEL_SOURCE)
     if not isinstance(minor_axis, bool):
         raise _refuse(
             f"minor_axis is True for buckling about z-z and False for y-y; got {minor_axis!r}. "
@@ -385,7 +385,9 @@ def rolled_i_flexural_buckling_curve(
         )
     slender_shape = height.to("mm").magnitude / width.to("mm").magnitude > 1.2
     tf_mm = flange_thickness.to("mm").magnitude
-    s460 = fy >= _S460_YIELD_MPA
+    # In MPa, explicitly: the raw magnitude was in the caller's unit, so S355 written as
+    # 355e6 Pa took the S460 row.
+    s460 = yield_strength.to("MPa").magnitude >= _S460_YIELD_MPA
     del h, b, tf
     _C = EuropeanBucklingCurve
     if slender_shape and tf_mm <= 40.0:

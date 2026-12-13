@@ -482,3 +482,41 @@ def test_every_answer_is_the_same_in_any_unit_of_the_same_quantity() -> None:
                 differing.append(f"{name}({argument}: {value} vs {moved}): {answer} vs {again}")
     assert compared >= 2000, f"only {compared} re-spelled calls compared; the binder broke"
     assert differing == [], f"these answer differently in another unit: {differing}"
+
+
+def test_no_analysis_function_hands_back_a_parameters_raw_magnitude() -> None:
+    """``return value.magnitude`` is in whatever unit the caller chose. Three module helpers
+    did it, two of them under a docstring saying SI, and their callers compared the number
+    with a threshold in MPa or divided it by another in mm: S355 written in Pa took the S460
+    buckling row. The unit-invariance sweep above cannot see a threshold its probe values
+    never reach, so the shape itself is refused. Convert first: ``value.to(unit)``."""
+    import ast
+
+    offenders = []
+    for path in sorted(_ANALYSIS.glob("*.py")):
+        for function in ast.walk(parsed_source(path)):
+            if not isinstance(function, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                continue
+            arguments = function.args
+            parameters = {
+                a.arg for a in arguments.args + arguments.kwonlyargs + arguments.posonlyargs
+            }
+            for node in ast.walk(function):
+                if not isinstance(node, ast.Return) or node.value is None:
+                    continue
+                value = node.value
+                if (
+                    isinstance(value, ast.Call)
+                    and isinstance(value.func, ast.Name)
+                    and value.func.id == "float"
+                    and value.args
+                ):
+                    value = value.args[0]
+                if (
+                    isinstance(value, ast.Attribute)
+                    and value.attr == "magnitude"
+                    and isinstance(value.value, ast.Name)
+                    and value.value.id in parameters
+                ):
+                    offenders.append(f"{path.name}:{node.lineno} {function.name}")
+    assert offenders == [], f"these return a parameter's unconverted magnitude: {offenders}"

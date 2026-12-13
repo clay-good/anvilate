@@ -892,14 +892,14 @@ def test_a_doubly_reinforced_moment_is_the_same_in_either_strength_unit():
     """With far more compression steel than tension steel the quadratic for c cancelled,
     and the last digit a unit conversion moved decided its sign: the same section came back
     as -0.000216 kN*m in Pa and +0.000180 kN*m in psi."""
-    section = dict(
-        tension_steel_area=Q("0.1 m**2"),
-        compression_steel_area=Q("10 m**2"),
-        steel_yield=Q("1 Pa"),
-        beam_width=Q("1000 m"),
-        effective_depth=Q("0.1 m"),
-        compression_steel_depth=Q("1e-6 m"),
-    )
+    section = {
+        "tension_steel_area": Q("0.1 m**2"),
+        "compression_steel_area": Q("10 m**2"),
+        "steel_yield": Q("1 Pa"),
+        "beam_width": Q("1000 m"),
+        "effective_depth": Q("0.1 m"),
+        "compression_steel_depth": Q("1e-6 m"),
+    }
     in_pa = analysis.rc_doubly_reinforced_moment(**section, concrete_strength=Q("1e6 Pa"))
     in_psi = analysis.rc_doubly_reinforced_moment(
         **section, concrete_strength=Q("1e6 Pa").to("psi")
@@ -907,6 +907,26 @@ def test_a_doubly_reinforced_moment_is_the_same_in_either_strength_unit():
     # A section this ill-conditioned still moves in the fifth digit; it no longer moves sign.
     assert in_pa.to("N*m").magnitude > 0 and in_psi.to("N*m").magnitude > 0
     assert in_pa.to("N*m").magnitude == pytest.approx(in_psi.to("N*m").magnitude, rel=1e-3)
+
+
+@pytest.mark.parametrize(
+    ("yield_strength", "curve"),
+    [("355 MPa", "c"), ("355e6 Pa", "c"), ("51.5 ksi", "c"), ("460 MPa", "a"), ("460e6 Pa", "a")],
+)
+def test_the_s460_row_of_table_6_2_reads_the_yield_in_any_unit(yield_strength, curve):
+    """The S460 test compared the yield's raw magnitude with 460, so S355 written in Pa
+    (355e6) took the S460 row and buckling curve a about z-z where Table 6.2 gives c: an
+    imperfection factor of 0.21 for 0.49, and a column stronger than it is."""
+    assert (
+        analysis.rolled_i_flexural_buckling_curve(
+            height=Q("340 mm"),
+            width=Q("300 mm"),
+            flange_thickness=Q("21.5 mm"),
+            yield_strength=Q(yield_strength),
+            minor_axis=True,
+        ).value
+        == curve
+    )
 
 
 def test_an_i_section_whose_flanges_meet_is_refused():

@@ -275,7 +275,10 @@ Convert with `.to(unit)` before you take a ratio. A bare `.magnitude` is in what
 the caller chose, and two of them divided disagree by the factor between those units:
 `shear_buckling_check_needed` read a 1 m web over a 10 mm plate as 1/10.
 `test_every_answer_is_the_same_in_any_unit_of_the_same_quantity` re-spells each argument the
-binder passes (mm for m, psi for Pa) and requires the same answer.
+binder passes (mm for m, psi for Pa) and requires the same answer. It cannot see a threshold
+its probe values never cross, such as `rolled_i_flexural_buckling_curve` taking S355 written
+in Pa for S460, so `test_no_analysis_function_hands_back_a_parameters_raw_magnitude` refuses
+`return value.magnitude` on a parameter outright.
 
 ## Finding a constant nothing pins
 
