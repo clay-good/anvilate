@@ -87,9 +87,10 @@ phase 2 needs `add-product-structure`.
       diverging, the shape of a singularity; anything else is not converged.
       `convergence_study` meshes, solves and judges three sizes, and on the clamped plate the
       displacement converges while the peak stress diverges at the clamp, reported at its
-      place. Open: the read-off alternatives (stress at a declared distance, linearized
-      stress through a section), and feeding the verdict into the scorecard entry, which
-      waits on 2.1's checks)
+      place. The verdict now feeds the scorecard (2026-12-13): `t3_entries` judges a peak
+      only where it converged, and a diverging or unconverged one is a not-evaluated entry
+      saying so, at its place. Open: the read-off alternatives (stress at a declared
+      distance, linearized stress through a section))
 
 ## 2. Physics
 
@@ -100,8 +101,13 @@ phase 2 needs `add-product-structure`.
       `*DENSITY` (CalculiX 2.24 manual 7.63 and 7.36), and `anvilate.fea.read_modes` reads
       the `.dat` eigenvalue table and each mode shape, refusing a frequency the two files
       disagree on. A 400 x 20 x 20 mm steel cantilever rings within 0.5% of Euler-Bernoulli
-      at 101.9 Hz. Open: judging either against a spec, which waits on the spec carrying
-      supports and load directions)
+      at 101.9 Hz. Static checks against spec limits, 2026-12-13: Design Spec 1.25.0 adds
+      `supports` (tags held fixed) and a load case's `direction`, with the owner's yes, and
+      `anvilate.fea.t3_entries` builds the part, solves each case on three meshes and judges
+      the converged peak displacement against `acceptance.max_displacement` and the peak von
+      Mises stress against the material's yield over `constraints.min_safety_factor`. The
+      `run_fea_validation` MCP task now returns those entries in place of its stub. Open:
+      modal checks against a declared frequency limit, which the spec does not state yet)
 - [x] 2.2 Steady-state heat transfer: temperatures, fluxes, generation, film convection
       (2026-12-13: `anvilate.cae.thermal_deck` writes one `*HEAT TRANSFER, STEADY STATE`
       step (CalculiX 2.24 manual 7.73) with the material's `*CONDUCTIVITY`; a

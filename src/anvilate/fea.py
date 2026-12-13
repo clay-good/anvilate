@@ -64,6 +64,7 @@ __all__ = [
     "read_results",
     "read_temperatures",
     "run_deck",
+    "t3_entries",
 ]
 
 #: The CalculiX releases this reader and runner were checked against, by running them.
@@ -888,3 +889,157 @@ def convergence_study(
                                       float(sizes_mm[2])),
                             cells=(counts[2], counts[1], counts[0]), solver=solver,
                             peaks=peaks, at_mm=at)  # fmt: skip
+
+
+def t3_entries(spec: Any, *, folder: str | Path, solver: Solver | None = None,
+               sizes_mm: Sequence[float] | None = None,
+               time_s: float = 600.0) -> tuple[Any, ...]:  # fmt: skip
+    """A Design Spec's T3 FEA entries: the part built, held by its ``supports``, loaded by
+    each static or quasi-static case along its ``direction``, solved on three meshes and
+    judged only where the answer converged.
+
+    Per case, the peak displacement against ``acceptance.max_displacement`` (when the spec
+    declares one) and the peak von Mises stress against the material's yield strength, with
+    ``constraints.min_safety_factor`` as the factor required. The gate is
+    ``acceptance.fea_convergence_tol``, or :data:`CONVERGENCE_GATE`. The value judged is
+    the larger of the finest mesh's and the extrapolated one, so a refinement still to come
+    cannot make a pass of a failure. ``sizes_mm`` defaults to the largest extent of the part
+    over 6, 9 and 13.5. Anything the run lacks (no supports, a case with no direction, no
+    solver, no mesher, a tag the part does not have) is an entry saying so, never a pass.
+    """
+    from .scorecard import CheckStatus, Need, ScorecardEntry, ValueSource
+
+    def unrun(detail: str, name: str = "T3 FEA", needs: tuple[Need, ...] = ()) -> ScorecardEntry:
+        # A cause a document can fix names the declaration; a missing solver, mesher or a
+        # peak that did not converge is not one, and names none.
+        return ScorecardEntry(name=name, status=CheckStatus.NOT_EVALUATED, detail=detail,
+                              needs=needs)  # fmt: skip
+
+    def need(declaration: str, takes: str, **quantity: Any) -> tuple[Need, ...]:
+        return (Need(declaration=declaration, takes=takes, sources=(ValueSource.USER,),
+                     **quantity),)  # fmt: skip
+
+    if not spec.supports:
+        return (unrun("the spec declares no supports, so nothing holds the part; add "
+                      "supports: [{tag: ...}] naming the faces it is held by",
+                      needs=need("supports", "the faces the part is held by, each a tag of "
+                                 "the built part")),)  # fmt: skip
+    entries: list[ScorecardEntry] = []
+    runnable = []
+    for case in spec.load_cases:
+        named = f"T3 FEA, {case.name}"
+        if case.force is None:
+            entries.append(unrun(f"load case {case.name} is a {case.kind.value} case with no "
+                                 "force, and T3 applies forces only", named))  # fmt: skip
+        elif case.direction is None:
+            aim = need("load_cases.direction", "the way the case's force pushes, as [x, y, z]")
+            entries.append(unrun(f"load case {case.name} states no direction, so the way its "
+                                 f"{case.force} pushes is unknown; add direction: [x, y, z]",
+                                 named, aim))  # fmt: skip
+        else:
+            runnable.append(case)
+    if not runnable:
+        return tuple(entries) or (unrun("the spec declares no load case to solve"),)
+    try:
+        solver = solver if solver is not None else find_solver()
+    except SolverError as missing:
+        return (*entries, *(unrun(str(missing), f"T3 FEA, {c.name}") for c in runnable))
+    from .geometry import GeometryError, UnsupportedGeometry, build_spec
+
+    try:
+        built = build_spec(spec)
+    except (GeometryError, UnsupportedGeometry) as failure:
+        return (*entries, unrun(f"the part could not be built for T3: {failure}"))
+    tags = sorted(built.faces)
+    for tag in [s.tag for s in spec.supports] + [c.applied_to for c in runnable]:
+        if tag not in built.faces:
+            return (*entries, unrun(f"'{tag}' is not a face of the built {spec.element_type}; "
+                                    f"its faces are {tags}"))  # fmt: skip
+    material, yield_mpa, cited = _fea_material(spec)
+    gate = spec.acceptance.fea_convergence_tol or CONVERGENCE_GATE
+    if sizes_mm is None:
+        box = built.shape.bounding_box().size
+        extent = max(box.X, box.Y, box.Z)
+        sizes_mm = (extent / 6, extent / 9, extent / 13.5)
+    from .cae import FaceLoad, SolidCase
+    from .refusal import RefusalError
+
+    cases = [
+        SolidCase(name=c.name, loads=(FaceLoad(tag=c.applied_to, force=_along(c)),))  # fmt: skip
+        for c in runnable
+    ]
+    try:
+        study = convergence_study(built, sizes_mm=sizes_mm, material=material,
+                                  fixed=[s.tag for s in spec.supports], cases=cases,
+                                  solver=solver, folder=folder, gate=gate,
+                                  time_s=time_s)  # fmt: skip
+    except RefusalError as failure:
+        return (*entries, *(unrun(f"the T3 run stopped: {failure}", f"T3 FEA, {c.name}")
+                            for c in runnable))  # fmt: skip
+    limit = spec.acceptance.max_displacement
+    required = (spec.constraints.min_safety_factor.value
+                if spec.constraints.min_safety_factor is not None else 1.0)  # fmt: skip
+    meshes = (f"three meshes of {study.cells[2]}, {study.cells[1]} and {study.cells[0]} "
+              f"tetrahedra, CalculiX {solver.version}")  # fmt: skip
+    for case in runnable:
+        peaks, at = study.peaks[case.name], study.at_mm[case.name]
+        for quantity, allowed, unit, against in (
+            ("displacement", None if limit is None else limit.to("mm").magnitude, "mm",
+             "acceptance.max_displacement"),
+            ("von Mises stress", yield_mpa, "MPa", f"the yield strength of {cited}"),
+        ):  # fmt: skip
+            name = f"T3 FEA {quantity}, {case.name}"
+            judged = peaks[quantity]
+            x, y, z = at[quantity]
+            where = f"at ({x:.4g}, {y:.4g}, {z:.4g}) mm"
+            if judged.status == "diverging":
+                entries.append(unrun(f"the peak {quantity} {where} grows with every "
+                                     f"refinement, a singularity a linear model does not "
+                                     f"bound: {judged}", name))  # fmt: skip
+                continue
+            if judged.status != "converged":
+                entries.append(unrun(f"the peak {quantity} did not converge on {meshes}: "
+                                     f"{judged}", name))  # fmt: skip
+                continue
+            value = max(judged.values[0], judged.extrapolated or judged.values[0])
+            if allowed is None:
+                entries.append(unrun(f"the peak {quantity} converged to {value:.4g} {unit} "
+                                     f"{where}, and the spec declares no {against} to judge "
+                                     "it against", name,
+                                     need(against, "the largest displacement the part may "
+                                          "take", dimension="[length]",
+                                          units=("mm",))))  # fmt: skip
+                continue
+            factor = allowed / value if value > 0 else math.inf
+            needed = required if quantity == "von Mises stress" else 1.0
+            entries.append(ScorecardEntry(
+                name=name,
+                status=CheckStatus.PASS if factor >= needed else CheckStatus.FAIL,
+                detail=(f"peak {quantity} {value:.4g} {unit} {where} against {against}, "
+                        f"{allowed:.4g} {unit}; converged on {meshes} ({judged})"),
+                safety_factor=factor, required_safety_factor=needed,
+            ))  # fmt: skip
+    return tuple(entries)
+
+
+def _along(case: Any) -> tuple[Any, Any, Any]:
+    """A load case's force as three components along its direction, quasi-static scaled."""
+    from .units import Quantity
+
+    newtons = case.force.to("N").magnitude * (case.quasi_static_factor or 1.0)
+    length = math.sqrt(sum(c * c for c in case.direction))
+    x, y, z = (Quantity(magnitude=newtons * c / length, unit="N") for c in case.direction)
+    return x, y, z
+
+
+def _fea_material(spec: Any) -> tuple[Any, float, str]:
+    """The spec's material as a solid deck's, its yield strength in MPa, and its citation."""
+    from .cae import SolidMaterial
+    from .standards.materials import default_materials_db
+
+    record = default_materials_db().get(spec.material.ref)
+    cited = f"{record.id} ({record.yield_strength.citation.source})"
+    material = SolidMaterial(name=record.id, source=record.elastic_modulus.citation.source,
+                             youngs_modulus=record.elastic_modulus.quantity,
+                             poissons_ratio=record.poisson_ratio.value)  # fmt: skip
+    return material, float(record.yield_strength.quantity.to("MPa").magnitude), cited

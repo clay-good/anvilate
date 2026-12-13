@@ -49,7 +49,7 @@ This table is checked against `tool_catalog()` row by row.
 ## Referenced, not paraphrased
 
 A tool that consumes a spec does not describe a spec. It `$ref`s
-`urn:anvilate:schema:design-spec:1.24.0`, the artifact
+`urn:anvilate:schema:design-spec:1.25.0`, the artifact
 [published as JSON Schema 2020-12](published-contracts.md); a tool that returns a scorecard
 `$ref`s the scorecard at its version. `build_part` returns the standalone geometry-summary
 contract, `render_viewport` returns the viewport-image contract, and `measure_geometry`
@@ -300,8 +300,8 @@ export_artifact.draft must be a JSON boolean; got str`.
 B-Rep summary and no scorecard, and its one step is `run_validation`: a solid that exists
 states no verdict about itself. `run_fea_validation` answers with a card, and its steps
 never name `run_fea_validation` — the tool that runs a tier is also the tool whose result
-reports it, and this release ships no finite-element solver, so "run the FEA" would be the
-call that just returned, for ever. `export_artifact` with `review_package` carries `next`
+reports it, so "run the FEA" would be the call that just returned; a T3 entry it could not
+evaluate names what it lacks (supports, a load direction, the solver) instead. `export_artifact` with `review_package` carries `next`
 only where the card still asks for something, which is to say only for a draft: a package
 written whole is the end of the journey, and a step naming the export again would be a loop
 with nothing at the end of it. Two of

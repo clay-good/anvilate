@@ -318,7 +318,35 @@ On the plate clamped at one end and pulled at the other, the end displacement co
 (within 2% of FL/EA) while the peak stress rises 12% then 14% where the clamp meets a free
 edge, and is reported as diverging there.
 
+### From a spec: the T3 tier
+
+A Design Spec (1.25.0 on) says where the part is held and which way each load pushes:
+
+```yaml
+element_type: base_plate          # the part is built from its audited pattern
+supports: [{tag: west}]           # each tag held fixed in all three translations
+load_cases:
+  - {name: tip, kind: static, applied_to: east, force: {magnitude: 50, unit: kN},
+     direction: [0, 0, -1]}       # the force, spread evenly over the east face
+acceptance: {tiers: [T3_fea], max_displacement: {magnitude: 10, unit: mm}}
+```
+
+The `run_fea_validation` MCP task (or `anvilate.fea.t3_entries(spec, folder=)`) builds the
+part, meshes and solves it three times, and puts two entries per case on the card:
+
+| Entry | Judged against | When it is not evaluated |
+| --- | --- | --- |
+| `T3 FEA displacement, <case>` | `acceptance.max_displacement` | not converged, or no limit declared |
+| `T3 FEA von Mises stress, <case>` | the material's yield over `constraints.min_safety_factor` | not converged, or diverging (a singularity, named at its place) |
+
+The value judged is the larger of the finest mesh's and the extrapolated one. A spec with
+no supports, a case with no direction, a remote-mass case, a missing solver or mesher, or a
+tag the built part does not have, each gets an entry saying so. That base plate's tip moves
+6.9 mm (beam theory gives 7.2 mm, a little more because it ignores the clamp's stiffening),
+converged, so it passes against 10 mm and fails against 5 mm. Its peak stress sits on the
+clamped edge and is still moving at the third mesh, so it is reported as not converged.
+
 Not yet: the box does not stop the solver opening a socket or reading files (it caps
-consumption, it is not a boundary against a native program); convergence studies, the
-checks against spec limits, and recording the run in the evidence bundle are the next
-tasks of `add-local-fea`.
+consumption, it is not a boundary against a native program); recording the run in the
+evidence bundle, and stress read off away from a singularity, are the next tasks of
+`add-local-fea`.

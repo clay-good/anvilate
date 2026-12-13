@@ -957,3 +957,105 @@ def test_a_face_flux_lands_where_its_nodal_heats_do(tmp_path):
     by_node = read_temperatures(run_deck(nodal_deck, solver=solver, folder=tmp_path / "node"))
     assert np.abs(by_face.temperature_c - by_node.temperature_c).max() < 1e-3
     assert by_face.peak_c > 50  # the heat went in: 8 W along a 50 W/(m K) bar
+
+
+# --- the T3 tier, from a Design Spec --------------------------------------------------------
+
+
+def _plate_spec(**changes):
+    """The base-plate example, held on its west face and pushed down on its east face."""
+    from anvilate._models import parse_yaml
+    from anvilate.spec import parse_spec
+
+    examples = Path(__file__).parents[1] / "examples"
+    document = parse_yaml((examples / "base_plate.spec.yaml").read_text(encoding="utf-8"))
+    document["supports"] = [{"tag": "west"}]
+    document["load_cases"] = [{"name": "tip", "kind": "static", "applied_to": "east",
+                               "force": {"magnitude": 50.0, "unit": "kN"},
+                               "direction": [0, 0, -1]}]  # fmt: skip
+    document["acceptance"] = {"tiers": ["T3_fea"],
+                              "max_displacement": {"magnitude": 10.0, "unit": "mm"}}  # fmt: skip
+    document.update(changes)
+    return parse_spec(document)
+
+
+def test_a_spec_says_where_it_is_held_and_which_way_it_is_pushed():
+    from anvilate.spec import SpecValidationError
+
+    spec = _plate_spec()
+    assert [s.tag for s in spec.supports] == ["west"]
+    assert spec.load_cases[0].direction == (0.0, 0.0, -1.0)
+    for direction in ([0, 0, 0], [0, float("nan"), 1]):
+        load = dict(spec.model_dump(mode="json")["load_cases"][0], direction=direction)
+        with pytest.raises((SpecValidationError, ValueError), match="direction is"):
+            _plate_spec(load_cases=[load])
+
+
+def test_t3_says_what_it_lacks_before_it_solves(tmp_path, monkeypatch):
+    """No supports, no direction, no force, no solver, a face the part has not: each is an
+    entry saying so, and none is a pass."""
+    from anvilate.fea import t3_entries
+
+    def details(spec, **kwargs):
+        found = t3_entries(spec, folder=tmp_path / f"r{len(list(tmp_path.iterdir()))}", **kwargs)
+        assert all(e.status.value == "not_evaluated" for e in found)
+        return {e.name: e.detail for e in found}
+
+    assert "declares no supports" in details(_plate_spec(supports=[]))["T3 FEA"]
+    base = _plate_spec().model_dump(mode="json")["load_cases"][0]
+    unaimed = {**base, "name": "unaimed"}
+    unaimed.pop("direction")
+    mass = {"name": "mass", "kind": "remote_mass", "applied_to": "east",
+            "remote_mass": {"magnitude": 5.0, "unit": "kg"}}  # fmt: skip
+    found = details(_plate_spec(load_cases=[unaimed, mass]))
+    assert "states no direction" in found["T3 FEA, unaimed"]
+    assert "T3 applies forces only" in found["T3 FEA, mass"]
+
+    monkeypatch.delenv("ANVILATE_CCX", raising=False)
+    monkeypatch.delenv("CONDA_PREFIX", raising=False)
+    monkeypatch.setenv("PATH", str(tmp_path / "nowhere"))
+    assert "conda install -c conda-forge calculix=2.24" in details(_plate_spec())["T3 FEA, tip"]
+
+    pytest.importorskip("build123d")
+    # A face the part does not have is found before anything runs, so the stand-in never is.
+    stand_in = _stand_in(tmp_path / "bin", "exit 1")
+    elsewhere = {**base, "applied_to": "lid"}
+    found = details(_plate_spec(load_cases=[elsewhere]), solver=stand_in)
+    assert "'lid' is not a face of the built base_plate" in found["T3 FEA"]
+
+
+def test_t3_from_a_spec_judges_only_what_converged(tmp_path):
+    """The base plate as a 300 mm cantilever, 240 x 25 mm, 50 kN down at its free end.
+    Beam theory puts the tip at P L^3 / 3 E I = 7.2 mm; the solid is a little stiffer at
+    the clamp and lands at 6.9 mm, converged. Against 10 mm it passes; against 5 mm it
+    fails. The peak stress sits on the clamped edge, where refinement keeps changing it, so
+    it is not evaluated rather than reported."""
+    from anvilate.fea import t3_entries
+
+    solver = _ccx()
+    passed = {e.name: e for e in t3_entries(_plate_spec(), folder=tmp_path / "a",
+                                            solver=solver)}  # fmt: skip
+    shown = passed["T3 FEA displacement, tip"]
+    assert shown.status.value == "pass", shown.detail
+    assert shown.safety_factor == pytest.approx(10.0 / 6.9, rel=0.02)
+    assert "converged on three meshes" in shown.detail
+    stress = passed["T3 FEA von Mises stress, tip"]
+    assert stress.status.value == "not_evaluated" and "did not converge" in stress.detail
+
+    five = {"magnitude": 5.0, "unit": "mm"}
+    tight = _plate_spec(acceptance={"tiers": ["T3_fea"], "max_displacement": five})
+    failed = {e.name: e for e in t3_entries(tight, folder=tmp_path / "b", solver=solver)}
+    assert failed["T3 FEA displacement, tip"].status.value == "fail"
+
+
+def test_the_t3_task_runs_the_solve_from_the_spec(tmp_path, monkeypatch):
+    """The MCP task's card carries the solve's entries in place of the screen's one."""
+    from anvilate.mcp import _run_fea_validation_task
+
+    monkeypatch.setenv("ANVILATE_CCX", str(_ccx().path))
+    document = _plate_spec().model_dump(mode="json")
+    card = _run_fea_validation_task({"spec": document})["scorecard"]
+    names = {entry["name"]: entry["status"] for entry in card["entries"]}
+    assert "T3 FEA" not in names
+    assert names["T3 FEA displacement, tip"] == "pass"
+    assert names["T3 FEA von Mises stress, tip"] == "not_evaluated"

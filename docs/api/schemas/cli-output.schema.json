@@ -366,12 +366,12 @@
           "type": "string"
         },
         "schema": {
-          "const": "urn:anvilate:schema:cli-output:1.84.0",
+          "const": "urn:anvilate:schema:cli-output:1.85.0",
           "title": "Schema",
           "type": "string"
         },
         "schema_version": {
-          "const": "1.84.0",
+          "const": "1.85.0",
           "title": "Schema Version",
           "type": "string"
         },
@@ -687,12 +687,12 @@
           "type": "string"
         },
         "schema": {
-          "const": "urn:anvilate:schema:cli-output:1.84.0",
+          "const": "urn:anvilate:schema:cli-output:1.85.0",
           "title": "Schema",
           "type": "string"
         },
         "schema_version": {
-          "const": "1.84.0",
+          "const": "1.85.0",
           "title": "Schema Version",
           "type": "string"
         }
@@ -990,12 +990,12 @@
           ]
         },
         "schema": {
-          "const": "urn:anvilate:schema:cli-output:1.84.0",
+          "const": "urn:anvilate:schema:cli-output:1.85.0",
           "title": "Schema",
           "type": "string"
         },
         "schema_version": {
-          "const": "1.84.0",
+          "const": "1.85.0",
           "title": "Schema Version",
           "type": "string"
         },
@@ -2452,7 +2452,7 @@
           "$ref": "#/$defs/AcceptanceCriteria"
         },
         "anvilate_spec": {
-          "default": "1.24.0",
+          "default": "1.25.0",
           "title": "Anvilate Spec",
           "type": "string"
         },
@@ -2682,6 +2682,14 @@
           "title": "Study Derived",
           "type": "array"
         },
+        "supports": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Support"
+          },
+          "title": "Supports",
+          "type": "array"
+        },
         "units": {
           "$ref": "#/$defs/Provenanced_UnitSystem_"
         }
@@ -2744,12 +2752,12 @@
           "$ref": "#/$defs/Regression"
         },
         "schema": {
-          "const": "urn:anvilate:schema:cli-output:1.84.0",
+          "const": "urn:anvilate:schema:cli-output:1.85.0",
           "title": "Schema",
           "type": "string"
         },
         "schema_version": {
-          "const": "1.84.0",
+          "const": "1.85.0",
           "title": "Schema Version",
           "type": "string"
         },
@@ -2929,12 +2937,12 @@
           "type": "string"
         },
         "schema": {
-          "const": "urn:anvilate:schema:cli-output:1.84.0",
+          "const": "urn:anvilate:schema:cli-output:1.85.0",
           "title": "Schema",
           "type": "string"
         },
         "schema_version": {
-          "const": "1.84.0",
+          "const": "1.85.0",
           "title": "Schema Version",
           "type": "string"
         },
@@ -3126,12 +3134,12 @@
           "type": "array"
         },
         "schema": {
-          "const": "urn:anvilate:schema:cli-output:1.84.0",
+          "const": "urn:anvilate:schema:cli-output:1.85.0",
           "title": "Schema",
           "type": "string"
         },
         "schema_version": {
-          "const": "1.84.0",
+          "const": "1.85.0",
           "title": "Schema Version",
           "type": "string"
         },
@@ -3280,12 +3288,12 @@
           "type": "string"
         },
         "schema": {
-          "const": "urn:anvilate:schema:cli-output:1.84.0",
+          "const": "urn:anvilate:schema:cli-output:1.85.0",
           "title": "Schema",
           "type": "string"
         },
         "schema_version": {
-          "const": "1.84.0",
+          "const": "1.85.0",
           "title": "Schema Version",
           "type": "string"
         }
@@ -3352,12 +3360,12 @@
           "type": "string"
         },
         "schema": {
-          "const": "urn:anvilate:schema:cli-output:1.84.0",
+          "const": "urn:anvilate:schema:cli-output:1.85.0",
           "title": "Schema",
           "type": "string"
         },
         "schema_version": {
-          "const": "1.84.0",
+          "const": "1.85.0",
           "title": "Schema Version",
           "type": "string"
         },
@@ -3635,12 +3643,12 @@
           "type": "array"
         },
         "schema": {
-          "const": "urn:anvilate:schema:cli-output:1.84.0",
+          "const": "urn:anvilate:schema:cli-output:1.85.0",
           "title": "Schema",
           "type": "string"
         },
         "schema_version": {
-          "const": "1.84.0",
+          "const": "1.85.0",
           "title": "Schema Version",
           "type": "string"
         }
@@ -3728,12 +3736,12 @@
           "$ref": "#/$defs/FetchProvenance"
         },
         "schema": {
-          "const": "urn:anvilate:schema:cli-output:1.84.0",
+          "const": "urn:anvilate:schema:cli-output:1.85.0",
           "title": "Schema",
           "type": "string"
         },
         "schema_version": {
-          "const": "1.84.0",
+          "const": "1.85.0",
           "title": "Schema Version",
           "type": "string"
         }
@@ -4015,12 +4023,12 @@
           "type": "string"
         },
         "schema": {
-          "const": "urn:anvilate:schema:cli-output:1.84.0",
+          "const": "urn:anvilate:schema:cli-output:1.85.0",
           "title": "Schema",
           "type": "string"
         },
         "schema_version": {
-          "const": "1.84.0",
+          "const": "1.85.0",
           "title": "Schema Version",
           "type": "string"
         },
@@ -4672,12 +4680,12 @@
           "type": "string"
         },
         "schema": {
-          "const": "urn:anvilate:schema:cli-output:1.84.0",
+          "const": "urn:anvilate:schema:cli-output:1.85.0",
           "title": "Schema",
           "type": "string"
         },
         "schema_version": {
-          "const": "1.84.0",
+          "const": "1.85.0",
           "title": "Schema Version",
           "type": "string"
         }
@@ -4885,11 +4893,36 @@
     },
     "LoadCase": {
       "additionalProperties": false,
-      "description": "A single load condition the part must survive.\n\nEach ``kind`` carries its own magnitude: a ``static`` or ``quasi_static`` case\na ``force`` (quasi-static also a ``quasi_static_factor`` that scales it), a\n``remote_mass`` case an offset ``remote_mass``. A case missing its magnitude is\nrejected at construction — a downstream analysis can never be handed a load\nwith nothing to apply.\n\n``nature`` optionally classifies the case by its ASCE 7 load nature (dead, live,\nwind, seismic, …) so a declared combination set can factor it. It is orthogonal\nto ``kind`` (which is how the load is applied) and defaults to ``None`` — a spec\nthat does not use load combinations leaves it unset.",
+      "description": "A single load condition the part must survive.\n\nEach ``kind`` carries its own magnitude: a ``static`` or ``quasi_static`` case\na ``force`` (quasi-static also a ``quasi_static_factor`` that scales it), a\n``remote_mass`` case an offset ``remote_mass``. A case missing its magnitude is\nrejected at construction — a downstream analysis can never be handed a load\nwith nothing to apply.\n\n``nature`` optionally classifies the case by its ASCE 7 load nature (dead, live,\nwind, seismic, …) so a declared combination set can factor it. It is orthogonal\nto ``kind`` (which is how the load is applied) and defaults to ``None`` — a spec\nthat does not use load combinations leaves it unset.\n\n``direction`` is the way the ``force`` pushes, in the part's own axes: any non-zero\nvector, read as its unit vector. The hand screens take a magnitude and need none; a\nT3 FEA run spreads the force evenly over the ``applied_to`` face in this direction, and\nreports a case without one as not evaluated rather than guess it.",
       "properties": {
         "applied_to": {
           "title": "Applied To",
           "type": "string"
+        },
+        "direction": {
+          "anyOf": [
+            {
+              "maxItems": 3,
+              "minItems": 3,
+              "prefixItems": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Direction"
         },
         "force": {
           "anyOf": [
@@ -5654,12 +5687,12 @@
           "type": "array"
         },
         "schema": {
-          "const": "urn:anvilate:schema:cli-output:1.84.0",
+          "const": "urn:anvilate:schema:cli-output:1.85.0",
           "title": "Schema",
           "type": "string"
         },
         "schema_version": {
-          "const": "1.84.0",
+          "const": "1.85.0",
           "title": "Schema Version",
           "type": "string"
         }
@@ -6132,12 +6165,12 @@
           "default": null
         },
         "schema": {
-          "const": "urn:anvilate:schema:cli-output:1.84.0",
+          "const": "urn:anvilate:schema:cli-output:1.85.0",
           "title": "Schema",
           "type": "string"
         },
         "schema_version": {
-          "const": "1.84.0",
+          "const": "1.85.0",
           "title": "Schema Version",
           "type": "string"
         },
@@ -6391,12 +6424,12 @@
           "type": "array"
         },
         "schema": {
-          "const": "urn:anvilate:schema:cli-output:1.84.0",
+          "const": "urn:anvilate:schema:cli-output:1.85.0",
           "title": "Schema",
           "type": "string"
         },
         "schema_version": {
-          "const": "1.84.0",
+          "const": "1.85.0",
           "title": "Schema Version",
           "type": "string"
         },
@@ -6515,12 +6548,12 @@
           "type": "string"
         },
         "schema": {
-          "const": "urn:anvilate:schema:cli-output:1.84.0",
+          "const": "urn:anvilate:schema:cli-output:1.85.0",
           "title": "Schema",
           "type": "string"
         },
         "schema_version": {
-          "const": "1.84.0",
+          "const": "1.85.0",
           "title": "Schema Version",
           "type": "string"
         }
@@ -6736,12 +6769,12 @@
           "type": "array"
         },
         "schema": {
-          "const": "urn:anvilate:schema:cli-output:1.84.0",
+          "const": "urn:anvilate:schema:cli-output:1.85.0",
           "title": "Schema",
           "type": "string"
         },
         "schema_version": {
-          "const": "1.84.0",
+          "const": "1.85.0",
           "title": "Schema Version",
           "type": "string"
         }
@@ -7752,12 +7785,12 @@
           ]
         },
         "schema": {
-          "const": "urn:anvilate:schema:cli-output:1.84.0",
+          "const": "urn:anvilate:schema:cli-output:1.85.0",
           "title": "Schema",
           "type": "string"
         },
         "schema_version": {
-          "const": "1.84.0",
+          "const": "1.85.0",
           "title": "Schema Version",
           "type": "string"
         },
@@ -8035,12 +8068,12 @@
           "title": "Record Sha256"
         },
         "schema": {
-          "const": "urn:anvilate:schema:cli-output:1.84.0",
+          "const": "urn:anvilate:schema:cli-output:1.85.0",
           "title": "Schema",
           "type": "string"
         },
         "schema_version": {
-          "const": "1.84.0",
+          "const": "1.85.0",
           "title": "Schema Version",
           "type": "string"
         },
@@ -8151,6 +8184,21 @@
         "findings"
       ],
       "title": "SummaryNode",
+      "type": "object"
+    },
+    "Support": {
+      "additionalProperties": false,
+      "description": "A tagged face of the built part, held fixed in all three translations.\n\nWhat a T3 FEA run holds the part by. The hand screens carry their own support\nconditions in their element parameters and do not read this.",
+      "properties": {
+        "tag": {
+          "title": "Tag",
+          "type": "string"
+        }
+      },
+      "required": [
+        "tag"
+      ],
+      "title": "Support",
       "type": "object"
     },
     "SurfaceFinish": {
@@ -8762,12 +8810,12 @@
           ]
         },
         "schema": {
-          "const": "urn:anvilate:schema:cli-output:1.84.0",
+          "const": "urn:anvilate:schema:cli-output:1.85.0",
           "title": "Schema",
           "type": "string"
         },
         "schema_version": {
-          "const": "1.84.0",
+          "const": "1.85.0",
           "title": "Schema Version",
           "type": "string"
         },
@@ -8827,7 +8875,7 @@
       "type": "object"
     }
   },
-  "$id": "urn:anvilate:schema:cli-output:1.84.0",
+  "$id": "urn:anvilate:schema:cli-output:1.85.0",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "anyOf": [
     {
@@ -8893,5 +8941,5 @@
   ],
   "description": "Every completed machine-readable Anvilate CLI result. Generated from anvilate._cli_output.CliOutput.",
   "title": "Anvilate CLI output",
-  "x-anvilate-version": "1.84.0"
+  "x-anvilate-version": "1.85.0"
 }

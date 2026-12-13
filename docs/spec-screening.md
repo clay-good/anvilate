@@ -217,7 +217,8 @@ met the document's bound and then some.
 
 T0 reports the same way: the synchronous screen does not invoke the separate audited
 geometry build automatically. T3 is bounded by a convergence criterion rather than by the size of its input, so it
-is not part of a synchronous screen at all.
+is not part of a synchronous screen at all: the `run_fea_validation` task solves it on the
+local CalculiX ([Solving a meshed solid with CalculiX](cae-handoff.md#from-a-spec-the-t3-tier)).
 
 ## The rule that makes the card safe to read
 
@@ -262,6 +263,7 @@ That is the whole rule. What it means field by field:
 | an `interfaces` ref resolved from a **team-local extension record** | `PASS`, saying so — the components database and the bearing table both take extension records, and the other six component tables have no extension mechanism, so a hit there is bundled by construction |
 | `exports` (a published interface contract) | `NOT_EVALUATED` — a contract states a mating plane and a hole pattern a downstream part designs against, and checking that the part offers them is measured on built geometry |
 | `acceptance.fea_convergence_tol` **without a `T3_fea` tier** | `NOT_EVALUATED` — the tolerance bounds a T3 run, and asking for the tier is what reports on it |
+| `supports` **without a `T3_fea` tier** | `NOT_EVALUATED` — supports hold the part for a T3 run; with the tier, the run_fea_validation task solves from them |
 
 A census test holds that table, in both directions. Every field of a `DesignSpec` is either
 answered by a named check or listed as not being a claim about the part — the schema version,

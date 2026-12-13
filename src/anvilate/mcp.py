@@ -183,7 +183,8 @@ STUDY_EVALUATION_LIMIT = 2000
 # contracts and decides what a client pinned to the old one is owed.
 # 1.23.0 adds `item_class`, the class an industry profile screens the part as.
 # 1.24.0 adds `study_derived`, the record of each applied search result.
-_SPEC_REF = "urn:anvilate:schema:design-spec:1.24.0"
+# 1.25.0 adds `supports` and a load case's `direction`, which a T3 FEA run solves from.
+_SPEC_REF = "urn:anvilate:schema:design-spec:1.25.0"
 # 1.6.0 adds a counterbore locator kind and its required through diameter.
 # 1.5.0 adds an optional concentric circular locator: a confirmed pilot bore or boss with
 # its diameter and axial extent. Existing interface contracts remain valid unchanged.
@@ -245,7 +246,8 @@ _SCORECARD_REF = "urn:anvilate:schema:scorecard:1.17.0"
 # 1.37.0 adds `tiers` to a design point: the evaluation tiers that ran for it, empty
 # unless the study used a tiered evaluator.
 # 1.38.0 follows Scorecard 1.17.0.
-_BUNDLE_REF = "urn:anvilate:schema:evidence-bundle:1.38.0"
+# 1.39.0 follows Design Spec 1.25.0.
+_BUNDLE_REF = "urn:anvilate:schema:evidence-bundle:1.39.0"
 _GEOMETRY_REF = "urn:anvilate:schema:geometry-summary:1.5.0"
 _VIEWPORT_REF = "urn:anvilate:schema:viewport-image:1.3.0"
 _MEASUREMENT_REF = "urn:anvilate:schema:geometry-measurement:1.2.0"
@@ -764,8 +766,11 @@ def _catalog() -> tuple[ToolDefinition, ...]:
                 "gets a task: progress is reportable, cancellation terminates the solver "
                 "subprocesses, and a cancelled run reports its affected checks as not "
                 "evaluated rather than as passing. Any other client gets the same result in "
-                "the reply. This release ships no finite-element solver, so T3 is reported "
-                "not evaluated, with that reason."
+                "the reply. The part is built from its element_type, held by the spec's "
+                "supports and loaded along each load case's direction, then solved on three "
+                "meshes on the local CalculiX 2.24; each peak is judged against the spec only "
+                "where it converged. A missing solver, mesher, support or direction is an "
+                "entry saying so."
             ),
             input_schema=_object_schema(
                 {
@@ -3556,12 +3561,14 @@ def _cancelled_fea_result() -> dict[str, Any]:
 
 
 def _run_fea_validation_task(arguments: Mapping[str, Any]) -> dict[str, Any]:
-    """Run the T3 request in a worker, returning the honest current capability.
+    """Run the T3 request in a worker: the screen's card with its one ``T3 FEA`` entry
+    replaced by what :func:`anvilate.fea.t3_entries` found.
 
-    The task transport exists before the solver does. ``screen_spec`` owns the current T3
-    answer and reports it as ``NOT_EVALUATED`` rather than manufacturing a converged result.
-    Moving this call to a subprocess is still material: a future solver plugs into this one
-    task handler without changing the handle, polling, cancellation, or result contract.
+    The part is built, held by the spec's ``supports``, loaded along each case's
+    ``direction`` and solved on three meshes on the local CalculiX; each peak is judged only
+    where it converged. A missing solver, mesher, support or direction is an entry saying
+    so. The solver's files are written to a temporary folder removed when the task ends:
+    the entries carry what was found.
     """
     from .screening import screen_spec
     from .spec import SpecValidationError, parse_spec
@@ -3584,26 +3591,23 @@ def _run_fea_validation_task(arguments: Mapping[str, Any]) -> dict[str, Any]:
         raise _InvalidArguments(
             [f"spec: {_reason(failure)}"], operation="run_fea_validation"
         ) from failure
+    import tempfile
+
+    from .fea import t3_entries
+
     card = screen_spec(spec, **_screening_options(spec))
+    with tempfile.TemporaryDirectory(prefix="anvilate-t3-") as folder:
+        found = t3_entries(spec, folder=Path(folder) / "run")
     entries = tuple(
-        entry.model_copy(
-            update={
-                "detail": (
-                    "the asynchronous T3 task completed, but this release ships no finite-"
-                    "element solver backend; T3 was not evaluated"
-                )
-            }
-        )
-        if entry.name == "T3 FEA"
-        else entry
+        solved
         for entry in card.entries
+        for solved in (found if entry.name == "T3 FEA" else (entry,))
     )
     from .journey import NextSteps, next_steps
 
     answered = card.model_copy(update={"entries": entries})
-    # `just_ran` keeps rule 4 from naming this very tool. The card reports T3 FEA
-    # unevaluated because no solver ships, and "run the FEA" is the call that just
-    # returned: the step would be a loop with nothing at the end of it.
+    # `just_ran` keeps rule 4 from naming this very tool: "run the FEA" is the call that just
+    # returned, and a T3 entry it could not evaluate says what it lacks instead.
     steps = next_steps(answered, just_ran="run_fea_validation")
     return {
         "scorecard": answered.model_dump(mode="json"),

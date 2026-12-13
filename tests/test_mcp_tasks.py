@@ -114,7 +114,8 @@ def test_fea_task_is_durable_before_return_and_retrievable_after_completion(monk
     card = tool_result["structuredContent"]["scorecard"]
     assert card["status"] == "not_evaluated"
     t3 = next(entry for entry in card["entries"] if entry["name"] == "T3 FEA")
-    assert "ships no finite-element solver backend" in t3["detail"]
+    # The spec holds the part by nothing, so the solve says so rather than run.
+    assert t3["status"] == "not_evaluated" and "declares no supports" in t3["detail"]
 
 
 def test_cancellation_terminates_the_worker_and_returns_not_evaluated(monkeypatch, tmp_path):

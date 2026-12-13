@@ -412,6 +412,7 @@ fea.read_modes
 fea.read_results
 fea.read_temperatures
 fea.run_deck
+fea.t3_entries
 explore.ObjectiveSense
 explore.SamplingStrategy
 explore.Parameter

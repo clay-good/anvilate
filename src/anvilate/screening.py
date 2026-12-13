@@ -207,6 +207,11 @@ _NEEDS_THE_T2_TIER = Need(
     takes="T2_dfm among the demanded tiers, so the declared bands meet the process floor",
     sources=(ValueSource.USER,),
 )
+_NEEDS_THE_T3_TIER = Need(
+    declaration="acceptance.tiers",
+    takes="T3_fea among the demanded tiers, so the declared supports hold the part in a solve",
+    sources=(ValueSource.USER,),
+)
 _NEEDS_A_DECLARED_WALL = Need(
     declaration="element_params.thickness",
     takes="a wall thickness on the declared element, for min_wall to be compared against",
@@ -1603,6 +1608,22 @@ def _declared_bound_entries(
                 ),
             )
         )
+    # The supports a T3 run holds the part by, when no T3 tier was requested: nothing else
+    # reads them, so declaring them without the tier would say nothing at all.
+    if spec.supports and ValidationTier.T3_FEA not in spec.acceptance.tiers:
+        held = ", ".join(support.tag for support in spec.supports)
+        entries.append(
+            ScorecardEntry(
+                name="FEA supports",
+                status=CheckStatus.NOT_EVALUATED,
+                detail=(
+                    f"the spec declares supports on {held}, and nothing read them: they hold "
+                    "the part for a T3 FEA run, and no T3_fea tier was requested. Add T3_fea "
+                    "to acceptance.tiers and run run_fea_validation to hear what it reports"
+                ),
+                needs=(_NEEDS_THE_T3_TIER,),
+            )
+        )
     # A published interface contract. `exports` says "this part offers this mating plane with
     # this hole pattern", which is a claim a downstream part is meant to design against — and
     # the only `.exports` anything in `src/` reads is `BundleSections.exports`, a different
@@ -2293,7 +2314,8 @@ def screen_spec(
                 status=CheckStatus.NOT_EVALUATED,
                 detail=(
                     "T3 is bounded by a convergence criterion rather than by the size of "
-                    "the input; it is not part of a synchronous screen"
+                    "the input; it is not part of a synchronous screen. The run_fea_validation "
+                    "task solves it on the local CalculiX"
                 ),
             )
         )

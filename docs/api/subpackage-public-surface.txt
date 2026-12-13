@@ -271,6 +271,7 @@ spec.InterfaceContract
 spec.InterfaceFrame
 spec.LoadCase
 spec.LoadKind
+spec.Support
 spec.Manufacturing
 spec.ManufacturingProcess
 spec.MaterialRef
@@ -317,6 +318,7 @@ spec.ir.Interface
 spec.ir.InterfaceContract
 spec.ir.InterfaceFrame
 spec.ir.LoadCase
+spec.ir.Support
 spec.ir.LoadKind
 spec.ir.Manufacturing
 spec.ir.ManufacturingProcess

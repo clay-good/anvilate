@@ -109,6 +109,7 @@ __all__ = [
     "GeometricCharacteristic",
     "GeometricTolerance",
     "LoadCase",
+    "Support",
     "LoadKind",
     "Constraints",
     "AcceptanceCriteria",
@@ -1035,6 +1036,11 @@ class LoadCase(_Base):
     wind, seismic, …) so a declared combination set can factor it. It is orthogonal
     to ``kind`` (which is how the load is applied) and defaults to ``None`` — a spec
     that does not use load combinations leaves it unset.
+
+    ``direction`` is the way the ``force`` pushes, in the part's own axes: any non-zero
+    vector, read as its unit vector. The hand screens take a magnitude and need none; a
+    T3 FEA run spreads the force evenly over the ``applied_to`` face in this direction, and
+    reports a case without one as not evaluated rather than guess it.
     """
 
     name: Named
@@ -1044,6 +1050,20 @@ class LoadCase(_Base):
     remote_mass: Mass | None = None
     quasi_static_factor: float | None = Field(default=None, gt=0)
     nature: LoadNature | None = None
+    direction: tuple[float, float, float] | None = None
+
+    @field_validator("direction")
+    @classmethod
+    def _a_direction(
+        cls, value: tuple[float, float, float] | None
+    ) -> tuple[float, float, float] | None:
+        if value is not None and (not all(math.isfinite(c) for c in value) or not any(value)):
+            raise _ir_refusal(
+                f"direction is {list(value)}; it is three finite components, not all zero",
+                subject="direction",
+                source=_LOAD_SOURCE,
+            )
+        return value
 
     @model_validator(mode="after")
     def _kind_carries_its_magnitude(self) -> LoadCase:
@@ -1067,6 +1087,16 @@ class LoadCase(_Base):
                 source=_LOAD_SOURCE,
             )
         return self
+
+
+class Support(_Base):
+    """A tagged face of the built part, held fixed in all three translations.
+
+    What a T3 FEA run holds the part by. The hand screens carry their own support
+    conditions in their element parameters and do not read this.
+    """
+
+    tag: Named
 
 
 # --- Constraints and acceptance ---
@@ -1356,7 +1386,7 @@ class SourceReference(_Base):
 # older 1.x spec load unchanged — and it comes back saying
 # which version it is, not this one. The version a document carries is a record of what it
 # is, never an assertion that it is current; see `migrate_to_current`.
-SCHEMA_VERSION = "1.24.0"
+SCHEMA_VERSION = "1.25.0"
 
 
 class DesignSpec(_Base):
@@ -1373,6 +1403,9 @@ class DesignSpec(_Base):
     chains: list[DimensionChain] = Field(default_factory=list)
     geometric_tolerances: list[GeometricTolerance] = Field(default_factory=list)
     load_cases: list[LoadCase] = Field(default_factory=list)
+    # The faces the part is held by, for a T3 FEA run: each tag is fixed in all three
+    # translations. Empty, a T3 run reports that it has nothing to hold the part by.
+    supports: tuple[Support, ...] = ()
     # The ASCE 7-22 load-combination basis to factor the classified cases under, if
     # any. ``None`` leaves the spec evaluated per load case, as before. The seismic
     # bases additionally read ``seismic_design_acceleration`` and

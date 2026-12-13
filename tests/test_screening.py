@@ -1710,6 +1710,7 @@ _ANSWERED_BY_A_CHECK = {
     "keepouts": "one keepout entry each, not evaluated until intrusion is measured on geometry",
     "assembly": "the build order, each adjustment's reach in its state, and inspectability",
     "carbon": "one embodied carbon entry, judged against the declared budget",
+    "supports": "the T3 FEA run, or an FEA supports entry when no T3 tier was requested",
     "duty_cycle": "one duty-cycle fatigue entry, Miner's damage per life by event",
     "sources": (
         "an unconfirmed agent reading is one entry and a note on each check that used it; a "
@@ -2367,6 +2368,22 @@ def test_an_fea_tolerance_without_the_tier_that_consumes_it_is_reported():
     assert [e for e in requested.entries if e.name.startswith("T3")]
 
 
+def test_supports_without_the_tier_that_reads_them_are_reported():
+    """`supports` hold the part for a T3 run and nothing else reads them, so declaring them
+    without asking for T3 is reported, like the convergence tolerance above."""
+    from anvilate.spec import Support
+
+    held = (Support(tag="pin_bore"),)
+    entry = next(e for e in screen_spec(_lug_spec(supports=held)).entries
+                 if e.name == "FEA supports")  # fmt: skip
+    assert entry.status is CheckStatus.NOT_EVALUATED
+    assert "pin_bore" in entry.detail and "T3_fea" in entry.detail
+    requested = screen_spec(_lug_spec(supports=held, acceptance=AcceptanceCriteria(
+        tiers=[ValidationTier.T1_ANALYTICAL, ValidationTier.T3_FEA])))  # fmt: skip
+    assert not [e for e in requested.entries if e.name == "FEA supports"]
+    assert not [e for e in screen_spec(_lug_spec()).entries if e.name == "FEA supports"]
+
+
 def test_a_published_interface_contract_is_reported_rather_than_dropped():
     """`exports` is a claim a downstream part designs against, and no screen read it.
 
@@ -2474,6 +2491,7 @@ def test_every_spec_field_is_screened_reported_or_reasoned_metadata():
         "carbon",
         "duty_cycle",
         "sources",
+        "supports",
     }
     missing = sorted(fields - probed - set(_NOTHING_TO_SCREEN))
     assert not missing, (

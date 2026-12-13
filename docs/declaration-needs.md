@@ -175,7 +175,7 @@ as a change of nothing.
 
 ## The refusals that state nothing
 
-Eleven of the screening module's thirty-four refusals state a need today. The rest are listed
+Twelve of the screening module's thirty-five refusals state a need today. The rest are listed
 in [`docs/api/refusals-without-needs.txt`](api/refusals-without-needs.txt) with a cause per
 site, because not every refusal has a declaration behind it: some report a capability this
 library has not built (T0 geometry, T3 FEA, a published contract that needs built geometry),
@@ -190,7 +190,7 @@ by emptying it. A second assertion is a one-way ratchet on how many refusals sta
 needs.
 
 The same gate reads every other module that builds a refusal. Outside screening, the library
-has 140 more, and 103 state a need today: every screen that stops for a value names it, with the
+has 141 more, and 104 state a need today: every screen that stops for a value names it, with the
 dimension and units to write it in where it is a quantity. The optomechanics screens name the
 gap a shock is judged against or the pressure differentials a window sees (which an
 environment profile's ambient pressure bounds). The timber screens name the adjusted NDS
@@ -408,7 +408,7 @@ exceptions remain the open inventory.
 
 This is the consolidated report and its CLI rendering
 (`openspec/changes/add-declaration-completeness`, group 1),
-with the eleven screening refusals that state a need today, and the library's others counted
+with the twelve screening refusals that state a need today, and the library's others counted
 above. A profile's record, binding,
 applicability check and overrides ship too (group 2), and so does applying a binding to a
 document with every profile-sourced value marked through the spec, the card, the calculation

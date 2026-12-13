@@ -801,7 +801,7 @@ def test_the_unbounded_tool_answers_a_client_without_tasks_in_the_reply():
     assert card == _run_fea_validation_task({"spec": document})["scorecard"]
     (t3,) = [entry for entry in card["entries"] if entry["name"] == "T3 FEA"]
     assert t3["status"] == "not_evaluated"
-    assert "ships no finite-element solver" in t3["detail"]
+    assert "declares no supports" in t3["detail"]
     # The synchronous path follows the declared dispatch, not a list of names.
     unbounded = {t.name for t in tool_catalog() if t.dispatch is Dispatch.TASK}
     assert unbounded == {"run_fea_validation"}
