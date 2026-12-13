@@ -28,6 +28,7 @@ same thing the rest of this library does and the same place it stops.
 from __future__ import annotations
 
 from enum import StrEnum
+from math import isclose
 
 from pydantic import ConfigDict, model_validator
 
@@ -760,6 +761,13 @@ def _band_entry(
     refuses that pair, so it is this function's job not to build one.
     """
     value = measured.to(unit).magnitude
+    # A dimension exactly at a bound meets it, but a unit conversion can leave it one bit
+    # either side: a landing as deep as its stair is wide, 0.9 m against 900 mm, came out
+    # 35.43307086614173 against 35.433070866141735 inches and failed. Snap a value within
+    # rounding onto the bound, so the status and the comparison below both read it there.
+    for bound in (low, high):
+        if bound is not None and isclose(value, bound, rel_tol=1e-9):
+            value = bound
     if low is not None and value < low:
         status, said = CheckStatus.FAIL, f"below the {low:g} {unit} the clause states"
         limit, sense = Quantity(magnitude=low, unit=unit), LimitSense.AT_LEAST

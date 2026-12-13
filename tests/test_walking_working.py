@@ -551,6 +551,17 @@ def test_a_landing_narrower_than_its_own_stair_fails_the_width_half():
     assert _entry(card, "stair landing width").status is CheckStatus.FAIL
 
 
+@pytest.mark.parametrize("landing", ["900 mm", "0.9 m", "90 cm"])
+def test_a_landing_exactly_as_wide_as_its_stair_passes_in_any_unit(landing):
+    """1910.25(b)(4) asks for a landing at least the stair's width, so equal is enough. The
+    two were compared in inches, where 0.9 m and 900 mm land one bit apart: the same landing
+    passed written in mm and failed written in m."""
+    card = screen_stair(_stair(landing_depth=_Q(landing)))
+    width = next(e for e in card.entries if e.name == "stair landing width")
+    assert width.status is CheckStatus.PASS
+    assert width.comparison.passes()
+
+
 def test_a_stair_at_ninety_degrees_is_a_ladder_and_says_so():
     with pytest.raises(ValidationError, match="1910.23 governs that"):
         _stair(angle=_Q("90 degree"))
