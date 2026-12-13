@@ -317,8 +317,8 @@ job backs — which would excuse a skip forever — fails the build instead.
 
 ## Finding the guards nothing has ever run
 
-A line-trace of the suite says **around 52% of the roughly 6,700 `raise` sites in the imported modules
-never execute**. Most are dimension and positivity checks whose absence a reader would
+A line-trace of the suite says **around 52% of the roughly 7,000 `raise` sites in the imported modules
+never execute** (the share was traced when there were about 6,700). Most are dimension and positivity checks whose absence a reader would
 notice. The subset worth hunting is the one whose *condition carries a domain constant* —
 a Poisson's ratio that cannot reach 0.5, an angle range a formula's geometry requires, a
 correlation's validity floor. Those are the library's own statements about where a formula

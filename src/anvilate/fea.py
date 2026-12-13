@@ -37,20 +37,27 @@ import signal
 import subprocess
 import threading
 import time
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from ._models import each_one
 from .refusal import CapabilityUnavailable, RefusalError, Remedy
 
 __all__ = [
     "SOLVER_VERSIONS",
+    "CONVERGENCE_GATE",
     "CaseResults",
+    "ConvergenceStudy",
+    "GridConvergence",
     "SolidResults",
     "Solver",
     "SolverError",
     "SolverRun",
+    "convergence_study",
     "find_solver",
+    "grid_convergence",
     "read_results",
     "run_deck",
 ]
@@ -525,3 +532,220 @@ def _dat_totals(path: Path, count: int) -> list[dict[str, tuple[float, float, fl
         raise _refuse(f"{path.name} holds {len(steps)} step(s) and the results {count}",
                       subject="run")  # fmt: skip
     return steps
+
+
+#: The change in the governing value, between successive meshes, under which a result is
+#: converged: the default of `validation-gauntlet`'s mesh convergence gate.
+CONVERGENCE_GATE = 0.05
+
+
+@dataclass(frozen=True)
+class GridConvergence:
+    """One value on three meshes, judged by the GCI procedure of Celik et al. (2008).
+
+    Index 1 is the finest mesh and 3 the coarsest, as in the paper. ``status`` is
+    ``"converged"`` when both refinements change the value by less than ``gate``;
+    ``"diverging"`` when it grows in size at both, by at least ``gate`` and by more at the
+    finer one, which is how a singularity shows (the peak keeps rising as the mesh closes
+    on a sharp corner, a point load or a point support); and ``"not converged"`` otherwise.
+    Only a converged value is a result. The order ``p`` and the quantities built on it are
+    ``None`` where the procedure does not work: a change of zero, or no fixed point.
+    """
+
+    values: tuple[float, float, float]
+    cells: tuple[int, int, int]
+    r21: float
+    r32: float
+    gate: float
+    status: str
+    oscillatory: bool
+    e_a21: float
+    e_a32: float
+    p: float | None
+    extrapolated: float | None
+    e_ext21: float | None
+    gci_fine: float | None
+
+    def __str__(self) -> str:
+        f1, f2, f3 = self.values
+        order = "no apparent order" if self.p is None else f"p = {self.p:.2f}"
+        gci = "" if self.gci_fine is None else f", GCI {self.gci_fine:.1%}"
+        return (f"{self.status}: {f3:.6g} -> {f2:.6g} -> {f1:.6g} on {self.cells[2]}, "
+                f"{self.cells[1]}, {self.cells[0]} cells (changes {self.e_a32:.1%} then "
+                f"{self.e_a21:.1%}, gate {self.gate:.0%}; {order}{gci})")  # fmt: skip
+
+
+def grid_convergence(values: Sequence[float], cells: Sequence[int], *, dimension: int = 3,
+                     gate: float = CONVERGENCE_GATE) -> GridConvergence:  # fmt: skip
+    """The GCI procedure on one value from three meshes, given finest first.
+
+    ``values[k]`` is the value on a mesh of ``cells[k]`` cells; the grid size is
+    ``(volume / cells) ** (1 / dimension)``, so only the ratios of cell counts enter. The
+    equations are the paper's, numbered as there: the apparent order by fixed-point
+    iteration of (3a)-(3c), the extrapolated value (4), the approximate and extrapolated
+    relative errors (5)-(6), and the fine-grid convergence index with its factor 1.25 (7).
+    Its Table 1 is the test.
+    """
+    for name, given in (("values", values), ("cells", cells)):
+        if isinstance(given, (str, bytes)) or not isinstance(given, Sequence) or len(given) != 3:
+            raise _refuse(f"{name} holds three entries, finest mesh first; got {given!r}",
+                          subject=name)  # fmt: skip
+    for value in values:
+        if isinstance(value, bool) or not isinstance(value, (int, float)) \
+                or not math.isfinite(value):  # fmt: skip
+            raise _refuse(f"values are finite numbers; got {value!r}", subject="values")
+    for count in cells:
+        if isinstance(count, bool) or not isinstance(count, int) or count < 1:
+            raise _refuse(f"cells are positive whole numbers; got {count!r}", subject="cells")
+    if not cells[0] > cells[1] > cells[2]:
+        raise _refuse(f"cells {list(cells)} are not finest first: each mesh must have more "
+                      "cells than the next", subject="cells")  # fmt: skip
+    if isinstance(dimension, bool) or dimension not in (1, 2, 3):
+        raise _refuse(f"dimension is 1, 2 or 3; got {dimension!r}", subject="dimension")
+    if isinstance(gate, bool) or not isinstance(gate, (int, float)) or not 0 < gate < 1:
+        raise _refuse(f"gate is a fraction between 0 and 1; got {gate!r}", subject="gate")
+    f1, f2, f3 = (float(v) for v in values)
+    if f1 == 0 or f2 == 0:
+        raise _refuse("a value of zero on the two finer meshes has no relative change; judge "
+                      "a quantity that is not zero there", subject="values")  # fmt: skip
+    r21 = (cells[0] / cells[1]) ** (1 / dimension)
+    r32 = (cells[1] / cells[2]) ** (1 / dimension)
+    eps21, eps32 = f2 - f1, f3 - f2
+    e_a21, e_a32 = abs(eps21 / f1), abs(eps32 / f2)
+    oscillatory = eps21 * eps32 < 0
+    p = _apparent_order(eps21, eps32, r21, r32)
+    extrapolated = e_ext21 = gci = None
+    if p is not None:
+        extrapolated = (r21**p * f1 - f2) / (r21**p - 1)  # (4)
+        if extrapolated != 0:
+            e_ext21 = abs((extrapolated - f1) / extrapolated)  # (6)
+        gci = 1.25 * e_a21 / (r21**p - 1)  # (7)
+    if e_a21 < gate and e_a32 < gate:
+        status = "converged"
+    elif not oscillatory and abs(f1) > abs(f2) > abs(f3) and e_a21 >= gate and e_a21 >= e_a32:
+        status = "diverging"
+    else:
+        status = "not converged"
+    return GridConvergence(values=(f1, f2, f3), cells=(cells[0], cells[1], cells[2]),
+                           r21=r21, r32=r32, gate=float(gate), status=status,
+                           oscillatory=oscillatory, e_a21=e_a21, e_a32=e_a32, p=p,
+                           extrapolated=extrapolated, e_ext21=e_ext21,
+                           gci_fine=gci)  # fmt: skip
+
+
+def _apparent_order(eps21: float, eps32: float, r21: float, r32: float) -> float | None:
+    """Eq. (3a)-(3c) by fixed-point iteration from the first term, or ``None``."""
+    if eps21 == 0 or eps32 == 0:
+        return None
+    s = math.copysign(1.0, eps32 / eps21)  # (3c)
+    ratio = math.log(abs(eps32 / eps21))
+    p = abs(ratio) / math.log(r21)
+    for _ in range(500):
+        top, bottom = r21**p - s, r32**p - s
+        if top <= 0 or bottom <= 0:
+            return None
+        q = math.log(top / bottom)  # (3b)
+        following = abs(ratio + q) / math.log(r21)  # (3a)
+        if abs(following - p) < 1e-12:
+            return following if following > 0 else None
+        p = following
+    return None
+
+
+@dataclass(frozen=True)
+class ConvergenceStudy:
+    """Every case of one part solved on three meshes, finest first, and each judged.
+
+    ``peaks`` holds, per case, the peak displacement magnitude (mm) and the peak von Mises
+    stress (MPa) as :class:`GridConvergence`; ``at_mm`` where on the finest mesh each peak
+    sits, so a diverging stress is reported at its place.
+    """
+
+    sizes_mm: tuple[float, float, float]
+    cells: tuple[int, int, int]
+    solver: Solver
+    peaks: dict[str, dict[str, GridConvergence]]
+    at_mm: dict[str, dict[str, tuple[float, float, float]]]
+
+    def __str__(self) -> str:
+        lines = [f"Three meshes of {self.cells[2]}, {self.cells[1]} and {self.cells[0]} "
+                 f"tetrahedra, solved by CalculiX {self.solver.version}:"]  # fmt: skip
+        for case, found in self.peaks.items():
+            for quantity, judged in found.items():
+                x, y, z = self.at_mm[case][quantity]
+                lines.append(f"  {case}, {quantity} at ({x:g}, {y:g}, {z:g}) mm: {judged}")
+        return "\n".join(lines)
+
+
+def convergence_study(
+    built: Any,
+    *,
+    sizes_mm: Sequence[float],
+    material: Any,
+    fixed: Sequence[str],
+    cases: Sequence[Any],
+    solver: Solver,
+    folder: str | Path,
+    gate: float = CONVERGENCE_GATE,
+    time_s: float = 600.0,
+) -> ConvergenceStudy:
+    """Mesh, solve and read ``built`` at three sizes, coarsest first, and judge each peak.
+
+    Each size is a :func:`~anvilate.mesh.mesh_solid` ``max_size_mm``; each mesh is solved
+    in its own sub-folder of ``folder`` (``mesh-1`` the coarsest). Per case the peak
+    displacement and the peak von Mises stress go through :func:`grid_convergence`. A peak
+    that is not converged is not a result, and a diverging one is a singularity: the place
+    it sits is reported so a reading away from it can be taken instead.
+    """
+    import numpy as np
+
+    from .cae import solid_deck
+    from .mesh import mesh_solid
+
+    if isinstance(sizes_mm, (str, bytes)) or not isinstance(sizes_mm, Sequence) \
+            or len(sizes_mm) != 3:  # fmt: skip
+        raise _refuse(f"sizes_mm holds three mesh sizes, coarsest first; got {sizes_mm!r}",
+                      subject="sizes_mm")  # fmt: skip
+    if not all(isinstance(h, (int, float)) and not isinstance(h, bool) for h in sizes_mm) \
+            or not sizes_mm[0] > sizes_mm[1] > sizes_mm[2]:  # fmt: skip
+        raise _refuse(f"sizes_mm {list(sizes_mm)} are not three numbers, coarsest first",
+                      subject="sizes_mm")  # fmt: skip
+    if isinstance(fixed, str):
+        raise _refuse(f"fixed is a sequence of tags; got the string {fixed!r}", subject="fixed")
+    fixed = each_one(fixed, str, named="fixed")
+    root = Path(folder) if isinstance(folder, (str, Path)) else None
+    if root is None:
+        raise _refuse("folder is the path of a new or empty folder", subject="folder")
+    if root.exists() and (not root.is_dir() or any(root.iterdir())):
+        raise _refuse(f"{root} is not a new or empty folder", subject="folder")
+    runs = []
+    for k, size in enumerate(sizes_mm, start=1):
+        mesh = mesh_solid(built, max_size_mm=size)
+        deck = solid_deck(mesh, material=material, fixed=fixed, cases=cases)
+        run = run_deck(deck, solver=solver, folder=root / f"mesh-{k}", time_s=time_s)
+        runs.append((mesh, read_results(run)))
+    counts = [len(mesh.elements) for mesh, _ in runs]
+    if not counts[0] < counts[1] < counts[2]:
+        raise _refuse(f"the sizes {list(sizes_mm)} meshed to {counts} tetrahedra; each mesh "
+                      "must be finer than the last, so space the sizes further apart",
+                      subject="sizes_mm")  # fmt: skip
+    finest_mesh, finest = runs[2]
+    peaks: dict[str, dict[str, GridConvergence]] = {}
+    at: dict[str, dict[str, tuple[float, float, float]]] = {}
+    for case in finest.cases:
+        found: dict[str, list[float]] = {"displacement": [], "von Mises stress": []}
+        for _mesh, results in reversed(runs):
+            each = results.case(case.name)
+            found["displacement"].append(float(np.linalg.norm(each.displacement_mm,
+                                                              axis=1).max()))  # fmt: skip
+            found["von Mises stress"].append(float(each.von_mises_mpa.max()))
+        cells = (counts[2], counts[1], counts[0])
+        peaks[case.name] = {q: grid_convergence(v, cells, gate=gate) for q, v in found.items()}
+        where = {"displacement": int(np.argmax(np.linalg.norm(case.displacement_mm, axis=1))),
+                 "von Mises stress": int(np.argmax(case.von_mises_mpa))}  # fmt: skip
+        at[case.name] = {q: tuple(float(c) for c in finest_mesh.nodes_mm[i])
+                         for q, i in where.items()}  # fmt: skip
+    return ConvergenceStudy(sizes_mm=(float(sizes_mm[0]), float(sizes_mm[1]),
+                                      float(sizes_mm[2])),
+                            cells=(counts[2], counts[1], counts[0]), solver=solver,
+                            peaks=peaks, at_mm=at)  # fmt: skip

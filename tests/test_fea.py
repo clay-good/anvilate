@@ -362,3 +362,134 @@ def test_the_reaction_total_leaves_out_the_load_on_the_supports_own_nodes(tmp_pa
 def test_the_versions_admitted_are_the_ones_read_here():
     assert SOLVER_VERSIONS == ("2.24",)
     assert "Version 2.24" in (_FIXTURE / "job.frd").read_text(encoding="ascii")
+
+
+# --- the convergence gate ------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("values", "cells", "r21", "r32", "p", "extrapolated", "e_a21", "e_ext21", "gci"),
+    [
+        ((6.063, 5.972, 5.863), (18000, 8000, 4500), 1.5, 1.333, 1.53, 6.1685, 1.5, 1.7, 2.2),
+        # The paper prints e_ext21 = 0.9% here, but its own printed extrapolated value gives
+        # (10.8801 - 10.7880) / 10.8801 = 0.846%, and so does every order from 0.745 to
+        # 0.755. The table disagrees with itself in that one cell; the rest of the column
+        # holds, so the value derived from its own extrapolation is the one pinned.
+        ((10.7880, 10.7250, 10.6050), (18000, 4500, 980), 2.0, 2.143, 0.75, 10.8801, 0.6, 0.8, 1.1),
+        ((6.0042, 5.9624, 6.0909), (18000, 4500, 980), 2.0, 2.143, 1.51, 6.0269, 0.7, 0.4, 0.5),
+    ],
+)  # fmt: skip
+def test_the_gci_procedure_reproduces_table_1_of_celik_and_others(values, cells, r21, r32, p,
+                                                                   extrapolated, e_a21, e_ext21,
+                                                                   gci):  # fmt: skip
+    """J. Fluids Eng. 130(7) 078001 (2008), Table 1: a backward-facing step on 2-D grids,
+    so the grid size goes as the square root of the cell count. Every printed cell."""
+    from anvilate.fea import grid_convergence
+
+    found = grid_convergence(values, cells, dimension=2)
+    assert round(found.r21, 3) == r21 and round(found.r32, 3) == r32
+    assert round(found.p, 2) == p
+    assert round(found.extrapolated, 4) == extrapolated
+    assert round(found.e_a21 * 100, 1) == e_a21
+    assert round(found.e_ext21 * 100, 1) == e_ext21
+    assert round(found.gci_fine * 100, 1) == gci
+    assert found.oscillatory == (values[2] > values[1])  # only the third column turns back
+
+
+def test_the_gate_names_a_singularity_and_never_passes_a_moving_value():
+    from anvilate.fea import grid_convergence
+
+    cells = (8000, 2000, 500)
+    steady = grid_convergence((101.0, 100.0, 98.0), cells)
+    assert steady.status == "converged" and steady.p is not None
+    # The spec's own scenario: a peak that rises 18% then 21% under refinement.
+    rising = grid_convergence((100 * 1.18 * 1.21, 100 * 1.18, 100.0), cells)
+    assert rising.status == "diverging"
+    swinging = grid_convergence((110.0, 100.0, 108.0), cells)
+    assert swinging.status == "not converged" and swinging.oscillatory
+    slowing = grid_convergence((112.0, 106.0, 90.0), cells)  # still 5.4% at the last step
+    assert slowing.status == "not converged"
+    flat = grid_convergence((5.0, 5.0, 5.0), cells)
+    assert flat.status == "converged" and flat.p is None and flat.gci_fine is None
+    assert str(rising).startswith("diverging: 100 -> 118 -> 142.78 on 500, 2000, 8000 cells")
+
+
+@pytest.mark.parametrize(
+    ("kwargs", "match"),
+    [
+        ({"values": (1.0, 2.0), "cells": (3, 2, 1)}, "values holds three entries"),
+        ({"values": "abc", "cells": (3, 2, 1)}, "values holds three entries"),
+        ({"values": (1.0, float("nan"), 2.0), "cells": (3, 2, 1)}, "finite numbers"),
+        ({"values": (1.0, 2.0, 3.0), "cells": (1, 2, 3)}, "not finest first"),
+        ({"values": (1.0, 2.0, 3.0), "cells": (3, 2, 0)}, "positive whole numbers"),
+        ({"values": (0.0, 2.0, 3.0), "cells": (3, 2, 1)}, "a value of zero"),
+        ({"values": (1.0, 2.0, 3.0), "cells": (3, 2, 1), "dimension": 4}, "dimension is 1"),
+        ({"values": (1.0, 2.0, 3.0), "cells": (3, 2, 1), "gate": 1.5}, "gate is a fraction"),
+    ],
+)
+def test_the_gate_refuses_what_it_cannot_judge(kwargs, match):
+    from anvilate.fea import grid_convergence
+
+    with pytest.raises(SolverError, match=match):
+        grid_convergence(**kwargs)
+
+
+def test_a_clamped_plate_converges_in_displacement_and_not_at_its_corner(tmp_path):
+    """Three meshes of the pulled plate. Its end displacement settles; its peak stress
+    sits where the clamp meets a free edge, a corner the theory gives no finite stress, and
+    rises at every refinement: reported as diverging, at the clamp, never as a stress."""
+    from anvilate.fea import convergence_study
+
+    solver = _ccx()
+    _mesh, cases, _deck = _plate_cases(60.0)
+    from anvilate.cae import SolidMaterial
+    from anvilate.units import Quantity
+    from test_solid_mesh import _plate_solid
+
+    steel = SolidMaterial(name="steel", source="x", youngs_modulus=Quantity.parse("200 GPa"),
+                          poissons_ratio=0.3)  # fmt: skip
+    study = convergence_study(_plate_solid(), sizes_mm=(24.0, 16.0, 10.7), material=steel,
+                              fixed=["west"], cases=cases, solver=solver,
+                              folder=tmp_path / "study")  # fmt: skip
+    pull = study.peaks["pull"]
+    assert pull["displacement"].status == "converged"
+    assert pull["displacement"].values[0] == pytest.approx(0.0025, rel=0.02)
+    assert pull["von Mises stress"].status == "diverging"
+    assert study.at_mm["pull"]["von Mises stress"][0] == pytest.approx(-150.0)  # at the clamp
+    assert study.cells[0] > study.cells[1] > study.cells[2]
+    assert "pull, von Mises stress at (-150" in str(study)
+    with pytest.raises(SolverError, match="not a new or empty folder"):
+        convergence_study(_plate_solid(), sizes_mm=(24.0, 16.0, 10.7), material=steel,
+                          fixed=["west"], cases=cases, solver=solver,
+                          folder=tmp_path / "study")  # fmt: skip
+    with pytest.raises(SolverError, match="fixed is a sequence of tags"):
+        convergence_study(
+            _plate_solid(),
+            sizes_mm=(24.0, 16.0, 10.7),
+            material=steel,
+            fixed="west",
+            cases=cases,
+            solver=solver,
+            folder=tmp_path / "x",
+        )
+    with pytest.raises(SolverError, match="coarsest first"):
+        convergence_study(_plate_solid(), sizes_mm=(10.0, 16.0, 24.0), material=steel,
+                          fixed=["west"], cases=cases, solver=solver,
+                          folder=tmp_path / "other")  # fmt: skip
+
+
+def test_a_study_reads_each_case_at_its_place():
+    from anvilate.fea import ConvergenceStudy, grid_convergence
+
+    judged = grid_convergence((2.939, 2.528, 2.223), (10421, 2171, 853))
+    solver = Solver(path=Path("ccx"), version="2.24", sha256="0" * 64, found_by="a test")
+    study = ConvergenceStudy(sizes_mm=(24.0, 16.0, 10.7), cells=(10421, 2171, 853),
+                             solver=solver, peaks={"pull": {"von Mises stress": judged}},
+                             at_mm={"pull": {"von Mises stress": (-150.0, 120.0,
+                                                                  25.0)}})  # fmt: skip
+    assert str(study) == (
+        "Three meshes of 853, 2171 and 10421 tetrahedra, solved by CalculiX 2.24:\n"
+        f"  pull, von Mises stress at (-150, 120, 25) mm: {judged}"
+    )
+    assert str(judged).startswith("diverging: 2.223 -> 2.528 -> 2.939 on 853, 2171, 10421 "
+                                  "cells (changes 12.1% then 14.0%, gate 5%;")  # fmt: skip

@@ -79,6 +79,17 @@ phase 2 needs `add-product-structure`.
       total omits load on the support's own nodes, exactly the deck's share on them)
 - [ ] 1.7 Convergence study (three meshes, GCI) feeding the existing gate; singularity
       reporting with read-off alternatives
+      (Partly built 2026-12-13. `anvilate.fea.grid_convergence` is the GCI procedure of Celik
+      et al., J. Fluids Eng. 130(7) 2008, read from the ASME copy: it reproduces every cell
+      of the paper's Table 1 but one, where the printed 0.9% disagrees with the table's own
+      extrapolated value, which gives 0.846%. The gate is validation-gauntlet's: both
+      refinements under 5% is converged; a peak growing at both, by more at the finer, is
+      diverging, the shape of a singularity; anything else is not converged.
+      `convergence_study` meshes, solves and judges three sizes, and on the clamped plate the
+      displacement converges while the peak stress diverges at the clamp, reported at its
+      place. Open: the read-off alternatives (stress at a declared distance, linearized
+      stress through a section), and feeding the verdict into the scorecard entry, which
+      waits on 2.1's checks)
 
 ## 2. Physics
 

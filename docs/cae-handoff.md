@@ -271,6 +271,23 @@ leaves out load applied on that set's own nodes, because it goes straight into t
 A pressure on `top` next to a fixed `west` therefore reports slightly less than the
 pressure times the area; the difference is exactly the deck's force on the shared edge.
 
+### Is the answer converged?
+
+`convergence_study(built, sizes_mm=(coarse, medium, fine), material=, fixed=, cases=,
+solver=, folder=)` meshes, solves and reads the part three times and puts each case's peak
+displacement and peak von Mises stress through `grid_convergence`, the GCI procedure of
+Celik et al. (J. Fluids Eng. 130(7), 2008), which reproduces that paper's Table 1.
+
+| Status | When | Means |
+| --- | --- | --- |
+| converged | both refinements change the peak by less than 5% | a result |
+| diverging | the peak grows at both refinements, by at least 5% and more at the finer | a singularity at the reported place: a sharp corner, point load or point support has no finite stress, so read away from it |
+| not converged | anything else, including a value that swings | refine further; not a result |
+
+On the plate clamped at one end and pulled at the other, the end displacement converges
+(within 2% of FL/EA) while the peak stress rises 12% then 14% where the clamp meets a free
+edge, and is reported as diverging there.
+
 Not yet: the box does not stop the solver opening a socket or reading files (it caps
 consumption, it is not a boundary against a native program); convergence studies, the
 checks against spec limits, and recording the run in the evidence bundle are the next
