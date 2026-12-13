@@ -1059,3 +1059,104 @@ def test_the_t3_task_runs_the_solve_from_the_spec(tmp_path, monkeypatch):
     assert "T3 FEA" not in names
     assert names["T3 FEA displacement, tip"] == "pass"
     assert names["T3 FEA von Mises stress, tip"] == "not_evaluated"
+
+
+# --- thermal stress -------------------------------------------------------------------------
+
+
+def _expanding():
+    from anvilate.units import Quantity
+
+    return _conducting().model_copy(update={"expansion": Quantity.parse("12e-6 / K")})
+
+
+def _heated_static(mesh, fixed, cases, field, tmp_path, name):
+    from anvilate.cae import solid_deck
+
+    deck = solid_deck(mesh, material=_expanding(), fixed=fixed, cases=cases,
+                      temperature_c=field, stress_free_c=20.0)  # fmt: skip
+    return read_results(run_deck(deck, solver=_ccx(), folder=tmp_path / name))
+
+
+def test_a_bar_heated_free_grows_and_one_held_at_both_ends_is_squeezed(tmp_path):
+    """400 x 20 x 20 mm steel, alpha 12e-6 / K, heated 100 K from stress-free. Held at its
+    root only, its tip moves alpha dT L = 0.48 mm (0.7% more here: the clamped root cannot
+    widen, which lengthens it a little through Poisson) and the bar away from the clamp
+    carries no stress. Held at both ends, its middle carries the stress the strain it was
+    denied needs, -E alpha dT = -240 MPa, uniaxial because its sides are free there."""
+    pytest.importorskip("netgen")
+    from anvilate.cae import SolidCase
+    from anvilate.mesh import mesh_solid
+
+    _ccx()
+    mesh = mesh_solid(_bar(400.0, 20.0), max_size_mm=10.0)
+    hot = np.full(len(mesh.nodes_mm), 120.0)
+    heat = [SolidCase(name="heat")]
+    x = mesh.nodes_mm[:, 0]
+    free = _heated_static(mesh, ["root"], heat, hot, tmp_path, "free").case("heat")
+    assert free.displacement_mm[:, 0].max() == pytest.approx(0.48, rel=0.01)
+    assert np.abs(free.von_mises_mpa[x > 100]).max() < 1.0
+
+    held = _heated_static(mesh, ["root", "tip"], heat, hot, tmp_path, "held").case("heat")
+    middle = (x > 150) & (x < 250)
+    assert held.stress_mpa[middle, 0] == pytest.approx(-240.0, rel=0.02)
+    assert np.abs(held.stress_mpa[middle, 1:3]).max() < 0.02 * 240
+
+
+def test_a_temperature_field_solved_then_carried_into_the_stress_step(tmp_path):
+    """The sequence: a steady field on the mesh, then a static step on the same mesh loaded
+    by it and by a 40 kN pull. The bar is held at 20 degC at its root and 120 degC at its
+    tip, so the field is linear and its mean rise is 50 K: the tip moves alpha 50 L = 0.24
+    mm for the heat plus F L / E A = 0.2 mm for the pull, 0.44 mm together."""
+    pytest.importorskip("netgen")
+    from anvilate.cae import FaceLoad, FixedTemperature, SolidCase, thermal_deck
+    from anvilate.fea import read_temperatures
+    from anvilate.mesh import mesh_solid
+    from anvilate.units import Quantity
+
+    solver = _ccx()
+    q = Quantity.parse
+    mesh = mesh_solid(_bar(400.0, 20.0), max_size_mm=10.0)
+    ends = [FixedTemperature(tag="root", temperature=q("20 degC"), source="x"),
+            FixedTemperature(tag="tip", temperature=q("120 degC"), source="x")]  # fmt: skip
+    field = read_temperatures(run_deck(thermal_deck(mesh, material=_conducting(),
+                                                    temperatures=ends),
+                                       solver=solver, folder=tmp_path / "heat"))  # fmt: skip
+    pull = FaceLoad(tag="tip", force=(q("40 kN"), q("0 kN"), q("0 kN")))
+    cases = [SolidCase(name="hot", loads=(pull,)), SolidCase(name="cold", loads=(pull,))]
+    results = _heated_static(mesh, ["root"], cases, field.temperature_c, tmp_path, "stress")
+    assert results.case("hot").displacement_mm[:, 0].max() == pytest.approx(0.44, rel=0.01)
+
+
+def test_a_temperature_field_is_refused_where_it_cannot_be_said():
+    pytest.importorskip("netgen")
+    from anvilate.cae import DeckError, SolidCase, SolidMaterial, solid_deck
+    from anvilate.mesh import mesh_solid
+    from anvilate.units import Quantity
+
+    mesh = mesh_solid(_bar(400.0, 20.0), max_size_mm=40.0)
+    hot = np.full(len(mesh.nodes_mm), 120.0)
+    heat = [SolidCase(name="heat")]
+    base = {"material": _expanding(), "fixed": ["root"], "cases": heat, "temperature_c": hot,
+            "stress_free_c": 20.0}  # fmt: skip
+    for change, match in (
+        ({"temperature_c": None, "stress_free_c": None}, "nothing loads them"),
+        ({"temperature_c": None}, "stated with no temperature_c"),
+        ({"format": "bdf"}, "keyword deck only"),
+        ({"material": _conducting()}, "states no expansion coefficient"),
+        ({"stress_free_c": None}, "stress_free_c is the temperature"),
+        ({"stress_free_c": float("nan")}, "stress_free_c is the temperature"),
+        ({"temperature_c": hot[:-1]}, "one finite number per node"),
+        ({"temperature_c": np.where(np.arange(len(hot)) == 3, np.inf, hot)},
+         "one finite number per node"),
+        ({"temperature_c": ["warm"] * len(hot)}, "one number per node"),
+    ):  # fmt: skip
+        with pytest.raises(DeckError, match=match):
+            solid_deck(mesh, **{**base, **change})
+    with pytest.raises(ValueError, match=r"expansion is .*; it is a finite 1 / \[temperature\]"):
+        SolidMaterial(name="s", source="x", youngs_modulus=Quantity.parse("200 GPa"),
+                      poissons_ratio=0.3, expansion=Quantity.parse("12e-6 m"))  # fmt: skip
+    text = solid_deck(mesh, **base).text
+    assert "*EXPANSION\n1.2e-05\n" in text
+    assert "*INITIAL CONDITIONS, TYPE=TEMPERATURE\nNALL, 20.0\n" in text
+    assert text.count("*TEMPERATURE\n") == 1 and "\n1, 120.0\n" in text

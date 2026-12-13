@@ -908,6 +908,7 @@ def t3_entries(spec: Any, *, folder: str | Path, solver: Solver | None = None,
     solver, no mesher, a tag the part does not have) is an entry saying so, never a pass.
     """
     from .scorecard import CheckStatus, Need, ScorecardEntry, ValueSource
+    from .units.format import spoken
 
     def unrun(detail: str, name: str = "T3 FEA", needs: tuple[Need, ...] = ()) -> ScorecardEntry:
         # A cause a document can fix names the declaration; a missing solver, mesher or a
@@ -929,8 +930,9 @@ def t3_entries(spec: Any, *, folder: str | Path, solver: Solver | None = None,
     for case in spec.load_cases:
         named = f"T3 FEA, {case.name}"
         if case.force is None:
-            entries.append(unrun(f"load case {case.name} is a {case.kind.value} case with no "
-                                 "force, and T3 applies forces only", named))  # fmt: skip
+            kind = spoken(case.kind.value, joined_by=" ")
+            entries.append(unrun(f"load case {case.name} is a {kind} case with no force, and "
+                                 "T3 applies forces only", named))  # fmt: skip
         elif case.direction is None:
             aim = need("load_cases.direction", "the way the case's force pushes, as [x, y, z]")
             entries.append(unrun(f"load case {case.name} states no direction, so the way its "

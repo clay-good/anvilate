@@ -121,7 +121,19 @@ phase 2 needs `add-product-structure`.
       numbers are checked by CalculiX itself: a face flux and its consistent nodal heats
       give one field, on a face that is not 1 or 4, which the closed-form cases never
       touch. Judging the field against declared limits joins 2.1's open item)
-- [ ] 2.3 Thermal stress by sequential `*TEMPERATURE` read on the same mesh
+- [x] 2.3 Thermal stress by sequential `*TEMPERATURE` read on the same mesh
+      (2026-12-13: `solid_deck(..., temperature_c=, stress_free_c=)` loads every case with
+      the field `read_temperatures` read on the same mesh: the material's `*EXPANSION`
+      (manual 7.57), `*INITIAL CONDITIONS, TYPE=TEMPERATURE` at the stress-free temperature,
+      and each node's value under `*TEMPERATURE` (7.131) in every step. The values are
+      written into the deck rather than read with `FILE=, BSTEP=`, so a run needs no second
+      job's files in its folder; the keyword and its meaning are the same. A case may carry
+      the temperature alone. Refused: no expansion coefficient, a field not one finite value
+      per node, and bulk data, whose TEMP cards are not verified. Against closed form: a
+      bar heated 100 K grows alpha dT L within 1% and is unstressed away from its clamp;
+      held at both ends its middle carries -E alpha dT within 2%; a solved linear field
+      plus a pull moves the tip alpha mean(dT) L + FL/EA within 1%. The spec does not yet
+      declare a thermal state, so T3 from a spec does not run this)
 - [ ] 2.4 T1-versus-T3 comparison entries with a stated agreement band
 
 ## 3. Products

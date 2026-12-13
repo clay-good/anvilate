@@ -297,6 +297,15 @@ At least one fixed temperature or film is needed: without one the heat has nowhe
 `.at(mesh, tag)` for the range on a tag. A tube wall with its bore at 100 °C convecting to
 20 °C air lands within 0.1 K of the closed form.
 
+### Thermal stress
+
+Give the material an `expansion` coefficient, and `solid_deck(mesh, ...,
+temperature_c=field.temperature_c, stress_free_c=20.0)` loads every case with the
+temperature field a heat-transfer run read on the same mesh. The thermal strain is
+`expansion * (T - stress_free_c)`, and the stresses read back include it. A case may carry
+no face load, and is then loaded by the temperature alone. A steel bar heated 100 K and
+held at both ends carries -E α ΔT = -240 MPa in its middle, within 2%.
+
 ### Is the answer converged?
 
 `convergence_study(built, sizes_mm=(coarse, medium, fine), material=, fixed=, cases=,

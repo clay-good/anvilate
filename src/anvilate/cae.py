@@ -268,6 +268,17 @@ class SolidMaterial(StatableModel):
     density: Quantity | None = None
     #: Needed only for a thermal deck.
     conductivity: Quantity | None = None
+    #: The linear expansion coefficient; needed only when a static deck carries a temperature.
+    expansion: Quantity | None = None
+
+    @field_validator("expansion")
+    @classmethod
+    def _an_expansion(cls, value: Quantity | None) -> Quantity | None:
+        if value is not None and (not value.has_dimension("1 / [temperature]")
+                                  or not math.isfinite(value.magnitude)):  # fmt: skip
+            raise _refuse(f"expansion is {value}; it is a finite 1 / [temperature], such as "
+                          "12e-6 / K", subject="expansion")  # fmt: skip
+        return value
 
     @field_validator("conductivity")
     @classmethod
@@ -406,12 +417,13 @@ class HeatGeneration(StatableModel):
 
 
 class SolidCase(StatableModel):
-    """One load case of a solid deck: its name and the face loads it applies."""
+    """One load case of a solid deck: its name and the face loads it applies. A case with no
+    face load is loaded by the deck's temperature alone, and needs one."""
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     name: Named
-    loads: tuple[FaceLoad, ...] = Field(min_length=1, max_length=256)
+    loads: tuple[FaceLoad, ...] = Field(default=(), max_length=256)
 
 
 #: The C3D10 node order, CalculiX CrunchiX User's Manual 2.23 (2025-10-19), section 6.2.7
@@ -462,8 +474,17 @@ def solid_deck(
     fixed: Sequence[str],
     cases: Sequence[SolidCase],
     format: Literal["inp", "bdf"] = "inp",
+    temperature_c: Any = None,
+    stress_free_c: float | None = None,
 ) -> AnalysisDeck:
     """A meshed solid as an input deck: ten-node tetrahedra, one step or subcase per case.
+
+    ``temperature_c``, one value per node of ``mesh`` in degrees Celsius (a
+    :class:`~anvilate.fea.ThermalResults`' ``temperature_c`` read on the same mesh), loads
+    every case with the thermal strain ``expansion * (T - stress_free_c)``, as the CalculiX
+    2.24 manual's *EXPANSION (7.57) defines it for a constant coefficient: the part is
+    stress-free at ``stress_free_c`` everywhere, and each step's *TEMPERATURE (7.131) sets
+    every node's value. The keyword deck only; bulk data with a temperature is refused.
 
     ``format`` is ``"inp"``, a CalculiX keyword deck of C3D10 elements, or ``"bdf"``, large-
     field bulk data of CTETRA elements under a PSOLID and an MAT1. Both name the midside
@@ -496,6 +517,12 @@ def solid_deck(
     if format not in ("inp", "bdf"):
         raise _refuse(f"format is 'inp' (keyword) or 'bdf' (bulk data); got {format!r}",
                       subject="format")  # fmt: skip
+    thermal = _thermal_load(mesh, material, format, temperature_c, stress_free_c)
+    if thermal is None:
+        unloaded = [c.name for c in cases if not c.loads]
+        if unloaded:
+            raise _refuse(f"cases {unloaded} apply no face load and the deck carries no "
+                          "temperature, so nothing loads them", subject="cases")  # fmt: skip
     names = [c.name for c in cases]
     twice = sorted({n for n in names if names.count(n) > 1})
     if twice:
@@ -514,12 +541,46 @@ def solid_deck(
 
     nodes, elements = mesh.nodes_mm, mesh.elements
     forces = [_case_forces(mesh, case) for case in cases]
-    writer = _solid_inp if format == "inp" else _solid_bdf
-    text = writer(mesh, material, fixed, cases, forces)
+    if format == "inp":
+        text = _solid_inp(mesh, material, fixed, cases, forces, thermal)
+    else:
+        text = _solid_bdf(mesh, material, fixed, cases, forces)
     return AnalysisDeck(
         format=format, text=text, nodes=len(nodes), elements=len(elements),
         cases=tuple(names), digest=hashlib.sha256(text.encode()).hexdigest(),
     )  # fmt: skip
+
+
+def _thermal_load(mesh: Any, material: SolidMaterial, format: str, temperature_c: Any,
+                  stress_free_c: Any) -> tuple[Any, float] | None:  # fmt: skip
+    """The checked temperature field and stress-free temperature, or None for none."""
+    import numpy as np
+
+    if temperature_c is None:
+        if stress_free_c is not None:
+            raise _refuse("stress_free_c is stated with no temperature_c to load the part by",
+                          subject="temperature_c")  # fmt: skip
+        return None
+    if format != "inp":
+        raise _refuse("a temperature field is written in the keyword deck only; the bulk "
+                      "data's TEMP cards are not verified here", subject="format")  # fmt: skip
+    if material.expansion is None:
+        raise _refuse(f"material {material.name} states no expansion coefficient, so a "
+                      "temperature strains nothing", subject="expansion")  # fmt: skip
+    if isinstance(stress_free_c, bool) or not isinstance(stress_free_c, (int, float)) \
+            or not math.isfinite(stress_free_c):  # fmt: skip
+        raise _refuse(f"stress_free_c is the temperature, in degC, at which the part is "
+                      f"unstrained; got {stress_free_c!r}", subject="stress_free_c")  # fmt: skip
+    try:
+        field = np.asarray(temperature_c, dtype=float)
+    except (TypeError, ValueError):
+        raise _refuse("temperature_c is one number per node, in degC",
+                      subject="temperature_c") from None  # fmt: skip
+    if field.shape != (len(mesh.nodes_mm),) or not np.isfinite(field).all():
+        raise _refuse(f"temperature_c holds {field.shape} values and the mesh "
+                      f"{len(mesh.nodes_mm)} nodes; it is one finite number per node, read on "
+                      "this mesh", subject="temperature_c")  # fmt: skip
+    return field, float(stress_free_c)
 
 
 def _set_names(fixed: tuple[str, ...]) -> None:
@@ -619,13 +680,17 @@ def _solid_header(mesh: Any, mark: str, element: str) -> list[str]:
 
 
 def _solid_inp(mesh: Any, material: SolidMaterial, fixed: tuple[str, ...],
-               cases: tuple[SolidCase, ...], forces: list[Any]) -> str:  # fmt: skip
+               cases: tuple[SolidCase, ...], forces: list[Any],
+               thermal: tuple[Any, float] | None = None) -> str:  # fmt: skip
     e = _value(material.youngs_modulus.to("MPa").magnitude, "youngs_modulus")
     lines = _mesh_lines(mesh, fixed)
     lines.append(f"** material {material.name} ({material.source})")
     lines.append(f"*MATERIAL, NAME={_material_name(material.name)}")
     lines.append("*ELASTIC")
     lines.append(f"{_f(e)}, {_f(material.poissons_ratio)}")
+    if thermal is not None and material.expansion is not None:
+        alpha = _value(material.expansion.to("1/K").magnitude, "expansion")
+        lines += ["*EXPANSION", _f(alpha)]
     if material.density is not None and not cases:
         lines.append("*DENSITY")
         density = material.density.to("t/mm**3").magnitude
@@ -633,6 +698,8 @@ def _solid_inp(mesh: Any, material: SolidMaterial, fixed: tuple[str, ...],
     lines.append(f"*SOLID SECTION, ELSET=EALL, MATERIAL={_material_name(material.name)}")
     lines.append("*BOUNDARY")
     lines += [f"{tag}, 1, 3" for tag in fixed]
+    if thermal is not None:
+        lines += ["*INITIAL CONDITIONS, TYPE=TEMPERATURE", f"NALL, {_f(thermal[1])}"]
     for case, case_forces in zip(cases, forces, strict=True):
         lines.append(
             f"** load case {case.name}: "
@@ -643,6 +710,9 @@ def _solid_inp(mesh: Any, material: SolidMaterial, fixed: tuple[str, ...],
         # OP=NEW in every step: each case is its own, not an increment on the last.
         lines.append("*CLOAD, OP=NEW")
         lines += [f"{node}, {dof}, {_f(value)}" for node, dof, value in _loaded(case_forces)]
+        if thermal is not None:
+            lines.append("*TEMPERATURE")
+            lines += [f"{n}, {_f(float(t))}" for n, t in enumerate(thermal[0], start=1)]
         lines.append("*NODE FILE")
         lines.append("U")
         lines.append("*EL FILE")
