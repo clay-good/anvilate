@@ -489,7 +489,9 @@ def test_no_analysis_function_hands_back_a_parameters_raw_magnitude() -> None:
     did it, two of them under a docstring saying SI, and their callers compared the number
     with a threshold in MPa or divided it by another in mm: S355 written in Pa took the S460
     buckling row. The unit-invariance sweep above cannot see a threshold its probe values
-    never reach, so the shape itself is refused. Convert first: ``value.to(unit)``."""
+    never reach, so the shape itself is refused, and so is ``return require_finite(value)``
+    on a quantity, which hands back the same unconverted number. Convert first:
+    ``value.to(unit)``."""
     import ast
 
     offenders = []
@@ -498,8 +500,15 @@ def test_no_analysis_function_hands_back_a_parameters_raw_magnitude() -> None:
             if not isinstance(function, (ast.FunctionDef, ast.AsyncFunctionDef)):
                 continue
             arguments = function.args
-            parameters = {
-                a.arg for a in arguments.args + arguments.kwonlyargs + arguments.posonlyargs
+            every = arguments.args + arguments.kwonlyargs + arguments.posonlyargs
+            parameters = {a.arg for a in every}
+            # require_finite(q) also hands back q's magnitude in q's own unit; on a float
+            # parameter that is the float itself, which is fine.
+            quantities = {
+                a.arg
+                for a in every
+                if a.annotation is None
+                or ast.unparse(a.annotation) not in ("float", "int", "float | None")
             }
             for node in ast.walk(function):
                 if not isinstance(node, ast.Return) or node.value is None:
@@ -517,6 +526,13 @@ def test_no_analysis_function_hands_back_a_parameters_raw_magnitude() -> None:
                     and value.attr == "magnitude"
                     and isinstance(value.value, ast.Name)
                     and value.value.id in parameters
+                ) or (
+                    isinstance(value, ast.Call)
+                    and isinstance(value.func, ast.Name)
+                    and value.func.id == "require_finite"
+                    and value.args
+                    and isinstance(value.args[0], ast.Name)
+                    and value.args[0].id in quantities
                 ):
                     offenders.append(f"{path.name}:{node.lineno} {function.name}")
     assert offenders == [], f"these return a parameter's unconverted magnitude: {offenders}"

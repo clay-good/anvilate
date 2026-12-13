@@ -166,7 +166,8 @@ def _moment(value: object, dimension: str, name: str) -> float:
             subject=name,
             source=_FORCE_SOURCE,
         )
-    return require_finite(value, name=name)
+    require_finite(value, name=name)
+    return float(value.pint.to_base_units().magnitude)
 
 
 def _exponent(value: float, name: str) -> float:
