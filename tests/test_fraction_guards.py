@@ -1719,6 +1719,102 @@ def test_no_analysis_function_answers_a_non_finite_input_with_a_number_or_a_cras
     )
 
 
+def _refused_baseline(function) -> dict | None:
+    """A call the function refuses for a reason of its own, not for a wrong dimension.
+
+    Starts every quantity as a metre and, while a refusal names one parameter as the
+    wrong kind of quantity, moves that parameter to its next candidate unit. It stops at
+    the first refusal that is about something else: that call is dimensionally right and
+    refused on the function's own terms, which is exactly the call a poison should not
+    be able to talk its way past.
+    """
+    from anvilate.refusal import RefusalError
+    from test_guard_sweep import _CANDIDATE_UNITS
+
+    arguments: dict = {}
+    quantities: list[str] = []
+    for parameter in inspect.signature(function).parameters.values():
+        if parameter.default is not inspect.Parameter.empty:
+            continue
+        if parameter.kind in (parameter.VAR_POSITIONAL, parameter.VAR_KEYWORD):
+            return None
+        if parameter.annotation in ("Quantity", "Quantity | None"):
+            quantities.append(parameter.name)
+            arguments[parameter.name] = Quantity(magnitude=1.0, unit="m")
+        elif parameter.annotation in ("float", "int"):
+            arguments[parameter.name] = 1.0 if parameter.annotation == "float" else 2
+        elif parameter.annotation == "str":
+            arguments[parameter.name] = "probe"
+        else:
+            return None
+    tried = dict.fromkeys(quantities, 0)
+    for _ in range(len(quantities) * len(_CANDIDATE_UNITS) + 1):
+        try:
+            function(**arguments)
+        except RefusalError as refusal:
+            named = re.findall(r"\w+", " ".join(r.subject for r in refusal.remedies))
+            if not (
+                len(named) == 1
+                and named[0] in tried
+                and re.search(r"quantity|dimension|\[", str(refusal))
+            ):
+                return arguments
+            tried[named[0]] += 1
+            if tried[named[0]] >= len(_CANDIDATE_UNITS):
+                return None
+            arguments[named[0]] = Quantity(magnitude=1.0, unit=_CANDIDATE_UNITS[tried[named[0]]])
+        except Exception:  # noqa: BLE001 - a function this cannot bind is left out
+            return None
+        else:
+            return None  # it accepted: the binder above already covers it
+    return None
+
+
+def test_a_function_the_binder_cannot_call_still_refuses_a_non_finite_input():
+    """The gate above reaches only the functions that accept a uniform call, and a NaN
+    is most dangerous exactly where that call is refused: the refusal is a comparison,
+    and every comparison with NaN is False. `siegert_dry_flue_gas_loss` refused an
+    all-ones call (the flue no hotter than the air), so no gate ever poisoned it, and a
+    NaN flue temperature walked past that same ordering check into a NaN loss.
+    `nds_combined_bending_compression` did the same through its `<= 0` checks.
+
+    Here the baseline is a call the function refuses on its own terms, so the bar is
+    higher than above: with one argument poisoned it must STILL refuse. Anything it
+    returns came through the gap the poison opened.
+    """
+    bound = {label for label, *_ in _uniformly_callable()}
+    leaks: list[str] = []
+    probed = 0
+    for name in sorted(analysis.__all__):
+        function = getattr(analysis, name)
+        if not inspect.isfunction(function):
+            continue
+        label = f"{function.__module__.rsplit('.', 1)[-1]}.{name}"
+        if label in bound:
+            continue
+        arguments = _refused_baseline(function)
+        if arguments is None:
+            continue
+        probed += 1
+        for argument, value in arguments.items():
+            if isinstance(value, bool) or not isinstance(value, (Quantity, float, int)):
+                continue
+            for number in (float("nan"), float("inf"), float("-inf")):
+                poison = (
+                    Quantity(magnitude=number, unit=value.unit)
+                    if isinstance(value, Quantity)
+                    else number
+                )
+                try:
+                    result = function(**{**arguments, argument: poison})
+                except Exception:  # noqa: BLE001 - any refusal, or a crash the gate above owns
+                    continue
+                leaks.append(f"{label}({argument}={number}) -> {result}")
+    # Attack the gate: a builder that stopped binding would report nothing wrong.
+    assert probed >= 150, f"only {probed} refused-baseline functions were probed"
+    assert leaks == [], f"a non-finite argument got past a refusal: {leaks}"
+
+
 def test_no_analysis_function_answers_junk_with_pythons_own_attribute_error():
     """`None`, a string and a list where a number belongs.
 

@@ -223,7 +223,12 @@ parameter at a time. The remaining 303 are not exempt — they are unreached, wh
 different thing, and the share is itself gated by
 `test_the_probe_population_covers_the_share_of_the_surface_it_claims_to`. It has to be:
 the binder builds a call out of a function's own declarations, so a guard it cannot talk
-its way past drops the function silently. A screen that takes declared records, such as a
+its way past drops the function silently. Those dropped functions are not left alone:
+`test_a_function_the_binder_cannot_call_still_refuses_a_non_finite_input` hands each one a
+call it refuses on its own terms, poisons one argument at a time, and requires it to still
+refuse. Unreached was where a NaN did its damage, because the refusal that kept the binder
+out is a comparison and every comparison with NaN is False: a Siegert flue loss and the NDS
+combined bending-compression ratio both answered a NaN with a NaN. A screen that takes declared records, such as a
 harness crossing or an outgassing record, is handed one built from the record's required
 fields alone, with every optional field at its default, because that is the record a user
 writes first. A flag is handed ``False``, which is how binding flags found twenty-five

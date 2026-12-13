@@ -1146,6 +1146,9 @@ def nds_combined_bending_compression(
                 subject=label,
                 source=_timber_input_source(label),
             )
+        # A NaN passes every `<= 0` test below and came back as a NaN ratio; an infinite
+        # Euler stress dropped the P-delta amplification without saying so.
+        require_finite(value, name=label)
     fc = abs(compression_stress.to("MPa").magnitude)
     fpc = adjusted_compression.to("MPa").magnitude
     fb = abs(bending_stress.to("MPa").magnitude)

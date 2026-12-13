@@ -551,6 +551,27 @@ def test_the_siegert_flue_loss_refuses_a_temperature_it_cannot_use(flue, air, na
         )
 
 
+_NDS_COMBINED = {
+    "compression_stress": "5 MPa",
+    "adjusted_compression": "10 MPa",
+    "bending_stress": "6 MPa",
+    "adjusted_bending": "12 MPa",
+    "euler_buckling_stress": "20 MPa",
+}
+
+
+@pytest.mark.parametrize("argument", sorted(_NDS_COMBINED))
+@pytest.mark.parametrize("bad", [math.nan, math.inf])
+def test_the_nds_combined_check_refuses_a_non_finite_stress(argument, bad):
+    """The five stresses were checked for dimension and sign only. A NaN passes every
+    `<= 0` test, so a NaN compression stress came back as a NaN interaction ratio, and an
+    infinite Euler stress as a finite one with the P-delta amplification silently gone."""
+    kwargs = {name: Q(value) for name, value in _NDS_COMBINED.items()}
+    kwargs[argument] = Quantity(magnitude=bad, unit="MPa")
+    with pytest.raises(ValueError, match=argument):
+        analysis.nds_combined_bending_compression(**kwargs)
+
+
 def test_an_i_section_whose_flanges_meet_is_refused():
     """Two flanges thicker than half the section leave no web, and the plastic modulus of
     the remainder is a negative area the formula reports as a positive number."""
