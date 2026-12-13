@@ -25,7 +25,7 @@ from __future__ import annotations
 from math import radians, sin, sqrt
 
 from ..refusal import RefusalError, Remedy
-from ..units import Quantity, require_finite
+from ..units import Quantity, require_count, require_finite
 from ..units.rotation import angular_speed_rad_per_s
 
 _GEOMETRY_SOURCE = "the clutch or brake assembly drawing (friction radii, cone angle, shoes)"
@@ -149,6 +149,7 @@ def disc_clutch_torque(
     :data:`UNIFORM_PRESSURE`. r_o must exceed r_i, μ be non-negative, and N a
     positive integer. Returns the torque in N·m.
     """
+    surfaces = require_count(surfaces, name="surfaces")
     require_finite(friction_coefficient, name="friction_coefficient")
     _require(actuating_force, "[force]", "actuating_force")
     if friction_coefficient < 0:
@@ -185,6 +186,7 @@ def disc_clutch_force_for_torque(
     surface count, and ``theory``. ``torque`` must be a torque and
     ``friction_coefficient`` positive. Returns the force in newtons.
     """
+    surfaces = require_count(surfaces, name="surfaces")
     require_finite(friction_coefficient, name="friction_coefficient")
     _require(torque, "[force] * [length]", "torque")
     if friction_coefficient <= 0:
@@ -321,6 +323,7 @@ def centrifugal_clutch_torque(
     engagement speed the springs win and the torque is zero (reported as 0, not negative) — the
     self-engaging behaviour of a chainsaw, moped, or go-kart drive. Returns the torque in N·m.
     """
+    shoe_count = require_count(shoe_count, name="shoe_count")
     require_finite(friction_coefficient, name="friction_coefficient")
     _require(shoe_mass, "[mass]", "shoe_mass")
     _require(center_of_gravity_radius, "[length]", "center_of_gravity_radius")

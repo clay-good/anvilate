@@ -34,7 +34,7 @@ from math import acos, atan2, cos, degrees, pi, prod, radians, sin, sqrt, tan
 
 from pydantic import BaseModel, ConfigDict
 
-from ..units import Quantity, require_finite
+from ..units import Quantity, require_count, require_finite
 from ..units.rotation import angular_speed_rad_per_s, revolutions_per_minute, revolutions_per_second
 from ._counting import whole_count_ceil
 from ._power_transmission import _drive_refusal
@@ -1388,6 +1388,7 @@ def gear_train_value(
     multiply the input speed by it to get the output speed, and divide an ideal
     (loss-free) torque by |e| to get the output torque.
     """
+    internal_meshes = require_count(internal_meshes, name="internal_meshes")
     if not isinstance(driver_teeth, Sequence):
         raise _drive_refusal(
             f"driver_teeth must be a sequence, not a single value; got {driver_teeth!r}",

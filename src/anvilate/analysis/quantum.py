@@ -282,6 +282,8 @@ def particle_in_box_transition_wavelength(
     displays tune their colour by particle size. ``lower_level`` and ``upper_level`` are positive
     integers with the upper above the lower. Returns the transition wavelength in metres.
     """
+    lower_level = require_count(lower_level, name="lower_level")
+    upper_level = require_count(upper_level, name="upper_level")
     _check(particle_mass, "[mass]", "particle_mass")
     _check(box_length, "[length]", "box_length")
     for subject, magnitude in (("lower_level", lower_level), ("upper_level", upper_level)):

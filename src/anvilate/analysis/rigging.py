@@ -177,6 +177,7 @@ def tackle_lead_line_tension(
     against; the frictionless estimate W/n understates it on every real tackle.
     Returns the tension in the load's force units.
     """
+    lead_sheaves = require_count(lead_sheaves, name="lead_sheaves")
     require_finite(sheave_efficiency, name="sheave_efficiency")
     _require_force(load)
     advantage = tackle_mechanical_advantage(

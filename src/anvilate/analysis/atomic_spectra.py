@@ -105,6 +105,9 @@ def rydberg_transition_wavelength(
     1/λ = R·Z²·(1/n₁² − 1/n₂²), with the Rydberg constant R. Hydrogen's Balmer 3 → 2 line lands at
     656 nm. Returns the wavelength in m.
     """
+    lower_level = require_count(lower_level, name="lower_level")
+    upper_level = require_count(upper_level, name="upper_level")
+    atomic_number = require_count(atomic_number, name="atomic_number")
     if not lower_level >= 1:
         raise _atomic_spectra_refusal(
             "lower_level must be a positive integer", subject="lower_level"

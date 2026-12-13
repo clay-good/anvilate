@@ -764,7 +764,68 @@ _WHOLE_COUNT_CALLS = {
     ("pile_group_efficiency", "rows"): {"pile_diameter": "0.5 m", "spacing": "1.5 m", "columns": 3},
     ("pile_group_efficiency", "columns"): {"pile_diameter": "0.5 m", "spacing": "1.5 m", "rows": 3},
     ("tackle_mechanical_advantage", "supporting_parts"): {"sheave_efficiency": 0.96},
+    ("tackle_lead_line_tension", "lead_sheaves"): {
+        "load": "10 kN",
+        "supporting_parts": 4,
+        "sheave_efficiency": 0.96,
+    },
+    **{
+        (function, "number_of_rolling_elements"): {
+            "rotational_frequency": "1800 rpm",
+            "rolling_element_diameter": "10 mm",
+            "pitch_diameter": "50 mm",
+        }
+        for function in (
+            "bearing_ball_pass_frequency_inner",
+            "bearing_ball_pass_frequency_outer",
+            "bearing_ball_spin_frequency",
+            "bearing_fundamental_train_frequency",
+        )
+    },
+    ("centrifugal_clutch_torque", "shoe_count"): {
+        "shoe_mass": "0.5 kg",
+        "center_of_gravity_radius": "80 mm",
+        "angular_speed": "300 rad/s",
+        "drum_radius": "100 mm",
+        "friction_coefficient": 0.3,
+        "spring_force": "100 N",
+    },
+    ("disc_clutch_torque", "surfaces"): {
+        "actuating_force": "1 kN",
+        "outer_radius": "100 mm",
+        "inner_radius": "60 mm",
+        "friction_coefficient": 0.3,
+    },
+    ("disc_clutch_force_for_torque", "surfaces"): {
+        "torque": "100 N*m",
+        "outer_radius": "100 mm",
+        "inner_radius": "60 mm",
+        "friction_coefficient": 0.3,
+    },
+    ("particle_in_box_transition_wavelength", "lower_level"): {
+        "upper_level": 5,
+        "particle_mass": "9.1e-31 kg",
+        "box_length": "1 nm",
+    },
+    ("particle_in_box_transition_wavelength", "upper_level"): {
+        "lower_level": 1,
+        "particle_mass": "9.1e-31 kg",
+        "box_length": "1 nm",
+    },
+    ("rydberg_transition_wavelength", "lower_level"): {"upper_level": 5},
+    ("rydberg_transition_wavelength", "upper_level"): {"lower_level": 1},
+    ("rydberg_transition_wavelength", "atomic_number"): {"lower_level": 1, "upper_level": 3},
 }
+
+
+def test_half_an_internal_mesh_is_refused():
+    """The train's sign is (-1) to the external-mesh count, read from a parity: half an
+    internal mesh made it odd and returned a train value of -0.5 for a one-mesh train."""
+    with pytest.raises(ValueError, match="whole number"):
+        analysis.gear_train_value(driver_teeth=[20], driven_teeth=[40], internal_meshes=0.5)
+    assert analysis.gear_train_value(
+        driver_teeth=[20], driven_teeth=[40], internal_meshes=1
+    ) == pytest.approx(0.5)
 
 
 def _whole_count_call(function, count, others, value):

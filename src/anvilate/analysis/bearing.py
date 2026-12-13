@@ -25,7 +25,7 @@ from collections.abc import Sequence
 from math import log, log10
 
 from ..refusal import RefusalError, Remedy
-from ..units import Quantity, require_finite
+from ..units import Quantity, require_count, require_finite
 from ..units.rotation import revolutions_per_minute, revolutions_per_second
 
 _CATALOG_SOURCE = "the bearing manufacturer's catalog (load ratings, X and Y factors)"
@@ -196,6 +196,9 @@ def _defect_frequency_inputs(
     contact_angle: float,
 ) -> tuple[float, int, float]:
     """Validate the shared inputs and return (f_r in rev/s, N_b, ratio (d/D)·cos φ)."""
+    number_of_rolling_elements = require_count(
+        number_of_rolling_elements, name="number_of_rolling_elements"
+    )
     from math import cos, radians
 
     _require(rotational_frequency, "[frequency]", "rotational_frequency")
