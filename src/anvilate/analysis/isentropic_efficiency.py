@@ -386,7 +386,21 @@ def compressor_polytropic_efficiency(
             "heat_capacity_ratio must exceed 1", subject="heat_capacity_ratio", source=_GAS_SOURCE
         )
     exponent = (heat_capacity_ratio - 1.0) / heat_capacity_ratio
-    return exponent * log(pressure_ratio) / log(t2a / t1)
+    efficiency = exponent * log(pressure_ratio) / log(t2a / t1)
+    # The isentropic sibling refuses the same case: an outlet cooler than the reversible
+    # compression would deliver is a second-law violation, not a very good compressor. The
+    # 1e-9 allowance is for a reversible stage read back through two logarithms, which lands
+    # a few ulps above 1.
+    if efficiency > 1.0 + 1e-9:
+        raise _isentropic_efficiency_refusal(
+            f"the temperatures give a polytropic efficiency of {efficiency:.4g}, above 1: "
+            f"the outlet ({actual_outlet_temperature}) is cooler than a reversible compression "
+            f"at this pressure_ratio delivers, which the second law rules out. Check the "
+            f"outlet temperature and the pressure ratio",
+            subject="inlet_temperature, actual_outlet_temperature, and pressure_ratio",
+            source=_TEST_SOURCE,
+        )
+    return efficiency
 
 
 def turbine_polytropic_efficiency(
@@ -437,7 +451,17 @@ def turbine_polytropic_efficiency(
             "heat_capacity_ratio must exceed 1", subject="heat_capacity_ratio", source=_GAS_SOURCE
         )
     exponent = (heat_capacity_ratio - 1.0) / heat_capacity_ratio
-    return log(t1 / t2a) / (exponent * log(expansion_ratio))
+    efficiency = log(t1 / t2a) / (exponent * log(expansion_ratio))
+    if efficiency > 1.0 + 1e-9:
+        raise _isentropic_efficiency_refusal(
+            f"the temperatures give a polytropic efficiency of {efficiency:.4g}, above 1: "
+            f"the outlet ({actual_outlet_temperature}) is colder than a reversible expansion "
+            f"at this expansion_ratio reaches, which the second law rules out. Check the "
+            f"outlet temperature and the expansion ratio",
+            subject="inlet_temperature, actual_outlet_temperature, and expansion_ratio",
+            source=_TEST_SOURCE,
+        )
+    return efficiency
 
 
 def compressor_isentropic_from_polytropic(

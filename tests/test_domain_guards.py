@@ -19,6 +19,8 @@ passes a refusal test just as well as a correct one.
 
 from __future__ import annotations
 
+import math
+
 import pytest
 
 from anvilate import analysis
@@ -491,6 +493,24 @@ def test_a_negative_magnitude_is_refused_by_name(case):
     argument, call = _NEGATIVE_MAGNITUDE_CALLS[case]
     with pytest.raises(ValueError, match=argument):
         call()
+
+
+def test_a_polytropic_efficiency_above_one_is_refused():
+    """The isentropic siblings refuse an efficiency over 1 by name; the polytropic pair
+    returned 12 for a compressor whose outlet barely warmed and 3.5 for a turbine whose
+    outlet dropped twice as far as the reversible expansion allows."""
+    with pytest.raises(ValueError, match="second law|above 1"):
+        analysis.compressor_polytropic_efficiency(
+            inlet_temperature=Q("300 K"), actual_outlet_temperature=Q("310 K"), pressure_ratio=4.0
+        )
+    with pytest.raises(ValueError, match="second law|above 1"):
+        analysis.turbine_polytropic_efficiency(
+            inlet_temperature=Q("1000 K"), actual_outlet_temperature=Q("500 K"), expansion_ratio=2.0
+        )
+    # A real stage still reads back: 300 K to 480 K at r = 4 is about 0.87.
+    assert analysis.compressor_polytropic_efficiency(
+        inlet_temperature=Q("300 K"), actual_outlet_temperature=Q("480 K"), pressure_ratio=4.0
+    ) == pytest.approx(0.2857142857 * math.log(4) / math.log(1.6), rel=1e-9)
 
 
 def test_an_i_section_whose_flanges_meet_is_refused():

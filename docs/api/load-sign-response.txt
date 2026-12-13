@@ -12,7 +12,7 @@
 #   other       the answer changes some other way (a non-linear term, a branch)
 #   shape       the answer's shape changed, which no caller can be expecting
 #
-# 3111 arguments reached: magnitude 58, other 83, refused 2874, signed 96.
+# 3109 arguments reached: magnitude 58, other 83, refused 2872, signed 96.
 
 accumulator.accumulator_size_for_volume | maximum_pressure | refused
 accumulator.accumulator_size_for_volume | minimum_pressure | refused
@@ -1563,8 +1563,6 @@ isentropic_efficiency.turbine_actual_discharge_temperature | isentropic_outlet_t
 isentropic_efficiency.turbine_isentropic_efficiency | actual_outlet_temperature | refused
 isentropic_efficiency.turbine_isentropic_efficiency | inlet_temperature | refused
 isentropic_efficiency.turbine_isentropic_efficiency | isentropic_outlet_temperature | refused
-isentropic_efficiency.turbine_polytropic_efficiency | actual_outlet_temperature | refused
-isentropic_efficiency.turbine_polytropic_efficiency | inlet_temperature | refused
 journal_bearing.journal_bearing_minimum_film_thickness | radial_clearance | refused
 journal_bearing.journal_bearing_unit_load | bearing_length | refused
 journal_bearing.journal_bearing_unit_load | journal_diameter | refused
