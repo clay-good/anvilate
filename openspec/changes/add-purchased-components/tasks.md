@@ -22,7 +22,11 @@ Depends on `add-product-structure`, `add-interface-contracts`, and the STEP read
       table holds neither and two makers of one ISO 15 size differ in both. Not `drafted`:
       a published standard is not a measurement somebody has to confirm. An unknown size is
       refused naming the nearest ones, and a family no table covers is refused naming the
-      one that is. Only `ball_bearing` is served, since 2.1's other tables are not bundled)
+      one that is. Only `ball_bearing` is served. The IEC 60072-1 frame and flange tables
+      ARE bundled now (`standards.motor_frames`), but they fix a motor's mounting, not its
+      body: neither gives an overall length or diameter, so a motor's envelope is not in
+      them and the generator must not invent one. A motor family waits on a table that
+      states the envelope, as profile rails, couplings and fan frames wait on theirs)
 
 ## 3. Ratings
 
