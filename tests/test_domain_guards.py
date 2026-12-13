@@ -783,6 +783,37 @@ def test_a_fractional_count_is_refused(function, count):
     )
 
 
+@pytest.mark.parametrize("teeth", [1, 2])
+def test_a_gear_too_few_teeth_to_have_a_root_circle_is_refused(teeth):
+    """Two dedenda of 1.25 modules each take 2.5 modules off the pitch diameter, so a gear
+    of two teeth or fewer has no root circle: one tooth came back with a root diameter of
+    minus 1.5 modules."""
+    with pytest.raises(ValueError, match="at least 3 .*no root circle"):
+        analysis.gear_root_diameter(module=Q("2 mm"), teeth=teeth)
+    # Three teeth have a root circle, however impractical: 6 - 5 = 1 mm.
+    assert analysis.gear_root_diameter(module=Q("2 mm"), teeth=3).to(
+        "mm"
+    ).magnitude == pytest.approx(1.0)
+
+
+@pytest.mark.parametrize("teeth", [1, 2])
+def test_a_sprocket_of_fewer_than_three_teeth_is_refused(teeth):
+    """A sprocket's pitch circle passes through the corners of a polygon of chain links, and
+    a polygon has at least three sides. One tooth divided by sin(180 degrees) gave a pitch
+    diameter of 8e18 mm, and two a chordal speed swing of 100%."""
+    with pytest.raises(ValueError, match="at least 3"):
+        analysis.sprocket_pitch_diameter(chain_pitch=Q("12.7 mm"), sprocket_teeth=teeth)
+    with pytest.raises(ValueError, match="at least 3"):
+        analysis.chordal_speed_variation(sprocket_teeth=teeth)
+    with pytest.raises(ValueError, match="at least 3"):
+        analysis.chain_length_in_pitches(
+            small_sprocket_teeth=teeth,
+            large_sprocket_teeth=40,
+            center_distance=Q("500 mm"),
+            chain_pitch=Q("12.7 mm"),
+        )
+
+
 def test_an_i_section_whose_flanges_meet_is_refused():
     """Two flanges thicker than half the section leave no web, and the plastic modulus of
     the remainder is a negative area the formula reports as a positive number."""

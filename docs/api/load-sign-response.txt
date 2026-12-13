@@ -12,7 +12,7 @@
 #   other       the answer changes some other way (a non-linear term, a branch)
 #   shape       the answer's shape changed, which no caller can be expecting
 #
-# 3109 arguments reached: magnitude 58, other 83, refused 2872, signed 96.
+# 3105 arguments reached: magnitude 58, other 83, refused 2868, signed 96.
 
 accumulator.accumulator_size_for_volume | maximum_pressure | refused
 accumulator.accumulator_size_for_volume | minimum_pressure | refused
@@ -477,11 +477,8 @@ casting_gating.gating_fill_time | effective_head | refused
 casting_gating.sprue_taper_ratio | bottom_head | refused
 casting_gating.sprue_taper_ratio | top_head | refused
 centrifugal_casting.centrifugal_speed_for_g_factor | radius | refused
-chain.chain_length_in_pitches | center_distance | refused
-chain.chain_length_in_pitches | chain_pitch | refused
 chain.chain_working_tension | chain_speed | refused
 chain.chain_working_tension | power | refused
-chain.sprocket_pitch_diameter | chain_pitch | refused
 channel_capacity.nyquist_channel_capacity | bandwidth | refused
 channel_capacity.shannon_capacity | bandwidth | refused
 chemical_equilibrium.equilibrium_constant | gibbs_free_energy_change | other
@@ -1352,7 +1349,6 @@ gear.gear_normal_load | tangential_load | signed
 gear.gear_outside_diameter | module | refused
 gear.gear_pitch_diameter | module | refused
 gear.gear_radial_load | tangential_load | signed
-gear.gear_root_diameter | module | refused
 gear.gear_tangential_load | pitch_diameter | refused
 gear.gear_tangential_load | torque | magnitude
 gear.gear_tooth_thickness_at_radius | module | refused

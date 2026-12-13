@@ -15553,7 +15553,7 @@ def test_every_power_transmission_refusal_site_is_structured():
             if isinstance(node.exc.func, ast.Name) and node.exc.func.id == "ValueError":
                 unstructured.append((relative, node.exc))
 
-    assert len(structured) == 133
+    assert len(structured) == 135
     assert unstructured == []
     for path, call in structured:
         assert {"subject", "source"} <= {keyword.arg for keyword in call.keywords}, (

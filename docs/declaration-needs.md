@@ -264,7 +264,7 @@ Every shared boolean branch selector across the analytical layer is structured t
 engineering declaration that decides it: a boundary condition, load case, drawing, service
 record, manufacturer configuration, or governing design basis.
 The complete belt, roller-chain, worm-drive, and gear input families follow the same contract.
-Their 133 refusal sites identify the rejected force, speed, geometry, tooth count, material
+Their 135 refusal sites identify the rejected force, speed, geometry, tooth count, material
 property, rating factor, train layout, or operating duty and point to the drive or gearset
 drawing, manufacturer catalogue, material/traction data, rating basis, shaft-speed declaration,
 operating load case, or governing drive equation that can replace it.

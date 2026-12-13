@@ -1199,7 +1199,19 @@ def gear_root_diameter(
         )
     d = gear_pitch_diameter(module=module, teeth=teeth).to("mm").magnitude
     m = module.to("mm").magnitude
-    return Quantity(magnitude=d - 2.0 * dedendum_coefficient * m, unit="mm")
+    root = d - 2.0 * dedendum_coefficient * m
+    # N - 2b at or below zero: the two dedenda meet at the centre and there is no root
+    # circle. One standard tooth came back as a root diameter of minus 1.5 modules.
+    if root <= 0:
+        raise _drive_refusal(
+            f"teeth must be at least {int(2.0 * dedendum_coefficient) + 1} for "
+            f"dedendum_coefficient {dedendum_coefficient}: a gear of {teeth} teeth has no root "
+            f"circle, N - 2b = {teeth - 2.0 * dedendum_coefficient:g} modules, so the two "
+            f"dedenda meet at the centre",
+            subject="teeth",
+            source=_GEAR_GEOMETRY_SOURCE,
+        )
+    return Quantity(magnitude=root, unit="mm")
 
 
 def gear_center_distance(*, module: Quantity, pinion_teeth: int, gear_teeth: int) -> Quantity:

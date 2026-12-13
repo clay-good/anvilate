@@ -1463,3 +1463,20 @@ def test_a_conversion_across_dimensions_is_this_librarys_refusal_not_pints():
     assert not isinstance(refused.value, PintError | TypeError)
     assert refused.value.remedies[0].subject == "the value 0.5 kg"
     assert Quantity.parse("2 in").to("mm").magnitude == pytest.approx(50.8)
+
+
+def test_require_count_returns_the_whole_number_and_refuses_the_rest():
+    from anvilate.units import require_count
+
+    assert require_count(3, name="bolts") == 3
+    # A whole number written as a float is the same count, handed back as an int.
+    three = require_count(3.0, name="bolts")
+    assert three == 3 and type(three) is int
+    assert require_count(0, name="bolts") == 0  # the range is the caller's own check
+    for value in (2.5, 1e-9 + 3, True, False):
+        with pytest.raises(UnitError, match="bolts must be a whole number") as info:
+            require_count(value, name="bolts")
+        assert info.value.remedies[0].subject == "bolts"
+    for value in (math.nan, math.inf):
+        with pytest.raises(UnitError, match="finite"):
+            require_count(value, name="bolts")

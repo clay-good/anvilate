@@ -17,7 +17,7 @@ between ω·R and ω·R·cos(π/N). The fractional swing 1 − cos(π/N) shrinks
 tooth count, which is why small sprockets run rough and 17+ teeth are preferred.
 
 Lengths are dimension-checked :class:`~anvilate.units.Quantity` values; tooth
-counts are positive whole numbers.
+counts are whole numbers of at least three.
 
 Sources: ANSI/ASME B29.1 roller-chain dimensions and the standard chain-drive
 rating practice given in *Machinery's Handbook*.
@@ -76,6 +76,15 @@ def _check_teeth(count: int, name: str) -> int:
             subject=f"the {name} count {count}",
             source="the chain-drive drawing or selected sprocket catalogue",
         )
+    # The chain wraps a sprocket as a polygon of links, and a polygon has at least three
+    # sides: one tooth over sin(180 degrees) gave a pitch diameter of 8e18 mm.
+    if whole < 3:
+        raise _drive_refusal(
+            f"{name} must be at least 3: the chain wraps the sprocket as a polygon of links, "
+            f"and a polygon has three sides or more; got {whole}",
+            subject=f"the {name} count {count}",
+            source="the chain-drive drawing or selected sprocket catalogue",
+        )
     return whole
 
 
@@ -129,7 +138,7 @@ def chordal_speed_variation(*, sprocket_teeth: int) -> float:
     engages — a fractional swing of 1 − cos(π/N) even at constant sprocket speed.
     The variation falls quickly with tooth count (about 4% at 11 teeth, 1.7% at
     17, under 1% past 23), which is why small sprockets run rough and drives avoid
-    them. ``sprocket_teeth`` is a positive whole number. Returns the dimensionless
+    them. ``sprocket_teeth`` is a whole number of at least three. Returns the dimensionless
     peak-to-flat fraction of the chain speed.
     """
     n = _check_teeth(sprocket_teeth, "sprocket_teeth")
@@ -144,8 +153,8 @@ def sprocket_pitch_diameter(*, chain_pitch: Quantity, sprocket_teeth: int) -> Qu
     circle has D = p/sin(π/N). It is the diameter that sets a chain drive's speed ratio and centre
     distance (and, with the pitch, the chordal action of :func:`chordal_speed_variation`). More
     teeth pack the same pitch onto a larger, smoother circle — D grows nearly linearly with N once
-    past a dozen teeth. ``sprocket_teeth`` is a positive whole number. Returns the pitch diameter in
-    millimetres.
+    past a dozen teeth. ``sprocket_teeth`` is a whole number of at least three. Returns the pitch
+    diameter in millimetres.
     """
     _require(chain_pitch, "[length]", "chain_pitch")
     n = _check_teeth(sprocket_teeth, "sprocket_teeth")
