@@ -495,7 +495,9 @@ def test_no_analysis_function_hands_back_a_parameters_raw_magnitude() -> None:
     import ast
 
     offenders = []
-    for path in sorted(_ANALYSIS.glob("*.py")):
+    # The whole package, not analysis/ alone: a pack, an element model or a reader that
+    # handed back an unconverted number would mislead its caller the same way.
+    for path in sorted(_ANALYSIS.parent.rglob("*.py")):
         for function in ast.walk(parsed_source(path)):
             if not isinstance(function, (ast.FunctionDef, ast.AsyncFunctionDef)):
                 continue
@@ -534,5 +536,6 @@ def test_no_analysis_function_hands_back_a_parameters_raw_magnitude() -> None:
                     and isinstance(value.args[0], ast.Name)
                     and value.args[0].id in quantities
                 ):
-                    offenders.append(f"{path.name}:{node.lineno} {function.name}")
+                    where = path.relative_to(_ANALYSIS.parent)
+                    offenders.append(f"{where}:{node.lineno} {function.name}")
     assert offenders == [], f"these return a parameter's unconverted magnitude: {offenders}"
