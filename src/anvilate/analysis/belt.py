@@ -72,7 +72,7 @@ def _require_force(value: Quantity, name: str) -> None:
         )
 
 
-def _ratio(friction_coefficient: float, wrap_angle: float) -> float:
+def _ratio(friction_coefficient: float, wrap_angle: float, *, one_turn: bool = True) -> float:
     # Ahead of the comparisons, because a NaN passes both and `exp(nan)` is a NaN that the
     # self-locking predicate downstream turns into a definite `False`.
     require_finite(friction_coefficient, name="friction_coefficient")
@@ -87,6 +87,18 @@ def _ratio(friction_coefficient: float, wrap_angle: float) -> float:
         raise _drive_refusal(
             f"wrap_angle (radians) must be positive; got {wrap_angle}",
             subject=f"the wrap_angle value {wrap_angle}",
+            source="the pulley layout and belt-path drawing",
+        )
+    # A belt on a pulley and a band on a drum touch less than one full turn, so a wrap past
+    # 2*pi is a degree figure in a radian slot: 180 read as 180 radians is about 29 turns,
+    # and e^(mu*beta) turns it into a tension ratio of 10^23. A rope's several turns on a
+    # capstan are real, which is why capstan_tension_ratio alone passes one_turn=False.
+    if one_turn and wrap_angle > 2 * pi:
+        raise _drive_refusal(
+            f"wrap_angle is in radians and a belt or band wraps at most one full turn "
+            f"(2*pi = 6.283); got {wrap_angle:g}, which reads as {wrap_angle / (2 * pi):.3g} "
+            f"turns. A wrap in degrees converts with math.radians",
+            subject="wrap_angle",
             source="the pulley layout and belt-path drawing",
         )
     return exp(friction_coefficient * wrap_angle)
@@ -104,7 +116,7 @@ def capstan_tension_ratio(*, friction_coefficient: float, wrap_angle: float) -> 
     """
     require_finite(friction_coefficient, name="friction_coefficient")
     require_finite(wrap_angle, name="wrap_angle")
-    return _ratio(friction_coefficient, wrap_angle)
+    return _ratio(friction_coefficient, wrap_angle, one_turn=False)
 
 
 def belt_slack_tension(

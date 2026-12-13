@@ -264,7 +264,7 @@ Every shared boolean branch selector across the analytical layer is structured t
 engineering declaration that decides it: a boundary condition, load case, drawing, service
 record, manufacturer configuration, or governing design basis.
 The complete belt, roller-chain, worm-drive, and gear input families follow the same contract.
-Their 132 refusal sites identify the rejected force, speed, geometry, tooth count, material
+Their 133 refusal sites identify the rejected force, speed, geometry, tooth count, material
 property, rating factor, train layout, or operating duty and point to the drive or gearset
 drawing, manufacturer catalogue, material/traction data, rating basis, shaft-speed declaration,
 operating load case, or governing drive equation that can replace it.
@@ -303,7 +303,7 @@ point to datasheets, certificates, drawings, calibrated records, or the bridge w
 The complete photon, Compton-scattering, and atomic-spectra families follow the contract at all 21
 refusal sites. Wavelengths, energies, optical power, scattering geometry, ion species, and quantum
 levels point to spectral requirements, calibrated sources or setups, and transition definitions.
-The complete polarization and Fresnel families follow the contract at all 15 refusal sites. Optical
+The complete polarization and Fresnel families follow the contract at all 16 refusal sites. Optical
 intensities, refractive indices, incidence angles, and total-internal-reflection conditions point to
 attenuation requirements, photometer records, glass certificates, layouts, or calibrated setups.
 The complete adhesive-joint and coating families follow the contract at all 11 refusal sites. Joint

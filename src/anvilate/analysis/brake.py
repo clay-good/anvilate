@@ -40,7 +40,7 @@ layer does not carry dimensionless angles).
 
 from __future__ import annotations
 
-from math import exp
+from math import exp, pi
 
 from ..refusal import RefusalError, Remedy
 from ..units import Quantity, require_finite
@@ -143,6 +143,18 @@ def band_brake_torque(
     return Quantity(magnitude=force.to("N").magnitude * radius, unit="N*m")
 
 
+def _one_band_turn(wrap_angle: float) -> None:
+    """A single band wraps less than one full turn of its drum, so a wrap past 2*pi is a
+    degree figure in a radian slot."""
+    if wrap_angle > 2 * pi:
+        raise _brake_refusal(
+            f"wrap_angle is in radians and a band wraps at most one full turn of its drum "
+            f"(2*pi = 6.283); got {wrap_angle:g}. A wrap in degrees converts with math.radians",
+            subject="wrap_angle",
+            source=_GEOMETRY_SOURCE,
+        )
+
+
 def band_brake_tight_tension_for_torque(
     *,
     torque: Quantity,
@@ -173,6 +185,7 @@ def band_brake_tight_tension_for_torque(
             subject="wrap_angle",
             source=_GEOMETRY_SOURCE,
         )
+    _one_band_turn(wrap_angle)
     t = torque.to("N*m").magnitude
     if t <= 0:
         raise _brake_refusal(
@@ -419,6 +432,7 @@ def differential_band_brake_is_self_locking(
     """
     require_finite(friction_coefficient, name="friction_coefficient")
     require_finite(wrap_angle, name="wrap_angle")
+    _one_band_turn(wrap_angle)
     ratio = capstan_tension_ratio(friction_coefficient=friction_coefficient, wrap_angle=wrap_angle)
     a = _positive_length_m(slack_arm, "slack_arm")
     _require(tight_arm, "[length]", "tight_arm")

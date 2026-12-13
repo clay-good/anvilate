@@ -158,6 +158,16 @@ def beam_waist_for_divergence(*, divergence_half_angle: float, wavelength: Quant
             subject="divergence_half_angle",
             source=_LASER_SOURCE,
         )
+    # A half-angle is less than a right angle, so a figure past pi/2 is degrees in a radian
+    # slot: 30 read as radians gave a waist a thousandth of what 30 degrees implies.
+    if divergence_half_angle >= pi / 2:
+        raise _gaussian_beam_refusal(
+            f"divergence_half_angle is in radians and a half-angle is below a right angle "
+            f"(pi/2 = 1.571); got {divergence_half_angle:g}. An angle in degrees converts with "
+            "math.radians",
+            subject="divergence_half_angle",
+            source=_LASER_SOURCE,
+        )
     if lam <= 0:
         raise _gaussian_beam_refusal(
             "wavelength must be positive", subject="wavelength", source=_LASER_SOURCE

@@ -21,7 +21,7 @@ unpolarized light.
 
 from __future__ import annotations
 
-from math import acos, cos, sqrt
+from math import acos, cos, pi, sqrt
 
 from ..refusal import RefusalError, Remedy
 from ..units import Quantity, require_finite
@@ -60,6 +60,15 @@ def malus_transmitted_intensity(*, incident_intensity: Quantity, angle: float) -
     """
     require_finite(angle, name="angle")
     _check(incident_intensity, "[power]/[area]", "incident_intensity")
+    # cos^2 is periodic, so any number answers; past a full turn it is a degree figure in a
+    # radian slot, and 45 read as radians transmits 27% where 45 degrees transmits 50%.
+    if abs(angle) > 2 * pi:
+        raise _polarization_refusal(
+            f"angle is in radians and an analyzer setting lies within one full turn "
+            f"(|angle| <= 2*pi = 6.283); got {angle:g}. An angle in degrees converts with "
+            "math.radians",
+            subject="angle",
+        )
     i0 = incident_intensity.to("W/m**2").magnitude
     if i0 < 0:
         raise _polarization_refusal(

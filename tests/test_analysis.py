@@ -15553,7 +15553,7 @@ def test_every_power_transmission_refusal_site_is_structured():
             if isinstance(node.exc.func, ast.Name) and node.exc.func.id == "ValueError":
                 unstructured.append((relative, node.exc))
 
-    assert len(structured) == 132
+    assert len(structured) == 133
     assert unstructured == []
     for path, call in structured:
         assert {"subject", "source"} <= {keyword.arg for keyword in call.keywords}, (
@@ -38124,7 +38124,7 @@ def test_wave_optics_refusals_carry_structured_remedies(function_name, kwargs, s
 @pytest.mark.parametrize(
     ("module_name", "helper_name", "sites"),
     (
-        ("polarization", "_polarization_refusal", 7),
+        ("polarization", "_polarization_refusal", 8),
         ("fresnel", "_fresnel_refusal", 8),
     ),
 )

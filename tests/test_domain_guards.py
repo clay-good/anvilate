@@ -572,6 +572,75 @@ def test_the_nds_combined_check_refuses_a_non_finite_stress(argument, bad):
         analysis.nds_combined_bending_compression(**kwargs)
 
 
+# These take a plain-float angle in radians, beside 91 siblings that take degrees, and
+# each accepted a degree figure. A belt or a single band wraps less than one full turn;
+# a polarizer angle past a full turn and a divergence half-angle past a right angle are
+# not settings anyone makes. A wrap of 180 read as 180 radians, about 29 turns.
+_DEGREES_IN_A_RADIAN_SLOT = {
+    "belt_max_transmissible_force": lambda: analysis.belt_max_transmissible_force(
+        tight_tension=Q("1 kN"), friction_coefficient=0.3, wrap_angle=180.0
+    ),
+    "belt_slack_tension": lambda: analysis.belt_slack_tension(
+        tight_tension=Q("1 kN"), friction_coefficient=0.3, wrap_angle=180.0
+    ),
+    "belt_tight_tension_for_power": lambda: analysis.belt_tight_tension_for_power(
+        power=Q("5 kW"), belt_speed=Q("10 m/s"), friction_coefficient=0.3, wrap_angle=180.0
+    ),
+    "belt_max_transmissible_force_at_speed": (
+        lambda: analysis.belt_max_transmissible_force_at_speed(
+            tight_tension=Q("1 kN"),
+            linear_density=Q("0.2 kg/m"),
+            belt_speed=Q("10 m/s"),
+            friction_coefficient=0.3,
+            wrap_angle=180.0,
+        )
+    ),
+    "band_brake_torque": lambda: analysis.band_brake_torque(
+        tight_tension=Q("1 kN"),
+        drum_diameter=Q("300 mm"),
+        friction_coefficient=0.3,
+        wrap_angle=270.0,
+    ),
+    "band_brake_tight_tension_for_torque": lambda: analysis.band_brake_tight_tension_for_torque(
+        torque=Q("100 N*m"), drum_diameter=Q("300 mm"), friction_coefficient=0.3, wrap_angle=270.0
+    ),
+    "differential_band_brake_is_self_locking": (
+        lambda: analysis.differential_band_brake_is_self_locking(
+            slack_arm=Q("100 mm"), tight_arm=Q("20 mm"), friction_coefficient=0.3, wrap_angle=270.0
+        )
+    ),
+    "malus_transmitted_intensity": lambda: analysis.malus_transmitted_intensity(
+        incident_intensity=Q("100 W/m**2"), angle=45.0
+    ),
+    "beam_waist_for_divergence": lambda: analysis.beam_waist_for_divergence(
+        divergence_half_angle=30.0, wavelength=Q("633 nm")
+    ),
+}
+
+
+@pytest.mark.parametrize("name", sorted(_DEGREES_IN_A_RADIAN_SLOT))
+def test_a_degree_figure_in_a_radian_slot_is_refused(name):
+    with pytest.raises(ValueError, match="radian"):
+        _DEGREES_IN_A_RADIAN_SLOT[name]()
+
+
+def test_the_radian_slots_still_take_their_own_values():
+    """The bound is one full turn or a right angle, not a guess about what was meant: a
+    rope's several turns on a capstan stay legal, and the in-range values still answer."""
+    assert analysis.capstan_tension_ratio(
+        friction_coefficient=0.3, wrap_angle=3 * 2 * math.pi
+    ) == pytest.approx(math.exp(0.3 * 6 * math.pi))
+    assert analysis.belt_slack_tension(
+        tight_tension=Q("1 kN"), friction_coefficient=0.3, wrap_angle=math.pi
+    ).to("N").magnitude == pytest.approx(1000 * math.exp(-0.3 * math.pi))
+    assert analysis.malus_transmitted_intensity(
+        incident_intensity=Q("100 W/m**2"), angle=math.pi / 4
+    ).magnitude == pytest.approx(50.0)
+    assert analysis.beam_waist_for_divergence(
+        divergence_half_angle=1e-3, wavelength=Q("633 nm")
+    ).to("m").magnitude == pytest.approx(633e-9 / (math.pi * 1e-3))
+
+
 def test_an_i_section_whose_flanges_meet_is_refused():
     """Two flanges thicker than half the section leave no web, and the plastic modulus of
     the remainder is a negative area the formula reports as a positive number."""
