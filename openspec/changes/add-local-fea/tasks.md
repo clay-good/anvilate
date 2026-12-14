@@ -156,7 +156,20 @@ phase 2 needs `add-product-structure`.
       `SOLVER_VERSIONS`. Open: the NAFEMS cases, whose targets this repository has not
       yet read from their source)
 - [ ] 4.2 Contour picture with the labeled peak; deck, mesh and results in the output folder
-- [ ] 4.3 Task execution with progress; content-digest result cache
+- [x] 4.3 Task execution with progress; content-digest result cache
+      (2026-12-14: `run_deck(cache=)` keys a run on the SHA-256 of the deck digest (which
+      names the mesh, material, supports and every case), the solver's SHA-256 and version,
+      and the thread count. A hit copies the stored files back, each checked against the
+      digest it was stored under, starts no process, and returns a run marked `cached`; a
+      damaged entry is a miss and the fresh solve replaces it, stored whole through a staging
+      folder and one rename. `convergence_study` and `t3_entries` pass `cache=` through, and
+      an entry whose solves the cache answered says "read from the result cache". The
+      `run_fea_validation` task caches under the data home's `fea` folder. Progress: seven
+      steps (mesh and solve per size, then the judgment) reach the task record as
+      `dev.anvilate/progress` with a step count, through `_execute_task(progress=)`. Tested
+      with a stand-in that counts its starts (hit, four kinds of miss, a damaged entry
+      healed) and on CalculiX, where re-judging the plate against a tighter limit reads all
+      three solves back with a stand-in solver that would fail if started)
 - [x] 4.4 A docs page: what the FEA tier does, its assumptions, how to install the solver
       (2026-12-13: `docs/fea.md`, indexed in `docs/README.md`)
 - [ ] 4.5 Owner decision on solver provisioning (see `design.md`), recorded in

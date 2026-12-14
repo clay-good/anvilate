@@ -43,7 +43,7 @@ import math
 import os
 import re
 import sys
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from contextvars import ContextVar
 from copy import deepcopy
 from dataclasses import dataclass
@@ -770,7 +770,9 @@ def _catalog() -> tuple[ToolDefinition, ...]:
                 "supports and loaded along each load case's direction, then solved on three "
                 "meshes on the local CalculiX 2.24; each peak is judged against the spec only "
                 "where it converged. A missing solver, mesher, support or direction is an "
-                "entry saying so."
+                "entry saying so. Solves are cached by the content digest of the model, the "
+                "load cases and the solver build: the same spec run again starts no solver, "
+                "and its entries say they were read from the result cache."
             ),
             input_schema=_object_schema(
                 {
@@ -3560,7 +3562,9 @@ def _cancelled_fea_result() -> dict[str, Any]:
     return {"scorecard": card.model_dump(mode="json")}
 
 
-def _run_fea_validation_task(arguments: Mapping[str, Any]) -> dict[str, Any]:
+def _run_fea_validation_task(
+    arguments: Mapping[str, Any], progress: Callable[[str, int, int], None] | None = None
+) -> dict[str, Any]:
     """Run the T3 request in a worker: the screen's card with its one ``T3 FEA`` entry
     replaced by what :func:`anvilate.fea.t3_entries` found.
 
@@ -3568,7 +3572,9 @@ def _run_fea_validation_task(arguments: Mapping[str, Any]) -> dict[str, Any]:
     ``direction`` and solved on three meshes on the local CalculiX; each peak is judged only
     where it converged. A missing solver, mesher, support or direction is an entry saying
     so. The solver's files are written to a temporary folder removed when the task ends:
-    the entries carry what was found.
+    the entries carry what was found. Each solve is kept in the result cache under the
+    data home's ``fea`` folder, so the same spec solved again starts no solver and its
+    entries say they were read from the cache. ``progress`` hears each mesh and solve.
     """
     from .screening import screen_spec
     from .spec import SpecValidationError, parse_spec
@@ -3594,10 +3600,13 @@ def _run_fea_validation_task(arguments: Mapping[str, Any]) -> dict[str, Any]:
     import tempfile
 
     from .fea import t3_entries
+    from .fetch import cache_root
 
     card = screen_spec(spec, **_screening_options(spec))
     with tempfile.TemporaryDirectory(prefix="anvilate-t3-") as folder:
-        found = t3_entries(spec, folder=Path(folder) / "run")
+        found = t3_entries(
+            spec, folder=Path(folder) / "run", cache=cache_root() / "fea", progress=progress
+        )
     entries = tuple(
         solved
         for entry in card.entries
@@ -3615,13 +3624,20 @@ def _run_fea_validation_task(arguments: Mapping[str, Any]) -> dict[str, Any]:
     }
 
 
-def _execute_task(operation: str, arguments: Mapping[str, Any]) -> dict[str, Any]:
-    """Execute one catalogued task and return its final CallToolResult."""
+def _execute_task(
+    operation: str,
+    arguments: Mapping[str, Any],
+    progress: Callable[[str, int, int], None] | None = None,
+) -> dict[str, Any]:
+    """Execute one catalogued task and return its final CallToolResult.
+
+    ``progress`` is handed to the task, which calls it with what is starting, the steps
+    done and the steps in all."""
     tool = {candidate.name: candidate for candidate in tool_catalog()}.get(operation)
     handler = _TASK_DISPATCH.get(operation)
     if tool is None or handler is None:
         raise RuntimeError(f"{operation!r} is not a dispatched task")
-    structured = handler(arguments)
+    structured = handler(arguments, progress)
     wrong = result_issues(tool, structured)
     if wrong:
         raise RuntimeError(

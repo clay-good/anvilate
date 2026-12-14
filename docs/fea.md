@@ -24,6 +24,21 @@ Declare where the part is held and which way each load pushes, ask for the T3 ti
 the `run_fea_validation` tool (or `anvilate.fea.t3_entries` from Python). The spec fields and
 the entries they produce are in [CAE handoff: the T3 tier](cae-handoff.md#from-a-spec-the-t3-tier).
 
+A run takes seven steps: a mesh and a solve at each of three sizes, then the convergence
+judgment. A client that declares the Tasks extension sees each step on the task as it starts
+(`dev.anvilate/progress` gives the step count).
+
+**A repeated run is free.** Each solve is kept in a result cache under your data home
+(`$ANVILATE_DATA_HOME/fea`, by default `~/.cache/anvilate/datasets/fea`). Its key is the
+content digest of the deck (mesh, material, supports and every load case), the solver
+executable's SHA-256 and version, and the thread count. Solving the same part and loads
+again starts no solver process, and the entry says "read from the result cache". Change the
+geometry, a load or the solver build and the cache misses. A stored file that no longer
+matches its digest also misses, and the fresh solve replaces it. Only the acceptance limits
+changing (a tighter `max_displacement`, say) is still a hit, because the limits are judged
+after the solve. From Python, pass `cache=` to `t3_entries`, `convergence_study` or
+`run_deck`; with no `cache` nothing is stored.
+
 ## What it assumes
 
 | Modelled as | What that means for your answer |

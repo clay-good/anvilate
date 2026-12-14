@@ -122,14 +122,19 @@ class TaskStore:
                 self._write(task_id, record)
             return record
 
-    def update_message(self, task_id: str, message: str) -> None:
+    def update_message(
+        self, task_id: str, message: str, *, completed: int = 0, total: int | None = None
+    ) -> None:
+        """Say what a working task is doing; with ``total``, how far through it is."""
         with self._record_lock(task_id):
             record = self.read(task_id)
             if record["status"] in _TERMINAL:
                 return
             record["statusMessage"] = message
             record["lastUpdatedAt"] = _now()
-            record["_meta"] = _progress(message, completed=0, total=None, indeterminate=True)
+            record["_meta"] = _progress(
+                message, completed=completed, total=total, indeterminate=total is None
+            )
             self._write(task_id, record)
 
     def complete(self, task_id: str, result: dict[str, Any], message: str) -> None:
@@ -452,7 +457,13 @@ def _execute_worker(store: TaskStore, task_id: str, nonce: str) -> int:
 
                 mcp._MODULES = tuple(enable_module(path) for path in paths)
             try:
-                result = _execute_task(operation, arguments)
+
+                def progress(activity: str, completed: int, total: int) -> None:
+                    store.update_message(
+                        task_id, f"{operation}: {activity}.", completed=completed, total=total
+                    )
+
+                result = _execute_task(operation, arguments, progress)
             except _InvalidArguments as refusal:
                 store.fail(
                     task_id,

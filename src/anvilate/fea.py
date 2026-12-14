@@ -10,6 +10,10 @@ program was SEEN to do, not what it is remembered to do:
   under a CPU cap, a file-size cap, a memory cap where the platform enforces one, and a
   wall-clock limit. A timeout, a cancel and an interrupt each kill the whole group, so
   nothing the solver started outlives the call.
+- A run given a ``cache`` folder is looked up there first by the content digest of its
+  deck, the solver's own SHA-256 and the thread count. A hit copies the files back, each
+  checked against the digest it was stored under, and starts no process; the run says it
+  was cached. A miss solves and stores.
 - :func:`read_results` reads the ``.frd`` and ``.dat`` files back by the column layout of
   the CalculiX GraphiX 2.24 manual, chapter 11 ("Result Format"), and refuses a file
   written by a version it was not checked against.
@@ -37,7 +41,7 @@ import signal
 import subprocess
 import threading
 import time
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -174,6 +178,7 @@ class SolverRun:
     folder: Path
     cases: tuple[str, ...]
     deck_digest: str
+    cached: bool = False
 
     @property
     def frd(self) -> Path:
@@ -188,8 +193,9 @@ class SolverRun:
         return self.folder / f"{_JOB}.log"
 
     def __str__(self) -> str:
-        return (f"{len(self.cases)} case(s) solved by CalculiX {self.solver.version}; files "
-                f"in {self.folder}")  # fmt: skip
+        how = ", read from the result cache" if self.cached else ""
+        return (f"{len(self.cases)} case(s) solved by CalculiX {self.solver.version}{how}; "
+                f"files in {self.folder}")  # fmt: skip
 
 
 def run_deck(
@@ -201,8 +207,16 @@ def run_deck(
     memory_mb: int = 8192,
     threads: int = 1,
     cancel: threading.Event | None = None,
+    cache: str | Path | None = None,
 ) -> SolverRun:
     """Solve one keyword deck in ``folder``, which must be new or empty.
+
+    With ``cache`` a folder, the run is looked up there first, keyed on the deck's digest
+    (which names the mesh, the material, the supports and every case), the solver's
+    SHA-256 and version, and ``threads``. A hit copies the stored files into ``folder``,
+    each checked against the digest it was stored under, starts no process and returns a
+    run marked ``cached``. A stored file that no longer matches is a miss, never a result.
+    A run that finishes is stored; a cache that cannot be written leaves the run as it is.
 
     The solver runs as its own process group with its working directory, ``HOME`` and
     ``TMPDIR`` all ``folder`` and nothing else of the caller's environment. Its CPU time is
@@ -233,6 +247,8 @@ def run_deck(
         raise _refuse("cancel is a threading.Event", subject="cancel")
     if not isinstance(folder, (str, Path)):
         raise _refuse("folder is the path of a new or empty folder", subject="folder")
+    if cache is not None and (not isinstance(cache, (str, Path)) or str(cache) == ""):
+        raise _refuse(f"cache is the path of a folder, or None; got {cache!r}", subject="cache")
     folder = Path(folder)
     if folder.exists() and (not folder.is_dir() or any(folder.iterdir())):
         raise _refuse(f"{folder} is not a new or empty folder; results from two runs in one "
@@ -240,6 +256,10 @@ def run_deck(
     folder.mkdir(parents=True, exist_ok=True)
     folder = folder.resolve()
     (folder / f"{_JOB}.inp").write_text(deck.text, encoding="utf-8")
+    entry = None if cache is None else Path(cache) / _cache_key(deck, solver, threads)
+    if entry is not None and _from_cache(entry, folder):
+        return SolverRun(solver=solver, folder=folder, cases=deck.cases,
+                         deck_digest=deck.digest, cached=True)  # fmt: skip
 
     env = {"HOME": str(folder), "TMPDIR": str(folder), "OMP_NUM_THREADS": str(threads),
            "CCX_NPROC_EQUATION_SOLVER": str(threads), "CCX_NPROC_STIFFNESS": str(threads),
@@ -287,7 +307,75 @@ def run_deck(
             why = "it did not report 'Job finished'"
         raise _refuse(f"the solver did not finish the deck: {why}; its output is in {log}",
                       subject="deck")  # fmt: skip
+    if entry is not None:
+        _into_cache(folder, entry, key=entry.name)
     return SolverRun(solver=solver, folder=folder, cases=deck.cases, deck_digest=deck.digest)
+
+
+# The files a finished run leaves that a reader or a person reads; the deck is rewritten from
+# the deck itself, so it is not stored.
+_CACHED = ("frd", "dat", "log", "sta", "cvg")
+_MANIFEST = "manifest.json"
+
+
+def _cache_key(deck: Any, solver: Solver, threads: int) -> str:
+    """The content digest a run is stored under: the deck, the solver build, the threads."""
+    named = f"deck {deck.digest}\nccx {solver.version} {solver.sha256}\nthreads {threads}\n"
+    return hashlib.sha256(named.encode()).hexdigest()
+
+
+def _from_cache(entry: Path, folder: Path) -> bool:
+    """Copy a stored run into ``folder`` if every file is there and still its digest."""
+    import json
+
+    try:
+        manifest = json.loads((entry / _MANIFEST).read_text(encoding="utf-8"))
+        files = manifest["files"]
+        if manifest.get("key") != entry.name or not isinstance(files, dict) \
+                or f"{_JOB}.frd" not in files:  # fmt: skip
+            return False
+        copied = {}
+        for name, digest in files.items():
+            if name not in {f"{_JOB}.{ext}" for ext in _CACHED}:
+                return False
+            raw = (entry / name).read_bytes()
+            if hashlib.sha256(raw).hexdigest() != digest:
+                return False
+            copied[name] = raw
+    except (OSError, ValueError, KeyError, TypeError):
+        return False
+    for name, raw in copied.items():
+        (folder / name).write_bytes(raw)
+    return True
+
+
+def _into_cache(folder: Path, entry: Path, *, key: str) -> None:
+    """Store a finished run's files under ``entry``, whole or not at all."""
+    import json
+    import tempfile
+
+    try:
+        entry.parent.mkdir(parents=True, exist_ok=True)
+        staging = Path(tempfile.mkdtemp(prefix=".store-", dir=entry.parent))
+    except OSError:
+        return
+    try:
+        files = {}
+        for ext in _CACHED:
+            source = folder / f"{_JOB}.{ext}"
+            if source.is_file():
+                raw = source.read_bytes()
+                (staging / source.name).write_bytes(raw)
+                files[source.name] = hashlib.sha256(raw).hexdigest()
+        (staging / _MANIFEST).write_text(json.dumps({"key": key, "files": files}, indent=1),
+                                         encoding="utf-8")  # fmt: skip
+        if entry.exists():  # a stale or damaged entry: the run just solved replaces it
+            shutil.rmtree(entry, ignore_errors=True)
+        os.replace(staging, entry)
+    except OSError:  # another run stored the same key first, or the cache is not writable
+        pass
+    finally:
+        shutil.rmtree(staging, ignore_errors=True)
 
 
 def _capped(cpu_s: int, memory_mb: int) -> Any:
@@ -806,10 +894,25 @@ class ConvergenceStudy:
     solver: Solver
     peaks: dict[str, dict[str, GridConvergence]]
     at_mm: dict[str, dict[str, tuple[float, float, float]]]
+    cached: tuple[bool, bool, bool] = (False, False, False)
+
+    @property
+    def provenance(self) -> str:
+        """The three meshes, the solver, and how many solves the result cache answered."""
+        said = (f"three meshes of {self.cells[2]}, {self.cells[1]} and {self.cells[0]} "
+                f"tetrahedra, CalculiX {self.solver.version}")  # fmt: skip
+        hits = sum(self.cached)
+        if hits == 3:
+            return f"{said}, all three read from the result cache"
+        if hits:
+            return f"{said}, {hits} of the three read from the result cache"
+        return said
 
     def __str__(self) -> str:
+        hits = sum(self.cached)
+        note = f", {hits} of the three read from the result cache" if hits else ""
         lines = [f"Three meshes of {self.cells[2]}, {self.cells[1]} and {self.cells[0]} "
-                 f"tetrahedra, solved by CalculiX {self.solver.version}:"]  # fmt: skip
+                 f"tetrahedra, solved by CalculiX {self.solver.version}{note}:"]  # fmt: skip
         for case, found in self.peaks.items():
             for quantity, judged in found.items():
                 x, y, z = self.at_mm[case][quantity]
@@ -828,6 +931,8 @@ def convergence_study(
     folder: str | Path,
     gate: float = CONVERGENCE_GATE,
     time_s: float = 600.0,
+    cache: str | Path | None = None,
+    progress: Callable[[str, int, int], None] | None = None,
 ) -> ConvergenceStudy:
     """Mesh, solve and read ``built`` at three sizes, coarsest first, and judge each peak.
 
@@ -836,6 +941,10 @@ def convergence_study(
     displacement and the peak von Mises stress go through :func:`grid_convergence`. A peak
     that is not converged is not a result, and a diverging one is a singularity: the place
     it sits is reported so a reading away from it can be taken instead.
+
+    ``cache`` is :func:`run_deck`'s, per mesh. ``progress``, if given, is called with what
+    is starting, the steps done and the steps in all: a mesh and a solve per size, then
+    the judgment, seven in all.
     """
     import numpy as np
 
@@ -858,12 +967,27 @@ def convergence_study(
         raise _refuse("folder is the path of a new or empty folder", subject="folder")
     if root.exists() and (not root.is_dir() or any(root.iterdir())):
         raise _refuse(f"{root} is not a new or empty folder", subject="folder")
+    if progress is not None and not callable(progress):
+        raise _refuse("progress is a callable taking (activity, completed, total), or None",
+                      subject="progress")  # fmt: skip
+    steps = 2 * len(sizes_mm) + 1
+
+    def report(activity: str, done: int) -> None:
+        if progress is not None:
+            progress(activity, done, steps)
+
     runs = []
+    cached = []
     for k, size in enumerate(sizes_mm, start=1):
+        report(f"meshing {k} of 3 at {size:.4g} mm", 2 * k - 2)
         mesh = mesh_solid(built, max_size_mm=size)
         deck = solid_deck(mesh, material=material, fixed=fixed, cases=cases)
-        run = run_deck(deck, solver=solver, folder=root / f"mesh-{k}", time_s=time_s)
+        report(f"solving mesh {k} of 3, {len(mesh.elements)} tetrahedra", 2 * k - 1)
+        run = run_deck(deck, solver=solver, folder=root / f"mesh-{k}", time_s=time_s,
+                       cache=cache)  # fmt: skip
         runs.append((mesh, read_results(run)))
+        cached.append(run.cached)
+    report("judging convergence", steps - 1)
     counts = [len(mesh.elements) for mesh, _ in runs]
     if not counts[0] < counts[1] < counts[2]:
         raise _refuse(f"the sizes {list(sizes_mm)} meshed to {counts} tetrahedra; each mesh "
@@ -888,12 +1012,15 @@ def convergence_study(
     return ConvergenceStudy(sizes_mm=(float(sizes_mm[0]), float(sizes_mm[1]),
                                       float(sizes_mm[2])),
                             cells=(counts[2], counts[1], counts[0]), solver=solver,
-                            peaks=peaks, at_mm=at)  # fmt: skip
+                            peaks=peaks, at_mm=at,
+                            cached=(cached[0], cached[1], cached[2]))  # fmt: skip
 
 
 def t3_entries(spec: Any, *, folder: str | Path, solver: Solver | None = None,
-               sizes_mm: Sequence[float] | None = None,
-               time_s: float = 600.0) -> tuple[Any, ...]:  # fmt: skip
+               sizes_mm: Sequence[float] | None = None, time_s: float = 600.0,
+               cache: str | Path | None = None,
+               progress: Callable[[str, int, int], None] | None = None,
+               ) -> tuple[Any, ...]:  # fmt: skip
     """A Design Spec's T3 FEA entries: the part built, held by its ``supports``, loaded by
     each static or quasi-static case along its ``direction``, solved on three meshes and
     judged only where the answer converged.
@@ -906,7 +1033,8 @@ def t3_entries(spec: Any, *, folder: str | Path, solver: Solver | None = None,
     cannot make a pass of a failure. ``sizes_mm`` defaults to the largest extent of the part
     over each of :data:`_MESH_DIVISORS`. Anything the run lacks (no supports, a case with no
     direction, no solver, no mesher, a tag the part does not have) is an entry saying so,
-    never a pass.
+    never a pass. ``cache`` and ``progress`` are :func:`convergence_study`'s; an entry whose
+    solves the cache answered says so.
     """
     from .scorecard import CheckStatus, Need, ScorecardEntry, ValueSource
     from .units.format import spoken
@@ -975,15 +1103,15 @@ def t3_entries(spec: Any, *, folder: str | Path, solver: Solver | None = None,
         study = convergence_study(built, sizes_mm=sizes_mm, material=material,
                                   fixed=[s.tag for s in spec.supports], cases=cases,
                                   solver=solver, folder=folder, gate=gate,
-                                  time_s=time_s)  # fmt: skip
+                                  time_s=time_s, cache=cache,
+                                  progress=progress)  # fmt: skip
     except RefusalError as failure:
         return (*entries, *(unrun(f"the T3 run stopped: {failure}", f"T3 FEA, {c.name}")
                             for c in runnable))  # fmt: skip
     limit = spec.acceptance.max_displacement
     required = (spec.constraints.min_safety_factor.value
                 if spec.constraints.min_safety_factor is not None else 1.0)  # fmt: skip
-    meshes = (f"three meshes of {study.cells[2]}, {study.cells[1]} and {study.cells[0]} "
-              f"tetrahedra, CalculiX {solver.version}")  # fmt: skip
+    meshes = study.provenance
     for case in runnable:
         peaks, at = study.peaks[case.name], study.at_mm[case.name]
         for quantity, allowed, unit, against in (

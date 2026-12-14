@@ -257,6 +257,54 @@ def test_the_solvers_own_word_is_not_taken_for_success(tmp_path):
 
 
 @_POSIX
+def test_a_repeated_run_is_read_from_the_cache_and_starts_no_solver(tmp_path):
+    """The spec's scenario "A repeated run costs nothing": the same deck on the same solver
+    build is answered from the cache, labeled cached, with no process started. A different
+    deck, solver build or thread count is a miss, and so is a stored file that no longer
+    matches its digest: a damaged entry is solved again and replaced, never read."""
+    count = tmp_path / "started"
+    body = (f"echo run >> {count}; echo Job finished; echo frd-$$ > job.frd; "
+            "echo dat > job.dat\n")  # fmt: skip
+    solver = _stand_in(tmp_path, body)
+    cache = tmp_path / "cache"
+
+    def run(name, deck=None, solver=solver, threads=1):
+        return run_deck(deck or _deck(), solver=solver, folder=tmp_path / name, cache=cache,
+                        threads=threads)  # fmt: skip
+
+    def started():
+        return len(count.read_text().splitlines()) if count.exists() else 0
+
+    first = run("a")
+    assert not first.cached and started() == 1
+    again = run("b")
+    assert again.cached and started() == 1, "a hit started the solver"
+    assert again.frd.read_bytes() == first.frd.read_bytes()
+    assert again.dat.read_bytes() == first.dat.read_bytes()
+    assert (again.folder / "job.inp").read_text() == _deck().text
+    assert str(again).startswith("1 case(s) solved by CalculiX 2.24, read from the result cache")
+
+    other = _deck().model_copy(update={"text": "*HEADING\nother\n",
+                                       "digest": hashlib.sha256(b"*HEADING\nother\n")
+                                       .hexdigest()})  # fmt: skip
+    assert not run("c", deck=other).cached and started() == 2
+    rebuilt = Solver(path=solver.path, version="2.24", sha256="1" * 64, found_by="a test")
+    assert not run("d", solver=rebuilt).cached and started() == 3
+    assert not run("e", threads=2).cached and started() == 4
+
+    (entry,) = [p for p in cache.iterdir() if (p / "job.dat").read_text() == "dat\n"
+                and (p / "job.frd").read_bytes() == first.frd.read_bytes()]  # fmt: skip
+    (entry / "job.frd").write_text("damaged\n")
+    healed = run("f")
+    assert not healed.cached and started() == 5
+    assert healed.frd.read_text() != "damaged\n"
+    assert run("g").cached and started() == 5, "the re-solve did not replace the damaged entry"
+    assert not [p for p in cache.iterdir() if p.name.startswith(".store-")]
+    with pytest.raises(SolverError, match="cache is the path of a folder"):
+        run_deck(_deck(), solver=solver, folder=tmp_path / "h", cache="")
+
+
+@_POSIX
 def test_a_run_refuses_what_it_cannot_run(tmp_path):
     solver = _stand_in(tmp_path, "exit 0\n")
     taken = tmp_path / "taken"
@@ -492,6 +540,10 @@ def test_a_study_reads_each_case_at_its_place():
         "Three meshes of 853, 2171 and 10421 tetrahedra, solved by CalculiX 2.24:\n"
         f"  pull, von Mises stress at (-150, 120, 25) mm: {judged}"
     )
+    cached = ConvergenceStudy(**{**study.__dict__, "cached": (True, True, False)})
+    assert str(cached).startswith("Three meshes of 853, 2171 and 10421 tetrahedra, solved by "
+                                  "CalculiX 2.24, 2 of the three read from the result cache:")
+    assert cached.provenance.endswith(", 2 of the three read from the result cache")
     assert str(judged).startswith("diverging: 2.223 -> 2.528 -> 2.939 on 853, 2171, 10421 "
                                   "cells (changes 12.1% then 14.0%, gate 5%;")  # fmt: skip
 
@@ -1033,19 +1085,36 @@ def test_t3_from_a_spec_judges_only_what_converged(tmp_path):
     from anvilate.fea import t3_entries
 
     solver = _ccx()
-    passed = {e.name: e for e in t3_entries(_plate_spec(), folder=tmp_path / "a",
-                                            solver=solver)}  # fmt: skip
+    heard = []
+    cache = tmp_path / "cache"
+    passed = {e.name: e for e in t3_entries(_plate_spec(), folder=tmp_path / "a", solver=solver,
+                                            cache=cache,
+                                            progress=lambda *a: heard.append(a))}  # fmt: skip
+    assert [done for _, done, _ in heard] == list(range(7))
+    assert {total for _, _, total in heard} == {7}
+    assert heard[0][0].startswith("meshing 1 of 3") and heard[1][0].startswith("solving mesh 1")
+    assert heard[-1][0] == "judging convergence"
     shown = passed["T3 FEA displacement, tip"]
     assert shown.status.value == "pass", shown.detail
     assert shown.safety_factor == pytest.approx(10.0 / 6.9, rel=0.02)
     assert "converged on three meshes" in shown.detail
     stress = passed["T3 FEA von Mises stress, tip"]
     assert stress.status.value == "not_evaluated" and "did not converge" in stress.detail
+    assert "result cache" not in shown.detail
 
+    # A tighter limit is the same model and the same cases, so the three solves are read
+    # back from the cache (no solver starts: the stand-in would fail if one did), and the
+    # entry says so.
     five = {"magnitude": 5.0, "unit": "mm"}
     tight = _plate_spec(acceptance={"tiers": ["T3_fea"], "max_displacement": five})
-    failed = {e.name: e for e in t3_entries(tight, folder=tmp_path / "b", solver=solver)}
-    assert failed["T3 FEA displacement, tip"].status.value == "fail"
+    refusing = Solver(path=_script(tmp_path / "never", "exit 1\n"), version=solver.version,
+                      sha256=solver.sha256, found_by="a test")  # fmt: skip
+    failed = {e.name: e for e in t3_entries(tight, folder=tmp_path / "b", solver=refusing,
+                                            cache=cache)}  # fmt: skip
+    again = failed["T3 FEA displacement, tip"]
+    assert again.status.value == "fail", again.detail
+    assert "all three read from the result cache" in again.detail
+    assert again.safety_factor == pytest.approx(shown.safety_factor / 2, rel=1e-9)
 
 
 def test_the_t3_task_runs_the_solve_from_the_spec(tmp_path, monkeypatch):

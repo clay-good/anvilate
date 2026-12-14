@@ -238,7 +238,7 @@ def test_invalid_spec_is_a_task_refusal_not_an_internal_server_defect(monkeypatc
     import anvilate.mcp as mcp
     from anvilate._mcp_tasks import _run_worker
 
-    def unavailable(_arguments):
+    def unavailable(_arguments, _progress=None):
         raise mcp._Unavailable("the configured solver backend is unavailable")
 
     monkeypatch.setitem(mcp._TASK_DISPATCH, "run_fea_validation", unavailable)
@@ -250,6 +250,35 @@ def test_invalid_spec_is_a_task_refusal_not_an_internal_server_defect(monkeypatc
     assert unavailable_task["error"] == {
         "code": -32000,
         "message": "the configured solver backend is unavailable",
+    }
+
+
+def test_a_worker_reports_how_far_through_its_task_is(monkeypatch, tmp_path):
+    """The handler's progress reaches the durable record another process polls, as a
+    determinate step count with the activity named."""
+    import anvilate.mcp as mcp
+    from anvilate._mcp_tasks import _run_worker
+
+    monkeypatch.setenv("ANVILATE_TASK_STORE", str(tmp_path))
+    store = TaskStore(tmp_path)
+    seen = []
+
+    def reporting(_arguments, progress=None):
+        progress("solving mesh 2 of 3", 3, 7)
+        seen.append(store.public(record["taskId"]))
+        raise mcp._Unavailable("stopped after one report")
+
+    monkeypatch.setitem(mcp._TASK_DISPATCH, "run_fea_validation", reporting)
+    record = store.create("run_fea_validation", {"spec": _spec_document()})
+    assert _run_worker(record["taskId"], record["_nonce"]) == 1
+    (working,) = seen
+    assert working["status"] == "working"
+    assert working["statusMessage"] == "run_fea_validation: solving mesh 2 of 3."
+    assert working["_meta"]["dev.anvilate/progress"] == {
+        "activity": "run_fea_validation: solving mesh 2 of 3.",
+        "completedUnits": 3,
+        "totalUnits": 7,
+        "indeterminate": False,
     }
 
 
