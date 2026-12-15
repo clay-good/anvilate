@@ -6,5 +6,5 @@
 
 src/anvilate/components.py:562 | bearing rating life | yes | rating life
 src/anvilate/packs/machinery.py:1225 | bearing rating life | yes | rating life
-src/anvilate/screening.py:682 | duty-cycle fatigue | NO | duty-cycle fatigue
-src/anvilate/screening.py:688 | duty-cycle fatigue | yes | duty-cycle fatigue
+src/anvilate/screening.py:681 | duty-cycle fatigue | NO | duty-cycle fatigue
+src/anvilate/screening.py:687 | duty-cycle fatigue | yes | duty-cycle fatigue

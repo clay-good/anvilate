@@ -35,7 +35,7 @@ their messages are unchanged.
 
 Anvilate ships no model and calls none. The language model is your own agent (Claude Code,
 Claude Desktop, Cursor or any MCP client), driving Anvilate's local MCP server: the agent
-writes the spec, `compile_spec` validates it and names every refusal, and `run_validation`
+writes the spec, and `run_validation` validates it, names every refusal with its fix, and
 screens it. The server's `initialize` result carries `instructions` for the agent, generated
 from the live databases: the exact material, component and element identifiers, and the rules
 a real model got wrong when it had only the schema (a stated minimum safety factor written

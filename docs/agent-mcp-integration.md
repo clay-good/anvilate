@@ -1,7 +1,7 @@
 # Driving Anvilate from a coding agent
 
 This is the operator's half of [the MCP tool surface](mcp-tool-contracts.md). That page
-says what the thirteen tools *are*; this one is what an agent actually does with them, and
+says what the twelve tools *are*; this one is what an agent actually does with them, and
 what it will hit when it tries the loop everybody writes first.
 
 The rules an agent must follow while doing any of this are the shipped
@@ -16,7 +16,6 @@ patterns are callable today:
 
 | Step | Tool | Today |
 | --- | --- | --- |
-| Compile the spec | `compile_spec` | **Dispatched, and going in the next release.** `run_validation` and `build_part` refuse a bad spec with the same remedies, so call them directly. |
 | Find the part | `describe_part` | **Dispatched synchronously.** With no argument, every element a spec can declare, marking the ones `build_part` draws and the ones no screen checks. With an `element_type`, that element's fields and an example spec to copy and edit. Call it before writing a spec for a part. |
 | Put parts together | `build_combination` | **Dispatched synchronously.** Places catalog parts by the features they share (holes on holes, face on face, shaft in bore), adds bolts, washers and nuts as envelopes, and checks where the parts meet. Its handle goes to `render_viewport` and `export_artifact`. See [combinations](combinations.md). |
 | Build the part | `build_part` | **Dispatched synchronously** for every part in the [parts catalog](parts-catalog.md): plates, brackets, flanges, spacers, shafts, gear pairs, bearings, rolled members, lifting lugs, pipe runs, sheet-metal brackets, enclosures and their lids. Returns the published geometry summary, with each hole and slot under its tag. A part with no screen is drawn and not checked, and its exports carry the unvalidated mark. |
@@ -184,14 +183,14 @@ print("server:", info["serverInfo"]["name"])
 
 tools = handle_request({"jsonrpc": "2.0", "id": 2, "method": "tools/list"})["result"]["tools"]
 print("tools:", ", ".join(tool["name"] for tool in tools))
-print("compile_spec output $ref:", json.dumps(tools[0]["outputSchema"]["properties"]["spec"]))
+print("build_part input $ref:", json.dumps(tools[0]["inputSchema"]["properties"]["spec"]["$ref"]))
 ```
 
 ```text
 protocol: 2026-07-28
 server: anvilate
-tools: compile_spec, build_part, render_viewport, measure_geometry, run_validation, run_fea_validation, read_scorecard, export_artifact, build_combination, run_study, list_context, read_cad_file, describe_part
-compile_spec output $ref: {"$ref": "urn:anvilate:schema:design-spec:1.26.0"}
+tools: build_part, render_viewport, measure_geometry, run_validation, run_fea_validation, read_scorecard, export_artifact, build_combination, run_study, list_context, read_cad_file, describe_part
+build_part input $ref: "urn:anvilate:schema:design-spec:1.26.0"
 ```
 
 **Read the `$ref`, not the property name.** A tool that consumes a spec or returns a
@@ -312,7 +311,7 @@ When the server can find a cited file in its context folders (or `anvilate check
 beside the spec), it hashes it. A file that has changed since the value was taken from it
 fails the `cited sources` check and names the value to read again.
 
-## Step one: compile the document
+## Step one: a document that is not a spec comes back with its fixes
 
 ```python
 from anvilate.mcp import handle_request
@@ -339,32 +338,26 @@ def call(name, arguments, request_id=1):
     )
 
 
-reply = call("compile_spec", {"document": DOCUMENT})
-print("isError:", reply["result"]["isError"])
-print("errors:", reply["result"]["structuredContent"]["errors"])
-
-bad = call("compile_spec", {"document": {"name": "nameless"}})
-print("isError:", bad["result"]["isError"])
-print("first error:", bad["result"]["structuredContent"]["errors"][0])
-print("transport error?", "error" in bad)
+bad = call("run_validation", {"spec": {"name": "nameless"}})
+print("code:", bad["error"]["code"])
+print("first fix:", bad["error"]["data"]["remedies"][0])
+same = call("build_part", {"spec": {"name": "nameless"}})["error"]["data"]["remedies"]
+print("same from build_part:", same == bad["error"]["data"]["remedies"])
 ```
 
 ```text
-isError: False
-errors: []
-isError: True
-first error: description: Field required — add `description` to the document, for example `description: "A motor mount bracket for a NEMA 23 stepper."`
-transport error? False
+code: -32602
+first fix: add `description` to the document, for example `description: "A motor mount bracket for a NEMA 23 stepper."`
+same from build_part: True
 ```
 
-**A document that does not validate is a result, not a transport error.** Your request was
-well formed; the document was not. An agent that treats a JSON-RPC error and a failed
-compile the same way goes looking for a bug in its client, and the fix is in the spec it
-wrote. `isError` and the `errors` list always agree, so a client reading only the protocol
-flag reaches the same verdict as one reading the structured content.
+**A document that is not a Design Spec is an invalid argument** (-32602): the tool's input
+is the published Design Spec schema, and the document does not match it. Both tools that
+take a spec refuse it the same way, with each problem's path in `data.issues`. There is no
+separate validate step: the compile tool that was one was removed on 2026-12-15.
 
 The fix also comes back on its own. A refusal that knows what to write instead carries it in
-`remedies`: a missing field's line, an unknown field's nearest real name, `60 kN` written as
+`data.remedies`: a missing field's line, an unknown field's nearest real name, `60 kN` written as
 `{magnitude: 60, unit: kN}`, and a bare `min_safety_factor: 1.5` written as
 `{value: 1.5, origin: user_stated}`. It is the same list the CLI's JSON refusal reads as
 `remedy`, so an agent can apply it without parsing the error line.
@@ -556,7 +549,7 @@ by an earlier call. `render_viewport` wants the subject returned by `build_part`
 `measure_geometry` takes that same subject and answers `volume`, `width`, `depth`,
 `plate_thickness`, `face_count`, or `area:<semantic-face>` from the regenerated B-Rep.
 `read_scorecard` and `export_artifact` both want the subject
-`run_validation` returns, not the one `compile_spec` returns; the store records each
+`run_validation` returns, not the one `build_part` returns; the store records each
 record's kind, so handing over the wrong one is refused by name rather than failing three
 layers down in a schema you did not send.
 

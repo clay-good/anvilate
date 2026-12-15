@@ -8184,11 +8184,13 @@ def test_mcp_server_session_example_drives_a_real_subprocess():
     assert len(namespace["_requests"]()) == 7
     assert len(responses) == 9
     assert by_id[1]["result"]["protocolVersion"] == "2026-07-28"
-    assert len(by_id[2]["result"]["tools"]) == 13
+    assert len(by_id[2]["result"]["tools"]) == 12
 
-    assert by_id[3]["result"]["structuredContent"]["spec"]["name"] == "mezzanine_deck"
-    assert by_id[4]["result"]["isError"] is True
-    assert "error" not in by_id[4], "an invalid document is a result, not a transport error"
+    # A document that is not a spec: both tools that take one refuse it the same way.
+    screened, built = by_id[3]["error"], by_id[4]["error"]
+    assert screened["code"] == built["code"] == -32602
+    assert screened["data"]["remedies"] == built["data"]["remedies"]
+    assert any("add `description`" in remedy for remedy in screened["data"]["remedies"])
 
     # The second real call: a scorecard, whose analytical tier is a named gap rather than
     # an absent entry — a Design Spec declares no element type for a pack screen to select.
@@ -9335,7 +9337,7 @@ def test_mcp_tool_catalog_example_splits_the_surface_the_way_the_spec_states():
     namespace = runpy.run_path(str(_EXAMPLES / "mcp_tool_catalog.py"))
     lines = namespace["describe_tool_surface"]()
     # One header plus one line per operation, and the header is not counted as a tool.
-    assert len(lines) == 14
+    assert len(lines) == 13  # the header and twelve tools
     assert lines[0].startswith("tool")
     body = "\n".join(lines[1:])
     # The bounded build and the one task-dispatched operation.

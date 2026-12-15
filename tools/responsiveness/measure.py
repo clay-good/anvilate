@@ -113,7 +113,6 @@ def _mcp_pass() -> dict[str, float]:
         )
         timings["mcp initialize"] = time.perf_counter() - start
         timings["mcp tools/list"], _ = session.call("tools/list", {})
-        timings["mcp compile_spec"], _ = session.tool("compile_spec", {"document": spec})
         timings["mcp run_validation"], card = session.tool("run_validation", {"spec": spec})
         handle = card["structuredContent"]["subject"]
         timings["mcp read_scorecard"], _ = session.tool("read_scorecard", {"subject": handle})

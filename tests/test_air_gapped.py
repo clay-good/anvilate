@@ -141,7 +141,7 @@ def test_the_golden_path_completes_with_the_socket_layer_closed(
     assert tampered.status is CheckStatus.FAIL
 
 
-def test_a_report_renders_and_a_spec_compiles_offline(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_a_report_renders_and_a_spec_is_screened_offline(monkeypatch: pytest.MonkeyPatch) -> None:
     """The two surfaces most likely to reach for the network, and neither does.
 
     A rendered document is where a stylesheet or a web font would be fetched — this one
@@ -161,14 +161,14 @@ def test_a_report_renders_and_a_spec_compiles_offline(monkeypatch: pytest.Monkey
                 "jsonrpc": "2.0",
                 "id": 1,
                 "method": "tools/call",
-                "params": {"name": "compile_spec", "arguments": {"document": _spec_document()}},
+                "params": {"name": "run_validation", "arguments": {"spec": _spec_document()}},
             }
         )
 
     assert "<html" in html.lower()
     assert response is not None
     assert response["result"]["isError"] is False, response
-    assert response["result"]["structuredContent"]["errors"] == []
+    assert response["result"]["structuredContent"]["scorecard"]["entries"]
 
 
 def test_the_one_network_capable_path_refuses_before_it_reaches_the_transport(

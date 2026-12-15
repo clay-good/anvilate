@@ -441,6 +441,19 @@ def test_the_reaction_total_leaves_out_the_load_on_the_supports_own_nodes(tmp_pa
     assert on_support[2] < -1.0, "the case no longer loads the support's nodes; pick another"
 
 
+def test_the_solver_decision_names_the_version_the_gate_admits():
+    """D8 tells a user which CalculiX to install. A version added to SOLVER_VERSIONS, or one
+    dropped from it, has to move the decision with it, or the page sends them to a solver
+    `find_solver` refuses."""
+    from anvilate.fea import SOLVER_VERSIONS
+
+    page = (Path(__file__).resolve().parents[1] / "docs" / "design-decisions.md").read_text()
+    decision = page[page.index("## D8.") :]
+    stated = set(re.findall(r"CalculiX (\d+\.\d+)", decision))
+    assert stated == set(SOLVER_VERSIONS), (stated, SOLVER_VERSIONS)
+    assert "ANVILATE_CCX" in decision and "Nothing GPL ships with Anvilate" in decision
+
+
 def test_the_versions_admitted_are_the_ones_read_here():
     assert SOLVER_VERSIONS == ("2.24",)
     assert "Version 2.24" in (_FIXTURE / "job.frd").read_text(encoding="ascii")

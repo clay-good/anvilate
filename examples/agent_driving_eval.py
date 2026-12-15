@@ -41,18 +41,16 @@ HARNESS = "3 retries, 32k context, tool-choice auto"
 
 
 def tasks() -> list[AgentTask]:
-    """Two tasks over the tool surface: compile once, then build → validate → read."""
+    """Two tasks over the tool surface: build → validate → read, repeated until it passes."""
     return [
         AgentTask(
             task_id="lug-50kn",
             prompt="Size a lifting lug for a 50 kN load and tell me whether it passes.",
-            prelude=("compile_spec",),
             required_tools=LOOP,
         ),
         AgentTask(
             task_id="bracket-deflection",
             prompt="This bracket fails on deflection. Make it pass and show me the scorecard.",
-            prelude=("compile_spec",),
             required_tools=LOOP,
         ),
     ]
@@ -66,12 +64,12 @@ def transcripts() -> dict[str, dict[str, list[ToolCall]]]:
     """What each model actually called, per task."""
     return {
         "model-a": {
-            "lug-50kn": _ok("compile_spec", *LOOP),
+            "lug-50kn": _ok(*LOOP),
             # Two repairs: build, check, read, three times over.
-            "bracket-deflection": _ok("compile_spec", *LOOP, *LOOP, *LOOP),
+            "bracket-deflection": _ok(*LOOP, *LOOP, *LOOP),
         },
         "model-b": {
-            "lug-50kn": _ok("compile_spec", *LOOP),
+            "lug-50kn": _ok(*LOOP),
             # One call, to an operation the catalog does not expose, and then nothing.
             "bracket-deflection": [
                 ToolCall(tool="fix_the_bracket", failed=True, error="no such tool")

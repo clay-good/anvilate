@@ -143,7 +143,6 @@ class Gate(StrEnum):
 # operation is an unmet requirement, and an extra one is a surface nobody specified.
 REQUIRED_OPERATIONS = frozenset(
     {
-        "compile_spec",
         "build_part",
         "render_viewport",
         "measure_geometry",
@@ -341,17 +340,14 @@ def _spec_input() -> dict[str, Any]:
 
     The ``$ref`` alone is a URN that a client resolves through the embedded ``$defs``, and
     the model writing the call did not: measured through Claude Code 2.1 on 2026-10-09,
-    every one of 16 runs sent ``spec`` as a JSON *string*, while ``compile_spec.document``,
-    which says ``"type": "object"`` inline, arrived as an object every time. So the type
-    and where the object comes from are stated beside the reference, which 2020-12 allows.
+    every one of 16 runs sent ``spec`` as a JSON *string*, while the since-removed
+    ``compile_spec.document``, which said ``"type": "object"`` inline, arrived as an object
+    every time. So the type is stated beside the reference, which 2020-12 allows.
     """
     return {
         "$ref": _SPEC_REF,
         "type": "object",
-        "description": (
-            "The Design Spec as a JSON object, not a string holding its JSON: the "
-            "`spec` object compile_spec returned"
-        ),
+        "description": ("The Design Spec as a JSON object, not a string holding its JSON"),
     }
 
 
@@ -561,49 +557,6 @@ def _with_embedded(schema: dict[str, Any]) -> dict[str, Any]:
 
 def _catalog() -> tuple[ToolDefinition, ...]:
     return (
-        ToolDefinition(
-            name="compile_spec",
-            title="Compile a spec",
-            description=(
-                "Validate a Design Spec into the typed IR, resolving material and "
-                "standard-component references and reporting every refusal with its reason. "
-                "Prose is compiled into a candidate spec by the caller's own model — "
-                "this server initiates no sampling — and this tool is where that candidate "
-                "is held to the published schema. Going in the next release: run_validation "
-                "and build_part refuse a bad spec with the same remedies, so call them "
-                "directly; this tool behaves as before until then."
-            ),
-            input_schema=_object_schema(
-                {
-                    "document": {
-                        "type": "object",
-                        "description": "A candidate spec, YAML- or JSON-derived.",
-                    }
-                },
-                required=["document"],
-            ),
-            output_schema=_object_schema(
-                {
-                    "spec": {"$ref": _SPEC_REF},
-                    "errors": {"type": "array", "items": {"type": "string"}},
-                    "remedies": {
-                        "type": "array",
-                        "items": {"type": "string"},
-                        "description": (
-                            "What to write instead, one per refusal that knows its fix: a "
-                            "missing field's line, an unknown field's nearest real name, a "
-                            "quantity or provenanced value in the form the schema takes"
-                        ),
-                    },
-                    "subject": _SUBJECT_SCHEMA,
-                },
-                required=["errors"],
-            ),
-            writes=True,
-            cost=Cost.BOUNDED,
-            backing="anvilate.spec:parse_spec",
-            subject="document",
-        ),
         ToolDefinition(
             name="build_part",
             title="Build or regenerate the part",
@@ -2556,7 +2509,7 @@ _SCREENING = "screening"
 _BUILT_GEOMETRY = "built-geometry"
 # Which operation publishes each kind a tool can ask for. A handle of the wrong kind was
 # refused with the two kind names and nothing else, and in the 2026-10-09 measurement agents
-# that passed compile_spec's handle to read_scorecard or render_viewport gave up there.
+# that passed a compiled spec's handle to read_scorecard or render_viewport gave up there.
 _BUILT_COMBINATION = "built-combination"
 _PUBLISHED_BY = {
     _SCREENING: "run_validation",
@@ -2629,64 +2582,6 @@ def _screening(handle: str) -> Mapping[str, Any]:
             f"run_validation again to publish a handle of the current shape"
         ) from unreadable
     return record
-
-
-def _compile_spec(arguments: Mapping[str, Any]) -> dict[str, Any]:
-    """``compile_spec``, dispatched to :func:`anvilate.spec.parse_spec`.
-
-    **A spec that does not validate is a result, not a transport error.** The output
-    schema requires ``errors`` and makes ``spec`` optional precisely so a refusal crosses
-    as a list of paths the caller can act on. Raising a JSON-RPC error instead would tell
-    a client its *request* was malformed, which it was not — the document was.
-
-    The spec crosses as its own model dump, in JSON mode, which is what the published
-    Design Spec schema describes. ``isError`` on the result rides on ``errors`` being
-    non-empty, so a client that reads only the protocol flag and a client that reads the
-    structured content reach the same verdict.
-    """
-    from .spec import SpecValidationError, parse_spec
-
-    document = arguments["document"]
-    try:
-        spec = parse_spec(dict(document))
-    except SpecValidationError as failure:
-        # The remedies also ride inside each error line; here they are the same list the
-        # CLI's JSON refusal reads, so an agent does not have to parse them back out.
-        return {
-            "errors": [_refusal_line(e["loc"], e["msg"]) for e in failure.errors],
-            "remedies": list(failure.remedy_texts),
-        }
-    except (ValueError, TypeError, KeyError) as failure:
-        # parse_spec raises SpecValidationError for a schema failure; anything else is a
-        # document it could not even attempt, and it still belongs in `errors` rather than
-        # crashing the loop that called it.
-        return {"errors": [_reason(failure)]}
-    from .confirmation import apply_confirmations, unbacked_confirmations
-    from .screening import _compile_findings
-
-    unbacked = unbacked_confirmations(spec)
-    if unbacked:
-        return {
-            "errors": [
-                f"sources: {field} carries a confirmation no person's channel recorded"
-                for field in unbacked
-            ],
-            "remedies": [
-                "remove the confirmation from those sources: a confirmation is the person's, "
-                "and reaches Anvilate through the form their MCP client shows, `anvilate "
-                "confirm` typed at a terminal, or a confirmation file in the output folder"
-            ],
-        }
-    spec = apply_confirmations(spec)
-    problems, remedies = _compile_findings(spec, _MODULES) if _MODULES else _compile_findings(spec)
-    if problems:
-        return {"errors": problems, "remedies": remedies}
-    # Published, so the next call has something to name. A compiled document is the subject
-    # `run_validation` and the geometry tools act on, and a handle is what keeps the payload
-    # off the wire without giving the server a memory between calls.
-    document_json = spec.model_dump(mode="json")
-    handle = subject_store().publish("design-spec", document_json)
-    return {"spec": document_json, "errors": [], "subject": handle}
 
 
 def _build_part(arguments: Mapping[str, Any]) -> dict[str, Any]:
@@ -3098,12 +2993,10 @@ def _measure_geometry(arguments: Mapping[str, Any]) -> dict[str, Any]:
 def _run_validation(arguments: Mapping[str, Any]) -> dict[str, Any]:
     """``run_validation``, dispatched to :func:`anvilate.screening.screen_spec`.
 
-    **A document that is not a Design Spec is a malformed request here, unlike in
-    ``compile_spec``.** That tool's input property is declared as "a candidate spec
-    document, YAML- or JSON-derived", so a document that fails validation is the answer it
-    exists to give. This tool's input property is declared as the published Design Spec
-    schema, so a document that does not match it does not satisfy the contract the client
-    was handed — and the honest code for that is INVALID_PARAMS with the paths.
+    **A document that is not a Design Spec is a malformed request.** This tool's input
+    property is declared as the published Design Spec schema, so a document that does not
+    match it does not satisfy the contract the client was handed — and the honest code for
+    that is INVALID_PARAMS with the paths and each one's remedy.
 
     ``tiers`` **replaces** the spec's own acceptance tiers rather than intersecting them. A
     caller asking for a tier the document did not demand is asking a question, and the
@@ -3772,7 +3665,6 @@ _TASK_DISPATCH: dict[str, Any] = {
 _DISPATCH: dict[str, Any] = {
     "build_combination": _build_combination,
     "build_part": _build_part,
-    "compile_spec": _compile_spec,
     "describe_part": _describe_part,
     "export_artifact": _export_artifact,
     "list_context": _list_context,

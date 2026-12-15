@@ -15,7 +15,7 @@ Each task waits on the owner's approval of its row in `proposal.md`.
       in the next release and to call `run_validation` or `build_part`, which refuse a bad
       spec with the same remedies. Checked on a misspelt parameter and on a document missing
       its required fields. Same input, same output until it goes
-- [ ] 1.2b Remove `compile_spec` in the next release, with `REQUIRED_OPERATIONS`, its
+- [x] 1.2b Remove `compile_spec` in the next release, with `REQUIRED_OPERATIONS`, its
       handler, the agent-eval task that requires it, and the docs that name it.
       Still waiting on this row's own approval. 1.2's claim was re-measured on 2026-12-10,
       22 schema versions later, and holds: all three tools report the SAME problem strings
@@ -25,7 +25,13 @@ Each task waits on the owner's approval of its row in `proposal.md`.
       `compile_spec` reports problems in a SUCCESSFUL result while the two replacements
       raise `-32602`, so a caller branching on whether the call succeeded changes
       behaviour; and `tools/responsiveness/budget.json` holds a live budget entry for it,
-      which `tools/audit/inventory.py` reads
+      which `tools/audit/inventory.py` reads.
+      Done 2026-12-15 with the owner's approval: the tool, its handler and dispatch entry,
+      its place in `REQUIRED_OPERATIONS`, the screening helper only it called, the corpus
+      task that required it (task set 1.3.0), its budget entry, and the docs and examples
+      that drove it; tool catalog 2.0.0. What a caller loses, beside the shape: structured
+      `remedies` for an unknown material, component or element type, which `run_validation`
+      reports as card entries naming the fix ("did you mean ASTM-A36?") instead
 - [ ] 1.3 Decide `measure_geometry` and `read_scorecard` from a measured run on both clients
 
 ## 2. Commands

@@ -328,7 +328,7 @@ def test_run_validation_lets_the_caller_ask_for_a_tier_the_spec_did_not_demand()
 
 
 def test_a_document_that_is_not_a_design_spec_is_a_malformed_request_here():
-    """Unlike ``compile_spec``, whose input property is "a candidate document".
+    """Unlike the removed ``compile_spec``, whose input property was "a candidate document".
 
     This tool's input property is declared as the published Design Spec schema, so a
     document that does not match it fails the contract the client was handed — and
@@ -631,24 +631,21 @@ def test_an_element_type_that_names_another_thing_gets_the_list_not_a_guess(writ
     """A remedy is an instruction an agent follows. Difflib's default cutoff turned `shaft`
     into `shaft_key` and `pin_connected_plate` into `cover_plate`; a different element is a
     different physics, so these get the names to choose from and no remedy."""
-    from anvilate.screening import _compile_findings, element_registry
-
-    problems, remedies = _compile_findings(_lug_spec(element_type=written))
-    (problem,) = [p for p in problems if p.startswith("element_type")]
-    assert "did you mean" not in problem
-    assert ", ".join(sorted(element_registry())) in problem
-    assert not [r for r in remedies if "element_type" in r]
     card = screen_spec(_lug_spec(element_type=written))
     gap = next(e for e in card.entries if e.name == "T1 analytical")
+    assert gap.status is CheckStatus.NOT_EVALUATED
+    assert f"'{written}' is not one of the" in gap.detail
     assert "did you mean" not in gap.detail
 
 
 @pytest.mark.parametrize("written", ["Lifting_Lug", "lifting-lug", "liftinglug", "lifting_lgu"])
 def test_an_element_type_spelling_slip_still_gets_its_remedy(written):
-    from anvilate.screening import _compile_findings
-
-    _, remedies = _compile_findings(_lug_spec(element_type=written))
-    assert "write `element_type` as `lifting_lug`" in remedies
+    """compile_spec turned these into a structured remedy until it was removed; the card's
+    T1 entry offers the one element they are a slip for."""
+    card = screen_spec(_lug_spec(element_type=written))
+    gap = next(e for e in card.entries if e.name == "T1 analytical")
+    assert gap.status is CheckStatus.NOT_EVALUATED
+    assert gap.detail.endswith("did you mean 'lifting_lug'?"), gap.detail
 
 
 def test_element_params_the_pack_refuses_are_reported_as_the_gap_they_are():
@@ -3033,7 +3030,7 @@ def test_a_material_that_qualifies_a_grade_is_not_offered_the_unqualified_one(wr
     with pytest.raises(UnknownMaterialError) as refused:
         default_materials_db().get(written)
     assert withheld not in refused.value.suggestions
-    # The screen's refusal explains it as compile_spec does, not "unknown material" alone.
+    # The refusal explains it, not "unknown material" alone, and so does the card over MCP.
     assert f"qualifies the grade of {withheld}" in str(refused.value)
 
     shipped = Path(__file__).parents[1] / "examples" / "base_plate.spec.yaml"
@@ -3044,11 +3041,14 @@ def test_a_material_that_qualifies_a_grade_is_not_offered_the_unqualified_one(wr
             "jsonrpc": "2.0",
             "id": 1,
             "method": "tools/call",
-            "params": {"name": "compile_spec", "arguments": {"document": document}},
+            "params": {"name": "run_validation", "arguments": {"spec": document}},
         }
     )["result"]["structuredContent"]
-    assert f"qualifies the grade of {withheld}" in answer["errors"][0]
-    assert not any(withheld in remedy for remedy in answer.get("remedies", []))
+    entries = answer["scorecard"]["entries"]
+    resolution = next(e for e in entries if e["name"] == "material resolution")
+    assert resolution["status"] == "fail"
+    assert f"qualifies the grade of {withheld}" in resolution["detail"]
+    assert "did you mean" not in resolution["detail"] and "none is offered" in resolution["detail"]
 
 
 @pytest.mark.parametrize(

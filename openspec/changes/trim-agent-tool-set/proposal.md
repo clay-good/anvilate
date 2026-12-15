@@ -17,12 +17,12 @@ or renames something a published contract carries, so each is the owner's to app
 
 | Tool | Proposal | Why |
 | --- | --- | --- |
-| `run_fea_validation` | **Remove** until a solver ships. `add-local-fea` is that solver; it brings the tool back answering with real verdicts, or folds FEA into `run_validation`'s tiers as a task. | It can only answer *not evaluated*. `run_validation` already says the FEA tier did not run. |
-| `compile_spec` | **Remove** after one release with a note in its description. Approved 2026-10-17; the note shipped the same day. | `run_validation` and `build_part` refuse a bad spec with the same remedies. The 2026-10-09 measurement marked correct runs incomplete for skipping it. |
+| `run_fea_validation` | **Keep** (the owner, 2026-12-15). `add-local-fea` made it answer with real verdicts on the user's own CalculiX (decision D8); without one it is refused naming the solver to install. | It was to go while it could only answer *not evaluated*. |
+| `compile_spec` | **Removed** 2026-12-15, after one release with a note in its description (approved 2026-10-17; removal approved 2026-12-15). | `run_validation` and `build_part` refuse a bad spec with the same remedies. The 2026-10-09 measurement marked correct runs incomplete for skipping it. |
 | `measure_geometry`, `read_scorecard` | **Hold.** Decide from the next measured run on both clients. | Both are an agent checking its own work. No journey needs them; a recorded run may show a model using them. |
 | the other eight | **Keep, unchanged.** | Each is a step of at least one journey. |
 
-Ten tools after the two removals. The journeys and their call counts do not change.
+Twelve tools after the one removal. The journeys and their call counts do not change.
 
 ### Commands
 
@@ -35,7 +35,8 @@ Ten tools after the two removals. The journeys and their call counts do not chan
 
 ## Impact
 
-- Affected specs: `headless-automation` (ADDED).
+- Affected specs: `headless-automation` (ADDED), `intent-compilation` (MODIFIED: the user's
+  agent is the model, with `run_validation` as the front door in place of `compile_spec`).
 - Affected contracts, each a version bump: the MCP tool catalog, the doctor result, the
   command table in `docs/headless-cli.md`.
 - Affected code when approved: `mcp.py` (two tool definitions and their handlers), `cli.py`

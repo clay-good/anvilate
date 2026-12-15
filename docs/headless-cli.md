@@ -565,7 +565,7 @@ units:                    # what the IR asks for
 Every value in a compiled spec carries where it came from, so `units` is a wrapper rather
 than a scalar. The first form used to be refused with `Input should be a valid dictionary or
 instance of Provenanced[UnitSystem]` — pydantic's own message, naming a Python generic to
-somebody holding a YAML file, on this command and on the MCP `compile_spec` surface alike.
+somebody holding a YAML file, on this command and over MCP alike.
 It now names the shape to write, the three legal origins, and the one that also needs a
 rationale.
 

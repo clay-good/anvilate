@@ -172,8 +172,6 @@ def test_a_confirmation_the_agent_wrote_into_the_document_is_refused_by_name():
             "element_params.width carries a confirmation no person" in refused["error"]["message"]
         )
         assert any("anvilate confirm" in remedy for remedy in refused["error"]["data"]["remedies"])
-    compiled = _call("compile_spec", {"document": document})["result"]["structuredContent"]
-    assert compiled["errors"] and "element_params.width" in compiled["errors"][0]
 
 
 def test_a_document_confirmation_counts_when_a_persons_record_backs_it():

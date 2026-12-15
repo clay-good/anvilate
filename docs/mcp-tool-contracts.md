@@ -21,7 +21,6 @@ is empty. The worked table is
 
 | Tool | Dispatch | Gates inherited | Backed today by |
 | --- | --- | --- | --- |
-| `compile_spec` | synchronous | — | `anvilate.spec:parse_spec` |
 | `build_part` | synchronous | — | `anvilate.geometry:build_spec` |
 | `render_viewport` | synchronous | — | `anvilate.geometry:render_viewport` |
 | `measure_geometry` | synchronous | — | `anvilate.geometry:measure_geometry` |
@@ -35,7 +34,7 @@ is empty. The worked table is
 | `read_cad_file` | synchronous | — | `anvilate.context:read_cad_file` |
 | `describe_part` | synchronous | — | `anvilate.patterns:describe_part` |
 
-All thirteen run today: the eight pipeline operations; `build_combination`, which places
+All twelve run today: the seven pipeline operations; `build_combination`, which places
 several parts by the features they share, or a product document's tree; `run_study`, which
 searches a screened spec for the best design found under a budget and proposes the edit; `describe_part`, which looks up what an agent
 can declare and draw; and `list_context` and `read_cad_file`, which read the user's own
@@ -177,7 +176,6 @@ instead of needing an edit.
 
 | Tool | Subject | Servable statelessly |
 | --- | --- | --- |
-| `compile_spec` | `document` | yes, and dispatched |
 | `build_part` | `spec` | yes, and dispatched synchronously |
 | `run_validation` | `spec` | yes, and dispatched |
 | `run_fea_validation` | `spec` | yes (task-dispatched) |
@@ -230,7 +228,7 @@ hashes to instead and that the fix is to delete it and publish again. Restoring 
 restores the handle: the check is on the content, not a flag.
 
 **What a client pinned to the old surface is owed.** The four schemas gained a *required*
-property, and `compile_spec` and `run_validation` gained one in their output, so this is a
+property, and `run_validation` gained one in its output, so this is a
 breaking change to the tool surface — which is exactly why the contracts shipped before the
 server. No client has integrated; that is what makes it cheap, and that fact has a shelf
 life. A client written against the old shapes gets `-32602` naming the missing `subject`
@@ -244,16 +242,17 @@ encode back, so a stdio loop, an HTTP handler and a test drive the same code. It
 `initialize`, `tools/list`, `tools/call`, `tasks/get`, `tasks/update` and `tasks/cancel`, and returns `None` for a notification, which
 the protocol says takes no response — including no error response.
 
-**Seven operations are synchronous and `run_fea_validation` is task-dispatched.** Every
+**Eleven operations are synchronous and `run_fea_validation` is task-dispatched.** Every
 catalog operation is backed; partial export-format refusals remain explicit rather than
 being answered with plausible-looking placeholders.
 
-`compile_spec` answers with a spec or with the paths that stopped it. A document that does
-not validate comes back as a **result**, not a transport error: the output schema requires
-`errors` and makes `spec` optional for exactly that, because a JSON-RPC error would tell the
-client its *request* was malformed when it was the document. `isError` rides on `errors`
-being non-empty, so a client reading only the protocol flag and one reading the structured
-content reach the same verdict.
+`compile_spec`, which validated a document without screening it, was removed on
+2026-12-15. It answered a document that did not validate with a **result** carrying
+`errors`; `run_validation` and `build_part` answer it with `-32602` and the same remedies
+in `data.remedies`, so a client that branched on the call succeeding sees an error now
+where it saw success with errors. An unknown material, component or element type was a
+`compile_spec` error with a structured remedy; to `run_validation` it is a card entry that
+fails or is not evaluated, its detail naming the fix ("did you mean ASTM-A36?").
 
 `run_validation` answers with a scorecard — see [screening a spec](spec-screening.md) for
 what a Design Spec can and cannot be screened on — and with `next`, the ordered steps the
@@ -310,8 +309,7 @@ evaluate names what it lacks (supports, a load direction, the solver) instead. `
 only where the card still asks for something, which is to say only for a draft: a package
 written whole is the end of the journey, and a step naming the export again would be a loop
 with nothing at the end of it. Two of
-its decisions differ from
-`compile_spec`'s and the difference is the point:
+its decisions are worth stating:
 
 - **A document that is not a Design Spec is a malformed request here.** Its input property
   is declared as the *published Design Spec schema*, not as "a candidate document", so a

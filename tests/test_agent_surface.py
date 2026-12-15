@@ -34,7 +34,7 @@ _DESCRIPTION_LIMIT = 2048
 
 def test_every_description_fits_the_shortest_client_limit_and_says_enough():
     tools = tool_catalog()
-    assert len(tools) == 13
+    assert len(tools) == 12
     for tool in tools:
         assert 80 <= len(tool.description) <= _DESCRIPTION_LIMIT, (
             tool.name,
@@ -132,9 +132,7 @@ def test_a_tool_that_says_it_is_read_only_leaves_nothing_behind(tool, tmp_path):
     assert _snapshot(out, store, *context_roots()) == before
 
 
-@pytest.mark.parametrize(
-    "name", ["build_part", "run_validation", "compile_spec", "build_combination"]
-)
+@pytest.mark.parametrize("name", ["build_part", "run_validation", "build_combination"])
 def test_a_tool_that_says_it_writes_does_publish_a_handle(name, tmp_path):
     """The other direction: a writer marked read-only would be run without asking."""
     pytest.importorskip("build123d")
@@ -212,7 +210,8 @@ def test_the_audit_page_is_what_the_live_surface_generates():
 
     findings = re.findall(r"^\| \d+ \|.*$", page, flags=re.MULTILINE)
     assert len(findings) >= 15
-    outcomes = ("**Fixed.**", "**Proposed, not applied.**", "**Open")
+    outcomes = ("**Fixed.**", "**Applied", "**Partly applied.**", "**Settled",
+                "**Proposed, not applied.**", "**Open")  # fmt: skip
     for line in findings:
         assert any(word in line for word in outcomes), line
 
@@ -443,8 +442,8 @@ def test_the_catalog_says_each_thing_with_one_word():
     """audit-agent-surface 2.4. An agent reads twelve descriptions and the kept instructions
     as one text, and two words for one thing read as two things: a "handle" beside a
     `subject` argument, a "document" beside a `spec`, a "verdict" beside a scorecard, an
-    "element" beside a part. The published names stay (`subject`, `element_type`,
-    `compile_spec.document`); the prose around them uses the one word."""
+    "element" beside a part. The published names stay (`subject`, `element_type`); the
+    prose around them uses the one word."""
     import re
 
     from anvilate.mcp import _AGENT_RULES
@@ -466,7 +465,7 @@ def test_the_catalog_says_each_thing_with_one_word():
         texts[tool.name] = own + [
             text for text in described(tool.output_schema) if "$ref" not in text
         ]
-    assert len(texts) == 14 and all(texts.values())
+    assert len(texts) == 13 and all(texts.values())
     retired = {"handle": "subject", "document": "spec", "verdict": "scorecard", "element": "part"}
     found = []
     for where, passages in texts.items():

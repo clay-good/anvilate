@@ -66,7 +66,6 @@ from ._models import (
     FrozenMap,
     ItemCollection,
     RevalidatedModel,
-    _is_shorthand_for,
     _near_identifiers,
     _near_materials,
     _reason,
@@ -88,7 +87,7 @@ from .scorecard import (
 )
 from .spec import DesignSpec, ReferenceResolver, ScreeningDepth, ValidationTier
 from .spec.provenance import Origin, Provenanced
-from .spec.validate import _element_reasons, _remedy
+from .spec.validate import _element_reasons
 from .standards import default_standards_resolver
 from .standards.materials import (
     MaterialPropertyUnavailable,
@@ -1878,17 +1877,6 @@ def _element_spelling(tag: str, names: Sequence[str]) -> str | None:
     return keyed[near[0]] if len(near) == 1 else None
 
 
-def _sole_shorthand(written: str, offered: list[str], known: list[str]) -> str | None:
-    """The one record ``written`` is shorthand for, if it is offered, else None.
-
-    A remedy is an instruction an agent will follow, so it names a record only when the
-    match is certain: an edit-distance neighbour can be another size, and `M8` is shorthand
-    for a bolt, a nut and a cap screw alike.
-    """
-    matches = [candidate for candidate in known if _is_shorthand_for(written, candidate)]
-    return matches[0] if len(matches) == 1 and matches[0] in offered else None
-
-
 def _element_material(spec: DesignSpec) -> str | None:
     """The material an element's own records state, for one that carries them, or None.
 
@@ -1904,116 +1892,6 @@ def _element_material(spec: DesignSpec) -> str | None:
         return None
     declared = getattr(element, "declared_material", None)
     return declared if isinstance(declared, str) else None
-
-
-def _compile_findings(spec: DesignSpec, modules: Sequence[Any] = ()) -> tuple[list[str], list[str]]:
-    """What a screen of ``spec`` would refuse before computing anything, as refusal lines
-    and remedies: an unknown material (the document's or an element's) or standard
-    component, an element type no pack screens, and element parameters the element's own
-    model refuses.
-
-    For MCP's `compile_spec`, whose description promises it resolves references and reports
-    every refusal. It returned no errors for `material: {ref: A36}`, `element_type:
-    base-plate` and a `width: 300` with no unit, and the agent learned otherwise only from
-    a card of NOT_EVALUATED entries a call later. The screen itself still answers each of
-    these as an entry, since a card must say what it could not run.
-    """
-    resolver = _default_resolver()
-    problems: list[str] = []
-    remedies: list[str] = []
-    ref = spec.material.ref
-    stated = _element_material(spec)
-    if stated is not None and ref != stated:
-        problems.append(
-            _refusal_line(
-                "material.ref",
-                f"{ref!r} is not the material the element's records are for, {stated!r}",
-            )
-        )
-        remedies.append(f"write `material.ref` as `{stated}`")
-    elif stated is None and not resolver.has_material(ref):
-        known = resolver.known_materials()
-        problems.append(
-            _refusal_line(
-                "material.ref",
-                f"unknown material {ref!r} — {_near_misses(ref, known, _near_materials)}",
-            )
-        )
-        if meant := _sole_shorthand(ref, _near_materials(ref, known), known):
-            remedies.append(f"write `material.ref` as `{meant}`")
-    for index, interface in enumerate(spec.interfaces):
-        if interface.type == "standard_component" and not resolver.has_component(interface.ref):
-            known = resolver.known_components()
-            problems.append(
-                _refusal_line(
-                    f"interfaces.{index}.ref",
-                    f"unknown component {interface.ref!r} — {_near_misses(interface.ref, known)}",
-                )
-            )
-            if meant := _sole_shorthand(
-                interface.ref, _near_identifiers(interface.ref, known), known
-            ):
-                remedies.append(f"write `interfaces.{index}.ref` as `{meant}`")
-    if spec.element_type is None:
-        return problems, remedies
-    registry = element_registry()
-    if any(module.covers(spec.element_type) for module in modules):
-        return problems, remedies
-    if spec.element_type not in registry:
-        meant = _element_spelling(spec.element_type, sorted(registry))
-        # The names, not just their count: without them an agent holding "padeye" guessed
-        # `lug`, `pad_eye` and `pin_connected_plate` before reaching `lifting_lug`.
-        problems.append(
-            _refusal_line(
-                "element_type",
-                f"{spec.element_type!r} is not one of the {len(registry)} elements this library "
-                "screens"
-                + (
-                    f"; did you mean {meant!r}?"
-                    if meant
-                    else f", which are {', '.join(sorted(registry))}"
-                ),
-            )
-        )
-        if meant:
-            remedies.append(f"write `element_type` as `{meant}`")
-        return problems, remedies
-    model = registry[spec.element_type][0]
-    try:
-        model.model_validate(dict(spec.element_params))
-    except ValidationError as refused:
-        for error in refused.errors():
-            location = ".".join(str(part) for part in error["loc"])
-            remedy = _remedy(error, model)
-            problems.append(
-                _refusal_line(
-                    f"element_params.{location}" if location else "element_params",
-                    error["msg"] + (f" — {remedy}" if remedy else ""),
-                )
-            )
-            if remedy:
-                # The element's remedy names its field from inside the element; the document
-                # spells it from the top.
-                remedies.append(remedy.replace("`", "`element_params.", 1) if location else remedy)
-        return problems, remedies
-    # An element's `*material` fields are database ids, resolved by the screen as
-    # `material.ref` is above. Unchecked here, `plate_material: A36` compiled clean.
-    for name in model.model_fields:
-        value = spec.element_params.get(name)
-        if not name.endswith("material") or not isinstance(value, str):
-            continue
-        if resolver.has_material(value):
-            continue
-        known = resolver.known_materials()
-        problems.append(
-            _refusal_line(
-                f"element_params.{name}",
-                f"unknown material {value!r} — {_near_misses(value, known, _near_materials)}",
-            )
-        )
-        if meant := _sole_shorthand(value, _near_materials(value, known), known):
-            remedies.append(f"write `element_params.{name}` as `{meant}`")
-    return problems, remedies
 
 
 def _reference_entries(spec: DesignSpec, resolver: ReferenceResolver) -> list[ScorecardEntry]:

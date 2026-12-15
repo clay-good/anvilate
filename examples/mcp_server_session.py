@@ -2,8 +2,8 @@
 
 Everything else in this repository imports the library. This one starts the server the way
 a client does — ``python -m anvilate.mcp``, newline-delimited JSON over its stdin and
-stdout — and holds a short session with it: initialize, list the tools, compile a spec,
-build a base plate, render and measure it, and run a validation.
+stdout — and holds a short session with it: initialize, list the tools, send a document
+that is not a spec, build a base plate, render and measure it, and run a validation.
 
 The build and refusal are different statements:
 
@@ -23,9 +23,9 @@ the analytical tier ``not_evaluated``, because a Design Spec declares no structu
 type and no discipline-pack screen can be selected from one. That is a named gap, which is
 the only kind this library ships.
 
-And one thing that is *not* a refusal: a spec document that fails validation comes back as
-a **result** carrying its error paths. The request was well formed; the document was not,
-and telling the client its request was malformed would send it looking in the wrong place.
+And one document that is not a Design Spec, sent to both tools that take one. Each answers
+with the same invalid-params error (-32602), the same paths in ``data.issues`` and the same
+fixes in ``data.remedies``, so either tool is where an agent learns what to write.
 
 Run it directly (``python examples/mcp_server_session.py``); :func:`session` is exercised
 in the test suite.
@@ -54,7 +54,7 @@ _STORE_ENV = (
 
 
 def _requests() -> list[dict]:
-    """The first round: handshake, catalog, compile, screen, and build."""
+    """The first round: handshake, catalog, a bad document twice, screen, and build."""
     from anvilate.spec import (
         AcceptanceCriteria,
         DesignSpec,
@@ -102,8 +102,8 @@ def _requests() -> list[dict]:
         {"jsonrpc": "2.0", "id": 1, "method": "initialize"},
         {"jsonrpc": "2.0", "method": "notifications/initialized"},
         {"jsonrpc": "2.0", "id": 2, "method": "tools/list"},
-        call(3, "compile_spec", {"document": document}),
-        call(4, "compile_spec", {"document": {"name": "nameless"}}),
+        call(3, "run_validation", {"spec": {"name": "nameless"}}),
+        call(4, "build_part", {"spec": {"name": "nameless"}}),
         call(5, "run_validation", {"spec": document}),
         call(6, "build_part", {"spec": build_document}),
     ]
@@ -197,13 +197,12 @@ def main() -> None:
     print(f"initialize -> protocol {by_id[1]['result']['protocolVersion']}")
     print(f"tools/list -> {len(by_id[2]['result']['tools'])} tools")
 
-    good = by_id[3]["result"]
-    print(f"\ncompile_spec (valid)   -> isError {good['isError']}, ", end="")
-    print(f"spec name {good['structuredContent']['spec']['name']!r}")
-    bad = by_id[4]["result"]
-    print(f"compile_spec (invalid) -> isError {bad['isError']}, a result and not an error:")
-    for message in bad["structuredContent"]["errors"][:3]:
-        print(f"    {message}")
+    screened, built = by_id[3]["error"], by_id[4]["error"]
+    same = screened["data"]["remedies"] == built["data"]["remedies"]
+    print(f"\na document that is not a spec -> {screened['code']} from both tools, the same "
+          f"fixes: {same}")  # fmt: skip
+    for remedy in screened["data"]["remedies"][:3]:
+        print(f"    {remedy}")
 
     card = by_id[5]["result"]["structuredContent"]["scorecard"]
     print("\nrun_validation -> a scorecard, with the tier it cannot run named:")

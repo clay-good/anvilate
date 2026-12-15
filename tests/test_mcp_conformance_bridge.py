@@ -54,7 +54,7 @@ def test_a_request_is_answered_by_the_stdio_server(port):
     assert status == 200
     reply = json.loads(body)
     assert reply["id"] == 7
-    assert {tool["name"] for tool in reply["result"]["tools"]} >= {"build_part", "compile_spec"}
+    assert {tool["name"] for tool in reply["result"]["tools"]} >= {"build_part", "run_validation"}
 
 
 def test_a_notification_gets_no_body(port):

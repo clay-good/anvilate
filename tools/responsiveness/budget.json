@@ -61,10 +61,6 @@
       "seconds": 1.0,
       "why": "First catalogue read."
     },
-    "mcp compile_spec": {
-      "seconds": 1.0,
-      "why": "First validation of a document."
-    },
     "mcp run_validation": {
       "seconds": 2.0,
       "why": "First screen of a document."

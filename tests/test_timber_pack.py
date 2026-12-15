@@ -150,26 +150,30 @@ def test_a_timber_document_names_its_wood_and_the_records_resolve_it() -> None:
     assert "'ASTM-A36'" in resolution.detail and "'Douglas Fir-Larch No. 2'" in resolution.detail
 
 
-def test_compile_spec_resolves_a_timber_material_the_same_way() -> None:
+def test_run_validation_resolves_a_timber_material_the_same_way() -> None:
+    """Over MCP as in-process. compile_spec answered this with a structured remedy until it
+    was removed; run_validation's card names both materials in the entry it fails."""
     import yaml
 
     from anvilate.mcp import handle_request
 
-    def compiled(material: str) -> dict:
+    def resolution(material: str) -> dict:
         document = yaml.safe_load(_joist_spec(material))
         reply = handle_request(
             {
                 "jsonrpc": "2.0",
                 "id": 1,
                 "method": "tools/call",
-                "params": {"name": "compile_spec", "arguments": {"document": document}},
+                "params": {"name": "run_validation", "arguments": {"spec": document}},
             }
         )
-        return reply["result"]["structuredContent"]
+        entries = reply["result"]["structuredContent"]["scorecard"]["entries"]
+        return next(e for e in entries if e["name"] == "material resolution")
 
-    assert compiled("Douglas Fir-Larch No. 2")["errors"] == []
-    refused = compiled("ASTM-A36")
-    assert refused["remedies"] == ["write `material.ref` as `Douglas Fir-Larch No. 2`"]
+    assert resolution("Douglas Fir-Larch No. 2")["status"] == "pass"
+    refused = resolution("ASTM-A36")
+    assert refused["status"] == "fail"
+    assert "'ASTM-A36'" in refused["detail"] and "'Douglas Fir-Larch No. 2'" in refused["detail"]
 
 
 def test_the_records_describe_one_piece_of_wood() -> None:

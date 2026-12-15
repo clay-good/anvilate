@@ -7,8 +7,8 @@ a model that is worse. Three of them:
   the best iteration count in the field. Iterations are over completed runs, and are
   ``None`` rather than zero when nothing completed.
 * **Folding the one-off opening into the loop.** A run that repaired twice would count one
-  pass, because the second pass would go looking for a second ``compile_spec`` no correct
-  run makes.
+  pass, because the second pass would go looking for a second opening no correct run
+  makes.
 * **A task set that names only the operations a model happens to be good at.** The set is
   held against the live tool catalog in both directions: a task cannot name an operation
   that does not exist, and the set cannot leave a required operation untouched.
@@ -46,13 +46,15 @@ from anvilate.compilation import (
 from anvilate.mcp import REQUIRED_OPERATIONS, tool_catalog
 
 LOOP = ("build_part", "run_validation", "read_scorecard")
+# The one-off opening: reading the file the user dropped happens once, before the loop.
+OPENING = "read_cad_file"
 
 
 def _task(task_id: str = "lug", **kwargs) -> AgentTask:
     defaults = {
         "task_id": task_id,
         "prompt": "size a lifting lug for 50 kN and tell me whether it passes",
-        "prelude": ("compile_spec",),
+        "prelude": (OPENING,),
         "required_tools": LOOP,
     }
     return AgentTask(**{**defaults, **kwargs})
@@ -98,22 +100,22 @@ def test_a_task_needs_an_id_and_a_prompt():
 def test_the_repair_loop_counts_as_two_iterations():
     run = score_transcript(
         _task(),
-        _calls(*("compile_spec", *LOOP, *LOOP)),
+        _calls(*(OPENING, *LOOP, *LOOP)),
     )
     assert run.completed
-    assert run.iterations == 2, "the run built and checked twice; it compiled once"
+    assert run.iterations == 2, "the run built and checked twice; it read the file once"
 
 
 def test_folding_the_opening_into_the_loop_would_undercount_it():
     """The reason ``prelude`` exists, asserted rather than argued.
 
-    The same transcript scored against a task that requires compile → build → validate →
-    read as one sequence counts a single pass, because the second pass goes looking for a
-    second ``compile_spec`` that no correct run makes.
+    The same transcript scored against a task that requires open → build → validate → read
+    as one sequence counts a single pass, because the second pass goes looking for a second
+    opening that no correct run makes.
     """
-    transcript = _calls(*("compile_spec", *LOOP, *LOOP))
+    transcript = _calls(*(OPENING, *LOOP, *LOOP))
     split = score_transcript(_task(), transcript)
-    folded = score_transcript(_task(prelude=(), required_tools=("compile_spec", *LOOP)), transcript)
+    folded = score_transcript(_task(prelude=(), required_tools=(OPENING, *LOOP)), transcript)
     assert (split.iterations, folded.iterations) == (2, 1)
 
 
@@ -126,14 +128,14 @@ def test_a_run_that_never_reached_the_opening_is_incomplete():
 def test_order_is_part_of_the_requirement():
     """Reading a scorecard before running the validation read a stale one."""
     run = score_transcript(
-        _task(), _calls("compile_spec", "build_part", "read_scorecard", "run_validation")
+        _task(), _calls(OPENING, "build_part", "read_scorecard", "run_validation")
     )
     assert not run.completed
 
 
 def test_a_failed_call_does_not_satisfy_the_operation_it_named():
-    good = score_transcript(_task(), _calls("compile_spec", *LOOP))
-    calls = _calls("compile_spec", "build_part")
+    good = score_transcript(_task(), _calls(OPENING, *LOOP))
+    calls = _calls(OPENING, "build_part")
     calls.append(ToolCall(tool="run_validation", failed=True, error="unknown field 'laod'"))
     calls.extend(_calls("read_scorecard"))
     bad = score_transcript(_task(), calls)
@@ -145,18 +147,18 @@ def test_a_failed_call_is_not_a_failing_check():
     """A validation that comes back FAIL is a successful call — the model drove the tool
     and the tool told it the truth. Nothing in the transcript records the verdict, which
     is the point: this eval measures driving, not design."""
-    run = score_transcript(_task(), _calls("compile_spec", *LOOP))
+    run = score_transcript(_task(), _calls(OPENING, *LOOP))
     assert run.completed and run.tool_call_errors == 0
 
 
 def test_an_invented_tool_name_is_reported_separately_from_a_bad_argument():
-    calls = _calls("compile_spec", "build_part")
+    calls = _calls(OPENING, "build_part")
     calls.append(ToolCall(tool="check_the_part", failed=True, error="no such tool"))
     calls.extend(_calls("run_validation", "read_scorecard"))
     run = score_transcript(_task(), calls)
     assert run.unknown_tools == ("check_the_part",)
     assert run.tool_call_errors == 1
-    assert all(name in {t.name for t in tool_catalog()} for name in ("compile_spec", *LOOP))
+    assert all(name in {t.name for t in tool_catalog()} for name in (OPENING, *LOOP))
 
 
 def test_an_outcome_cannot_claim_a_completion_its_calls_do_not_show():
@@ -179,7 +181,7 @@ def _report(**kwargs) -> AgentEvalReport:
 
 
 def test_there_is_no_single_success_number():
-    report = _report(outcomes=(score_transcript(_task(), _calls("compile_spec", *LOOP)),))
+    report = _report(outcomes=(score_transcript(_task(), _calls(OPENING, *LOOP)),))
     for forbidden in ("score", "success_rate", "success", "passed", "accuracy", "overall"):
         assert not hasattr(report, forbidden), (
             f"AgentEvalReport grew a {forbidden!r}. A model that abandons the hard tasks "
@@ -192,22 +194,22 @@ def test_there_is_no_single_success_number():
 def test_iterations_are_averaged_over_completed_runs_only():
     """The failure mode in one assertion: a model that gave up on one task must not have
     its efficiency improved by the task it abandoned."""
-    finished = score_transcript(_task("a"), _calls(*("compile_spec", *LOOP, *LOOP, *LOOP)))
-    abandoned = score_transcript(_task("b"), _calls("compile_spec"))
+    finished = score_transcript(_task("a"), _calls(*(OPENING, *LOOP, *LOOP, *LOOP)))
+    abandoned = score_transcript(_task("b"), _calls(OPENING))
     report = _report(outcomes=(finished, abandoned))
     assert report.completion_rate == pytest.approx(0.5)
     assert report.mean_iterations == pytest.approx(3.0), "not 1.5"
 
 
 def test_a_run_that_completed_nothing_has_no_iteration_count():
-    report = _report(outcomes=(score_transcript(_task(), _calls("compile_spec")),))
+    report = _report(outcomes=(score_transcript(_task(), _calls(OPENING)),))
     assert report.completion_rate == 0.0
     assert report.mean_iterations is None, "zero would read as the most efficient run there is"
     assert "not evaluated" in report.summary()
 
 
 def test_the_tool_call_error_rate_is_over_calls_not_tasks():
-    calls = _calls("compile_spec", *LOOP)
+    calls = _calls(OPENING, *LOOP)
     calls.append(ToolCall(tool="build_part", failed=True, error="missing 'material'"))
     report = _report(outcomes=(score_transcript(_task(), calls),))
     assert report.tool_call_error_rate == pytest.approx(1 / 5)
@@ -224,13 +226,13 @@ def test_the_harness_configuration_is_required(field):
     as much as with the model."""
     with pytest.raises(ValidationError, match=f"must state its {field}"):
         _report(
-            outcomes=(score_transcript(_task(), _calls("compile_spec", *LOOP)),),
+            outcomes=(score_transcript(_task(), _calls(OPENING, *LOOP)),),
             **{field: " "},
         )
 
 
 def test_a_task_scored_twice_is_refused():
-    run = score_transcript(_task(), _calls("compile_spec", *LOOP))
+    run = score_transcript(_task(), _calls(OPENING, *LOOP))
     with pytest.raises(ValidationError, match="scores a task twice"):
         _report(outcomes=(run, run))
 
@@ -240,7 +242,7 @@ def test_a_task_nobody_attempted_is_an_error_not_an_omission():
     with pytest.raises(ValueError, match="no transcript"):
         score_run_set(
             tasks,
-            {"a": _calls("compile_spec", *LOOP)},
+            {"a": _calls(OPENING, *LOOP)},
             model_name="m",
             client="c",
             harness="h",
@@ -273,7 +275,7 @@ def test_a_covering_task_set_has_no_issues():
 
 def test_the_coverage_gate_is_looking_at_a_real_number_of_operations():
     """A gate that compares against an empty set passes forever."""
-    assert len(REQUIRED_OPERATIONS) == 8
+    assert len(REQUIRED_OPERATIONS) == 7
     assert REQUIRED_OPERATIONS <= {tool.name for tool in tool_catalog()}
 
 
@@ -286,7 +288,7 @@ def test_a_task_naming_an_operation_the_catalog_does_not_expose_is_reported():
 def test_a_task_set_that_leaves_the_surface_untouched_is_reported():
     issues = task_set_issues([_task()])
     assert len(issues) == 1
-    for name in REQUIRED_OPERATIONS - {"compile_spec", *LOOP}:
+    for name in REQUIRED_OPERATIONS - set(LOOP):
         assert name in issues[0]
 
 
@@ -320,7 +322,7 @@ def test_an_outcome_cannot_be_copied_past_its_validators():
     safely. It is now that the copy does not happen: `AgentRunOutcome` inherits
     `RevalidatedModel`, so the update is refused by the same validator the constructor ran.
     """
-    run = score_transcript(_task(), _calls("compile_spec", *LOOP))
+    run = score_transcript(_task(), _calls(OPENING, *LOOP))
     with pytest.raises(ValidationError, match="no required operations"):
         run.model_copy(update={"required_tools": ()})
 
@@ -358,12 +360,10 @@ def test_the_default_task_set_covers_the_surface_it_claims_to():
     )
 
     # A required call is a claim that no correct run skips it. `run_validation` and
-    # `build_part` parse a document themselves, so a compile before them is allowed and never
-    # required: requiring it marked correct runs incomplete, even where the run wrote the
-    # document (measured 2026-10-09). The one task that needs it asks for no screen.
+    # `build_part` parse a document themselves, so requiring a compile before them marked
+    # correct runs incomplete, even where the run wrote the document (measured 2026-10-09);
+    # the compile_spec tool has since been removed, and with it the one task that held it.
     assert not any(task.prelude for task in tasks)
-    (compiling,) = [task for task in tasks if "compile_spec" in task.required_tools]
-    assert compiling.required_tools == ("compile_spec",)
     assert all(task.notes and task.notes.strip() for task in tasks), (
         "a task with no note is a prompt whose grading rule nobody wrote down"
     )
@@ -424,11 +424,11 @@ def _agent_policy(**overrides) -> AgentRecommendationPolicy:
 
 def test_the_published_agent_corpus_and_evaluation_are_versioned_and_complete():
     task_set = default_versioned_task_set()
-    assert task_set.version == AGENT_TASK_SET_VERSION == "1.2.0"
+    assert task_set.version == AGENT_TASK_SET_VERSION == "1.3.0"
     assert task_set.tasks == default_task_set()
 
     evaluation = _agent_evaluation()
-    assert evaluation.task_set_version == "1.2.0"
+    assert evaluation.task_set_version == "1.3.0"
     assert evaluation.task_ids == tuple(outcome.task_id for outcome in evaluation.report.outcomes)
 
 
@@ -571,6 +571,10 @@ def test_the_published_skill_measurement_is_what_its_transcripts_score():
     each outcome must carry the current corpus's operations: a corpus edit leaves this
     measurement describing tasks that no longer exist, and it has to be re-run or relabelled
     rather than left standing beside the new set.
+
+    It is relabelled: the page names it a corpus 1.2.0 measurement, and the one task 1.3.0
+    removed with `compile_spec` is the only outcome allowed to name a task the corpus no
+    longer has. Every other outcome must still carry its task's current operations.
     """
     import json
     from pathlib import Path
@@ -583,21 +587,26 @@ def test_the_published_skill_measurement_is_what_its_transcripts_score():
     )
     page = (root / "docs/agent-driving-evals.md").read_text("utf-8")
     corpus = {task.task_id: task for task in default_task_set()}
+    removed = {"check-a-document-without-screening-it"}
+    assert "corpus 1.2.0" in page and not removed & set(corpus)
     for condition, label in (("baseline", "Baseline"), ("skill", "With the skill")):
         report = AgentEvalReport.model_validate(results[condition]["report"])
+        assert {o.task_id for o in report.outcomes} - set(corpus) == removed
         for outcome in report.outcomes:
+            if outcome.task_id in removed:
+                continue
             task = corpus[outcome.task_id]
             assert (outcome.prelude, outcome.required_tools) == (
                 task.prelude,
                 task.required_tools,
             ), f"{outcome.task_id}: the corpus changed since this measurement"
-        assert len(report.outcomes) == len(corpus)
+        assert len(report.outcomes) == len(corpus) + len(removed)
         calls = sum(len(outcome.calls) for outcome in report.outcomes)
         errors = sum(outcome.tool_call_errors for outcome in report.outcomes)
         completed = sum(outcome.completed for outcome in report.outcomes)
         cost = sum(extra["cost_usd"] for extra in results[condition]["extra"].values())
         row = (
-            f"| {label} | {completed} of {len(corpus)} ({report.completion_rate:.0%}) "
+            f"| {label} | {completed} of {len(report.outcomes)} ({report.completion_rate:.0%}) "
             f"| {report.mean_iterations:.1f} | {errors} of {calls} "
             f"({report.tool_call_error_rate:.0%}) | {calls} | ${cost:.2f} |"
         )

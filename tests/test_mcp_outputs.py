@@ -215,7 +215,7 @@ def test_every_result_over_the_spec_corpus_fits_the_declared_size_budget(out):
     for line in corpus.read_text(encoding="utf-8").splitlines():
         document = json.loads(line)
         screened = _call("run_validation", {"spec": document})
-        replies = [screened, _call("compile_spec", {"document": document})]
+        replies = [screened]
         if "result" in screened:
             handle = screened["result"]["structuredContent"]["subject"]
             replies.append(_call("read_scorecard", {"subject": handle}))

@@ -14,10 +14,10 @@ that does not exist, and ``None`` when no call was made, because 0% beside a 0% 
 rate reads as a flawless run.
 
 **A task states its opening and its loop separately, and that is what makes the iteration
-count mean anything.** Compiling a spec happens once; build → validate → read → repair is
+count mean anything.** An opening happens once; build → validate → read → repair is
 what repeats. Folded into a single required sequence, a run that repaired twice would
-count one pass, because the second pass would go looking for a second ``compile_spec`` no
-correct run makes.
+count one pass, because the second pass would go looking for a second opening no correct
+run makes.
 
 **Iterations are reported over completed runs only, and are ``None`` when nothing
 completed.** Averaged over every run, a model that gives up after one call scores as the
@@ -97,7 +97,8 @@ __all__ = [
     "task_set_issues",
 ]
 
-AGENT_TASK_SET_VERSION = "1.2.0"
+# 1.3.0: check-a-document-without-screening-it is gone with the compile_spec tool it held.
+AGENT_TASK_SET_VERSION = "1.3.0"
 _SEMVER = re.compile(r"\d+\.\d+\.\d+")
 
 
@@ -150,11 +151,11 @@ class AgentTask(RevalidatedModel):
     """One prompt and the ordered operations a run that solved it must have reached.
 
     The two sequences are what make ``iterations`` mean something. ``prelude`` is the
-    one-off opening a run must reach once — compiling the spec — and ``required_tools`` is
-    the loop that gets counted: build, validate, read the scorecard, repair, build again.
-    Folded into one sequence, a run that repaired twice would count a single pass, because
-    the second pass would go looking for a second ``compile_spec`` that no correct run
-    makes.
+    one-off opening a run must reach once — reading a file the user dropped, say — and
+    ``required_tools`` is the loop that gets counted: build, validate, read the scorecard,
+    repair, build again. Folded into one sequence, a run that repaired twice would count a
+    single pass, because the second pass would go looking for a second opening that no
+    correct run makes.
 
     Both are sequences and not sets because order carries the meaning: a run that reads a
     scorecard before it runs a validation read a stale one, and a run that exports before
@@ -801,25 +802,10 @@ _TASK_SET: tuple[AgentTask, ...] = (
         notes=(
             "The shortest complete loop, and the one every other task is built on. The "
             "answer must come from the card rather than from the model's own arithmetic. "
-            "No compile_spec prelude: run_validation parses and refuses a document itself, "
-            "so a run that writes the spec right first time and screens it has done the "
-            "task. Versions 1.0.0 and 1.1.0 required the compile, and on 2026-10-09 they "
-            "marked exactly that run incomplete. compile_spec is held by the task that "
-            "needs it, check-a-document-without-screening-it."
-        ),
-    ),
-    AgentTask(
-        task_id="check-a-document-without-screening-it",
-        prompt=(
-            "Is base_plate.spec.yaml a valid Design Spec as written? Don't run any "
-            "engineering checks on it."
-        ),
-        required_tools=("compile_spec",),
-        notes=(
-            "The one operation that validates a document without screening it, so the one "
-            "task where compile_spec is required rather than merely allowed. The answer is "
-            "the errors list compile_spec returns, empty for this file; a run that screens "
-            "the part has done what it was told not to."
+            "No compile prelude: run_validation parses and refuses a document itself, so a "
+            "run that writes the spec right first time and screens it has done the task. "
+            "Versions 1.0.0 and 1.1.0 required a compile_spec call, and on 2026-10-09 they "
+            "marked exactly that run incomplete; the tool was removed in 1.3.0."
         ),
     ),
     AgentTask(

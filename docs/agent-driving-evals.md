@@ -20,10 +20,10 @@ down and its error count with it; only the completion rate says so.
 
 ## The opening and the loop are separate, and that is what makes iterations mean anything
 
-A task states a `prelude` — a one-off opening, such as compiling a document the run wrote
-itself — and `required_tools`, the loop that repeats. Folded into one sequence, a run that
-repaired twice counts a single pass, because the second pass goes looking for a second
-`compile_spec` that no correct run makes. The library asserts exactly that: the same transcript scores 2 split and 1 folded.
+A task states a `prelude` — a one-off opening, such as reading a file the user dropped —
+and `required_tools`, the loop that repeats. Folded into one sequence, a run that repaired
+twice counts a single pass, because the second pass goes looking for a second opening that
+no correct run makes. The library asserts exactly that: the same transcript scores 2 split and 1 folded.
 
 ## A tool-call error is not a failing check
 
@@ -54,7 +54,7 @@ transcript, which scores incomplete.
 with the system prompt, the retry policy and the context window as much as with the model,
 so a number recorded without them cannot be compared with another one.
 
-`default_versioned_task_set()` wraps the published corpus in `AgentTaskSet` version 1.2.0.
+`default_versioned_task_set()` wraps the published corpus in `AgentTaskSet` version 1.3.0.
 `evaluate_task_set()` retains that version and the complete ordered task-id list beside the
 report; an `AgentEvaluation` refuses a report that silently drops or adds a task.
 
@@ -102,7 +102,7 @@ image and measurements rather than describing or calculating values the model in
 
 ## Measured: Claude Code, with and without the skill (2026-10-09)
 
-The corpus was run through Claude Code 2.1.295 (`claude -p`, model `claude-opus-5-5`), once
+This is a measurement of corpus 1.2.0, nine tasks; 1.3.0 removed one of them, `check-a-document-without-screening-it`, with the tool it required, and the run has not been repeated on the eight left. The corpus was run through Claude Code 2.1.295 (`claude -p`, model `claude-opus-5-5`), once
 with only the server's own instructions and once with the [skill](agent-skill.md)
 appended to the system prompt. Each run got a fresh session and subject store, the three
 example specs, and only `Read`, `Glob` and the Anvilate tools. The harness, scorer and
@@ -137,7 +137,7 @@ offline suite could not:
 | --- | --- | --- |
 | [1](../tools/agent-skill-measurement/results/2026-10-09-before-schema-fix.json) | 0 of 8, both conditions | The tools that take a spec declared it as a bare `$ref`, and the model sent `spec` as a JSON string in all 16 runs. Every input now states its type inline (gated in `tests/test_mcp.py`), and a string holding a JSON object is refused with that reason. The scorer also read 0% errors here: it looked for `MCP error -32…`, which Claude Code strips, so a refusal is now recognized as bare text where an answer is a JSON document. |
 | [2](../tools/agent-skill-measurement/results/2026-10-09-before-instructions-fix.json) | 7 of 8 both; 30 calls against 18 | Claude Code keeps the first 2,048 characters of a server's instructions, and the element list sat after them, so the baseline agent guessed element names the skill had told the other one. The rules, element names and material ids now come first, held under that limit by a test. The call gap closed in run 3. |
-| This one | 8 of 9 both | Corpus 1.0.0 asked about "the part you built" in a fresh session, and required a `compile_spec` that `run_validation` makes unnecessary, which scored correct runs incomplete. Corpus 1.2.0 requires `compile_spec` only where a document is checked without screening it. |
+| This one | 8 of 9 both | Corpus 1.0.0 asked about "the part you built" in a fresh session, and required a `compile_spec` that `run_validation` makes unnecessary, which scored correct runs incomplete. Corpus 1.2.0 required `compile_spec` only where a document is checked without screening it, and 1.3.0, with the tool removed, not at all. |
 
 What this does not show: one run per task per condition, one model and one client. The
 runs also inherited the operator's own Claude Code configuration, the same in both

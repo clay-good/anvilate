@@ -320,7 +320,19 @@ must be a length: one in newtons validated, then stopped the beam screen with a 
 error. The schemas' shape is unchanged. Neither rule refuses a section the library's own
 constructors build.
 
-### `compile_spec` is going: its description says so
+### `compile_spec` is removed (tool catalog 2.0.0)
+
+Removed on 2026-12-15 with the owner's approval, one release after its description said it
+was going. Call `run_validation`, or `build_part` before a build: both refuse a document that
+is not a Design Spec with `-32602`, each problem's path in `data.issues` and the same
+remedies in `data.remedies`. Two things a client of the old tool sees differently. It
+answered a bad document with a successful result carrying `errors`, and those calls now
+answer with an error. And an unknown material, component or element type, which it
+refused with a structured remedy, is now a card entry from `run_validation` that fails or
+is not evaluated, its detail naming the fix. The corpus task that required it is gone too
+(agent task set 1.3.0).
+
+### Earlier: `compile_spec` is going, its description says so
 
 The tool's description now ends by saying it goes in the next release, and to call
 `run_validation` or `build_part` instead. Both refuse a bad spec with the same remedies: a

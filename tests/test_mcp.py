@@ -55,11 +55,11 @@ def test_the_catalog_covers_exactly_the_specified_operations():
     # Named, and counted. A gate that iterates an accidentally-empty collection passes
     # while checking nothing; asserting the number means an emptied catalog fails here.
     names = [tool.name for tool in tool_catalog()]
-    assert len(names) == 13
-    # Eight pipeline operations, the one lookup of what ships, the two that read the
+    assert len(names) == 12
+    # Seven pipeline operations, the one lookup of what ships, the two that read the
     # user's own files, the one that places several parts together, and the one that
     # searches a screened spec.
-    assert len(REQUIRED_OPERATIONS) == 8 and set(CATALOG_OPERATIONS) == {"describe_part"}
+    assert len(REQUIRED_OPERATIONS) == 7 and set(CATALOG_OPERATIONS) == {"describe_part"}
     assert set(CONTEXT_OPERATIONS) == {"list_context", "read_cad_file"}
     assert set(COMBINATION_OPERATIONS) == {"build_combination"}
     assert set(names) == (
@@ -245,7 +245,6 @@ def test_the_synchronous_tools_are_the_ones_that_finish():
     synchronous = {t.name for t in tool_catalog() if t.dispatch is Dispatch.SYNCHRONOUS}
     assert synchronous == {
         "build_part",
-        "compile_spec",
         "render_viewport",
         "measure_geometry",
         "run_validation",
@@ -279,11 +278,11 @@ def test_a_definition_cannot_be_edited_after_it_is_approved():
 def test_every_backing_symbol_resolves_on_the_live_surface():
     """The claim that an operation is built, held against the code.
 
-    A dotted path in a table is a comment until something imports it. All thirteen
+    A dotted path in a table is a comment until something imports it. All twelve
     operations are backed today, and each claim names a symbol that exists.
     """
     backed = {tool.name: tool.backing for tool in tool_catalog() if tool.backing}
-    assert len(backed) == 13, backed
+    assert len(backed) == 12, backed
     for name, path in backed.items():
         module_name, _, attribute = path.partition(":")
         module = importlib.import_module(module_name)
@@ -488,18 +487,17 @@ def test_tool_call_params_are_an_object_with_a_string_name():
 
 
 def test_arguments_are_checked_against_the_published_input_schema():
-    assert _call("compile_spec", {})["error"]["code"] == -32602
-    assert "requires 'document'" in _call("compile_spec", {})["error"]["message"]
+    assert _call("run_validation", {})["error"]["code"] == -32602
+    assert "requires 'spec'" in _call("run_validation", {})["error"]["message"]
     assert (
-        "takes no argument"
-        in _call("compile_spec", {"document": {}, "extra": 1})["error"]["message"]
+        "takes no argument" in _call("run_validation", {"spec": {}, "extra": 1})["error"]["message"]
     )
-    assert "JSON object" in _call("compile_spec", {"document": "a string"})["error"]["message"]
+    assert "JSON object" in _call("run_validation", {"spec": "a string"})["error"]["message"]
     # A well-formed call gets past the schema check and is dispatched — an empty document
-    # is a document, and its refusal comes back as a result rather than a transport error.
-    dispatched = _call("compile_spec", {"document": {}})
-    assert "error" not in dispatched
-    assert dispatched["result"]["isError"] is True
+    # is a document, and the parser's refusal names the document's paths, not the argument.
+    dispatched = _call("run_validation", {"spec": {}})["error"]
+    assert dispatched["code"] == -32602
+    assert dispatched["data"]["issues"][0].startswith("spec.name: Field required")
 
 
 def test_an_overflowing_number_is_a_bad_document_and_not_an_internal_error():
@@ -509,7 +507,7 @@ def test_an_overflowing_number_is_a_bad_document_and_not_an_internal_error():
     finite rule saw top-level fields only and `element_params` is a free-form mapping. What
     the client got back was `-32603 Internal error — compile_spec raised ValueError`, from
     the canonical-JSON writer at the far end of the call, naming no field. Every other bad
-    document on this surface comes back as a *result* with the offending path in it, and
+    document on this surface is refused as a bad argument with the offending path in it, and
     this one is no different in kind.
     """
     import json
@@ -537,17 +535,18 @@ def test_an_overflowing_number_is_a_bad_document_and_not_an_internal_error():
     )
     assert document["element_params"]["width"]["magnitude"] == float("inf")
 
-    answer = _call("compile_spec", {"document": document})
-    assert "error" not in answer, answer
-    assert answer["result"]["isError"] is True
-    errors = answer["result"]["structuredContent"]["errors"]
-    assert any("element_params.width is inf" in problem for problem in errors), errors
+    for tool in ("run_validation", "build_part"):
+        error = _call(tool, {"spec": document})["error"]
+        assert error["code"] == -32602, (tool, error)
+        issues = error["data"]["issues"]
+        assert any("element_params.width is inf" in problem for problem in issues), issues
 
 
-def test_compile_spec_returns_the_remedies_the_cli_refusal_reads(tmp_path):
+def test_run_validation_refuses_with_the_remedies_the_cli_refusal_reads(tmp_path):
     """Surface parity for interaction-quality 2.1: the CLI's JSON refusal carries a
-    structured `remedy`, and compile_spec now carries the same list as `remedies`, so an
-    agent does not have to parse a fix back out of an error line."""
+    structured `remedy`, and the MCP refusal carries the same list as `remedies`, so an
+    agent does not have to parse a fix back out of an error line. compile_spec carried it
+    until that tool was removed; run_validation's refusal carries it now."""
     import json
     from pathlib import Path
 
@@ -563,9 +562,9 @@ def test_compile_spec_returns_the_remedies_the_cli_refusal_reads(tmp_path):
         flags=re.M,
     )
     text += "constraints: {min_safety_factor: 1.5}\n"
-    answer = _call("compile_spec", {"document": yaml.safe_load(text)})
-    content = answer["result"]["structuredContent"]
-    assert answer["result"]["isError"] is True
+    error = _call("run_validation", {"spec": yaml.safe_load(text)})["error"]
+    assert error["code"] == -32602
+    content = error["data"]
     assert content["remedies"] == [
         "write `constraints.min_safety_factor` as `{value: 1.5, origin: user_stated}` if you "
         "chose it, or give the origin it came from"
@@ -576,31 +575,37 @@ def test_compile_spec_returns_the_remedies_the_cli_refusal_reads(tmp_path):
     run(["check", str(spec), "--format", "json"], stdout=out, stderr=io.StringIO())
     cli_remedy = json.loads(out.getvalue())["remedy"]
     assert cli_remedy == " ".join(r[:1].upper() + r[1:] + "." for r in content["remedies"])
-    # A document that compiles carries no remedies key at all rather than an empty promise.
+    # A document that parses is screened rather than refused, and carries no remedies key.
     fixed = text.replace(
         "{min_safety_factor: 1.5}", "{min_safety_factor: {value: 1.5, origin: user_stated}}"
     )
-    assert (
-        "remedies"
-        not in _call("compile_spec", {"document": yaml.safe_load(fixed)})["result"][
-            "structuredContent"
-        ]
-    )
+    screened = _call("run_validation", {"spec": yaml.safe_load(fixed)})
+    assert "error" not in screened, screened
+    assert "remedies" not in screened["result"]["structuredContent"]
+
+
+def _card_entry(document: dict, name: str) -> dict:
+    """The one scorecard entry called ``name`` that run_validation returns for ``document``."""
+    reply = _call("run_validation", {"spec": document})
+    assert "error" not in reply, reply
+    entries = reply["result"]["structuredContent"]["scorecard"]["entries"]
+    (entry,) = [entry for entry in entries if entry["name"] == name]
+    return entry
 
 
 @pytest.mark.parametrize(
     ("field", "unit", "remedy"),
     [
-        (
-            "concrete_strength",
-            "N/mm2",
-            "write `element_params.concrete_strength.unit` as `N/mm**2`",
-        ),
-        ("width", "mm2", None),  # certain spelling, wrong dimension: the remedy still names it
+        ("concrete_strength", "N/mm2", "write `concrete_strength.unit` as `N/mm**2`"),
+        # Certain spelling, wrong dimension: the spelling is still named.
+        ("width", "mm2", "write `width.unit` as `mm**2`"),
         ("concrete_strength", "MPa√m", None),  # not certain what was meant: no instruction
     ],
 )
-def test_a_unit_whose_meaning_is_certain_gets_a_structured_remedy(field, unit, remedy):
+def test_a_unit_whose_meaning_is_certain_gets_its_spelling_on_the_card(field, unit, remedy):
+    """compile_spec returned these as a structured `remedies` list until it was removed.
+    run_validation's card says the same thing in the T1 entry that could not build the
+    element, and names no spelling where it is not certain what was meant."""
     from pathlib import Path
 
     import yaml
@@ -608,37 +613,30 @@ def test_a_unit_whose_meaning_is_certain_gets_a_structured_remedy(field, unit, r
     root = Path(__file__).resolve().parent.parent
     document = yaml.safe_load((root / "examples" / "base_plate.spec.yaml").read_text())
     document["element_params"][field] = {"magnitude": 25.0, "unit": unit}
-    content = _call("compile_spec", {"document": document})["result"]["structuredContent"]
-    assert content["errors"][0].startswith(f"element_params.{field}"), content
-    remedies = content.get("remedies", [])
-    if unit == "mm2":
-        assert "write `element_params.width.unit` as `mm**2`" in remedies
-    elif remedy is None:
-        assert not any(".unit` as" in each for each in remedies), remedies
+    entry = _card_entry(document, "T1 analytical")
+    assert entry["status"] == "not_evaluated", entry
+    assert f"— {field}: " in entry["detail"], entry["detail"]
+    if remedy is None:
+        assert ".unit` as" not in entry["detail"], entry["detail"]
     else:
-        assert remedy in remedies
+        assert remedy in entry["detail"], entry["detail"]
 
 
 @pytest.mark.parametrize(
-    ("field", "written", "remedy"),
+    ("field", "written", "nearest"),
     [
-        # Certain: the written name is shorthand for exactly one record.
-        ("material", "ASTM A36", "write `material.ref` as `ASTM-A36`"),
-        ("component", "ISO 4762 M8", "write `interfaces.0.ref` as `ISO4762-M8`"),
-        ("component", "NEMA 23", "write `interfaces.0.ref` as `NEMA23`"),
-        # Not certain, so not an instruction. Edit distance ranked ISO4762-M12 first for an
-        # M8 bolt with its property class, and ISO2338-20 for a 6 mm dowel 20 mm long; `M8`
-        # is shorthand for a bolt, a nut and a cap screw; `7075` names no temper.
-        ("component", "ISO4762-M8-12.9", None),
-        ("component", "ISO2338-6x20", None),
-        ("component", "M8", None),
-        ("component", "16005", None),
-        ("material", "7075", None),
+        ("material", "ASTM A36", "ASTM-A36"),
+        ("component", "ISO 4762 M8", "ISO4762-M8"),
+        ("component", "NEMA 23", "NEMA23"),
+        ("component", "ISO4762-M8-12.9", "ISO4762-M8"),
     ],
 )
-def test_a_remedy_names_a_record_only_when_the_name_is_certainly_that_record(
-    field, written, remedy
+def test_an_unknown_record_fails_its_resolution_entry_and_offers_the_nearest(
+    field, written, nearest
 ):
+    """compile_spec turned a name that was certainly shorthand for one record into a
+    structured remedy, and withheld one otherwise; that rule went with the tool. The card
+    fails the resolution entry by the name written and offers the nearest records first."""
     from pathlib import Path
 
     import yaml
@@ -647,51 +645,49 @@ def test_a_remedy_names_a_record_only_when_the_name_is_certainly_that_record(
     document = yaml.safe_load((root / "examples" / "base_plate.spec.yaml").read_text())
     if field == "material":
         document["material"] = {"ref": written}
+        entry = _card_entry(document, "material resolution")
+        said = f"unknown material '{written}' — did you mean {nearest}"
     else:
         document["interfaces"] = [{"tag": "mount", "type": "standard_component", "ref": written}]
-    content = _call("compile_spec", {"document": document})["result"]["structuredContent"]
-    assert content["errors"][0].startswith(
-        ("material.ref: unknown material", "interfaces.0.ref: unknown component")
-    ), content
-    remedies = content.get("remedies", [])
-    if remedy is None:
-        assert not any("as `" in each for each in remedies), remedies
-    else:
-        assert remedy in remedies
-    if written == "ISO4762-M8-12.9":
-        assert "did you mean ISO4762-M8," in content["errors"][0]
+        entry = _card_entry(document, "interface resolution: mount")
+        said = f"unknown standard component '{written}' — did you mean {nearest}"
+    assert entry["status"] == "fail", entry
+    assert entry["detail"].startswith(said), entry["detail"]
 
 
 @pytest.mark.parametrize(
-    ("change", "error", "remedy"),
+    ("change", "entry_name", "status", "said"),
     [
         (
             lambda d: d.update(material={"ref": "A36"}),
-            "material.ref: unknown material 'A36' — did you mean ASTM-A36?",
-            "write `material.ref` as `ASTM-A36`",
+            "material resolution",
+            "fail",
+            "unknown material 'A36' — did you mean ASTM-A36?",
         ),
         (
             lambda d: d.update(element_type="base-plate"),
-            "element_type: 'base-plate' is not one of the",
-            "write `element_type` as `base_plate`",
+            "T1 analytical",
+            "not_evaluated",
+            "did you mean 'base_plate'?",
         ),
         (
             lambda d: d["element_params"].update(hole_dia=5),
-            "element_params.hole_dia: Extra inputs are not permitted",
-            "remove `element_params.hole_dia`, which a BasePlate does not have",
+            "T1 analytical",
+            "not_evaluated",
+            "remove `hole_dia`, which a BasePlate does not have",
         ),
         (
-            # A database id inside the element compiled clean and the screen refused it.
             lambda d: d["element_params"].update(plate_material="A36"),
-            "element_params.plate_material: unknown material 'A36' — did you mean ASTM-A36?",
-            "write `element_params.plate_material` as `ASTM-A36`",
+            "T1 analytical",
+            "not_evaluated",
+            "unknown material 'A36'; did you mean ASTM-A36?",
         ),
     ],
 )
-def test_compile_spec_reports_what_the_screen_would_refuse(change, error, remedy):
-    """Its description promises it resolves references and reports every refusal. It
-    compiled an unknown material, an unknown element type and element parameters that do
-    not build with `errors: []`, and published a subject for each."""
+def test_the_card_says_what_the_screen_refused(change, entry_name, status, said):
+    """compile_spec once compiled an unknown material, an unknown element type and element
+    parameters that do not build with `errors: []`. Each is a document run_validation
+    accepts and screens, so what it refused has to be said on the card, by entry."""
     from pathlib import Path
 
     import yaml
@@ -699,12 +695,9 @@ def test_compile_spec_reports_what_the_screen_would_refuse(change, error, remedy
     root = Path(__file__).resolve().parent.parent
     document = yaml.safe_load((root / "examples" / "base_plate.spec.yaml").read_text())
     change(document)
-    answer = _call("compile_spec", {"document": document})
-    content = answer["result"]["structuredContent"]
-    assert answer["result"]["isError"] is True
-    assert any(line.startswith(error) for line in content["errors"]), content["errors"]
-    assert remedy in content["remedies"]
-    assert "subject" not in content
+    entry = _card_entry(document, entry_name)
+    assert entry["status"] == status, entry
+    assert said in entry["detail"], entry["detail"]
 
 
 def test_a_boolean_is_not_a_number():
@@ -911,7 +904,7 @@ def _minimum_arguments(name: str) -> dict:
 def test_a_declared_subject_must_be_a_required_input():
     """The cross-check that stops the declaration drifting from the contract: a subject the
     caller cannot send, or can omit, is server-side state under another name."""
-    base = {t.name: t for t in tool_catalog()}["compile_spec"]
+    base = {t.name: t for t in tool_catalog()}["run_validation"]
     with pytest.raises(ValidationError, match="no such property"):
         ToolDefinition(
             **{**base.model_dump(), "subject": "blueprint"},
@@ -919,7 +912,7 @@ def test_a_declared_subject_must_be_a_required_input():
     optional = {
         "$schema": base.input_schema["$schema"],
         "type": "object",
-        "properties": {"document": {"type": "object"}},
+        "properties": {"spec": {"type": "object"}},
         "required": [],
         "additionalProperties": False,
     }
@@ -1358,44 +1351,33 @@ def test_a_handle_this_install_cannot_regenerate_says_install_not_rebuild(monkey
         assert "build_part again" not in error["message"]
 
 
-def test_compile_spec_round_trips_a_real_document():
-    result = _call("compile_spec", {"document": _spec_document()})["result"]
+def test_run_validation_round_trips_a_real_document():
+    result = _call("run_validation", {"spec": _spec_document()})["result"]
     assert result["isError"] is False
     structured = result["structuredContent"]
-    assert structured["errors"] == []
-    assert structured["spec"]["name"] == "deck_plate"
+    assert set(structured) >= {"scorecard", "subject", "next", "journey"}
     # The text content and the structured content are the same answer, not two answers.
     assert json.loads(result["content"][0]["text"]) == structured
 
 
-def test_a_document_that_does_not_validate_is_a_result_and_not_a_transport_error():
-    """The output schema requires `errors` and makes `spec` optional for exactly this: a
-    refusal crosses as paths the caller can act on. A JSON-RPC error would tell the client
-    its *request* was malformed, which it was not — the document was."""
-    response = _call("compile_spec", {"document": {"name": "nameless"}})
-    assert "error" not in response
-    result = response["result"]
-    assert result["isError"] is True
-    errors = result["structuredContent"]["errors"]
-    assert errors and all(":" in e for e in errors), "each error names the path it is about"
-    assert "spec" not in result["structuredContent"]
+def test_a_document_that_does_not_validate_is_refused_with_the_paths_it_failed():
+    """compile_spec answered a bad document with a result and an `errors` list. Without it,
+    the tools that take a spec refuse one as a bad argument, and the refusal still crosses
+    as paths the caller can act on, each under the argument it arrived in."""
+    for tool in ("run_validation", "build_part"):
+        error = _call(tool, {"spec": {"name": "nameless"}})["error"]
+        assert error["code"] == -32602, (tool, error)
+        issues = error["data"]["issues"]
+        assert issues and all(issue.startswith("spec.") for issue in issues), issues
+        assert error["data"]["remedies"], error
 
 
-def test_is_error_and_the_error_list_cannot_disagree():
-    """A client that reads only the protocol flag and one that reads the structured content
-    have to reach the same verdict."""
-    for document, expected in ((_spec_document(), False), ({"name": "x"}, True)):
-        result = _call("compile_spec", {"document": document})["result"]
-        assert result["isError"] is expected
-        assert bool(result["structuredContent"]["errors"]) is expected
-
-
-def test_a_document_the_parser_cannot_even_attempt_is_still_a_result():
+def test_a_document_the_parser_cannot_even_attempt_is_still_a_bad_argument():
     """`parse_spec` raises SpecValidationError for a schema failure; anything else would
-    otherwise escape into the transport loop and take the connection down with it."""
-    response = _call("compile_spec", {"document": {"anvilate_spec": "0.0.0"}})
-    assert "error" not in response
-    assert response["result"]["isError"] is True
+    otherwise escape into the transport loop as an internal error, or take it down."""
+    error = _call("run_validation", {"spec": {"anvilate_spec": "0.0.0"}})["error"]
+    assert error["code"] == -32602, error
+    assert "schema 0.0.0" in error["data"]["issues"][0], error
 
 
 def test_every_bound_a_document_has_is_a_refusal_at_this_door_and_not_an_error():
@@ -1404,8 +1386,9 @@ def test_every_bound_a_document_has_is_a_refusal_at_this_door_and_not_an_error()
     This is the probe that found the last one. A 400-deep document was accepted at the front
     door and came back as `-32603 Internal error: Circular reference detected`; the lesson was
     that a rule added to the models has to be *checked at the door*, because the door is where
-    a client sees it. So each bound is exercised here — a JSON-RPC error, or a `-32603`, or a
-    traceback would all be the same failure.
+    a client sees it. So each bound is exercised here, and each has to come back as the bad
+    argument it is (`-32602`, naming the bound) — a `-32603` or a traceback would be the
+    failure.
 
     The control matters as much as the probes: a rule that refuses everything would pass every
     one of the four assertions below and nothing else.
@@ -1445,22 +1428,24 @@ def test_every_bound_a_document_has_is_a_refusal_at_this_door_and_not_an_error()
         ),
     }
     for label, (document, expected) in probes.items():
-        response = _call("compile_spec", {"document": document})
-        assert "error" not in response, f"{label} came back as a JSON-RPC error: {response}"
-        result = response["result"]
-        assert result["isError"] is True, label
-        errors = result["structuredContent"]["errors"]
-        assert any(expected in message for message in errors), (label, errors)
+        error = _call("run_validation", {"spec": document})["error"]
+        assert error["code"] == -32602, f"{label} was not refused as a bad argument: {error}"
+        issues = error["data"]["issues"]
+        assert any(expected in message for message in issues), (label, issues)
 
     # The control, and it has to sit close to each bound rather than far inside it: a bound
     # dropped low enough to refuse real documents passes a control built from a tiny one.
+    # It is screened, not only parsed: 1,024 unclassified cases once crashed the screen.
     inside = {
         **base,
         "description": "A" * 4_096,
         "name": "A" * 1_024,
         "load_cases": [{**load_case, "name": f"c{i}"} for i in range(1_024)],
     }
-    assert _call("compile_spec", {"document": inside})["result"]["isError"] is False
+    answer = _call("run_validation", {"spec": inside})
+    assert "error" not in answer, answer.get("error")
+    entries = answer["result"]["structuredContent"]["scorecard"]["entries"]
+    assert any(e["name"] == "load classification" for e in entries)
 
 
 def test_a_name_past_its_bound_is_refused_as_a_name_and_not_as_a_citation():
@@ -1472,10 +1457,10 @@ def test_a_name_past_its_bound_is_refused_as_a_name_and_not_as_a_citation():
     a citation, which is the wrong noun for the one field a reader is most likely to have got
     wrong by pasting.
     """
-    response = _call("compile_spec", {"document": {**_spec_document(), "name": "A" * 5_000}})
-    errors = response["result"]["structuredContent"]["errors"]
-    named = [message for message in errors if message.startswith("name:")]
-    assert named, errors
+    response = _call("run_validation", {"spec": {**_spec_document(), "name": "A" * 5_000}})
+    issues = response["error"]["data"]["issues"]
+    named = [message for message in issues if message.startswith("spec.name:")]
+    assert named, issues
     assert "citation" not in named[0], named[0]
     assert "what it is called" in named[0], named[0]
 
@@ -1522,7 +1507,7 @@ def test_blank_lines_are_skipped_rather_than_answered():
     assert len(responses) == 1
 
 
-def test_the_transport_carries_a_real_compile_end_to_end():
+def test_the_transport_carries_a_real_screening_end_to_end():
     """The milestone: one operation an agent can call over the wire and get an answer to."""
     responses = _serve(
         json.dumps(
@@ -1530,11 +1515,12 @@ def test_the_transport_carries_a_real_compile_end_to_end():
                 "jsonrpc": "2.0",
                 "id": 1,
                 "method": "tools/call",
-                "params": {"name": "compile_spec", "arguments": {"document": _spec_document()}},
+                "params": {"name": "run_validation", "arguments": {"spec": _spec_document()}},
             }
         )
     )
-    assert responses[0]["result"]["structuredContent"]["spec"]["name"] == "deck_plate"
+    structured = responses[0]["result"]["structuredContent"]
+    assert structured["subject"].startswith("sha256:") and structured["scorecard"]["entries"]
 
 
 # --- Found auditing the handler an hour after writing it ---------------------------------
@@ -1778,8 +1764,6 @@ def _dispatched_arguments(tool_name: str) -> dict:
     runtime does see verifies nothing about it at all.
     """
     document = _spec_document()
-    if tool_name == "compile_spec":
-        return {"document": document}
     if tool_name == "build_part":
         return {"spec": _base_plate_document()}
     if tool_name == "describe_part":
@@ -1890,13 +1874,14 @@ def test_the_result_gate_refuses_what_the_published_output_schema_rejects(monkey
     from anvilate import mcp
 
     document = _spec_document()
+    envelope = {"scorecard": {}, "subject": "sha256:" + "a" * 64, "next": {}, "journey": {}}
     for returned, expected in (
-        ({"errors": [], "surprise": 1}, "takes no result property 'surprise'"),
-        ({"spec": {}}, "requires 'errors'"),
-        ({"errors": "not a list"}, "must be a JSON array"),
+        ({**envelope, "surprise": 1}, "takes no result property 'surprise'"),
+        ({key: value for key, value in envelope.items() if key != "subject"}, "requires 'subject'"),
+        ({**envelope, "subject": ["not a string"]}, "must be a JSON string"),
     ):
-        monkeypatch.setitem(mcp._DISPATCH, "compile_spec", lambda _arguments, out=returned: out)
-        error = _call("compile_spec", {"document": document})["error"]
+        monkeypatch.setitem(mcp._DISPATCH, "run_validation", lambda _arguments, out=returned: out)
+        error = _call("run_validation", {"spec": document})["error"]
         assert error["code"] == mcp.INTERNAL_ERROR
         assert "its own published outputSchema rejects" in error["message"]
         assert expected in error["message"], error["message"]
@@ -1909,9 +1894,9 @@ def test_the_result_gate_passes_what_the_handlers_really_return():
     tools = {tool.name: tool for tool in tool_catalog()}
     document = _spec_document()
     for name, arguments in (
-        ("compile_spec", {"document": document}),
-        ("compile_spec", {"document": {"name": "nameless"}}),
         ("run_validation", {"spec": document}),
+        ("run_validation", {"spec": _base_plate_document()}),
+        ("describe_part", {"element_type": "mounting_plate"}),
     ):
         structured = _call(name, arguments)["result"]["structuredContent"]
         assert result_issues(tools[name], structured) == []
@@ -1920,7 +1905,7 @@ def test_the_result_gate_passes_what_the_handlers_really_return():
 @pytest.mark.parametrize(
     ("tool_name", "arguments", "module_name", "attribute"),
     [
-        ("compile_spec", "document", "anvilate.spec", "parse_spec"),
+        ("build_part", "spec", "anvilate.geometry", "build_spec"),
         ("run_validation", "spec", "anvilate.screening", "screen_spec"),
     ],
 )
@@ -2062,7 +2047,7 @@ _MALFORMED_MESSAGES = {
         "jsonrpc": "2.0",
         "id": 1,
         "method": "tools/call",
-        "params": {"name": "compile_spec", "arguments": 5},
+        "params": {"name": "run_validation", "arguments": 5},
     },
     "a spec that is a string": {
         "jsonrpc": "2.0",
@@ -2277,41 +2262,49 @@ def test_the_export_digest_is_stable_across_calls():
 
 
 def test_export_artifact_refuses_a_handle_to_the_wrong_kind_of_document():
-    """A spec handle is not a scorecard handle, and the store says so by name.
+    """A geometry handle is not a scorecard handle, and the store says so by name.
 
-    `compile_spec` and `run_validation` both hand back a handle and they are not
-    interchangeable. Without the `kind` check this would resolve a Design Spec, hand it to
-    `Scorecard.model_validate`, and report a pydantic failure three layers down about
-    fields the caller never mentioned.
+    `build_part` and `run_validation` both hand back a handle and they are not
+    interchangeable (`compile_spec`'s design-spec handle was the first case of this). Without
+    the `kind` check this would resolve a built part, hand it to `Scorecard.model_validate`,
+    and report a pydantic failure three layers down about fields the caller never mentioned.
     """
-    spec_handle = _call("compile_spec", {"document": _spec_document()})["result"][
+    pytest.importorskip("build123d")
+    built_handle = _call("build_part", {"spec": _base_plate_document()})["result"][
         "structuredContent"
     ]["subject"]
-    error = _call("export_artifact", {"subject": spec_handle, "format": "evidence_bundle"})["error"]
+    error = _call("export_artifact", {"subject": built_handle, "format": "evidence_bundle"})[
+        "error"
+    ]
     assert error["code"] == -32602
-    assert "names a 'design-spec'" in error["message"]
+    assert "names a 'built-geometry'" in error["message"]
     assert "'screening' was asked for" in error["message"]
 
 
 @pytest.mark.parametrize(
-    ("operation", "arguments", "producer"),
+    ("operation", "arguments", "producer", "held"),
     [
-        ("read_scorecard", {}, "run_validation"),
-        ("export_artifact", {"format": "evidence_bundle"}, "run_validation"),
-        ("render_viewport", {"view": "iso"}, "build_part"),
-        ("measure_geometry", {"query": "volume"}, "build_part"),
+        ("read_scorecard", {}, "run_validation", "built-geometry"),
+        ("export_artifact", {"format": "evidence_bundle"}, "run_validation", "built-geometry"),
+        ("render_viewport", {"view": "iso"}, "build_part", "screening"),
+        ("measure_geometry", {"query": "volume"}, "build_part", "screening"),
     ],
 )
 def test_a_handle_of_the_wrong_kind_names_the_operation_that_publishes_the_right_one(
-    operation, arguments, producer
+    operation, arguments, producer, held
 ):
     """The two kind names alone were where agents stopped (measured 2026-10-09): holding
-    compile_spec's handle, nothing in the refusal said which call returns the one wanted."""
-    spec_handle = _call("compile_spec", {"document": _spec_document()})["result"][
-        "structuredContent"
-    ]["subject"]
-    error = _call(operation, {"subject": spec_handle, **arguments})["error"]
-    assert "names a 'design-spec'" in error["message"]
+    compile_spec's handle, nothing in the refusal said which call returns the one wanted.
+    That tool is gone; each operation is now handed the other producer's handle."""
+    if held == "built-geometry":
+        pytest.importorskip("build123d")
+        handle = _call("build_part", {"spec": _base_plate_document()})["result"][
+            "structuredContent"
+        ]["subject"]
+    else:
+        handle = _scorecard_handle()
+    error = _call(operation, {"subject": handle, **arguments})["error"]
+    assert f"names a '{held}'" in error["message"]
     assert f"is the `subject` that {producer} returns" in error["message"]
 
 
@@ -2549,13 +2542,13 @@ def test_nothing_a_handler_raises_can_end_the_read_loop(monkeypatch):
     def _explode(_arguments):
         raise _Unforeseen("something nobody wrote a branch for")
 
-    monkeypatch.setitem(mcp._DISPATCH, "compile_spec", _explode)
+    monkeypatch.setitem(mcp._DISPATCH, "run_validation", _explode)
 
     call = {
         "jsonrpc": "2.0",
         "id": 1,
         "method": "tools/call",
-        "params": {"name": "compile_spec", "arguments": {"document": _spec_document()}},
+        "params": {"name": "run_validation", "arguments": {"spec": _spec_document()}},
     }
     reply = handle_request(call)
     assert "result" not in reply, "a handler that raised must never report a result"
@@ -2637,7 +2630,7 @@ def test_a_result_that_is_not_an_object_is_a_complaint_and_not_a_traceback():
     """
     from anvilate.mcp import _argument_issues, result_issues, tool_catalog
 
-    tool = tool_catalog()[0]
+    tool = {tool.name: tool for tool in tool_catalog()}["run_validation"]
     for shape in ("a string", [], 3, None):
         assert result_issues(tool, shape) == [
             f"{tool.name} is a JSON object; got {type(shape).__name__}"
@@ -2647,8 +2640,9 @@ def test_a_result_that_is_not_an_object_is_a_complaint_and_not_a_traceback():
         ], shape
 
     # The control: a real object is still held to its schema rather than waved through.
-    assert result_issues(tool, {}) == [f"{tool.name} requires 'errors'"] or result_issues(tool, {})
-    assert result_issues(tool, {"errors": [], "spec": {}, "subject": "sha256:" + "a" * 64}) == []
+    assert f"{tool.name} requires 'scorecard'" in result_issues(tool, {})
+    envelope = {"scorecard": {}, "subject": "sha256:" + "a" * 64, "next": {}, "journey": {}}
+    assert result_issues(tool, envelope) == []
 
 
 def test_a_line_nested_past_the_parser_is_a_parse_error_and_the_loop_goes_on():
@@ -2674,14 +2668,14 @@ def test_a_line_nested_past_the_parser_is_a_parse_error_and_the_loop_goes_on():
 def test_a_document_declaring_a_key_twice_is_refused_over_mcp_as_at_the_shell():
     """`json.loads` keeps the last of two equal names, so `compile_spec` screened a document
     declaring `constraints` twice against the second copy while `anvilate check` refused
-    the same file naming both lines."""
+    the same file naming both lines. The reader refuses it before any tool sees it."""
     import json as _json
 
     document = _json.dumps({"name": "x", "constraints": {}})
     twice = document.replace('"constraints"', '"constraints": {"a": 1}, "constraints"', 1)
     request = (
         '{"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": '
-        '{"name": "compile_spec", "arguments": {"document": ' + twice + "}}}"
+        '{"name": "run_validation", "arguments": {"spec": ' + twice + "}}}"
     )
     stream = io.StringIO(
         request + "\n" + _json.dumps({"jsonrpc": "2.0", "id": 4, "method": "tools/list"}) + "\n"
