@@ -299,6 +299,22 @@ _FILE_SCHEMA = {
     "additionalProperties": False,
 }
 
+# One case's solved stress as a picture: the PNG itself, so a model can look at where the
+# part fails, and the file it was written to when the server has an output folder.
+_CONTOUR_PICTURE_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "case": {"type": "string"},
+        "quantity": {"type": "string"},
+        "mime_type": {"type": "string", "enum": ["image/png"]},
+        "image": {"type": "string", "description": "the PNG, base64-encoded"},
+        "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+        "file": _FILE_SCHEMA,
+    },
+    "required": ["case", "quantity", "mime_type", "image", "sha256"],
+    "additionalProperties": False,
+}
+
 # What a tool takes to say *what* it acts on: a handle into the content-addressed store, not
 # a memory of the last call. This was chosen over carrying whole payloads and over a session
 # in `openspec/changes/archive/2026-09-01-resolve-mcp-tool-subjects`; `anvilate.store` states
@@ -772,7 +788,10 @@ def _catalog() -> tuple[ToolDefinition, ...]:
                 "where it converged. A missing solver, mesher, support or direction is an "
                 "entry saying so. Solves are cached by the content digest of the model, the "
                 "load cases and the solver build: the same spec run again starts no solver, "
-                "and its entries say they were read from the result cache."
+                "and its entries say they were read from the result cache. Each case's von "
+                "Mises stress comes back as a contour picture with its peak ringed; with an "
+                "output folder the picture, the deck and the result files are written there "
+                "and listed in files."
             ),
             input_schema=_object_schema(
                 {
@@ -789,6 +808,8 @@ def _catalog() -> tuple[ToolDefinition, ...]:
                 {
                     "scorecard": {"$ref": _SCORECARD_REF},
                     "next": {"$ref": _NEXT_STEPS_REF},
+                    "pictures": {"type": "array", "items": _CONTOUR_PICTURE_SCHEMA},
+                    "files": {"type": "array", "items": _FILE_SCHEMA},
                 },
                 required=["scorecard", "next"],
             ),
@@ -2469,6 +2490,21 @@ def _task_call_result(structured: Mapping[str, Any]) -> dict[str, Any]:
     viewport = document.get("viewport")
     if isinstance(viewport, Mapping) and isinstance(viewport.get("image"), str):
         return _image_call_result(viewport, document.get("file"))
+    pictures = document.get("pictures")
+    if isinstance(pictures, list) and pictures:
+        # The text block is the document without the base64, which the image blocks carry:
+        # a model reading the JSON would otherwise be handed every PNG twice, once as text.
+        said = dict(document, pictures=[{k: v for k, v in p.items() if k != "image"}
+                                        for p in pictures])  # fmt: skip
+        return {
+            "content": [
+                {"type": "text", "text": json.dumps(said, sort_keys=True)},
+                *({"type": "image", "data": p["image"], "mimeType": p["mime_type"]}
+                  for p in pictures),
+            ],
+            "structuredContent": document,
+            "isError": bool(document.get("errors")),
+        }  # fmt: skip
     return {
         "content": [{"type": "text", "text": json.dumps(document, sort_keys=True)}],
         "structuredContent": document,
@@ -3603,10 +3639,17 @@ def _run_fea_validation_task(
     from .fetch import cache_root
 
     card = screen_spec(spec, **_screening_options(spec))
+    pictures: list[dict[str, Any]] = []
+    files: list[dict[str, Any]] = []
     with tempfile.TemporaryDirectory(prefix="anvilate-t3-") as folder:
         found = t3_entries(
-            spec, folder=Path(folder) / "run", cache=cache_root() / "fea", progress=progress
+            spec,
+            folder=Path(folder) / "run",
+            cache=cache_root() / "fea",
+            progress=progress,
+            pictures=True,
         )
+        found = _t3_keep_files(spec, Path(folder) / "run", found, pictures, files)
     entries = tuple(
         solved
         for entry in card.entries
@@ -3621,7 +3664,69 @@ def _run_fea_validation_task(
     return {
         "scorecard": answered.model_dump(mode="json"),
         "next": NextSteps(steps=steps).model_dump(mode="json"),
+        **({"pictures": pictures} if pictures else {}),
+        **({"files": files} if files else {}),
     }
+
+
+_PICTURE_SAID = "; contour picture "
+
+
+def _t3_keep_files(
+    spec: Any,
+    run: Path,
+    found: tuple[Any, ...],
+    pictures: list[dict[str, Any]],
+    files: list[dict[str, Any]],
+) -> tuple[Any, ...]:
+    """Carry what the T3 run wrote out of its temporary folder before it is removed.
+
+    Each case's contour picture goes back with the result as a PNG, and with an output
+    folder it is written there beside the finest mesh's deck (which holds the mesh) and its
+    ``.frd`` and ``.dat`` results, all named in ``files``. An entry that named the picture
+    by its temporary path names it by where it now is instead, so no entry points at a file
+    that is gone.
+    """
+    import base64
+    import hashlib
+
+    stem = safe_stem(str(spec.name))
+    kept = []
+    for entry in found:
+        if _PICTURE_SAID not in entry.detail:
+            kept.append(entry)
+            continue
+        said, temporary = entry.detail.rsplit(_PICTURE_SAID, 1)
+        png = Path(temporary)
+        data = png.read_bytes()
+        picture: dict[str, Any] = {
+            "case": entry.name.removeprefix("T3 FEA von Mises stress, "),
+            "quantity": "von Mises stress",
+            "mime_type": "image/png",
+            "image": base64.b64encode(data).decode("ascii"),
+            "sha256": hashlib.sha256(data).hexdigest(),
+        }
+        written = _written(f"{stem}-t3-{png.name}", data)
+        if written is not None:
+            picture["file"] = written
+            files.append(written)
+            svg = _written(f"{stem}-t3-{png.stem}.svg", png.with_suffix(".svg").read_bytes())
+            if svg is not None:
+                files.append(svg)
+            where = written["path"]
+        else:
+            where = "returned with this result as an image (the server has no output folder)"
+        pictures.append(picture)
+        kept.append(entry.model_copy(update={"detail": f"{said}{_PICTURE_SAID}{where}"}))
+    finest = run / "mesh-3"
+    if pictures and output_folder() is not None:
+        for suffix in ("inp", "frd", "dat"):
+            source = finest / f"job.{suffix}"
+            if source.is_file():
+                written = _written(f"{stem}-t3.{suffix}", source.read_bytes())
+                if written is not None:
+                    files.append(written)
+    return tuple(kept)
 
 
 def _execute_task(

@@ -23,7 +23,7 @@ patterns are callable today:
 | Render the part | `render_viewport` | **Dispatched synchronously.** Takes the build's subject and returns a deterministic PNG (or the SVG drawing with `format: "svg"`) with one line of text and no structured content, so the model actually sees it, and writes the image to the server's output folder. |
 | Inspect the part | `measure_geometry` | **Dispatched synchronously.** Reads dimensions, volume, face count, or tagged-face area from the regenerated B-Rep. |
 | Validate | `run_validation` | **Dispatched.** The card comes back in the reply. |
-| Run T3 | `run_fea_validation` | **Task-dispatched.** Returns a durable handle; poll with `tasks/get`. Until a solver lands, the typed result is `not_evaluated`. |
+| Run T3 | `run_fea_validation` | **Task-dispatched.** Returns a durable handle; poll with `tasks/get`. With CalculiX 2.24 installed it solves the spec on three meshes and judges each converged peak; each case's stress comes back as a contour picture, and with an output folder the picture, deck and results are written there. Without a solver, T3 is `not_evaluated` and says why. |
 | Read the scorecard | `read_scorecard` | **Dispatched.** Takes the subject returned by validation. |
 | Search for a better design | `run_study` | **Dispatched synchronously.** Takes the subject returned by validation and a study (variables by spec path, an objective, a seed, at most 2,000 evaluations); returns the best design found and the edit it proposes, never applied. |
 
@@ -533,7 +533,8 @@ task-dispatched: run_fea_validation
   the request's client-capability metadata and you get a task handle to poll; declare
   nothing (Claude Code does not) and the same result comes back in the reply. Until
   2026-10-09 the second case was refused with `-32021`, which left Claude Code with no
-  T3 tier at all. This release ships no FEA solver, so either way T3 is not evaluated.
+  T3 tier at all. The solver is the user's own CalculiX 2.24 ([the FEA tier](fea.md));
+  without it, T3 is not evaluated and the entry gives the install command.
 - **`-32000`, the export cannot be written.** Three true reasons, each stated: the server
   was started without an output folder (`anvilate-mcp --out DIR`); the part's checks do not
   pass, so a CAD or QIF file is withheld and there is no override on this surface; or the

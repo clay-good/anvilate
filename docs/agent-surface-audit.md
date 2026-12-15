@@ -34,7 +34,7 @@ on the machine this audit ran on, so its column is from documentation and not fr
 | `render_viewport` | pipeline | `subject`, `view`, `width_px` (optional), `dimensions` (optional), `format` (optional) | an image and one line of text | yes | 477 characters | 2 s | draw, export, context, combination |
 | `measure_geometry` | pipeline | `subject`, `query` | `measurement` | no | 164 characters | 2 s | none |
 | `run_validation` | pipeline | `spec`, `tiers` (optional), `profile` (optional) | `scorecard`, `subject`, `next`, `journey`, `profile` | yes | 218 characters | 2 s | check |
-| `run_fea_validation` | pipeline | `spec`, `convergence_tol` (optional) | `scorecard`, `next` | yes | 867 characters | a task | none |
+| `run_fea_validation` | pipeline | `spec`, `convergence_tol` (optional) | `scorecard`, `next`, `pictures`, `files` | yes | 1,054 characters | a task | none |
 | `read_scorecard` | pipeline | `subject` | `scorecard` | no | 195 characters | 1 s | none |
 | `export_artifact` | pipeline | `subject`, `format`, `ifc_schema` (optional), `draft` (optional) | `format`, `bundle`, `sha256`, `file`, `validated`, `note`, `files`, `draft`, `journey`, `next` | yes | 783 characters | 2 s | export, combination |
 | `build_combination` | combination | `combination`, `library` (optional), `node` (optional) | `combination`, `scorecard`, `subject`, `product`, `whole_product`, `node`, `next`, `journey` | yes | 939 characters | 15 s | combination |

@@ -541,8 +541,10 @@ def test_a_study_reads_each_case_at_its_place():
         f"  pull, von Mises stress at (-150, 120, 25) mm: {judged}"
     )
     cached = ConvergenceStudy(**{**study.__dict__, "cached": (True, True, False)})
-    assert str(cached).startswith("Three meshes of 853, 2171 and 10421 tetrahedra, solved by "
-                                  "CalculiX 2.24, 2 of the three read from the result cache:")
+    assert str(cached).startswith(
+        "Three meshes of 853, 2171 and 10421 tetrahedra, solved by "
+        "CalculiX 2.24, 2 of the three read from the result cache:"
+    )
     assert cached.provenance.endswith(", 2 of the three read from the result cache")
     assert str(judged).startswith("diverging: 2.223 -> 2.528 -> 2.939 on 853, 2171, 10421 "
                                   "cells (changes 12.1% then 14.0%, gate 5%;")  # fmt: skip
@@ -1134,6 +1136,48 @@ def test_the_t3_task_runs_the_solve_from_the_spec(tmp_path, monkeypatch):
     assert "T3 FEA" not in names
     assert names["T3 FEA displacement, tip"] == "pass"
     assert names["T3 FEA von Mises stress, tip"] == "not_evaluated"
+
+
+def test_the_t3_task_returns_the_picture_and_keeps_its_files(tmp_path, monkeypatch):
+    """The stress picture comes back as an image the model can look at. With no output
+    folder nothing is written and the entry says the picture is in the result; with one,
+    the picture, the deck and the results are written there, listed, and the entry names the
+    picture's file. The second call is the cache's: the same spec, no solve."""
+    import base64
+
+    from anvilate.mcp import _run_fea_validation_task, _task_call_result
+
+    monkeypatch.setenv("ANVILATE_CCX", str(_ccx().path))
+    monkeypatch.delenv("ANVILATE_OUT", raising=False)
+    document = _plate_spec().model_dump(mode="json")
+    bare = _run_fea_validation_task({"spec": document})
+    (picture,) = bare["pictures"]
+    png = base64.b64decode(picture["image"])
+    assert png.startswith(b"\x89PNG") and picture["case"] == "tip" and "file" not in picture
+    assert "files" not in bare
+    stress = {e["name"]: e for e in bare["scorecard"]["entries"]}["T3 FEA von Mises stress, tip"]
+    assert stress["detail"].endswith("contour picture returned with this result as an image "
+                                     "(the server has no output folder)")  # fmt: skip
+    reply = _task_call_result(bare)
+    assert [block["type"] for block in reply["content"]] == ["text", "image"]
+    assert reply["content"][1] == {"type": "image", "data": picture["image"],
+                                   "mimeType": "image/png"}  # fmt: skip
+    assert picture["image"] not in reply["content"][0]["text"]
+    assert reply["structuredContent"] == bare
+
+    out = tmp_path / "out"
+    monkeypatch.setenv("ANVILATE_OUT", str(out))
+    kept = _run_fea_validation_task({"spec": document})
+    names = sorted(Path(f["path"]).name for f in kept["files"])
+    assert names == ["bp1-t3-01-tip-von-mises.png", "bp1-t3-01-tip-von-mises.svg",
+                     "bp1-t3.dat", "bp1-t3.frd", "bp1-t3.inp"]  # fmt: skip
+    for file in kept["files"]:
+        assert len(Path(file["path"]).read_bytes()) == file["bytes"]
+    (picture,) = kept["pictures"]
+    assert Path(picture["file"]["path"]).read_bytes() == png, "the cached solve drew another"
+    stress = {e["name"]: e for e in kept["scorecard"]["entries"]}["T3 FEA von Mises stress, tip"]
+    assert stress["detail"].endswith(f"; contour picture {picture['file']['path']}")
+    assert "all three read from the result cache" in stress["detail"]
 
 
 # --- thermal stress -------------------------------------------------------------------------

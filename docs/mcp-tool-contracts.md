@@ -85,15 +85,20 @@ splits into two tools rather than one with a flag.
 closed-form or a table lookup — and returns the scorecard in the reply. `run_fea_validation`
 covers T3, whose stopping condition is a convergence tolerance, and returns a handle. A
 client declaring `io.modelcontextprotocol/tasks` polls that durable handle with `tasks/get`.
-The current task completes with a typed `not_evaluated` T3 row because no FEA solver is
-shipped yet. Cancellation sends SIGTERM to the worker process group, including any solver
+The task solves the spec on the user's CalculiX 2.24 when one is installed (see
+[the FEA tier](fea.md)) and otherwise completes with a typed `not_evaluated` T3 row naming
+the install command. Each case's von Mises contour picture comes back as an image block
+and under `pictures`; with an output folder, the picture, deck and result files are written
+there and listed under `files`. Cancellation sends SIGTERM to the worker process group, including any solver
 it started, then SIGKILL after a 2-second grace for anything that ignored it. It completes
 with the same
 domain verdict, explicitly naming cancellation, never as passing.
 
 Task responses carry namespaced structured progress in
 `_meta["dev.anvilate/progress"]`: the current activity, completed and total units, and an
-explicit `indeterminate` flag. No total is guessed while work is queued or running;
+explicit `indeterminate` flag. No total is guessed while work is queued; once the T3 run
+starts it counts its eight steps (a mesh and a solve at each of three sizes, the
+convergence judgment, the pictures);
 terminal success is `1/1`, and failure or cancellation is `0/1` rather than a claim that
 the work completed.
 

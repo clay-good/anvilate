@@ -37,7 +37,9 @@ directions that sees the peak; a peak no view can see (inside a bore, say) is st
 and the picture says it is hidden. Each face is coloured by the mean of its corners, so the
 picture shows where the field runs; the number to read is the printed peak.
 `anvilate.contour.contour_picture` draws any nodal field (a displacement, a temperature) the
-same way. The MCP task does not return the picture yet.
+same way. The `run_fea_validation` task returns each picture to the agent as an image and,
+when the server has an output folder, writes the picture, the finest mesh's deck (which
+holds the mesh) and its `.frd` and `.dat` results there as `<part>-t3...`.
 
 **A repeated run is free.** Each solve is kept in a result cache under your data home
 (`$ANVILATE_DATA_HOME/fea`, by default `~/.cache/anvilate/datasets/fea`). Its key is the
