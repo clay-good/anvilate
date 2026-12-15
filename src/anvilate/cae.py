@@ -470,7 +470,7 @@ def _face_integrals(points: Any) -> tuple[Any, Any]:
 def solid_deck(
     mesh: Any,
     *,
-    material: SolidMaterial,
+    material: SolidMaterial | Mapping[str, SolidMaterial],
     fixed: Sequence[str],
     cases: Sequence[SolidCase],
     format: Literal["inp", "bdf"] = "inp",
@@ -505,6 +505,10 @@ def solid_deck(
     nodes the two faces share, the edge between them, so a part can be held on a line.
     ``fixed`` may then be empty, so long as the rollers alone hold the part.
 
+    ``material`` is one :class:`SolidMaterial` for the whole mesh, or for a mesh that
+    :func:`anvilate.mesh.join_meshes` laid down, one per part name: each part is then an
+    element set with its own section, so a steel shaft can be tied into an aluminium hub.
+
     ``ties`` joins the parts of an assembly (:func:`anvilate.mesh.join_meshes`) where they
     meet: each ``(slave, master)`` pair of tags is a CalculiX 2.24 ``*TIE`` (manual 7.132)
     between two element-face ``*SURFACE`` cards (7.128), which holds every slave node to
@@ -519,8 +523,7 @@ def solid_deck(
         raise _refuse(f"mesh is a SolidMesh from anvilate.mesh.mesh_solid; got "
                       f"{type(mesh).__name__}", subject="mesh")  # fmt: skip
 
-    if not isinstance(material, SolidMaterial):
-        raise _refuse("material is a SolidMaterial", subject="material")
+    assigned = _assigned(mesh, material)
     if isinstance(fixed, str):
         raise _refuse(f"fixed is a sequence of tags; got the string {fixed!r}", subject="fixed")
     fixed = tuple(fixed)
@@ -558,7 +561,8 @@ def solid_deck(
     if format not in ("inp", "bdf"):
         raise _refuse(f"format is 'inp' (keyword) or 'bdf' (bulk data); got {format!r}",
                       subject="format")  # fmt: skip
-    thermal = _thermal_load(mesh, material, format, temperature_c, stress_free_c)
+    thermal = _thermal_load(mesh, [m for _, _, m in assigned], format, temperature_c,
+                            stress_free_c)  # fmt: skip
     if thermal is None:
         unloaded = [c.name for c in cases if not c.loads]
         if unloaded:
@@ -602,7 +606,7 @@ def solid_deck(
     )  # fmt: skip
 
 
-def _thermal_load(mesh: Any, material: SolidMaterial, format: str, temperature_c: Any,
+def _thermal_load(mesh: Any, materials: list[SolidMaterial], format: str, temperature_c: Any,
                   stress_free_c: Any) -> tuple[Any, float] | None:  # fmt: skip
     """The checked temperature field and stress-free temperature, or None for none."""
     import numpy as np
@@ -615,9 +619,10 @@ def _thermal_load(mesh: Any, material: SolidMaterial, format: str, temperature_c
     if format != "inp":
         raise _refuse("a temperature field is written in the keyword deck only; the bulk "
                       "data's TEMP cards are not verified here", subject="format")  # fmt: skip
-    if material.expansion is None:
-        raise _refuse(f"material {material.name} states no expansion coefficient, so a "
-                      "temperature strains nothing", subject="expansion")  # fmt: skip
+    for material in materials:
+        if material.expansion is None:
+            raise _refuse(f"material {material.name} states no expansion coefficient, so a "
+                          "temperature strains nothing", subject="expansion")  # fmt: skip
     if isinstance(stress_free_c, bool) or not isinstance(stress_free_c, (int, float)) \
             or not math.isfinite(stress_free_c):  # fmt: skip
         raise _refuse(f"stress_free_c is the temperature, in degC, at which the part is "
@@ -676,6 +681,41 @@ def _shared_nodes(mesh: Any, tags: tuple[str, ...]) -> Any:
     for tag in tags[1:]:
         members = np.intersect1d(members, mesh.faces[tag])
     return members
+
+
+def _assigned(mesh: Any, material: Any) -> tuple[tuple[str, Any, SolidMaterial], ...]:
+    """Each element set's name, its zero-based elements (None for every element) and its
+    material: the one material on ``EALL``, or a joined mesh's parts one each."""
+    import numpy as np
+
+    if isinstance(material, SolidMaterial):
+        return (("EALL", None, material),)
+    if not isinstance(material, Mapping) or not material:
+        raise _refuse("material is a SolidMaterial, or for a joined mesh one per part name",
+                      subject="material")  # fmt: skip
+    parts = dict(getattr(mesh, "parts", {}) or {})
+    if not parts:
+        raise _refuse("this mesh is one solid, so its material is one SolidMaterial; a "
+                      "material per part needs a mesh from join_meshes",
+                      subject="material")  # fmt: skip
+    if set(material) != set(parts):
+        missing, extra = sorted(set(parts) - set(material)), sorted(set(material) - set(parts))
+        raise _refuse(f"material names each part of the mesh once, {sorted(parts)}; "
+                      + "; ".join(x for x in (f"missing {missing}" if missing else "",
+                                              f"no such part {extra}" if extra else "") if x),
+                      subject="material")  # fmt: skip
+    named: dict[str, SolidMaterial] = {}
+    for part in parts:
+        each = material[part]
+        if not isinstance(each, SolidMaterial):
+            raise _refuse(f"material for part {part} is a SolidMaterial; got "
+                          f"{type(each).__name__}", subject="material")  # fmt: skip
+        key = _material_name(each.name).upper()
+        if named.setdefault(key, each) != each:
+            raise _refuse(f"two different materials are both named {each.name!r}; the deck "
+                          "names a material by its name, so name them apart",
+                          subject="material")  # fmt: skip
+    return tuple((part, np.arange(*parts[part]), material[part]) for part in parts)
 
 
 def _set_names(fixed: tuple[str, ...]) -> None:
@@ -774,7 +814,7 @@ def _solid_header(mesh: Any, mark: str, element: str) -> list[str]:
             f"{mark} Elements: {element}."]  # fmt: skip
 
 
-def _solid_inp(mesh: Any, material: SolidMaterial, fixed: tuple[str, ...],
+def _solid_inp(mesh: Any, material: Any, fixed: tuple[str, ...],
                cases: tuple[SolidCase, ...], forces: list[Any],
                thermal: tuple[Any, float] | None = None,
                rollers: Mapping[str, tuple[Any, tuple[int, ...]]] | None = None,
@@ -782,20 +822,32 @@ def _solid_inp(mesh: Any, material: SolidMaterial, fixed: tuple[str, ...],
     import numpy as np
 
     rollers = rollers or {}
-    e = _value(material.youngs_modulus.to("MPa").magnitude, "youngs_modulus")
+    assigned = _assigned(mesh, material)
     lines = _mesh_lines(mesh, fixed, {name: nodes for name, (nodes, _) in rollers.items()})
-    lines.append(f"** material {material.name} ({material.source})")
-    lines.append(f"*MATERIAL, NAME={_material_name(material.name)}")
-    lines.append("*ELASTIC")
-    lines.append(f"{_f(e)}, {_f(material.poissons_ratio)}")
-    if thermal is not None and material.expansion is not None:
-        alpha = _value(material.expansion.to("1/K").magnitude, "expansion")
-        lines += ["*EXPANSION", _f(alpha)]
-    if material.density is not None and not cases:
-        lines.append("*DENSITY")
-        density = material.density.to("t/mm**3").magnitude
-        lines.append(_f(_value(density, "density")))
-    lines.append(f"*SOLID SECTION, ELSET=EALL, MATERIAL={_material_name(material.name)}")
+    for name, members, _ in assigned:
+        if members is not None:
+            lines.append(f"*ELSET, ELSET={name}")
+            lines += [", ".join(str(int(n)) for n in members[i : i + 16] + 1)
+                      for i in range(0, len(members), 16)]  # fmt: skip
+    written: set[str] = set()
+    for _, _, each in assigned:
+        if _material_name(each.name) in written:
+            continue
+        written.add(_material_name(each.name))
+        e = _value(each.youngs_modulus.to("MPa").magnitude, "youngs_modulus")
+        lines.append(f"** material {each.name} ({each.source})")
+        lines.append(f"*MATERIAL, NAME={_material_name(each.name)}")
+        lines.append("*ELASTIC")
+        lines.append(f"{_f(e)}, {_f(each.poissons_ratio)}")
+        if thermal is not None and each.expansion is not None:
+            alpha = _value(each.expansion.to("1/K").magnitude, "expansion")
+            lines += ["*EXPANSION", _f(alpha)]
+        if each.density is not None and not cases:
+            lines.append("*DENSITY")
+            density = each.density.to("t/mm**3").magnitude
+            lines.append(_f(_value(density, "density")))
+    for name, _, each in assigned:
+        lines.append(f"*SOLID SECTION, ELSET={name}, MATERIAL={_material_name(each.name)}")
     for k, (slave, master) in enumerate(ties, start=1):
         lines.append(f"** tie {k}: {slave} held to {master}")
         for side, tag in (("S", slave), ("M", master)):
@@ -961,7 +1013,7 @@ def thermal_deck(mesh: Any, *, material: SolidMaterial,
                         digest=hashlib.sha256(text.encode()).hexdigest())  # fmt: skip
 
 
-def _solid_bdf(mesh: Any, material: SolidMaterial, fixed: tuple[str, ...],
+def _solid_bdf(mesh: Any, material: Any, fixed: tuple[str, ...],
                cases: tuple[SolidCase, ...], forces: list[Any],
                rollers: Mapping[str, tuple[Any, tuple[int, ...]]] | None = None,
                ) -> str:  # fmt: skip
@@ -971,7 +1023,7 @@ def _solid_bdf(mesh: Any, material: SolidMaterial, fixed: tuple[str, ...],
     import numpy as np
 
     nodes, elements = mesh.nodes_mm, mesh.elements
-    e = _value(material.youngs_modulus.to("MPa").magnitude, "youngs_modulus")
+    assigned = _assigned(mesh, material)
     lines = _solid_header(mesh, "$", "CTETRA, node order of the MSC Nastran QRG's Fig. 9-69")
     lines += ["SOL 101", "CEND", "TITLE = solid: unsolved input written by Anvilate",
               "ECHO = NONE", "DISPLACEMENT = ALL", "STRESS = ALL", "SPCFORCES = ALL",
@@ -982,11 +1034,21 @@ def _solid_bdf(mesh: Any, material: SolidMaterial, fixed: tuple[str, ...],
     for number, (x, y, z) in enumerate(nodes, start=1):
         lines += _card("GRID", number, None, _value(float(x), "a node"),
                        _value(float(y), "a node"), _value(float(z), "a node"))  # fmt: skip
-    lines.append(f"$ material 1 = {material.name} ({material.source})")
-    lines += _card("MAT1", 1, e, None, material.poissons_ratio)
-    lines += _card("PSOLID", 1, 1)
-    for number, row in enumerate(elements + 1, start=1):
-        lines += _card("CTETRA", number, 1, *(int(n) for n in row))
+    mids: dict[str, int] = {}
+    property_of = np.ones(len(elements), dtype=int)
+    for pid, (name, members, each) in enumerate(assigned, start=1):
+        key = _material_name(each.name)
+        if key not in mids:
+            mid = mids[key] = len(mids) + 1
+            e = _value(each.youngs_modulus.to("MPa").magnitude, "youngs_modulus")
+            lines.append(f"$ material {mid} = {each.name} ({each.source})")
+            lines += _card("MAT1", mid, e, None, each.poissons_ratio)
+        if members is not None:
+            lines.append(f"$ property {pid} = part {name}")
+            property_of[members] = pid
+        lines += _card("PSOLID", pid, mids[key])
+    for number, (row, pid) in enumerate(zip(elements + 1, property_of, strict=True), start=1):
+        lines += _card("CTETRA", number, int(pid), *(int(n) for n in row))
     for tag in fixed:
         lines.append(f"$ fixed tag {tag}")
         lines += _card("SPC1", 1, 123, *(int(n) for n in np.unique(mesh.faces[tag]) + 1))

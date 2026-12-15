@@ -149,7 +149,9 @@ phase 2 needs `add-product-structure`.
       (Partly, 2026-12-14: `mesh.join_meshes` lays meshed parts into one mesh, each tag
       named for its part, and `solid_deck(ties=)` writes each connection as two element-face
       `*SURFACE` cards and a `*TIE`, read from the CalculiX 2.24 manual 7.128 and 7.132.
-      Two bars meshed apart at 10 and 14 mm and tied stretch within 0.65% of FL/EA. Open:
+      Two bars meshed apart at 10 and 14 mm and tied stretch within 0.65% of FL/EA. Each
+      part may carry its own material (an `*ELSET` and `*SOLID SECTION` per part): steel
+      tied to a 70 GPa bar stretches as the two springs in series. Open:
       meshing the parts of a product's sub-tree and taking the connections from it, and
       the conformal `fragment` alternative)
 - [x] 3.2 Unconnected-slave-node file read; a tie that did not connect fails the run

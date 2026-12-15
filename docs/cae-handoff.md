@@ -83,6 +83,8 @@ face to the master face it lies on, as CalculiX 2.24's `*TIE` (manual 7.132). A 
 farther than the solver's tolerance from the master is left free, and CalculiX still
 finishes; `run_deck` refuses that run, naming the tie and how many nodes it missed, and
 stores nothing in the cache. A slave face cannot also be held, so hold the master side.
+Each part may carry its own material: `material={"lower": steel, "upper": aluminium}` makes
+each part an `*ELSET` with its own `*SOLID SECTION` (in bulk data, its own `PSOLID`).
 
 **A face load is written as nodal forces**, integrated over the tagged faces through their
 midside nodes, so a curved face is loaded on its curve and no face numbering is needed. On

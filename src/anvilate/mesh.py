@@ -296,6 +296,9 @@ class SolidMesh:
     mesher: str
     max_size_mm: float
     sizes_mm: Mapping[str, float] = field(default_factory=dict)
+    #: For a mesh :func:`join_meshes` laid down, each part's elements as a half-open range of
+    #: element indices, in order; empty for one solid's own mesh.
+    parts: Mapping[str, tuple[int, int]] = field(default_factory=dict)
 
     def __str__(self) -> str:
         sized = "".join(f", {tag} at {size:g} mm" for tag, size in sorted(self.sizes_mm.items()))
@@ -363,17 +366,19 @@ def join_meshes(parts: Mapping[str, SolidMesh]) -> SolidMesh:
     Each part keeps its own nodes, so where two parts meet their faces are not joined: they
     are two surfaces a deck ties together (:func:`anvilate.cae.solid_deck`'s ``ties``).
     Tag ``top`` of part ``lid`` becomes ``lid_top``, so it can name a CalculiX set. Parts
-    are laid down in the order given, nodes and elements numbered on from the last.
+    are laid down in the order given, nodes and elements numbered on from the last, and
+    ``parts`` keeps each one's elements, so a deck can give each part its own material.
     """
     import numpy as np
 
     if not isinstance(parts, Mapping) or len(parts) < 2:
         raise _refuse("parts maps two or more part names to the SolidMesh of each",
                       subject="parts")  # fmt: skip
-    nodes, elements, faces, matched, sizes = [], [], {}, {}, {}
-    offset = 0
+    nodes, elements, faces, matched, sizes, ranges = [], [], {}, {}, {}, {}
+    offset = start = 0
     for name, part in parts.items():
-        if not isinstance(name, str) or not re.fullmatch(r"[A-Za-z][A-Za-z0-9]*", name):
+        if (not isinstance(name, str) or not re.fullmatch(r"[A-Za-z][A-Za-z0-9]*", name)
+                or name.upper() in ("NALL", "EALL")):  # fmt: skip
             raise _refuse(f"part name {name!r} is a letter then letters or digits, so each "
                           "tag it prefixes is still a set name", subject="parts")  # fmt: skip
         if not isinstance(part, SolidMesh):
@@ -386,12 +391,14 @@ def join_meshes(parts: Mapping[str, SolidMesh]) -> SolidMesh:
         nodes.append(part.nodes_mm)
         elements.append(part.elements + offset)
         offset += len(part.nodes_mm)
+        ranges[name] = (start, start + len(part.elements))
+        start += len(part.elements)
     meshers = sorted({part.mesher for part in parts.values()})
     return SolidMesh(nodes_mm=np.concatenate(nodes), elements=np.concatenate(elements),
                      faces=faces, match=SignatureMatch(faces=matched),
                      mesher=" and ".join(meshers),
                      max_size_mm=max(part.max_size_mm for part in parts.values()),
-                     sizes_mm=sizes)  # fmt: skip
+                     sizes_mm=sizes, parts=ranges)  # fmt: skip
 
 
 def mesh_solid(

@@ -261,6 +261,65 @@ def test_a_tie_that_cannot_be_written_is_refused(change, message):
         solid_deck(_two_plates(), **arguments)
 
 
+_ALUMINIUM = SolidMaterial(name="6061-T6", source="test value", poissons_ratio=0.33,
+                           youngs_modulus=Quantity.parse("70 GPa"))  # fmt: skip
+
+
+def test_each_part_of_a_joined_mesh_carries_its_own_material():
+    """Each part is an *ELSET of its own elements with a *SOLID SECTION naming its material,
+    and each material is written once; in bulk data each part is a PSOLID on its MAT1, and
+    every CTETRA names its part's property."""
+    mesh = _two_plates()
+    lower, upper = mesh.parts["lower"], mesh.parts["upper"]
+    assert lower == (0, upper[0]) and upper[1] == len(mesh.elements)
+    materials = {"lower": _STEEL, "upper": _ALUMINIUM}
+    deck = solid_deck(mesh, material=materials, fixed=("lower_bottom",),
+                      cases=(_pressed(tag="upper_top"),))  # fmt: skip
+    block = deck.text.split("*ELSET, ELSET=upper\n")[1].split("*")[0]
+    listed = [int(n) for line in block.splitlines() for n in line.split(",")]
+    assert listed == list(range(upper[0] + 1, upper[1] + 1))
+    assert deck.text.count("*MATERIAL, NAME=") == 2
+    from anvilate.cae import _material_name
+
+    for part, each in materials.items():
+        assert f"*SOLID SECTION, ELSET={part}, MATERIAL={_material_name(each.name)}\n" in deck.text
+    assert "ELSET=EALL, MATERIAL" not in deck.text
+    bulk = solid_deck(mesh, material=materials, fixed=("lower_bottom",),
+                      cases=(_pressed(tag="upper_top"),), format="bdf")  # fmt: skip
+    cards = _cards(bulk.text)
+    assert {int(c[1]): int(c[2]) for c in cards if c[0] == "PSOLID"} == {1: 1, 2: 2}
+    pids = [int(c[2]) for c in cards if c[0] == "CTETRA"]
+    assert pids == [1] * lower[1] + [2] * (upper[1] - upper[0])
+    same = solid_deck(mesh, material={"lower": _STEEL, "upper": _STEEL}, fixed=("lower_bottom",),
+                      cases=(_pressed(tag="upper_top"),))  # fmt: skip
+    assert same.text.count("*MATERIAL, NAME=") == 1
+
+
+@pytest.mark.parametrize(
+    ("material", "message"),
+    [
+        ({"lower": _STEEL}, r"missing \['upper'\]"),
+        ({"lower": _STEEL, "upper": _STEEL, "lid": _STEEL}, r"no such part \['lid'\]"),
+        ({"lower": _STEEL, "upper": "steel"}, "material for part upper is a SolidMaterial"),
+        (
+            {"lower": _STEEL, "upper": _ALUMINIUM.model_copy(update={"name": _STEEL.name})},
+            "two different materials are both named",
+        ),
+        ({}, "or for a joined mesh one per part name"),
+    ],
+)
+def test_a_material_per_part_that_cannot_be_written_is_refused(material, message):
+    with pytest.raises(ValueError, match=message):
+        solid_deck(_two_plates(), material=material, fixed=("lower_bottom",),
+                   cases=(_pressed(tag="upper_top"),))  # fmt: skip
+
+
+def test_a_material_per_part_on_one_solid_is_refused():
+    with pytest.raises(ValueError, match="this mesh is one solid"):
+        solid_deck(_plate_mesh(), material={"plate": _STEEL}, fixed=("bottom",),
+                   cases=(_pressed(),))  # fmt: skip
+
+
 def test_a_tag_spelled_like_a_ties_own_set_is_refused():
     from anvilate.mesh import join_meshes
 

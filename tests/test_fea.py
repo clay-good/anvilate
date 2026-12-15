@@ -1587,15 +1587,20 @@ def _stacked_bars(gap: float):
                         "upper": mesh_solid(bar(100.0 + gap), max_size_mm=14.0)})  # fmt: skip
 
 
-def _tied_pull(mesh):
+def _tied_pull(mesh, upper_gpa=None):
     from anvilate.cae import FaceLoad, SolidCase, SolidMaterial, solid_deck
     from anvilate.units import Quantity
 
     q = Quantity.parse
     steel = SolidMaterial(name="steel", source="x", youngs_modulus=q("200 GPa"),
                           poissons_ratio=0.3)  # fmt: skip
+    material = steel
+    if upper_gpa is not None:
+        other = SolidMaterial(name="other", source="x", youngs_modulus=q(f"{upper_gpa} GPa"),
+                              poissons_ratio=0.33)  # fmt: skip
+        material = {"lower": steel, "upper": other}
     up = FaceLoad(tag="upper_top", force=(q("0 N"), q("0 N"), q("10000 N")))
-    return solid_deck(mesh, material=steel, fixed=["lower_bottom"],
+    return solid_deck(mesh, material=material, fixed=["lower_bottom"],
                       cases=[SolidCase(name="pull", loads=(up,))],
                       ties=[("lower_top", "upper_bottom")])  # fmt: skip
 
@@ -1611,6 +1616,19 @@ def test_two_parts_tied_where_they_meet_stretch_as_one_bar(tmp_path):
     top = np.unique(mesh.faces["upper_top"])
     assert found.displacement_mm[top, 2].mean() == pytest.approx(0.00625, rel=0.015)
     assert found.reactions_n["LOWER_BOTTOM"][2] == pytest.approx(-10_000.0, rel=1e-6)
+
+
+def test_a_steel_bar_tied_to_an_aluminium_one_stretches_as_two_springs(tmp_path):
+    """Each part its own material: steel below at 200 GPa, 70 GPa above. In series the pair
+    stretches F L / A (1 / E1 + 1 / E2) = 10,000 x 100 / 1,600 x (1 / 200,000 + 1 / 70,000)
+    = 0.012054 mm; the steel-only pair, 0.00625, is half that, so a deck that gave the upper
+    bar the lower's material could not pass."""
+    mesh = _stacked_bars(0.0)
+    found = read_results(run_deck(_tied_pull(mesh, upper_gpa=70), solver=_ccx(),
+                                  folder=tmp_path / "run")).case("pull")  # fmt: skip
+    top = np.unique(mesh.faces["upper_top"])
+    expected = 10_000 * 100 / 1_600 * (1 / 200_000 + 1 / 70_000)
+    assert found.displacement_mm[top, 2].mean() == pytest.approx(expected, rel=0.015)
 
 
 def test_a_tie_that_did_not_connect_fails_the_run(tmp_path):
