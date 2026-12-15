@@ -766,8 +766,25 @@ def flat_pattern(bracket: SheetMetalBracket) -> FlatPattern | None:
     )
 
 
+class WallHoles(_Part):
+    """Holes through one side wall of an enclosure: a bearing bore, a shaft seal, a gland.
+
+    ``side`` is the wall's outward direction: ``+x`` and ``-x`` are the two walls across the
+    width, ``+y`` and ``-y`` the two across the length. Each hole is positioned from the
+    centre of the wall's free span -- between the floor's top and the rim, and between the
+    two walls beside it -- ``x`` along the wall and ``y`` up it, as seen from outside, and
+    goes through the wall; it must fit inside that span, so it cuts neither the floor nor a
+    corner. Its round face is named after its tag, so a load or
+    a connection on an axis finds the bore by the hole's own name.
+    """
+
+    side: Literal["+x", "-x", "+y", "-y"]
+    holes: tuple[Hole, ...] = Field(min_length=1, max_length=64)
+
+
 class Enclosure(_Part):
-    """An open-topped box: outside ``width``, ``length`` and ``height`` with a ``wall``."""
+    """An open-topped box: outside ``width``, ``length`` and ``height`` with a ``wall``.
+    ``wall_holes`` cuts holes through its side walls, one entry per wall."""
 
     positive_fields = ("width", "length", "height", "wall", "floor", "corner_radius")
 
@@ -780,7 +797,18 @@ class Enclosure(_Part):
     corner_radius: Quantity | None = None
     floor_holes: tuple[Hole, ...] = ()
     floor_patterns: tuple[HolePattern, ...] = ()
+    wall_holes: tuple[WallHoles, ...] = ()
     material: str | None = None
+
+    @model_validator(mode="after")
+    def _each_wall_once(self) -> Enclosure:
+        sides = [entry.side for entry in self.wall_holes]
+        twice = sorted({side for side in sides if sides.count(side) > 1})
+        if twice:
+            raise _refuse(f"wall_holes names the {', '.join(twice)} wall more than once; "
+                          "give each wall one entry holding all of its holes",
+                          subject="wall_holes")  # fmt: skip
+        return self
 
 
 class EnclosureLid(_Part):

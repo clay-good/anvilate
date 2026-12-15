@@ -962,6 +962,9 @@ ELEMENT_SCHEMA_VERSIONS: dict[str, str] = {
     "concrete_bearing": "1.3.0",
     "cover_plate": "1.3.0",
     "driven_pile": "1.3.0",
+    # 1.2.0: `wall_holes`, holes through the side walls, each bore's round face named after
+    # its hole, so a housing can carry a bearing load (add-local-fea 3.4).
+    "enclosure": "1.2.0",
     # 1.2.0: the beam takes a `grade` (its f_y read from EN 1993-1-1 Table 3.1 at the flange
     # thickness) as an alternative to a raw `yield_strength`, and `shear_area` is optional,
     # derived from the profile when a document leaves it out.

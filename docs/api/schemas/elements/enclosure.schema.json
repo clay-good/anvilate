@@ -236,9 +236,40 @@
       ],
       "title": "Quantity",
       "type": "object"
+    },
+    "WallHoles": {
+      "additionalProperties": false,
+      "description": "Holes through one side wall of an enclosure: a bearing bore, a shaft seal, a gland.\n\n``side`` is the wall's outward direction: ``+x`` and ``-x`` are the two walls across the\nwidth, ``+y`` and ``-y`` the two across the length. Each hole is positioned from the\ncentre of the wall's free span -- between the floor's top and the rim, and between the\ntwo walls beside it -- ``x`` along the wall and ``y`` up it, as seen from outside, and\ngoes through the wall; it must fit inside that span, so it cuts neither the floor nor a\ncorner. Its round face is named after its tag, so a load or\na connection on an axis finds the bore by the hole's own name.",
+      "properties": {
+        "holes": {
+          "items": {
+            "$ref": "#/$defs/Hole"
+          },
+          "maxItems": 64,
+          "minItems": 1,
+          "title": "Holes",
+          "type": "array"
+        },
+        "side": {
+          "enum": [
+            "+x",
+            "-x",
+            "+y",
+            "-y"
+          ],
+          "title": "Side",
+          "type": "string"
+        }
+      },
+      "required": [
+        "side",
+        "holes"
+      ],
+      "title": "WallHoles",
+      "type": "object"
     }
   },
-  "$id": "urn:anvilate:schema:elements:enclosure:1.1.0",
+  "$id": "urn:anvilate:schema:elements:enclosure:1.2.0",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
   "description": "Anvilate pack element 'enclosure': the fields a Design Spec puts in `element_params` when it declares `element_type: enclosure`. Generated from anvilate.packs.parts.Enclosure.",
@@ -306,6 +337,14 @@
     "wall": {
       "$ref": "#/$defs/Quantity"
     },
+    "wall_holes": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/WallHoles"
+      },
+      "title": "Wall Holes",
+      "type": "array"
+    },
     "width": {
       "$ref": "#/$defs/Quantity"
     }
@@ -319,5 +358,5 @@
   ],
   "title": "Enclosure",
   "type": "object",
-  "x-anvilate-version": "1.1.0"
+  "x-anvilate-version": "1.2.0"
 }

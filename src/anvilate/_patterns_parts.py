@@ -98,6 +98,20 @@ def _on_cylinder(radius: float, low: float = -math.inf, high: float = math.inf) 
     return picks
 
 
+def _round_at(radius: float, centre: tuple[float, float, float]) -> Any:
+    """A test for a cylindrical face of ``radius`` whose centre of mass is ``centre``."""
+
+    from build123d import CenterOf
+
+    def picks(face: Any) -> bool:
+        # The centre of mass: the default, parametric centre of a cylinder sits a radius off
+        # its axis.
+        at = face.center(CenterOf.MASS)
+        return abs(face.radius - radius) < 1e-6 and math.dist((at.X, at.Y, at.Z), centre) < 1e-3
+
+    return picks
+
+
 def _built(
     element: Any,
     element_type: str,
@@ -933,7 +947,29 @@ def build_enclosure(box: parts.Enclosure) -> BuiltGeometry:
         length - 2 * wall,
     )
     shape, cut = features.apply(shape, host, _cuts(tag, box.floor_holes, box.floor_patterns))
-    return _built(box, tag, shape, dimensions, cut)
+    round_faces: dict[str, Any] = {}
+    span = height - floor
+    walls = {  # outward normal, the wall's along-axis seen from outside, its free span
+        "+x": ((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), width / 2, length - 2 * wall),
+        "-x": ((-1.0, 0.0, 0.0), (0.0, -1.0, 0.0), width / 2, length - 2 * wall),
+        "+y": ((0.0, 1.0, 0.0), (-1.0, 0.0, 0.0), length / 2, width - 2 * wall),
+        "-y": ((0.0, -1.0, 0.0), (1.0, 0.0, 0.0), length / 2, width - 2 * wall),
+    }
+    for entry in box.wall_holes:
+        normal, along, out, free = walls[entry.side]
+        origin = (normal[0] * out, normal[1] * out, floor + span / 2)
+        side = features.Host(f"the enclosure's {entry.side} wall", origin, along, _Z, normal,
+                             wall, free, span)  # fmt: skip
+        holes = _cuts(tag, entry.holes)
+        shape, bored = features.apply(shape, side, holes)
+        cut = (*cut, *bored)
+        for hole in holes:
+            # The bore's own cylinder, by its radius and its centre at mid-wall: a corner
+            # round of the same radius sits somewhere else.
+            mid = tuple(origin[k] + hole.u * along[k] + hole.v * _Z[k] - normal[k] * wall / 2
+                        for k in range(3))  # fmt: skip
+            round_faces[hole.tag] = _round_at(hole.diameter / 2, mid)
+    return _built(box, tag, shape, dimensions, cut, round_faces=round_faces)
 
 
 def build_enclosure_lid(lid: parts.EnclosureLid) -> BuiltGeometry:
@@ -1088,7 +1124,7 @@ _register(
     "enclosure",
     parts.Enclosure,
     build_enclosure,
-    "An open-topped box with a wall thickness, round corners and floor holes.",
+    "An open-topped box with a wall thickness, round corners, floor holes and wall bores.",
 )
 _register(
     "enclosure_lid",

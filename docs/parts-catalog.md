@@ -122,12 +122,12 @@ A flat cover: rectangular, round, or round with a central bore.
 
 ### `enclosure`
 
-An open-topped box with a wall thickness, round corners and floor holes. **drawn, not checked**.
+An open-topped box with a wall thickness, round corners, floor holes and wall bores. **drawn, not checked**.
 
 ![enclosure](parts/enclosure.png)
 
 - Required: `name` (text), `width` (quantity), `length` (quantity), `height` (quantity), `wall` (quantity)
-- Optional: `floor` (quantity), `corner_radius` (quantity), `floor_holes` (list of Hole), `floor_patterns` (list of HolePattern), `material` (text)
+- Optional: `floor` (quantity), `corner_radius` (quantity), `floor_holes` (list of Hole), `floor_patterns` (list of HolePattern), `wall_holes` (list of WallHoles), `material` (text)
 - Outputs: views, step, 3mf
 - Example: [`examples/parts/enclosure.spec.yaml`](../examples/parts/enclosure.spec.yaml)
 

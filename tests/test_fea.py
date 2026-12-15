@@ -2521,3 +2521,128 @@ def test_a_calculix_force_file_is_read_by_node_number_and_refused_where_it_canno
         with pytest.raises(RefusalError, match="written by CalculiX 2.17"):
             read_calculix_interface_forces(dat, _frd(here / "old.frd", {10: (0, 0, 0)}, "2.17"),
                                            units="N-mm", coordinate_system="x")  # fmt: skip
+
+
+# --- worked case: a gear reducer housing (add-local-fea 3.4) ---------------------------------
+
+
+def _reducer_reactions():
+    """The bearing reactions of a 16 kW, 1,500 rpm single-stage spur reducer, 20 teeth on
+    60 mm into 60 on 180 mm, each shaft on two bearings 240 mm apart with its gear at 80 mm:
+    solved by the two-bearing statics of add-drive-trains, not written here."""
+    from anvilate.drivetrain import (
+        DriveInput,
+        DriveShaft,
+        DriveTrain,
+        Gear,
+        Mesh,
+        ShaftStation,
+        ShaftSupport,
+        derive_flow,
+        solve_shaft_statics,
+    )
+    from anvilate.units import Quantity
+
+    q = Quantity.parse
+    shafts = tuple(
+        DriveShaft(name=name, carries=(gear,),
+                   supports=(ShaftSupport(name=near, at=q("0 mm")),
+                             ShaftSupport(name=far, at=q("240 mm"))),
+                   stations=(ShaftStation(item=gear, at=q("80 mm")),))
+        for name, gear, near, far in (("pinion shaft", "pinion", "A", "B"),
+                                      ("wheel shaft", "wheel", "C", "D")))  # fmt: skip
+    train = DriveTrain(
+        shafts=shafts,
+        gears=(Gear(item="pinion", teeth=20, pitch_diameter=q("60 mm")),
+               Gear(item="wheel", teeth=60, pitch_diameter=q("180 mm"))),
+        meshes=(Mesh(name="stage", driver="pinion", driven="wheel", efficiency=0.98,
+                     source="the gearbox data sheet's declared single-stage efficiency",
+                     pressure_angle=q("20 degree")),),
+        input=DriveInput(shaft="pinion shaft", speed=q("1500 rpm"), power=q("16 kW")),
+    )  # fmt: skip
+    flow = derive_flow(train)
+    return {r.support: r for shaft in ("pinion shaft", "wheel shaft")
+            for r in solve_shaft_statics(train, flow, shaft).reactions}  # fmt: skip
+
+
+def _reducer_housing():
+    """A 250 x 320 x 200 mm steel housing, 10 mm walls, its two shafts' bearings in 47 mm
+    bores through the two end walls, 120 mm apart. A shaft runs along x, so its near
+    bearing (A, C) sits in the -x wall and its far one (B, D) 240 mm on in the +x wall --
+    the 250 mm housing less one 10 mm wall. Seen from outside, each wall's x runs the
+    opposite way along y, so one shaft's two bores carry opposite signs."""
+    from anvilate._patterns_parts import build_enclosure
+    from anvilate.packs import parts
+    from anvilate.units import Quantity
+
+    q = Quantity.parse
+
+    def bore(tag, x):
+        return parts.Hole(tag=tag, x=q(f"{x} mm"), y=q("-5 mm"), diameter=q("47 mm"))
+
+    return build_enclosure(parts.Enclosure(
+        name="housing", width=q("250 mm"), length=q("320 mm"), height=q("200 mm"),
+        wall=q("10 mm"), material="ASTM-A36",
+        wall_holes=(parts.WallHoles(side="-x", holes=(bore("A", 60), bore("C", -60))),
+                    parts.WallHoles(side="+x", holes=(bore("B", -60), bore("D", 60)))),
+    ))  # fmt: skip
+
+
+def test_the_reducer_housing_carries_its_bearing_reactions_and_its_oil_heat(tmp_path):
+    """add-local-fea 3.4's worked case. Each bearing reaction from the drive-train statics
+    is put on its bore, reversed (the shaft pushes the housing the way the bearing pushes
+    back on the shaft), and the housing stands on its clamped foot. Under the bearings
+    alone the 10 mm steel box barely notices: a micron of deflection, converged, and about
+    3 MPa at bore A's inner edge, where a uniform load meets the bore's sharp corner and the
+    peak creeps up as the mesh refines -- named as such rather than reported.
+
+    Soaked at an 80 degC sump against 20 degC stress-free, with alpha = 12e-6 /K, the
+    housing grows a fifth of a millimetre, converged; but the clamped foot is now the whole
+    story: its corner's stress climbs with every mesh, so no peak stress is a result. That
+    is the clamp telling the truth about itself, a foot that cannot slide; the study names
+    the corner and does not hand back a number to judge."""
+    pytest.importorskip("netgen")
+    from anvilate.cae import FaceLoad, SolidCase, SolidMaterial
+    from anvilate.fea import convergence_study
+    from anvilate.standards.materials import default_materials_db
+    from anvilate.units import Quantity
+
+    q = Quantity.parse
+    reactions = _reducer_reactions()
+    assert reactions["A"].magnitude.to("N").magnitude == pytest.approx(2409, abs=1)
+    assert reactions["D"].magnitude.to("N").magnitude == pytest.approx(1204, abs=1)
+    loads = tuple(FaceLoad(tag=support, force=(q("0 N"), *(q(f"{-c.to('N').magnitude} N")
+                                                                  for c in (r.y, r.z))))
+                  for support, r in sorted(reactions.items()))  # fmt: skip
+    record = default_materials_db().get("ASTM-A36")
+    steel = SolidMaterial(
+        name=record.id, source=record.elastic_modulus.citation.source,
+        youngs_modulus=record.elastic_modulus.quantity, poissons_ratio=record.poisson_ratio.value,
+        # SCI, steelconstruction.info "Steel material properties", in the ambient range.
+        expansion=q("12e-6 / K"))  # fmt: skip
+    housing = _reducer_housing()
+    sizes = (24.0, 16.0, 11.0)
+
+    bearings = convergence_study(housing, sizes_mm=sizes, material=steel, fixed=["bottom"],
+                                 cases=[SolidCase(name="rated", loads=loads)],
+                                 solver=_ccx(), folder=tmp_path / "bearings")  # fmt: skip
+    moved = bearings.peaks["rated"]["displacement"]
+    assert moved.status == "converged" and moved.values[0] == pytest.approx(0.00092, rel=0.02)
+    edge = bearings.peaks["rated"]["von Mises stress"]
+    assert edge.status == "diverging" and 3.0 < edge.values[0] < 3.5
+    assert bearings.at_mm["rated"]["von Mises stress"][0] == pytest.approx(-115.0)  # bore A
+
+    soaked = convergence_study(housing, sizes_mm=sizes, material=steel, fixed=["bottom"],
+                               cases=[SolidCase(name="rated, oil at 80 degC", loads=loads)],
+                               solver=_ccx(), folder=tmp_path / "soaked",
+                               soak_c=80.0, stress_free_c=20.0)  # fmt: skip
+    grown = soaked.peaks["rated, oil at 80 degC"]["displacement"]
+    assert grown.status == "converged" and grown.values[0] == pytest.approx(0.2103, rel=0.01)
+    corner = soaked.peaks["rated, oil at 80 degC"]["von Mises stress"]
+    assert corner.status == "not converged" and corner.values[0] > corner.values[2]
+    assert soaked.at_mm["rated, oil at 80 degC"]["von Mises stress"][2] == pytest.approx(0.0)
+
+    with pytest.raises(RefusalError, match="soak_c is one temperature"):
+        convergence_study(housing, sizes_mm=sizes, material=steel, fixed=["bottom"],
+                          cases=[SolidCase(name="hot", loads=loads)], solver=_ccx(),
+                          folder=tmp_path / "bad", soak_c="hot")  # fmt: skip

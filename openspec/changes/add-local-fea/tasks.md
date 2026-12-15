@@ -200,6 +200,15 @@ phase 2 needs `add-product-structure`.
       statement and is never a pass)
 - [ ] 3.4 Worked case: the gear reducer housing with covers, loaded by the bearing
       reactions from `add-drive-trains`, with oil-side heat
+      Housing, 2026-12-15: an `enclosure` now takes `wall_holes` (schema 1.2.0), each
+      bore's face named after its hole. The spur reducer's statics reactions go reversed
+      onto four 47 mm bores, and `convergence_study(soak_c=, stress_free_c=)` soaks the
+      housing at an 80 degC sump (alpha 12e-6/K, SCI "Steel material properties"; no clause
+      cited there). Bearings alone converge to 0.92 um; soaked, 0.210 mm, and the clamped
+      foot's corner stress does not converge, which the study names. OPEN: the covers. A
+      top cover tied to the rim needs `product_t3_entries` to carry the soak, and a foot
+      that can slide needs `rollers` in `convergence_study`. Oil heat as a field rather
+      than a soak needs steel's conductivity, which no free source read so far cites.
 
 ## 4. Verification and surface
 

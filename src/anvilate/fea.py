@@ -1673,6 +1673,8 @@ def convergence_study(
     cache: str | Path | None = None,
     progress: Callable[[str, int, int], None] | None = None,
     pictures: bool = False,
+    soak_c: float | None = None,
+    stress_free_c: float | None = None,
 ) -> ConvergenceStudy:
     """Mesh, solve and read ``built`` at three sizes, coarsest first, and judge each peak.
 
@@ -1690,6 +1692,11 @@ def convergence_study(
     :func:`anvilate.contour.contour_picture` and written to ``folder`` as an SVG and a PNG
     beside the three run folders (an eighth step); ``pictures`` on the study maps each case
     to its PNG.
+
+    ``soak_c`` holds every node of every mesh at one temperature, in degC, against the
+    part's ``stress_free_c``: a housing soaked through at its oil's temperature, say. One
+    number rather than a field, because each of the three meshes has its own nodes. The
+    material must state its ``expansion``; with no other load, a case may have no face load.
     """
     import numpy as np
 
@@ -1715,6 +1722,10 @@ def convergence_study(
     if progress is not None and not callable(progress):
         raise _refuse("progress is a callable taking (activity, completed, total), or None",
                       subject="progress")  # fmt: skip
+    if soak_c is not None and (isinstance(soak_c, bool) or not isinstance(soak_c, (int, float))
+                               or not math.isfinite(soak_c)):  # fmt: skip
+        raise _refuse(f"soak_c is one temperature in degC for every node; got {soak_c!r}",
+                      subject="soak_c")  # fmt: skip
     steps = 2 * len(sizes_mm) + 1 + bool(pictures)
 
     def report(activity: str, done: int) -> None:
@@ -1726,7 +1737,9 @@ def convergence_study(
     for k, size in enumerate(sizes_mm, start=1):
         report(f"meshing {k} of 3 at {size:.4g} mm", 2 * k - 2)
         mesh = mesh_solid(built, max_size_mm=size)
-        deck = solid_deck(mesh, material=material, fixed=fixed, cases=cases)
+        soaked = None if soak_c is None else np.full(len(mesh.nodes_mm), soak_c, dtype=float)
+        deck = solid_deck(mesh, material=material, fixed=fixed, cases=cases,
+                          temperature_c=soaked, stress_free_c=stress_free_c)  # fmt: skip
         report(f"solving mesh {k} of 3, {len(mesh.elements)} tetrahedra", 2 * k - 1)
         run = run_deck(deck, solver=solver, folder=root / f"mesh-{k}", time_s=time_s,
                        cache=cache)  # fmt: skip

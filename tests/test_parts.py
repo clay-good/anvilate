@@ -810,3 +810,59 @@ def test_a_shaft_moment_is_not_screened_on_anything_the_document_did_not_state()
         refused = screen_spec(_spec("stepped_shaft", **{**_BENT, **changes}))
         (said,) = [entry for entry in refused.entries if reason in entry.detail]
         assert said.status is CheckStatus.NOT_EVALUATED, reason
+
+
+def _bored_box(**overrides):
+    from anvilate.units import Quantity
+
+    q = Quantity.parse
+    bore = parts.Hole(tag="in_a", x=q("-30 mm"), y=q("5 mm"), diameter=q("40 mm"))
+    fields = {"name": "housing", "width": q("200 mm"), "length": q("160 mm"),
+              "height": q("120 mm"), "wall": q("10 mm"), "corner_radius": q("20 mm"),
+              "wall_holes": (parts.WallHoles(side="+x", holes=(bore,)),
+                             parts.WallHoles(side="-y", holes=(parts.Hole(
+                                 tag="out_b", x=q("20 mm"), y=q("0 mm"),
+                                 diameter=q("35 mm")),)))}  # fmt: skip
+    return parts.Enclosure(**{**fields, **overrides})
+
+
+def test_an_enclosure_bores_its_side_walls_and_names_each_bore_after_its_hole():
+    """add-local-fea 3.4 needs a housing a bearing load can reach: a bore through a side
+    wall, its round face named after the hole, so a load or an axis connection finds it by
+    the hole's tag. Positions run from the centre of the wall's free span, along the wall as
+    seen from outside and up it; the bore's centre is at mid-wall. A corner round of the
+    same 20 mm radius is not taken for the bore."""
+    from build123d import CenterOf
+
+    from anvilate._patterns_parts import build_enclosure
+
+    built = build_enclosure(_bored_box())
+    assert [f.tag for f in built.features] == ["in_a", "out_b"]
+    centres = {}
+    for tag in ("in_a", "out_b"):
+        (face,) = built.faces[tag]
+        at = face.center(CenterOf.MASS)
+        centres[tag] = (round(face.radius, 6), round(at.X, 6), round(at.Y, 6), round(at.Z, 6))
+    # The +x wall's outside face is at x = 100, so mid-wall is 95; its free span runs from
+    # the floor's top (10) to the rim (120), centred at 65, and "along" is +y seen from +x.
+    assert centres["in_a"] == (20.0, 95.0, -30.0, 70.0)
+    # The -y wall, seen from -y, runs along +x; mid-wall is y = -75.
+    assert centres["out_b"] == (17.5, 20.0, -75.0, 65.0)
+    assert built.faces["round"], "the corner rounds were taken for a bore"
+
+
+def test_a_wall_bore_that_leaves_its_wall_or_a_wall_named_twice_is_refused():
+    from anvilate.units import Quantity
+
+    q = Quantity.parse
+    with pytest.raises(ValueError, match="names the \\+x wall more than once"):
+        _bored_box(wall_holes=(
+            parts.WallHoles(side="+x", holes=(parts.Hole(tag="a", x=q("0 mm"), y=q("0 mm"),
+                                                         diameter=q("10 mm")),)),
+            parts.WallHoles(side="+x", holes=(parts.Hole(tag="b", x=q("40 mm"), y=q("0 mm"),
+                                                         diameter=q("10 mm")),))))  # fmt: skip
+    from anvilate._patterns_parts import build_enclosure
+
+    low = parts.Hole(tag="low", x=q("0 mm"), y=q("-50 mm"), diameter=q("20 mm"))
+    with pytest.raises(GeometryError, match="low does not fit in the enclosure's -x wall"):
+        build_enclosure(_bored_box(wall_holes=(parts.WallHoles(side="-x", holes=(low,)),)))
