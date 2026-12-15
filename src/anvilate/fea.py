@@ -1067,7 +1067,11 @@ def product_mesh(product: Any, *, max_size_mm: float, library: Any = None,
         for instance in node.instances:
             definition = definitions[instance.item]
             if definition.product is not None:
-                tie(shelf[definition.product], f"{prefix}/{instance.name}")
+                # A patterned sub-product is placed once per member, each under its own label.
+                count = instance.pattern.count if instance.pattern is not None else 1
+                for label in ([instance.name] if count == 1 else
+                              [f"{instance.name}[{k + 1}]" for k in range(count)]):  # fmt: skip
+                    tie(shelf[definition.product], f"{prefix}/{label}")
         for connection in node.connections:
             said = f"{prefix}: {connection.on} ~ {connection.place}"
             sides = []

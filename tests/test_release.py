@@ -226,6 +226,11 @@ def test_an_external_reference_assembly_is_written_on_request_and_reads_as_the_a
     assert "step/external/pair.step" not in {
         f.path for f in export_package(_pair(), tmp_path / "three", release=True).files
     }
+    # Written again into the same folder at a new revision, the manifest lists the files the
+    # assembly names, not the earlier revision's file still beside them.
+    revised = export_package(_pair(revision="C"), tmp_path / "one", release=True, external=True)
+    assert {f.path for f in revised.files if f.role == "referenced part step"} == {
+        "step/external/100-1_C.stp", "step/external/100-2_B.stp"}  # fmt: skip
 
 
 def test_two_items_that_would_share_a_referenced_file_are_refused(tmp_path):
@@ -242,9 +247,25 @@ def test_two_items_that_would_share_a_referenced_file_are_refused(tmp_path):
     from anvilate.export.gate import ExportAuthorization
     from anvilate.product import write_product_step
 
+    def renumbered(first_number: str, second_number: str):
+        return product.model_copy(update={"definitions": (
+            first.model_copy(update={"identity": first.identity.model_copy(
+                update={"part_number": first_number})}),
+            second.model_copy(update={"identity": second.identity.model_copy(
+                update={"part_number": second_number})}),
+        )})  # fmt: skip
+
+    allowed = ExportAuthorization(validated=True)
     with pytest.raises(Exception, match="both named '100_1_B' once"):
-        write_product_step(clash, tmp_path / "clash.step", external=True,
-                           authorization=ExportAuthorization(validated=True))  # fmt: skip
+        write_product_step(clash, tmp_path / "clash.step", external=True, authorization=allowed)
+    # One letter's case apart is one file on macOS and Windows: refused the same way.
+    with pytest.raises(Exception, match="both named 'AB-1_B' once"):
+        write_product_step(renumbered("ab-1", "AB-1"), tmp_path / "case.step", external=True,
+                           authorization=allowed)  # fmt: skip
+    # A letter outside ASCII becomes `_`, as the file-name rule says, and writes.
+    write_product_step(renumbered("Ä-1", "B-2"), tmp_path / "umlaut.step", external=True,
+                       authorization=allowed)  # fmt: skip
+    assert (tmp_path / "_-1_B.stp").exists()
 
 
 def test_the_docs_page_names_every_file_the_package_writes(tmp_path):

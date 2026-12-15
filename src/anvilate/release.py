@@ -33,6 +33,7 @@ from __future__ import annotations
 import csv
 import hashlib
 import io
+import re
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any, Literal
@@ -313,8 +314,12 @@ def export_package(
         write_product_step(product, referenced, authorization=authorization, library=shelf,
                            root=root, external=True)  # fmt: skip
         files.append((referenced.relative_to(out).as_posix(), "external assembly step"))
-        files += [(f.relative_to(out).as_posix(), "referenced part step")
-                  for f in sorted(referenced.parent.glob("*.stp"))]  # fmt: skip
+        # The files the assembly names, read from it: a folder written into before may hold
+        # an earlier revision's file, which this release neither writes nor references.
+        text = referenced.read_bytes().decode("utf-8", errors="replace")
+        named = re.findall(r"DOCUMENT_FILE\('([^']*)'", text)
+        files += [((referenced.parent / n).relative_to(out).as_posix(), "referenced part step")
+                  for n in sorted(named)]  # fmt: skip
     manifest = Manifest(
         product=product.name,
         revision=product.identity.revision if product.identity is not None else None,

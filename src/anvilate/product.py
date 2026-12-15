@@ -3093,9 +3093,10 @@ def write_product_step(
     if external:
         # Each product is written to a file of its name, so two products under one name
         # would be one file: refused rather than one silently overwriting the other.
+        # Compared without case: on macOS and Windows `ab-1` and `AB-1` are one file.
         files: dict[str, str] = {}
         for key, name, _built, _where in bodies:
-            if name in {".", ".."} or files.setdefault(name, key) != key:
+            if name in {".", ".."} or files.setdefault(name.casefold(), key) != key:
                 raise _refuse(f"two different items are both named {name!r} once their part "
                               "numbers and revisions are made file names, and each would be "
                               "written to one file", subject="external")  # fmt: skip
@@ -3114,7 +3115,7 @@ def write_product_step(
 
 def _file_stem(text: str) -> str:
     """``text`` with every character a file name may not carry replaced by ``_``."""
-    return "".join(c if c.isalnum() or c in "-_." else "_" for c in text)
+    return "".join(c if (c.isascii() and c.isalnum()) or c in "-_." else "_" for c in text)
 
 
 _OUTWARD: dict[str, tuple[float, float, float]] = {

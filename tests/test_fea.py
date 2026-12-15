@@ -1718,6 +1718,16 @@ def test_a_sub_products_own_connections_are_tied_where_the_whole_placed_it():
     top = meshed.mesh.nodes_mm[np.unique(meshed.mesh.faces[meshed.tag("tower/stack/upper", "top")])]
     assert np.allclose(top[:, 2], 12.0)
 
+    # Patterned, the stack is placed twice and each member's own connection is tied: this
+    # raised a KeyError on the unlabelled path before.
+    patterned = tower.model_copy(update={"instances": (tower.instances[0].model_copy(update={
+        "pattern": {"kind": "linear", "count": 2, "direction": "z",
+                    "spacing": {"magnitude": 12.0, "unit": "mm"}}}),)})  # fmt: skip
+    patterned = parse_product(patterned.model_dump(mode="json", exclude_none=True))
+    twice = product_mesh(patterned, max_size_mm=12.0, library={"stack": _stacked_plates()})
+    assert twice.ties == (("stack1upper_bottom", "stack1lower_top"),
+                          ("stack2upper_bottom", "stack2lower_top"))  # fmt: skip
+
 
 def test_each_member_of_a_pattern_a_connection_places_is_tied_to_the_face_it_sits_on(
     tmp_path, monkeypatch
