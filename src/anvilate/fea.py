@@ -1360,16 +1360,19 @@ def product_t3_entries(product: Any, *, fixed: Sequence[tuple[str, str]],
                       "must be finer than the last, so space the sizes further apart",
                       subject="sizes_mm")  # fmt: skip
     finest, _ = runs[2]
-    cells = (counts[2], counts[1], counts[0])
     bonded = len(finest.idealized)
     after = (f"; {bonded} connection{'s' if bonded != 1 else ''} idealized as bonded "
              "(T3 FEA connections)" if bonded else "")  # fmt: skip
     entries: list[ScorecardEntry] = []
     for case in cases:
         for path, name in finest.parts.items():
-            peaks, where = [], None
+            # Each item is judged on its own refinement: its own element counts, not the
+            # whole product's. A small part the coarse sizes already resolve gives the same
+            # mesh twice, and the product's ratios would call its unchanged peak converged.
+            peaks, own, where = [], [], None
             for meshed, results in reversed(runs):
                 start, end = meshed.mesh.parts[name]
+                own.append(end - start)
                 nodes = np.unique(meshed.mesh.elements[start:end])
                 stress = results.case(case).von_mises_mpa[nodes]
                 peaks.append(float(stress.max()))
@@ -1378,7 +1381,7 @@ def product_t3_entries(product: Any, *, fixed: Sequence[tuple[str, str]],
             label = f"T3 FEA von Mises stress, {case}, {path}"
             at = f"at ({where[0]:.4g}, {where[1]:.4g}, {where[2]:.4g}) mm"
             try:
-                judged = grid_convergence(peaks, cells, gate=gate)
+                judged = grid_convergence(peaks, tuple(own), gate=gate)
             except SolverError as unjudged:
                 # A part the case leaves unstressed has a zero peak, which has no relative
                 # change to judge; it is this part's entry, not the end of every other's.

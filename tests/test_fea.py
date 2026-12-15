@@ -2086,6 +2086,20 @@ def test_a_product_is_judged_item_by_item_and_its_connections_are_stated_bonded(
         assert entry.safety_factor == pytest.approx(yield_mpa / peak, rel=1e-3)
         assert f"against the yield strength of {cited}" in entry.detail
         assert f"by netgen-mesher {netgen.__version__}, CalculiX 2.24 (sha256 " in entry.detail
+
+    # Each item is judged on its own refinement, so its cell counts are its own, and the
+    # two items' counts make the product's at each size.
+    def cells(path: str) -> list[int]:
+        found = re.search(
+            r"on (\d+), (\d+), (\d+) cells", loose[f"T3 FEA von Mises stress, push, {path}"].detail
+        )
+        return [int(n) for n in found.groups()]
+
+    whole = [len(product_mesh(_collar_on_shaft(), max_size_mm=h).mesh.elements)
+             for h in (8.0, 5.5, 3.8)]  # fmt: skip
+    assert [a + b for a, b in zip(cells("drive/shaft"), cells("drive/collar"),
+                                  strict=True)] == whole  # fmt: skip
+    assert cells("drive/collar") != whole
     tight = run("tight", gate=0.25, min_safety_factor=1e3)
     assert {e.status for n, e in tight.items() if n != "T3 FEA connections"} == {CheckStatus.FAIL}
 
