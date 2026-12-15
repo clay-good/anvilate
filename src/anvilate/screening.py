@@ -212,6 +212,11 @@ _NEEDS_THE_T3_TIER = Need(
     takes="T3_fea among the demanded tiers, so the declared supports hold the part in a solve",
     sources=(ValueSource.USER,),
 )
+_NEEDS_THE_T3_MODES = Need(
+    declaration="acceptance.tiers",
+    takes="T3_fea among the demanded tiers, so the part's first natural frequency is solved",
+    sources=(ValueSource.USER,),
+)
 _NEEDS_A_DECLARED_WALL = Need(
     declaration="element_params.thickness",
     takes="a wall thickness on the declared element, for min_wall to be compared against",
@@ -1622,6 +1627,26 @@ def _declared_bound_entries(
                     "to acceptance.tiers and run run_fea_validation to hear what it reports"
                 ),
                 needs=(_NEEDS_THE_T3_TIER,),
+            )
+        )
+    # The natural-frequency floor, when no T3 tier was requested: only a T3 run solves the
+    # part's modes, so declaring the floor without the tier would say nothing at all.
+    if (
+        spec.acceptance.min_frequency is not None
+        and ValidationTier.T3_FEA not in spec.acceptance.tiers
+    ):
+        entries.append(
+            ScorecardEntry(
+                name="natural frequency limit",
+                status=CheckStatus.NOT_EVALUATED,
+                detail=(
+                    f"the spec declares acceptance.min_frequency "
+                    f"{spec.acceptance.min_frequency}, and nothing judged it: the part's "
+                    "first natural frequency is solved by a T3 FEA run, and no T3_fea tier was "
+                    "requested. Add T3_fea to acceptance.tiers and run run_fea_validation to "
+                    "hear what it reports"
+                ),
+                needs=(_NEEDS_THE_T3_MODES,),
             )
         )
     # A published interface contract. `exports` says "this part offers this mating plane with

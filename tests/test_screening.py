@@ -1844,6 +1844,10 @@ _ACCEPTANCE_FIELDS = {
     "tiers": "the tiers it demands are what produce the entries",
     "max_displacement": "reported as unscreened, naming where the limit does belong",
     "fea_convergence_tol": "answered by the T3 gap entry, which names the convergence criterion",
+    "min_frequency": (
+        "judged by a T3 run against the first natural frequency, or reported unjudged when no "
+        "T3 tier was requested"
+    ),
     "depth": (
         "gates which families run; the ones it defers are out-of-depth entries naming what "
         "would have driven them and the depth that would screen them"
@@ -2382,6 +2386,24 @@ def test_supports_without_the_tier_that_reads_them_are_reported():
         tiers=[ValidationTier.T1_ANALYTICAL, ValidationTier.T3_FEA])))  # fmt: skip
     assert not [e for e in requested.entries if e.name == "FEA supports"]
     assert not [e for e in screen_spec(_lug_spec()).entries if e.name == "FEA supports"]
+
+
+def test_a_frequency_floor_without_the_tier_that_judges_it_is_reported():
+    """`acceptance.min_frequency` is judged only by a T3 run, which solves the modes, so a
+    floor declared without asking for T3 is reported, like `supports` above."""
+    from anvilate.units import Quantity
+
+    floor = Quantity.parse("150 Hz")
+    alone = _lug_spec(acceptance=AcceptanceCriteria(tiers=[ValidationTier.T1_ANALYTICAL],
+                                                    min_frequency=floor))  # fmt: skip
+    entry = next(e for e in screen_spec(alone).entries if e.name == "natural frequency limit")
+    assert entry.status is CheckStatus.NOT_EVALUATED
+    assert "150 Hz" in entry.detail and "T3_fea" in entry.detail
+    assert [n.declaration for n in entry.needs] == ["acceptance.tiers"]
+    both = [ValidationTier.T1_ANALYTICAL, ValidationTier.T3_FEA]
+    asked = AcceptanceCriteria(tiers=both, min_frequency=floor)
+    requested = screen_spec(_lug_spec(acceptance=asked))
+    assert not [e for e in requested.entries if e.name == "natural frequency limit"]
 
 
 def test_a_published_interface_contract_is_reported_rather_than_dropped():

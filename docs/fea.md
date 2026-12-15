@@ -27,7 +27,8 @@ the `run_fea_validation` tool (or `anvilate.fea.t3_entries` from Python). The sp
 the entries they produce are in [CAE handoff: the T3 tier](cae-handoff.md#from-a-spec-the-t3-tier).
 
 A run takes seven steps: a mesh and a solve at each of three sizes, then the convergence
-judgment. A client that declares the Tasks extension sees each step on the task as it starts
+judgment. A spec that declares `acceptance.min_frequency` adds three modal solves on the
+same three sizes, judged against it (they are not counted in the progress steps). A client that declares the Tasks extension sees each step on the task as it starts
 (`dev.anvilate/progress` gives the step count).
 
 **Where it fails, as a picture.** From Python, `t3_entries(..., pictures=True)` (or

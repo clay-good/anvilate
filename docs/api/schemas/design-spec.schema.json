@@ -32,6 +32,17 @@
           ],
           "default": null
         },
+        "min_frequency": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Quantity"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "tiers": {
           "items": {
             "$ref": "#/$defs/ValidationTier"
@@ -2291,7 +2302,7 @@
       "type": "string"
     }
   },
-  "$id": "urn:anvilate:schema:design-spec:1.25.0",
+  "$id": "urn:anvilate:schema:design-spec:1.26.0",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
   "description": "Anvilate Design Spec IR: the typed, versioned description of a part that the screening pipeline consumes. Generated from anvilate.spec.DesignSpec.",
@@ -2300,7 +2311,7 @@
       "$ref": "#/$defs/AcceptanceCriteria"
     },
     "anvilate_spec": {
-      "default": "1.25.0",
+      "default": "1.26.0",
       "title": "Anvilate Spec",
       "type": "string"
     },
@@ -2552,5 +2563,5 @@
   ],
   "title": "DesignSpec",
   "type": "object",
-  "x-anvilate-version": "1.25.0"
+  "x-anvilate-version": "1.26.0"
 }

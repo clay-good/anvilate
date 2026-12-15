@@ -530,6 +530,7 @@ def test_the_page_counts_are_the_sweeps_own() -> None:
         10: "Ten",
         11: "Eleven",
         12: "Twelve",
+        13: "Thirteen",
     }
     tens = {
         30: "thirty",
@@ -537,6 +538,7 @@ def test_the_page_counts_are_the_sweeps_own() -> None:
         33: "thirty-three",
         34: "thirty-four",
         35: "thirty-five",
+        36: "thirty-six",
         40: "forty",
     }
     assert f"{words[wired]} of the screening module's {tens[len(sites)]} refusals" in page

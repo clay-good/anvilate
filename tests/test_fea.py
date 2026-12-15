@@ -1369,6 +1369,71 @@ def test_t3_from_a_spec_judges_only_what_converged(tmp_path):
     assert again.safety_factor == pytest.approx(shown.safety_factor / 2, rel=1e-9)
 
 
+def test_a_frequency_limit_is_cycles_per_time_and_positive():
+    """A natural frequency counts cycles. pint reads a revolution as 2 pi radian, so
+    3000 rpm would become 314 Hz rather than 50: a unit naming an angle is refused."""
+    from anvilate.spec import SpecValidationError
+
+    def limit(magnitude, unit):
+        stated = {"magnitude": magnitude, "unit": unit}
+        return _plate_spec(acceptance={"tiers": ["T3_fea"], "min_frequency": stated})
+
+    assert str(limit(3000, "1/min").acceptance.min_frequency) == "3000 1/min"
+    refused = ((3000, "rpm", "a unit that names an angle"), (0, "Hz", "positive"),
+               (-5, "Hz", "positive"), (5, "mm", "1 / \\[time\\]"))  # fmt: skip
+    for magnitude, unit, said in refused:
+        with pytest.raises((SpecValidationError, ValueError), match=said):
+            limit(magnitude, unit)
+
+
+def test_t3_judges_the_first_natural_frequency_against_the_spec(tmp_path):
+    """The base plate held on its west face as a 300 mm cantilever, 25 mm thick. Beam
+    theory rings it at (1.875^2 / 2 pi) sqrt(E h^2 / 12 rho) / L^2 = 226.5 Hz; the 240 mm
+    wide plate is stiffened by Poisson's ratio across its width and lands 2.4% higher,
+    converged. Judged at the lower of the finest mesh and the extrapolated value, it passes
+    a 150 Hz floor and fails a 300 Hz one, read back from the cache. A spec judged on its
+    frequency alone needs no load case."""
+    from anvilate.fea import t3_entries
+    from anvilate.standards.materials import default_materials_db
+
+    solver = _ccx()
+    cache = tmp_path / "cache"
+
+    def floor(hz, **changes):
+        acceptance = {"tiers": ["T3_fea"], "min_frequency": {"magnitude": hz, "unit": "Hz"}}
+        return _plate_spec(acceptance=acceptance, **changes)
+
+    spec = floor(150.0, load_cases=[])
+    found = t3_entries(spec, folder=tmp_path / "a", solver=solver, cache=cache)
+    assert [e.name for e in found] == ["T3 FEA first natural frequency"]
+    entry = found[0]
+    assert entry.status.value == "pass", entry.detail
+    record = default_materials_db().get(spec.material.ref)
+    e = record.elastic_modulus.quantity.to("Pa").magnitude
+    rho = record.density.quantity.to("kg/m**3").magnitude
+    beam = 1.875**2 / (2 * math.pi) * math.sqrt(e * 0.025**2 / (12 * rho)) / 0.3**2
+    assert beam == pytest.approx(226.5, abs=0.1)
+    ringing = entry.safety_factor * 150.0
+    assert ringing == pytest.approx(beam * 1.024, rel=0.01)
+    assert "held by west" in entry.detail and "converged on three meshes" in entry.detail
+    assert sorted(p.name for p in (tmp_path / "a").iterdir()) == ["modal-1", "modal-2",
+                                                                  "modal-3"]  # fmt: skip
+
+    refusing = Solver(path=_script(tmp_path / "never", "exit 1\n"), version=solver.version,
+                      sha256=solver.sha256, found_by="a test")  # fmt: skip
+    tight = t3_entries(floor(300.0, load_cases=[]), folder=tmp_path / "b", solver=refusing,
+                       cache=cache)[0]  # fmt: skip
+    assert tight.status.value == "fail", tight.detail
+    assert tight.safety_factor == pytest.approx(ringing / 300.0, rel=1e-9)
+    assert "all three read from the result cache" in tight.detail
+
+    # With a load case beside it, the static entries come first and the frequency last.
+    both = [e.name for e in t3_entries(floor(150.0), folder=tmp_path / "c", solver=solver,
+                                       cache=cache)]  # fmt: skip
+    assert both == ["T3 FEA displacement, tip", "T3 FEA von Mises stress, tip",
+                    "T3 FEA first natural frequency"]  # fmt: skip
+
+
 def test_the_t3_task_runs_the_solve_from_the_spec(tmp_path, monkeypatch):
     """The MCP task's card carries the solve's entries in place of the screen's one."""
     from anvilate.mcp import _run_fea_validation_task

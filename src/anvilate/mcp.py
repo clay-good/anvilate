@@ -184,7 +184,8 @@ STUDY_EVALUATION_LIMIT = 2000
 # 1.23.0 adds `item_class`, the class an industry profile screens the part as.
 # 1.24.0 adds `study_derived`, the record of each applied search result.
 # 1.25.0 adds `supports` and a load case's `direction`, which a T3 FEA run solves from.
-_SPEC_REF = "urn:anvilate:schema:design-spec:1.25.0"
+# 1.26.0 adds acceptance.min_frequency, judged against the first natural frequency in T3.
+_SPEC_REF = "urn:anvilate:schema:design-spec:1.26.0"
 # 1.6.0 adds a counterbore locator kind and its required through diameter.
 # 1.5.0 adds an optional concentric circular locator: a confirmed pilot bore or boss with
 # its diameter and axial extent. Existing interface contracts remain valid unchanged.
@@ -246,8 +247,8 @@ _SCORECARD_REF = "urn:anvilate:schema:scorecard:1.17.0"
 # 1.37.0 adds `tiers` to a design point: the evaluation tiers that ran for it, empty
 # unless the study used a tiered evaluator.
 # 1.38.0 follows Scorecard 1.17.0.
-# 1.39.0 follows Design Spec 1.25.0.
-_BUNDLE_REF = "urn:anvilate:schema:evidence-bundle:1.39.0"
+# 1.40.0 follows Design Spec 1.26.0.
+_BUNDLE_REF = "urn:anvilate:schema:evidence-bundle:1.40.0"
 _GEOMETRY_REF = "urn:anvilate:schema:geometry-summary:1.5.0"
 _VIEWPORT_REF = "urn:anvilate:schema:viewport-image:1.3.0"
 _MEASUREMENT_REF = "urn:anvilate:schema:geometry-measurement:1.2.0"
@@ -785,9 +786,12 @@ def _catalog() -> tuple[ToolDefinition, ...]:
                 "the reply. The part is built from its element_type, held by the spec's "
                 "supports and loaded along each load case's direction, then solved on three "
                 "meshes on the local CalculiX 2.24; each peak is judged against the spec only "
-                "where it converged. A missing solver, mesher, support or direction is an "
-                "entry saying so. Solves are cached by the content digest of the model, the "
-                "load cases and the solver build: the same spec run again starts no solver, "
+                "where it converged. When the spec declares acceptance.min_frequency, the "
+                "part's first natural frequency, held the same way, is solved on the same "
+                "three meshes and judged against it. A missing solver, mesher, support or "
+                "direction is an entry saying so. Solves are cached by the content digest "
+                "of the model, the load cases and the solver build: the same spec run again "
+                "starts no solver, "
                 "and its entries say they were read from the result cache. Each case's von "
                 "Mises stress comes back as a contour picture with its peak ringed; with an "
                 "output folder the picture, the deck and the result files are written there "

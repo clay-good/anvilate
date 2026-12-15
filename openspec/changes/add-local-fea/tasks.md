@@ -100,7 +100,7 @@ phase 2 needs `add-product-structure`.
 
 ## 2. Physics
 
-- [ ] 2.1 Linear static and modal checks against spec limits
+- [x] 2.1 Linear static and modal checks against spec limits
       (Partly, 2026-12-13: the analyses exist and are checked against closed form, the
       checks against spec limits do not. Static: `solid_deck` plus `read_results`. Modal:
       `anvilate.cae.modal_deck` writes one `*FREQUENCY` step with the material's
@@ -112,8 +112,15 @@ phase 2 needs `add-product-structure`.
       `anvilate.fea.t3_entries` builds the part, solves each case on three meshes and judges
       the converged peak displacement against `acceptance.max_displacement` and the peak von
       Mises stress against the material's yield over `constraints.min_safety_factor`. The
-      `run_fea_validation` MCP task now returns those entries in place of its stub. Open:
-      modal checks against a declared frequency limit, which the spec does not state yet)
+      `run_fea_validation` MCP task now returns those entries in place of its stub. Modal
+      checks against spec limits, 2026-12-15, with the owner's yes: Design Spec 1.26.0 adds
+      `acceptance.min_frequency`, cycles per time, a unit naming an angle refused (pint reads
+      3000 rpm as 314 Hz). `t3_entries` solves the first mode held by the supports on the
+      same three meshes and judges the lower of the finest and the extrapolated value: the
+      base plate as a 300 mm cantilever rings at 231.9 Hz against 226.5 Hz from beam theory
+      (Poisson stiffening across its 240 mm width), passing 150 Hz and failing 300 Hz. A
+      screen without the T3 tier names the floor unjudged. Bundle 1.40.0, CLI output 1.86.0
+      and tool catalog 1.4.0 move with the spec)
 - [x] 2.2 Steady-state heat transfer: temperatures, fluxes, generation, film convection
       (2026-12-13: `anvilate.cae.thermal_deck` writes one `*HEAT TRANSFER, STEADY STATE`
       step (CalculiX 2.24 manual 7.73) with the material's `*CONDUCTIVITY`; a

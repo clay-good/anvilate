@@ -57,7 +57,8 @@ from ..tolerance import (
     tolerance_is_achievable,
 )
 from ..topology import Constraint, Frame, IntendedFreedom, tally
-from ..units import Quantity, UnitSystem, require_dimension
+from ..units import Quantity, UnitError, UnitSystem, require_dimension
+from ..units.rotation import count_rate_per_second
 from .provenance import Origin, Provenanced
 
 _DRAWING_SOURCE = "the part drawing and the mating interface's published geometry"
@@ -121,6 +122,7 @@ __all__ = [
 Mass = Annotated[Quantity, AfterValidator(require_dimension("[mass]", name="mass"))]
 Length = Annotated[Quantity, AfterValidator(require_dimension("[length]", name="length"))]
 Force = Annotated[Quantity, AfterValidator(require_dimension("[force]", name="force"))]
+Frequency = Annotated[Quantity, AfterValidator(require_dimension("1 / [time]", name="frequency"))]
 
 
 class _Base(StatableModel):
@@ -1220,6 +1222,11 @@ class AcceptanceCriteria(_Base):
     depth: ScreeningDepth = ScreeningDepth.DETAILED
     fea_convergence_tol: float | None = Field(default=None, gt=0)
     max_displacement: Length | None = None
+    # The lowest natural frequency the part may have, held by its supports: a T3 FEA run
+    # solves the first mode and judges it against this. In cycles per time (Hz, 1/min);
+    # a unit naming an angle (rpm, rad/s) is refused, since pint reads a revolution as 2 pi
+    # radian and 3000 rpm would become 314 Hz rather than 50.
+    min_frequency: Frequency | None = None
 
     @model_validator(mode="after")
     def _well_formed(self) -> AcceptanceCriteria:
@@ -1235,6 +1242,23 @@ class AcceptanceCriteria(_Base):
                 subject="max_displacement",
                 source=_REQUIREMENTS_SOURCE,
             )
+        if self.min_frequency is not None:
+            try:
+                hertz = count_rate_per_second(self.min_frequency, name="min_frequency")
+            except UnitError:
+                raise _ir_refusal(
+                    f"min_frequency is {self.min_frequency}, a unit that names an angle; pint "
+                    "reads a revolution as 2 pi radian, so it would be taken 6.2832 times too "
+                    "high. State cycles per time: Hz, 1/s or 1/min",
+                    subject="min_frequency",
+                    source=_REQUIREMENTS_SOURCE,
+                ) from None
+            if not hertz > 0:
+                raise _ir_refusal(
+                    f"min_frequency must be positive; got {self.min_frequency}",
+                    subject="min_frequency",
+                    source=_REQUIREMENTS_SOURCE,
+                )
         return self
 
 
@@ -1386,7 +1410,8 @@ class SourceReference(_Base):
 # older 1.x spec load unchanged — and it comes back saying
 # which version it is, not this one. The version a document carries is a record of what it
 # is, never an assertion that it is current; see `migrate_to_current`.
-SCHEMA_VERSION = "1.25.0"
+# 1.26.0 adds acceptance.min_frequency, the lowest natural frequency a T3 run judges.
+SCHEMA_VERSION = "1.26.0"
 
 
 class DesignSpec(_Base):

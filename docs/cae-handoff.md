@@ -379,8 +379,13 @@ part, meshes and solves it three times, and puts two entries per case on the car
 | --- | --- | --- |
 | `T3 FEA displacement, <case>` | `acceptance.max_displacement` | not converged, or no limit declared |
 | `T3 FEA von Mises stress, <case>` | the material's yield over `constraints.min_safety_factor` | not converged, or diverging (a singularity, named at its place) |
+| `T3 FEA first natural frequency` (Design Spec 1.26.0 on, one per spec) | `acceptance.min_frequency`, in cycles per time (`Hz`, `1/min`; `rpm` is refused, since pint would read it 2π high) | not converged; needs no load case |
 
-The value judged is the larger of the finest mesh's and the extrapolated one. A spec with
+The value judged is the larger of the finest mesh's and the extrapolated one; for the
+frequency, the lower, since a coarse mesh is too stiff and rings high. Held on its west
+face, the same base plate rings at 231.9 Hz, 2.4% above beam theory's 226.5 Hz (the 240 mm
+width stiffens it through Poisson's ratio), so it passes a 150 Hz floor and fails a 300 Hz
+one. The modal runs sit beside the static ones as `modal-1` to `modal-3`. A spec with
 no supports, a case with no direction, a remote-mass case, a missing solver or mesher, or a
 tag the built part does not have, each gets an entry saying so. That base plate's tip moves
 6.9 mm (beam theory gives 7.2 mm, a little more because it ignores the clamp's stiffening),

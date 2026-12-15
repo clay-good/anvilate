@@ -1485,11 +1485,15 @@ def t3_entries(spec: Any, *, folder: str | Path, solver: Solver | None = None,
                pictures: bool = False) -> tuple[Any, ...]:  # fmt: skip
     """A Design Spec's T3 FEA entries: the part built, held by its ``supports``, loaded by
     each static or quasi-static case along its ``direction``, solved on three meshes and
-    judged only where the answer converged.
+    judged only where the answer converged; and, when the spec declares
+    ``acceptance.min_frequency``, its first natural frequency held the same way.
 
     Per case, the peak displacement against ``acceptance.max_displacement`` (when the spec
     declares one) and the peak von Mises stress against the material's yield strength, with
-    ``constraints.min_safety_factor`` as the factor required. The gate is
+    ``constraints.min_safety_factor`` as the factor required; the first natural frequency
+    against ``acceptance.min_frequency``, judged at the lower of the finest mesh's and the
+    extrapolated value (a coarse mesh is too stiff, so it rings high), with the modal runs
+    in ``folder``'s ``modal-1`` to ``modal-3``. The gate is
     ``acceptance.fea_convergence_tol``, or :data:`CONVERGENCE_GATE`. The value judged is
     the larger of the finest mesh's and the extrapolated one, so a refinement still to come
     cannot make a pass of a failure. ``sizes_mm`` defaults to the largest extent of the part
@@ -1500,7 +1504,6 @@ def t3_entries(spec: Any, *, folder: str | Path, solver: Solver | None = None,
     picture is written into ``folder`` and its stress entry names the file.
     """
     from .scorecard import CheckStatus, Need, ScorecardEntry, ValueSource
-    from .units.format import spoken
 
     def unrun(detail: str, name: str = "T3 FEA", needs: tuple[Need, ...] = ()) -> ScorecardEntry:
         # A cause a document can fix names the declaration; a missing solver, mesher or a
@@ -1517,6 +1520,25 @@ def t3_entries(spec: Any, *, folder: str | Path, solver: Solver | None = None,
                       "supports: [{tag: ...}] naming the faces it is held by",
                       needs=need("supports", "the faces the part is held by, each a tag of "
                                  "the built part")),)  # fmt: skip
+    static = _static_entries(spec, folder=folder, solver=solver, sizes_mm=sizes_mm,
+                             time_s=time_s, cache=cache, progress=progress,
+                             pictures=pictures, unrun=unrun, need=need)  # fmt: skip
+    if spec.acceptance.min_frequency is None:
+        return static
+    return (*static, _frequency_entry(spec, folder=folder, solver=solver, sizes_mm=sizes_mm,
+                                      time_s=time_s, cache=cache, unrun=unrun))  # fmt: skip
+
+
+def _static_entries(spec: Any, *, folder: str | Path, solver: Solver | None,
+                    sizes_mm: Sequence[float] | None, time_s: float,
+                    cache: str | Path | None,
+                    progress: Callable[[str, int, int], None] | None, pictures: bool,
+                    unrun: Callable[..., Any],
+                    need: Callable[..., Any]) -> tuple[Any, ...]:  # fmt: skip
+    """:func:`t3_entries`' static half: each load case solved, its peaks judged."""
+    from .scorecard import CheckStatus, ScorecardEntry
+    from .units.format import spoken
+
     entries: list[ScorecardEntry] = []
     runnable = []
     for case in spec.load_cases:
@@ -1533,7 +1555,10 @@ def t3_entries(spec: Any, *, folder: str | Path, solver: Solver | None = None,
         else:
             runnable.append(case)
     if not runnable:
-        return tuple(entries) or (unrun("the spec declares no load case to solve"),)
+        # A spec judged on its frequency alone needs no load case, so says nothing missing.
+        if entries or spec.acceptance.min_frequency is not None:
+            return tuple(entries)
+        return (unrun("the spec declares no load case to solve"),)
     try:
         solver = solver if solver is not None else find_solver()
     except SolverError as missing:
@@ -1625,6 +1650,73 @@ def t3_entries(spec: Any, *, folder: str | Path, solver: Solver | None = None,
     return tuple(entries)
 
 
+def _frequency_entry(spec: Any, *, folder: str | Path, solver: Solver | None,
+                     sizes_mm: Sequence[float] | None, time_s: float,
+                     cache: str | Path | None, unrun: Callable[..., Any]) -> Any:  # fmt: skip
+    """:func:`t3_entries`' modal half: the first natural frequency of the part held by its
+    supports, on three meshes, against ``acceptance.min_frequency``."""
+    from .cae import modal_deck
+    from .geometry import GeometryError, UnsupportedGeometry, build_spec
+    from .mesh import mesh_solid
+    from .refusal import RefusalError
+    from .scorecard import CheckStatus, ScorecardEntry
+    from .units.rotation import count_rate_per_second
+
+    name = "T3 FEA first natural frequency"
+    limit = spec.acceptance.min_frequency
+    floor = count_rate_per_second(limit, name="acceptance.min_frequency")
+    try:
+        solver = solver if solver is not None else find_solver()
+    except SolverError as missing:
+        return unrun(str(missing), name)
+    try:
+        built = build_spec(spec)
+    except (GeometryError, UnsupportedGeometry) as failure:
+        return unrun(f"the part could not be built for T3: {failure}", name)
+    held = [s.tag for s in spec.supports]
+    for tag in held:
+        if tag not in built.faces:
+            return unrun(f"'{tag}' is not a face of the built {spec.element_type}; its faces "
+                         f"are {sorted(built.faces)}", name)  # fmt: skip
+    material, _yield, _cited = _fea_material(spec)
+    if sizes_mm is None:
+        box = built.shape.bounding_box().size
+        sizes_mm = tuple(max(box.X, box.Y, box.Z) / k for k in _MESH_DIVISORS)
+    gate = spec.acceptance.fea_convergence_tol or CONVERGENCE_GATE
+    found, counts, cached = [], [], []
+    try:
+        for k, size in enumerate(sizes_mm, start=1):
+            mesh = mesh_solid(built, max_size_mm=size)
+            deck = modal_deck(mesh, material=material, fixed=held, modes=1)
+            run = run_deck(deck, solver=solver, folder=Path(folder) / f"modal-{k}",
+                           time_s=time_s, cache=cache)  # fmt: skip
+            found.append(read_modes(run).frequencies_hz[0])
+            counts.append(len(mesh.elements))
+            cached.append(run.cached)
+        judged = grid_convergence(found[::-1], tuple(counts[::-1]), gate=gate)
+    except RefusalError as failure:
+        return unrun(f"the T3 modal run stopped: {failure}", name)
+    meshes = (f"three meshes of {counts[0]}, {counts[1]} and {counts[2]} tetrahedra, "
+              f"CalculiX {solver.version}")  # fmt: skip
+    hits = sum(cached)
+    if hits:
+        meshes += (", all three" if hits == 3 else f", {hits} of the three") + \
+            " read from the result cache"  # fmt: skip
+    if judged.status != "converged":
+        return unrun(f"the first natural frequency did not converge on {meshes}: {judged}",
+                     name)  # fmt: skip
+    value = min(judged.values[0], judged.extrapolated or judged.values[0])
+    factor = value / floor
+    return ScorecardEntry(
+        name=name,
+        status=CheckStatus.PASS if factor >= 1.0 else CheckStatus.FAIL,
+        detail=(f"first natural frequency {value:.4g} Hz, held by {', '.join(held)}, against "
+                f"acceptance.min_frequency {limit} ({floor:.4g} Hz); converged on {meshes} "
+                f"({judged})"),
+        safety_factor=factor, required_safety_factor=1.0,
+    )  # fmt: skip
+
+
 # The default three meshes: the part's largest extent over each, a refinement ratio of 1.5.
 _MESH_DIVISORS = (6.0, 9.0, 13.5)
 
@@ -1648,5 +1740,6 @@ def _fea_material(spec: Any) -> tuple[Any, float, str]:
     cited = f"{record.id} ({record.yield_strength.citation.source})"
     material = SolidMaterial(name=record.id, source=record.elastic_modulus.citation.source,
                              youngs_modulus=record.elastic_modulus.quantity,
-                             poissons_ratio=record.poisson_ratio.value)  # fmt: skip
+                             poissons_ratio=record.poisson_ratio.value,
+                             density=record.density.quantity)  # fmt: skip
     return material, float(record.yield_strength.quantity.to("MPa").magnitude), cited
