@@ -58,7 +58,7 @@ after the solve. From Python, pass `cache=` to `t3_entries`, `convergence_study`
 
 | Modelled as | What that means for your answer |
 | --- | --- |
-| Linear elastic, small displacement | Stress above yield, or a deflection large enough to change the shape, is outside the model |
+| Linear elastic, small displacement | Stress above yield, or a deflection large enough to change the shape, is outside the model; a run that moves more than the part's own size (a part the supports do not hold, which the solver still finishes) is refused, never read |
 | The material's catalogue E, ν and yield | The record's cited values; no temperature dependence |
 | Ten-node tetrahedra from Netgen | Mesh sizes default to the part's largest extent over 6, 9 and 13.5 |
 | A support holds every node of its face in all three directions | Stiffer than a real bolt or pin, and it causes a stress singularity where it meets a free edge |

@@ -109,6 +109,37 @@ def test_a_file_the_reader_was_not_checked_against_is_refused(tmp_path, old, new
         read_results(run)
 
 
+def test_a_displacement_larger_than_the_part_is_refused(tmp_path):
+    """A body the supports do not hold (rollers along one axis, a load along another) is
+    singular, and CalculiX 2.24 still finishes, writing displacements of 1e9 mm and
+    reactions that do not balance the load. One node of the fixture moved 1e9 mm stands
+    for it: no linear result moves more than the 300 mm plate itself."""
+    run = _copy_with(tmp_path, " -1         1 0.00000E+00 0.00000E+00 0.00000E+00",
+                     " -1         1 1.00000E+09 0.00000E+00 0.00000E+00")  # fmt: skip
+    with pytest.raises(
+        SolverError,
+        match=r"case 'pull' moved 1e\+09 mm, more than the "
+        r"part's own 300 mm: the supports do not hold",
+    ):
+        read_results(run)
+
+
+def test_a_part_held_on_one_axis_alone_is_refused_not_read(tmp_path):
+    """The run that slipped through: rollers along x only, so the plate is free to move in
+    y and z and to rotate. CalculiX exits 0, finished, with no *ERROR."""
+    from anvilate.cae import SolidMaterial, solid_deck
+    from anvilate.units import Quantity
+
+    solver = _ccx()
+    mesh, cases, _deck = _plate_cases(60.0)
+    steel = SolidMaterial(name="steel", source="x", youngs_modulus=Quantity.parse("200 GPa"),
+                          poissons_ratio=0.3)  # fmt: skip
+    deck = solid_deck(mesh, material=steel, fixed=[], rollers={"west": "x"}, cases=cases)
+    run = run_deck(deck, solver=solver, folder=tmp_path / "run")
+    with pytest.raises(SolverError, match="the supports do not hold the part"):
+        read_results(run)
+
+
 def test_a_truncated_or_mispaired_file_is_refused(tmp_path):
     folder = tmp_path / "cut"
     folder.mkdir()

@@ -499,12 +499,16 @@ def read_results(run: SolverRun) -> SolidResults:
     only in its ASCII forms; a binary one is refused by name. A file whose header names a
     version outside :data:`SOLVER_VERSIONS` is refused before a value is read. Each step
     is matched to the deck's case of the same position, and a count that differs is
-    refused rather than paired up.
+    refused rather than paired up. A case that moved more than the part's own extent is
+    refused: CalculiX finishes a body its supports do not hold, writing displacements of
+    1e9 mm, and that is never a linear result.
     """
+    import numpy as np
+
     if not isinstance(run, SolverRun):
         raise _refuse("run is a SolverRun from anvilate.fea.run_deck", subject="run")
     name = run.frd.name
-    version, blocks = _frd_blocks(run.frd)
+    version, blocks, span = _frd_blocks(run.frd)
     steps: dict[int, dict[str, Any]] = {}
     for step, kind, _value, dataset, values in blocks:
         if kind == 0 and dataset in _NAMES:  # ICTYPE 0: static
@@ -521,14 +525,25 @@ def read_results(run: SolverRun) -> SolidResults:
         if missing:
             raise _refuse(f"{name} step {step} has no {', '.join(missing)} block",
                           subject="run")  # fmt: skip
+        # A linear analysis is of small displacements: one larger than the part itself is
+        # never a result. It is what a body the supports do not hold gives (the solver
+        # finishes, singular, with displacements of 1e9 mm and reactions that do not
+        # balance the load), or a load far beyond the range the analysis describes.
+        moved = float(np.linalg.norm(found["DISP"], axis=1).max())
+        if not moved <= span:
+            raise _refuse(f"case {case!r} moved {moved:.4g} mm, more than the part's own "
+                          f"{span:.4g} mm: the supports do not hold the part in every "
+                          "direction (a roller holds one axis), or the load is far beyond a "
+                          "linear analysis", subject="run")  # fmt: skip
         cases.append(CaseResults(name=case, displacement_mm=found["DISP"],
                                  stress_mpa=found["STRESS"], reactions_n=totals))  # fmt: skip
     return SolidResults(version=version, cases=tuple(cases))
 
 
-def _frd_blocks(path: Path) -> tuple[str, list[tuple[int, int, float, str, Any]]]:
-    """The version a ``.frd`` names and its nodal result blocks, each as ``(NUMSTP, ICTYPE,
-    VALUE, dataset, (nodes, k) array)``, read by the GraphiX 2.24 manual's columns."""
+def _frd_blocks(path: Path) -> tuple[str, list[tuple[int, int, float, str, Any]], float]:
+    """The version a ``.frd`` names, its nodal result blocks, each as ``(NUMSTP, ICTYPE,
+    VALUE, dataset, (nodes, k) array)``, and the largest extent of its nodes in mm, read
+    by the GraphiX 2.24 manual's columns."""
     import numpy as np
 
     name = path.name
@@ -538,6 +553,7 @@ def _frd_blocks(path: Path) -> tuple[str, list[tuple[int, int, float, str, Any]]
         raise _refuse(f"{name} could not be read as ASCII: {failure}", subject="run") from None
     version = None
     nodes = 0
+    span = float("inf")
     blocks: list[tuple[int, int, float, str, Any]] = []
     i = 0
     while i < len(lines):
@@ -558,6 +574,20 @@ def _frd_blocks(path: Path) -> tuple[str, list[tuple[int, int, float, str, Any]]
                               "forms are read", subject="run")  # fmt: skip
             if head == "    2C":
                 nodes = _int(line[24:36], name, i)
+                # (1X,'-1',I5|I10,3E12.5): each node's number, then its coordinates.
+                at = 8 if fmt == 0 else 13
+                coordinates = []
+                for row in lines[i + 1 :]:
+                    if not row.startswith(" -1"):
+                        break
+                    try:
+                        coordinates.append([float(row[at + 12 * k : at + 12 * (k + 1)])
+                                            for k in range(3)])  # fmt: skip
+                    except ValueError:
+                        raise _refuse(f"{name}: a node's coordinates are not numbers",
+                                      subject="run") from None  # fmt: skip
+                if coordinates:
+                    span = float(np.ptp(np.asarray(coordinates), axis=0).max())
             i = _skip_block(lines, i + 1, name)
             continue
         elif head == "  100C":
@@ -581,7 +611,7 @@ def _frd_blocks(path: Path) -> tuple[str, list[tuple[int, int, float, str, Any]]
         i += 1
     if version is None:
         raise _refuse(f"{name} names no CalculiX version", subject="run")
-    return version, blocks
+    return version, blocks, span
 
 
 @dataclass(frozen=True)
@@ -615,7 +645,7 @@ def read_modes(run: SolverRun) -> ModalResults:
     """
     if not isinstance(run, SolverRun):
         raise _refuse("run is a SolverRun from anvilate.fea.run_deck", subject="run")
-    version, blocks = _frd_blocks(run.frd)
+    version, blocks, _span = _frd_blocks(run.frd)
     shapes = sorted((step, value, values) for step, kind, value, dataset, values in blocks
                     if kind == 2 and dataset == "DISP")  # fmt: skip
     try:
@@ -691,7 +721,7 @@ def read_temperatures(run: SolverRun) -> ThermalResults:
     ``NDTEMP`` block, read by the same columns as :func:`read_results`."""
     if not isinstance(run, SolverRun):
         raise _refuse("run is a SolverRun from anvilate.fea.run_deck", subject="run")
-    version, blocks = _frd_blocks(run.frd)
+    version, blocks, _span = _frd_blocks(run.frd)
     found = [values for _step, _kind, _value, dataset, values in blocks if dataset == "NDTEMP"]
     if len(found) != 1:
         raise _refuse(f"{run.frd.name} holds {len(found)} temperature block(s), not the one "
