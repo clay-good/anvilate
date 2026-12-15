@@ -2082,6 +2082,51 @@ def test_a_product_run_without_a_solver_says_so_and_bad_arguments_are_refused(
     assert "CalculiX" in entry.detail and not (tmp_path / "c").exists()
 
 
+def test_a_hand_stress_and_a_mesh_stress_are_compared_inside_a_stated_band():
+    """add-local-fea 2.4, the requirement's scenario: a T1 stress of 120 MPa beside a
+    converged T3 205 MPa at the same place is a warning naming both and their ratio, 1.71;
+    the same check read at 126 MPa is inside a 15% band and passes. The padeye example's
+    real net-tension entry is compared the same way."""
+    import yaml
+
+    from anvilate.derivation import Derivation, SymbolValue
+    from anvilate.fea import SolverError, tier_comparison
+    from anvilate.scorecard import CheckStatus, ScorecardEntry
+    from anvilate.screening import screen_spec
+    from anvilate.spec import parse_spec
+    from anvilate.units import Quantity
+
+    q = Quantity.parse
+    root = ScorecardEntry(
+        name="cantilever root bending", status=CheckStatus.PASS, detail="M c / I",
+        derivation=Derivation(
+            symbolic="σ = M c / I",
+            inputs=(SymbolValue(symbol="M", description="root moment", value=q("1.2 kN*m")),),
+            result=SymbolValue(symbol="σ", description="root stress", value=q("120 MPa")),
+            citation="beam theory"))  # fmt: skip
+    warned = tier_comparison(root, 205.0, where="at the root tag", band=0.15)
+    assert warned.status is CheckStatus.WARNING
+    assert warned.name == "T1 versus T3, cantilever root bending"
+    assert "T1 σ = 120 MPa (cantilever root bending), T3 205 MPa at the root tag" in warned.detail
+    assert "T3/T1 = 1.71" in warned.detail and "beyond the stated band of 15%" in warned.detail
+    agreed = tier_comparison(root, 126.0, where="at the root tag", band=0.15)
+    assert agreed.status is CheckStatus.PASS and "inside the stated band" in agreed.detail
+
+    examples = Path(__file__).resolve().parents[1] / "examples"
+    card = screen_spec(parse_spec(yaml.safe_load((examples / "padeye.spec.yaml").read_text())))
+    net = next(e for e in card.entries if e.name == "padeye net tension")
+    assert tier_comparison(net, 37.5 * 1.1, where="across the net section",
+                           band=0.15).status is CheckStatus.PASS  # fmt: skip
+
+    for bad, subject in (({"t1": card.entries[0].model_copy(update={"derivation": None})}, "t1"),
+                         ({"t3_mpa": float("nan")}, "t3_mpa"), ({"band": 0}, "band"),
+                         ({"band": 1.5}, "band"), ({"where": " "}, "where")):  # fmt: skip
+        arguments = {"t1": root, "t3_mpa": 1.0, "where": "here", "band": 0.1, **bad}
+        with pytest.raises(SolverError) as refused:
+            tier_comparison(**arguments)
+        assert refused.value.remedies[0].subject == subject, bad
+
+
 def test_an_axis_connection_with_no_face_to_tie_is_refused_and_a_sub_product_offers_none():
     """A mounting plate's holes are features with no face of their own, so a pin bound into
     one has nothing to tie over: refused by name, not meshed untied. A connection to a

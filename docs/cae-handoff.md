@@ -109,6 +109,13 @@ F L / (E A). A hole that names no face of its own, a mounting plate's for one, i
 by name rather than meshed untied. A tie needs the slave face to lie wholly on the master: a counterbore that opens
 wider than the hole above it leaves nodes over nothing, and the run is refused.
 
+**A hand check beside the mesh.** `fea.tier_comparison(entry, t3_mpa, where=..., band=0.15)`
+takes a T1 entry whose derivation ends in a stress (a padeye's net tension, a shaft's combined
+stress) and the T3 stress read at the place it screens (`stress_at_distance` or
+`linearized_stress`, not the peak). It reports both and their ratio, passes inside the band you
+state and warns beyond it: a 120 MPa root stress beside 205 MPa from the mesh is a ratio of
+1.71, a warning that one of the two idealized the part wrongly. There is no default band.
+
 **A product is judged item by item.** `fea.product_t3_entries(product, fixed=[(path, tag)],
 cases={name: [(path, tag, (Fx, Fy, Fz))]}, folder=..., sizes_mm=(coarse, mid, fine))` meshes
 and solves the whole product three times and gives one entry per case and item, `T3 FEA von

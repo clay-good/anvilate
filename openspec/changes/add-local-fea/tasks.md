@@ -147,7 +147,12 @@ phase 2 needs `add-product-structure`.
       held at both ends its middle carries -E alpha dT within 2%; a solved linear field
       plus a pull moves the tip alpha mean(dT) L + FL/EA within 1%. The spec does not yet
       declare a thermal state, so T3 from a spec does not run this)
-- [ ] 2.4 T1-versus-T3 comparison entries with a stated agreement band
+- [x] 2.4 T1-versus-T3 comparison entries with a stated agreement band
+      (2026-12-15: `fea.tier_comparison(t1_entry, t3_mpa, where=, band=)` puts a T1 entry's
+      derived stress beside the T3 stress read at the same place, with their ratio; inside
+      the band it passes, beyond it is a warning naming both. The band has no default.
+      Pairing a check with the place it screens is the caller's: the spec names no location
+      for a T1 check, so `run_fea_validation` does not pair them on its own)
 
 ## 3. Products
 

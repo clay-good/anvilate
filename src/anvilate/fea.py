@@ -71,6 +71,7 @@ __all__ = [
     "linearized_stress",
     "product_mesh",
     "product_t3_entries",
+    "tier_comparison",
     "read_modes",
     "read_results",
     "read_temperatures",
@@ -1404,6 +1405,57 @@ def product_t3_entries(product: Any, *, fixed: Sequence[tuple[str, str]],
             )
         )
     return tuple(entries)
+
+
+def tier_comparison(t1: Any, t3_mpa: float, *, where: str, band: float) -> Any:
+    """A hand check's stress beside the FEA stress at the same place, and their ratio.
+
+    ``t1`` is a T1 :class:`~anvilate.scorecard.ScorecardEntry` whose derivation results in a
+    stress (a padeye's net tension, a shaft's combined stress); ``t3_mpa`` the converged T3
+    stress read at the place that check screens, in MPa (:func:`stress_at_distance` or
+    :func:`linearized_stress` read it, rather than the peak, which sits wherever the mesh
+    put a corner); ``where`` says where it was read. ``band`` is the agreement the caller
+    states, as a fraction: inside it the entry passes, beyond it the entry is a warning
+    naming both values and the ratio, because one of the two idealized the part wrongly
+    and nothing here says which. There is no default band: an agreement nobody stated is
+    not a band.
+    """
+    from .scorecard import CheckStatus, ScorecardEntry
+    from .units import Quantity
+
+    result = getattr(getattr(t1, "derivation", None), "result", None)
+    value = getattr(result, "value", None)
+    if not (isinstance(value, Quantity) and value.has_dimension("[pressure]")):
+        raise _refuse(f"t1 is a T1 scorecard entry whose derivation results in a stress; "
+                      f"{getattr(t1, 'name', type(t1).__name__)!r} has "
+                      f"{'no derivation' if result is None else f'a result of {value}'}",
+                      subject="t1")  # fmt: skip
+    if isinstance(t3_mpa, bool) or not isinstance(t3_mpa, (int, float)) \
+            or not math.isfinite(t3_mpa) or t3_mpa < 0:  # fmt: skip
+        raise _refuse(f"t3_mpa is the T3 stress in MPa, a finite number of zero or more; got "
+                      f"{t3_mpa!r}", subject="t3_mpa")  # fmt: skip
+    if isinstance(band, bool) or not isinstance(band, (int, float)) \
+            or not math.isfinite(band) or not 0 < band < 1:  # fmt: skip
+        raise _refuse(f"band is the agreement stated as a fraction between 0 and 1 (0.15 for "
+                      f"15%); got {band!r}", subject="band")  # fmt: skip
+    if not isinstance(where, str) or not where.strip() or len(where) > 200:
+        raise _refuse("where says where the T3 stress was read, in up to 200 characters",
+                      subject="where")  # fmt: skip
+    hand = float(value.to("MPa").magnitude)
+    if hand <= 0:
+        raise _refuse(f"{t1.name}'s stress is {hand:g} MPa, and a ratio to it says nothing; "
+                      "compare a check whose stress is above zero", subject="t1")  # fmt: skip
+    ratio = t3_mpa / hand
+    both = (f"T1 {result.symbol} = {hand:.4g} MPa ({t1.name}), T3 {t3_mpa:.4g} MPa {where}; "
+            f"T3/T1 = {ratio:.3g}")
+    if abs(ratio - 1) <= band:
+        return ScorecardEntry(name=f"T1 versus T3, {t1.name}", status=CheckStatus.PASS,
+                              detail=f"{both}, inside the stated band of {band:.0%}")
+    return ScorecardEntry(
+        name=f"T1 versus T3, {t1.name}", status=CheckStatus.WARNING,
+        detail=(f"{both}, beyond the stated band of {band:.0%}: the hand method and the mesh "
+                "disagree, so one of them idealized the part wrongly; find which before "
+                "trusting either"))  # fmt: skip
 
 
 #: The change in the governing value, between successive meshes, under which a result is

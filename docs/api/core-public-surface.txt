@@ -419,6 +419,7 @@ fea.read_results
 fea.read_temperatures
 fea.run_deck
 fea.stress_at_distance
+fea.tier_comparison
 fea.t3_entries
 contour.BANDS
 contour.ContourError
