@@ -878,3 +878,21 @@ def test_tiers_sum_their_solves_and_a_study_document_declares_the_budget():
         spec_document={"element_params": {"thickness": {"magnitude": 20, "unit": "mm"}}},
     )  # fmt: skip
     assert study.solver_runs == 40
+
+
+def test_a_search_that_finished_is_not_blamed_on_a_spent_solver_budget():
+    """The seed and the three-design grid spend exactly 4 solves against a budget of 4, and
+    the sweep covered its grid: it finished, so the budget did not stop it, and the label
+    must not say both. Neither budget field reaches a record that declares no budget, so a
+    study run before the fields existed digests the same."""
+    from anvilate.search import SearchStrategy
+
+    swept = run_search(_plate_study(strategy=SearchStrategy.SWEEP, solver_runs=4), _solving(1))
+    assert swept.exhaustive is True
+    assert (swept.out_of_solver_runs, swept.timed_out) == (False, False)
+    assert "solver-run budget" not in swept.label
+    cut = run_search(_plate_study(strategy=SearchStrategy.SWEEP, solver_runs=2, start=None,
+                                  evaluations=20), _solving(1))  # fmt: skip
+    assert cut.out_of_solver_runs is (not cut.exhaustive)
+    plain = run_search(_plate_study(), _plate_evaluate).model_dump(mode="json")
+    assert "out_of_solver_runs" not in plain and "solver_runs" not in plain["study"]

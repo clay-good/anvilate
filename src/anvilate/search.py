@@ -298,7 +298,10 @@ class SearchStudy(StatableModel):
     start: FrozenMap[str, float] | None = None
     # Bounded at a day: a budget longer than that is a scheduler's job, not a field's.
     seconds: float | None = Field(default=None, gt=0.0, le=86_400.0)
-    solver_runs: int | None = Field(default=None, ge=1, le=1_000_000)
+    # Left out of the record when undeclared, so a study that never names it digests as it
+    # did before the field existed.
+    solver_runs: int | None = Field(default=None, ge=1, le=1_000_000,
+                                    exclude_if=lambda value: value is None)  # fmt: skip
 
     @model_validator(mode="after")
     def _coherent(self) -> SearchStudy:
@@ -396,8 +399,8 @@ class SearchResult(BaseModel):
     better_neighbor: int | None = None
     exhausted: bool = True
     timed_out: bool = False
-    #: The study's solver-run budget ended the search.
-    out_of_solver_runs: bool = False
+    #: The study's solver-run budget ended the search; left out of the record when False.
+    out_of_solver_runs: bool = Field(default=False, exclude_if=lambda value: not value)
     exhaustive: bool = False
     #: The caller asked for the search to stop -- a Ctrl-C at the shell, a cancelled task.
     #: A third reason beside the two budgets, and it has to be a field of its own: a search
@@ -611,6 +614,10 @@ def run_search(
     budget = study.evaluations
     deadline = None if study.seconds is None else clock() + study.seconds
     asked_to_stop = False
+    # Set where a search loop asked for another batch and the solves were spent: the budget
+    # ended the search only if the search wanted to go on, which re-reading the count after
+    # the loop cannot tell from a search that finished on the run that spent it.
+    refused_for_runs = False
 
     def runs_left() -> bool:
         return study.solver_runs is None or solves < study.solver_runs
@@ -625,10 +632,13 @@ def run_search(
         the same reason, and at most once after it says yes: a predicate that has already
         asked for the end is not asked again.
         """
-        nonlocal asked_to_stop
+        nonlocal asked_to_stop, refused_for_runs
         if stop is not None and not asked_to_stop and stop():
             asked_to_stop = True
-        if asked_to_stop or not runs_left():
+        if asked_to_stop:
+            return False
+        if not runs_left():
+            refused_for_runs = True
             return False
         return deadline is None or clock() < deadline
 
@@ -709,8 +719,14 @@ def run_search(
     exhausted = len(history) >= budget
     # The clock is read once more, after the search and before the neighborhood check, so
     # the flag says whether the budget ended the SEARCH -- the check is not budgeted.
-    out_of_runs = not exhausted and not asked_to_stop and not runs_left()
-    timed_out = not exhausted and not asked_to_stop and not out_of_runs and not time_left()
+    # A sweep asks once more after its last chunk, to find the grid empty; covering the
+    # grid is the sweep finishing, whatever the count says.
+    out_of_runs = (refused_for_runs and not exhausted and not asked_to_stop
+                   and not (study.strategy is SearchStrategy.SWEEP and exhaustive))  # fmt: skip
+    # The clock alone: time_left() also says no once the solves are spent, which is not
+    # the clock running out.
+    timed_out = (not exhausted and not asked_to_stop and not out_of_runs
+                 and deadline is not None and clock() >= deadline)  # fmt: skip
     neighbors: tuple[int, ...] = ()
     confirmed, better_neighbor = False, None
     if best is not None:

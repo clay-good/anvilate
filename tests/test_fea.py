@@ -2112,6 +2112,13 @@ def test_a_product_run_without_a_solver_says_so_and_bad_arguments_are_refused(
     with pytest.raises(SolverError, match="new or empty folder"):
         product_t3_entries(_collar_on_shaft(), folder=tmp_path / "full", **good)
 
+    # A gate of zero is refused before any solve, not quietly taken as the 5% default.
+    for gate in (0, 0.0, 1.5):
+        with pytest.raises(SolverError) as refused:
+            product_t3_entries(_collar_on_shaft(), folder=tmp_path / "g", gate=gate, **good)
+        assert refused.value.remedies[0].subject == "gate"
+    assert not (tmp_path / "g").exists()
+
     _no_solver_anywhere(monkeypatch)
     (entry,) = product_t3_entries(_collar_on_shaft(), folder=tmp_path / "c", **good)
     assert (entry.name, entry.status) == ("T3 FEA, push", CheckStatus.NOT_EVALUATED)
@@ -2147,6 +2154,20 @@ def test_a_hand_stress_and_a_mesh_stress_are_compared_inside_a_stated_band():
     assert "T3/T1 = 1.71" in warned.detail and "beyond the stated band of 15%" in warned.detail
     agreed = tier_comparison(root, 126.0, where="at the root tag", band=0.15)
     assert agreed.status is CheckStatus.PASS and "inside the stated band" in agreed.detail
+    # The band is symmetric in stress, 85 and 115 against 100 alike, and printed as stated.
+    hundred = root.model_copy(
+        update={
+            "derivation": root.derivation.model_copy(
+                update={
+                    "result": SymbolValue(symbol="σ", description="root stress", value=q("100 MPa"))
+                }
+            )
+        }
+    )
+    for t3 in (85.0, 115.0):
+        assert tier_comparison(hundred, t3, where="here", band=0.15).status is CheckStatus.PASS
+    eighth = tier_comparison(hundred, 112.4, where="here", band=0.125)
+    assert "inside the stated band of 12.5%" in eighth.detail
 
     examples = Path(__file__).resolve().parents[1] / "examples"
     card = screen_spec(parse_spec(yaml.safe_load((examples / "padeye.spec.yaml").read_text())))

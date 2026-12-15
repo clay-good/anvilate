@@ -1329,6 +1329,11 @@ def product_t3_entries(product: Any, *, fixed: Sequence[tuple[str, str]],
             or not math.isfinite(min_safety_factor) or min_safety_factor <= 0:  # fmt: skip
         raise _refuse(f"min_safety_factor is a positive number; got {min_safety_factor!r}",
                       subject="min_safety_factor")  # fmt: skip
+    # Read before the first solve rather than by grid_convergence after the third, and
+    # never `gate or default`: a gate of 0 is a bad argument, not a request for 5%.
+    gate = CONVERGENCE_GATE if gate is None else gate
+    if isinstance(gate, bool) or not isinstance(gate, (int, float)) or not 0 < gate < 1:
+        raise _refuse(f"gate is a fraction between 0 and 1; got {gate!r}", subject="gate")
     root = Path(folder) if isinstance(folder, (str, Path)) else None
     if root is None or (root.exists() and (not root.is_dir() or any(root.iterdir()))):
         raise _refuse("folder is the path of a new or empty folder", subject="folder")
@@ -1370,9 +1375,18 @@ def product_t3_entries(product: Any, *, fixed: Sequence[tuple[str, str]],
                 peaks.append(float(stress.max()))
                 if where is None:
                     where = meshed.mesh.nodes_mm[nodes[int(np.argmax(stress))]]
-            judged = grid_convergence(peaks, cells, gate=gate or CONVERGENCE_GATE)
             label = f"T3 FEA von Mises stress, {case}, {path}"
             at = f"at ({where[0]:.4g}, {where[1]:.4g}, {where[2]:.4g}) mm"
+            try:
+                judged = grid_convergence(peaks, cells, gate=gate)
+            except SolverError as unjudged:
+                # A part the case leaves unstressed has a zero peak, which has no relative
+                # change to judge; it is this part's entry, not the end of every other's.
+                entries.append(ScorecardEntry(
+                    name=label, status=CheckStatus.NOT_EVALUATED,
+                    detail=f"the peak von Mises stress {at} could not be judged: {unjudged}"
+                           f"{after}"))  # fmt: skip
+                continue
             if judged.status != "converged":
                 why = (
                     "grows with every refinement, a singularity a linear model does not bound"
@@ -1462,15 +1476,17 @@ def tier_comparison(t1: Any, t3_mpa: float, *, where: str, band: float) -> Any:
         f"T1 {result.symbol} = {hand:.4g} MPa ({t1.name}), T3 {t3_mpa:.4g} MPa {where}; "
         f"T3/T1 = {ratio:.3g}"
     )
-    if abs(ratio - 1) <= band:
+    # Compared as stresses, not as the ratio's distance from 1: 85 and 115 against 100 sit
+    # on a 15% band alike, and 0.85 - 1 is not exactly -0.15 in floating point.
+    if abs(t3_mpa - hand) <= band * hand * (1 + 1e-12):
         return ScorecardEntry(
             name=f"T1 versus T3, {t1.name}",
             status=CheckStatus.PASS,
-            detail=f"{both}, inside the stated band of {band:.0%}",
+            detail=f"{both}, inside the stated band of {band * 100:g}%",
         )
     return ScorecardEntry(
         name=f"T1 versus T3, {t1.name}", status=CheckStatus.WARNING,
-        detail=(f"{both}, beyond the stated band of {band:.0%}: the hand method and the mesh "
+        detail=(f"{both}, beyond the stated band of {band * 100:g}%: the hand method and the mesh "
                 "disagree, so one of them idealized the part wrongly; find which before "
                 "trusting either"))  # fmt: skip
 
