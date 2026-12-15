@@ -614,6 +614,47 @@ def _frd_blocks(path: Path) -> tuple[str, list[tuple[int, int, float, str, Any]]
     return version, blocks, span
 
 
+def _frd_nodes(path: Path) -> tuple[str, dict[int, tuple[float, float, float]]]:
+    """The version a ``.frd`` names and each of its nodes' coordinates, by node number,
+    read by the same columns as :func:`_frd_blocks` but keeping the numbers, which a file
+    from another deck need not run in order."""
+    name = path.name
+    try:
+        lines = path.read_text(encoding="ascii").splitlines()
+    except (OSError, UnicodeDecodeError) as failure:
+        raise _refuse(f"{name} could not be read as ASCII: {failure}", subject="run") from None
+    version = None
+    for i, line in enumerate(lines):
+        if line.startswith("    1UVERSION"):
+            found = re.search(r"Version\s+(\S+)", line)
+            version = found.group(1) if found else None
+            if version not in SOLVER_VERSIONS:
+                raise _refuse(f"{name} was written by CalculiX {version}; this reader was "
+                              f"checked against {', '.join(SOLVER_VERSIONS)} only",
+                              subject="run")  # fmt: skip
+        elif line[:6] == "    2C":
+            fmt = _int(line[73:74], name, i)
+            if fmt not in (0, 1):
+                raise _refuse(f"{name} line {i + 1}: binary format {fmt}; only the ASCII "
+                              "forms are read", subject="run")  # fmt: skip
+            at = 8 if fmt == 0 else 13
+            nodes: dict[int, tuple[float, float, float]] = {}
+            for row in lines[i + 1 :]:
+                if not row.startswith(" -1"):
+                    break
+                try:
+                    nodes[int(row[3:at])] = (float(row[at : at + 12]),
+                                             float(row[at + 12 : at + 24]),
+                                             float(row[at + 24 : at + 36]))  # fmt: skip
+                except ValueError:
+                    raise _refuse(f"{name}: a node's number or coordinates are not numbers",
+                                  subject="run") from None  # fmt: skip
+            if version is None:
+                raise _refuse(f"{name} names no CalculiX version", subject="run")
+            return version, nodes
+    raise _refuse(f"{name} holds no node block", subject="run")
+
+
 @dataclass(frozen=True)
 class ModalResults:
     """A run's natural frequencies, lowest first, and the mode shape of each.

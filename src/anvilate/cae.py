@@ -72,6 +72,7 @@ __all__ = [
     "InterfaceLoad",
     "CaseBalance",
     "InterfaceImport",
+    "read_calculix_interface_forces",
     "read_interface_forces",
     "ImportedGroupCase",
     "ImportedGroupResult",
@@ -1626,6 +1627,11 @@ def read_interface_forces(
         rows.setdefault(case, []).append((interface, point, force, moment))
     if not rows:
         raise _refuse(f"{name} holds a header and no rows", subject="path")
+    return _imported(source, rows, tolerance)
+
+
+def _imported(source: ResultSource, rows: dict[str, list], tolerance: float) -> InterfaceImport:
+    """Each interface's resultant about its own points' centroid, and each case's balance."""
     loads, balance = [], []
     for case, entries in rows.items():
         for interface in dict.fromkeys(e[0] for e in entries):
@@ -1637,6 +1643,129 @@ def read_interface_forces(
                                        about_mm=_rounded(centre), points=len(mine)))  # fmt: skip
         balance.append(_balance(case, entries, tolerance))
     return InterfaceImport(source=source, loads=tuple(loads), balance=tuple(balance))
+
+
+_FORCES = re.compile(r"\s*forces \(fx,fy,fz\) for set (\S+) and time\s+(\S+)\s*")
+_FORCE_ROW = re.compile(r"\s*(\d+)\s+(\S+)\s+(\S+)\s+(\S+)\s*")
+
+
+def read_calculix_interface_forces(
+    dat: str | Path,
+    frd: str | Path,
+    *,
+    units: str | None,
+    coordinate_system: str,
+    tolerance: float = 1e-3,
+) -> InterfaceImport:
+    """Interface loads read from a CalculiX run: the ``.dat`` its ``*NODE PRINT`` wrote and
+    the ``.frd`` that holds its node coordinates.
+
+    Each ``*NODE PRINT, NSET=<interface>`` block of ``RF`` is one interface, its node set's
+    name the interface's. CalculiX prints at each node the external force on the body
+    there: the reaction where it is held and the applied load where it is loaded, read off
+    a 2.24 run, where a cantilever's 25 root nodes sum to -100 N and its 16 tip nodes to
+    +100 N. So the sets a deck prints are the free body's interfaces, and the body
+    balances when they cover every node a force acts on. Ten-node elements carry no
+    moment at a node; each interface's moment is its forces' about their centroid.
+
+    A step is a case, ``step 1``; a step printed at several times is a case per time. A
+    ``TOTALS=ONLY`` block has no nodes to place its force at and is not read. A node
+    printed under two sets in one case would be counted twice and is refused. The version
+    is the one the ``.frd`` names, which this reader was checked against; ``units`` is the
+    system the deck was written in, which CalculiX does not record, so it is required.
+    """
+    from .fea import _frd_nodes
+
+    for given, kind in ((dat, ".dat"), (frd, ".frd")):
+        if not isinstance(given, (str, Path)):
+            raise _refuse(f"{kind} must be the path of CalculiX's {kind} file", subject=kind)
+    dat, frd = Path(dat), Path(frd)
+    if units is None:
+        raise _refuse(f"{dat.name} records no unit system, and CalculiX writes none; state "
+                      f"the one its deck was written in, one of {', '.join(_SYSTEMS)}",
+                      subject="units")  # fmt: skip
+    if units not in _SYSTEMS:
+        raise _refuse(f"{dat.name}: units {units!r} is not one of {', '.join(_SYSTEMS)}",
+                      subject="units")  # fmt: skip
+    if not isinstance(tolerance, (int, float)) or not 0 < tolerance < 1:
+        raise _refuse(f"tolerance is a fraction between 0 and 1; got {tolerance!r}",
+                      subject="tolerance")  # fmt: skip
+    version, where = _frd_nodes(frd)
+    raw = dat.read_bytes()
+    source = ResultSource(file=dat.name, sha256=hashlib.sha256(raw).hexdigest(),
+                          solver="CalculiX", version=version, units=units,
+                          coordinate_system=coordinate_system)  # fmt: skip
+    force_unit, length_unit = _SYSTEMS[units]
+    to_n = Quantity(magnitude=1.0, unit=force_unit).to("N").magnitude
+    to_mm = Quantity(magnitude=1.0, unit=length_unit).to("mm").magnitude
+    try:
+        lines = raw.decode("ascii").splitlines()
+    except UnicodeDecodeError:
+        raise _refuse(f"{dat.name} is not the ASCII CalculiX writes", subject=".dat") from None
+    printed: dict[tuple[int, float], dict[str, list]] = {}
+    step = 0
+    i = 0
+    while i < len(lines):
+        if re.fullmatch(r"\s*S T E P\s+\d+\s*", lines[i]):
+            step = int(lines[i].split()[-1])
+        elif (found := _FORCES.fullmatch(lines[i])) is not None:
+            if not step:
+                raise _refuse(f"{dat.name} line {i + 1}: forces printed before any step",
+                              subject=".dat")  # fmt: skip
+            try:
+                time = float(found.group(2))
+            except ValueError:
+                raise _refuse(f"{dat.name} line {i + 1}: the time {found.group(2)!r} is not "
+                              "a number", subject=".dat") from None  # fmt: skip
+            nodes: list = []
+            k = i + 1
+            while k < len(lines) and not lines[k].strip():
+                k += 1
+            while k < len(lines) and (row := _FORCE_ROW.fullmatch(lines[k])) is not None:
+                node = int(row.group(1))
+                try:
+                    force = [float(row.group(n)) * to_n for n in (2, 3, 4)]
+                except ValueError:
+                    raise _refuse(f"{dat.name} line {k + 1}: a force is not a number",
+                                  subject=".dat") from None  # fmt: skip
+                if not all(math.isfinite(f) for f in force):
+                    raise _refuse(f"{dat.name} line {k + 1}: a force is not finite",
+                                  subject=".dat")  # fmt: skip
+                if node not in where:
+                    raise _refuse(f"{dat.name} line {k + 1}: node {node} is not one of the "
+                                  f"{len(where)} nodes in {frd.name}; the two files are not "
+                                  "from one run", subject=".frd")  # fmt: skip
+                nodes.append((node, force))
+                k += 1
+            if not nodes:
+                raise _refuse(f"{dat.name} line {i + 1}: set {found.group(1)} is printed "
+                              "with no nodes", subject=".dat")  # fmt: skip
+            printed.setdefault((step, time), {})[found.group(1)] = nodes
+            i = k
+            continue
+        i += 1
+    if not printed:
+        raise _refuse(f"{dat.name} holds no node forces. Print each interface's node set "
+                      "with *NODE PRINT, NSET=<set> and RF, without TOTALS=ONLY, which "
+                      "prints no nodes", subject=".dat")  # fmt: skip
+    times: dict[int, int] = {}
+    for at_step, _time in printed:
+        times[at_step] = times.get(at_step, 0) + 1
+    rows: dict[str, list] = {}
+    for (at_step, time), sets in printed.items():
+        case = f"step {at_step}" if times[at_step] == 1 else f"step {at_step} at time {time:g}"
+        owner: dict[int, str] = {}
+        for interface, nodes in sets.items():
+            for node, force in nodes:
+                if node in owner:
+                    raise _refuse(f"{dat.name}: in {case}, node {node} is printed under both "
+                                  f"{owner[node]} and {interface}, so its force would be "
+                                  "counted twice; print sets that do not overlap",
+                                  subject=".dat")  # fmt: skip
+                owner[node] = interface
+                point = [v * to_mm for v in where[node]]
+                rows.setdefault(case, []).append((interface, point, force, [0.0, 0.0, 0.0]))
+    return _imported(source, rows, tolerance)
 
 
 def _centroid(points: list[list[float]]) -> list[float]:

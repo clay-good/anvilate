@@ -2180,3 +2180,140 @@ def test_the_fea_page_states_what_the_library_does():
     assert f"under {fea.CONVERGENCE_GATE:.0%}" in page
     six, nine, finest = (f"{k:g}" for k in fea._MESH_DIVISORS)
     assert f"largest extent over {six}, {nine} and {finest}" in page
+
+
+# --- interface forces read from a CalculiX run --------------------------------------------
+
+
+def _printed_bar(tmp_path, prints: str):
+    """The 100 mm bar held at its root and pushed 100 N in +y at its tip, its deck printing
+    ``prints`` in the step; the tip's nodes are a set of their own."""
+    pytest.importorskip("netgen")
+    from anvilate.cae import AnalysisDeck, FaceLoad, SolidCase, SolidMaterial, solid_deck
+    from anvilate.mesh import mesh_solid
+    from anvilate.units import Quantity
+
+    q = Quantity.parse
+    mesh = mesh_solid(_bar(100.0, 10.0), max_size_mm=5.0)
+    steel = SolidMaterial(name="steel", youngs_modulus=q("200 GPa"), poissons_ratio=0.3,
+                          source="a test bar")  # fmt: skip
+    push = FaceLoad(tag="tip", force=(q("0 N"), q("100 N"), q("0 N")))
+    deck = solid_deck(mesh, material=steel, fixed=["root"],
+                      cases=[SolidCase(name="up", loads=(push,))])  # fmt: skip
+    tip = np.unique(mesh.faces["tip"]) + 1
+    nset = "*NSET, NSET=tip\n" + "\n".join(", ".join(str(n) for n in tip[i : i + 16])
+                                           for i in range(0, len(tip), 16)) + "\n"  # fmt: skip
+    text = deck.text.replace("*STEP", nset + "*STEP", 1)
+    text = text.replace("*END STEP", prints + "*END STEP")
+    digest = hashlib.sha256(text.encode()).hexdigest()
+    printed = AnalysisDeck.model_validate({**deck.model_dump(), "text": text, "digest": digest})
+    return run_deck(printed, solver=_ccx(), folder=tmp_path / "run")
+
+
+def test_a_calculix_runs_node_forces_are_its_interfaces_and_they_balance(tmp_path):
+    """CalculiX prints, at each node, the external force on the body there: the support's
+    reaction at the held root and the applied load at the tip. Read per set, the root
+    carries the 100 N and the moment of it about the root, 100 N over 100 mm, and the two
+    sets together balance."""
+    from anvilate.cae import read_calculix_interface_forces
+
+    run = _printed_bar(tmp_path, "*NODE PRINT, NSET=root\nRF\n*NODE PRINT, NSET=tip\nRF\n")
+    read = read_calculix_interface_forces(run.dat, run.frd, units="N-mm",
+                                          coordinate_system="the bar's own")  # fmt: skip
+    assert read.source.solver == "CalculiX" and read.source.version == "2.24"
+    assert read.source.sha256 == hashlib.sha256(run.dat.read_bytes()).hexdigest()
+    (root,) = read.at("ROOT")
+    (tip,) = read.at("TIP")
+    assert root.case == tip.case == "step 1"
+    assert root.force_n == pytest.approx((0.0, -100.0, 0.0), abs=1e-3)
+    assert tip.force_n == pytest.approx((0.0, 100.0, 0.0), abs=1e-3)
+    assert root.moment_nmm[2] == pytest.approx(-1.0e4, rel=1e-3)
+    assert read.unbalanced == ()
+    # Stated in metres, the same file is a thousand times longer and the moment with it.
+    metres = read_calculix_interface_forces(run.dat, run.frd, units="N-m",
+                                            coordinate_system="the bar's own")  # fmt: skip
+    assert metres.at("ROOT")[0].moment_nmm[2] == pytest.approx(-1.0e7, rel=1e-3)
+
+    # The root alone is not the whole free body: the tip's load is missing from it.
+    alone = _printed_bar(tmp_path / "alone", "*NODE PRINT, NSET=root\nRF\n")
+    half = read_calculix_interface_forces(alone.dat, alone.frd, units="N-mm",
+                                          coordinate_system="the bar's own")  # fmt: skip
+    assert half.unbalanced == ("step 1",)
+    assert half.balance[0].residual_force_n == pytest.approx(100.0, rel=1e-3)
+
+    # Every node beside the root's own: each root node would be counted twice.
+    with pytest.raises(RefusalError, match="printed under both ROOT and NALL"):
+        both = _printed_bar(tmp_path / "both", "*NODE PRINT, NSET=root\nRF\n"
+                                               "*NODE PRINT, NSET=NALL\nRF\n")  # fmt: skip
+        read_calculix_interface_forces(both.dat, both.frd, units="N-mm",
+                                       coordinate_system="the bar's own")  # fmt: skip
+
+
+def _frd(path: Path, nodes: dict[int, tuple[float, float, float]], version: str = "2.24"):
+    """A .frd node block in the long ASCII form of the GraphiX 2.24 manual's chapter 11."""
+    lines = [f"    1UVERSION           Version {version}",
+             f"    2C{'':18}{len(nodes):12d}{'':37}1"]  # fmt: skip
+    lines += [f" -1{n:10d}{x:12.5E}{y:12.5E}{z:12.5E}" for n, (x, y, z) in nodes.items()]
+    lines += [" -3", "9999"]
+    path.write_text("\n".join(lines) + "\n", encoding="ascii")
+    return path
+
+
+def _dat(path: Path, *blocks: tuple[int, str, float, dict[int, tuple[float, float, float]]]):
+    """A .dat of RF prints as CalculiX 2.24 writes them: step headers, then one block per set."""
+    lines, step = [], 0
+    for at_step, name, at, forces in blocks:
+        if at_step != step:
+            lines += ["", f"                        S T E P {at_step:7d}", ""]
+            step = at_step
+        lines += [f" forces (fx,fy,fz) for set {name} and time  {at:.7E}", ""]
+        lines += [f" {n:9d} {x:13.6E} {y:13.6E} {z:13.6E}" for n, (x, y, z) in forces.items()]
+        lines.append("")
+    path.write_text("\n".join(lines) + "\n", encoding="ascii")
+    return path
+
+
+def test_a_calculix_force_file_is_read_by_node_number_and_refused_where_it_cannot_be():
+    """The nodes are matched by number, not by position: a file from another deck may
+    number them with gaps. A step printed at two times is two cases. What cannot be read
+    as one run's free body is refused by name, before any number is returned."""
+    import tempfile
+
+    from anvilate.cae import read_calculix_interface_forces
+
+    with tempfile.TemporaryDirectory() as folder:
+        here = Path(folder)
+        frd = _frd(here / "job.frd", {10: (0.0, -1.0, 0.0), 30: (0.0, 1.0, 0.0),
+                                      77: (5.0, 0.0, 0.0)})  # fmt: skip
+        dat = _dat(here / "job.dat",
+                   (1, "A", 0.5, {10: (-1.0, 0.0, 0.0), 30: (-1.0, 0.0, 0.0)}),
+                   (1, "B", 0.5, {77: (2.0, 0.0, 0.0)}),
+                   (1, "A", 1.0, {10: (-2.0, 0.0, 0.0), 30: (-2.0, 0.0, 0.0)}),
+                   (1, "B", 1.0, {77: (4.0, 0.0, 0.0)}))  # fmt: skip
+        read = read_calculix_interface_forces(dat, frd, units="N-mm", coordinate_system="x")
+        assert [load.case for load in read.at("A")] == ["step 1 at time 0.5", "step 1 at time 1"]
+        assert read.at("A")[1].force_n == pytest.approx((-4.0, 0.0, 0.0))
+        assert read.at("A")[1].about_mm == pytest.approx((0.0, 0.0, 0.0))
+        assert read.unbalanced == ()
+
+        refused = [
+            ({"units": None}, "records no unit system, and CalculiX writes none"),
+            ({"units": "SI"}, "is not one of"),
+            ({"tolerance": 2.0}, "tolerance is a fraction"),
+        ]
+        for changed, said in refused:
+            given = {"units": "N-mm", "coordinate_system": "x", **changed}
+            with pytest.raises(RefusalError, match=said):
+                read_calculix_interface_forces(dat, frd, **given)
+        with pytest.raises(RefusalError, match="node 99 is not one of the 3 nodes in job.frd"):
+            read_calculix_interface_forces(_dat(here / "other.dat", (1, "A", 1.0,
+                                                                     {99: (1.0, 0, 0)})),
+                                           frd, units="N-mm", coordinate_system="x")  # fmt: skip
+        empty = here / "empty.dat"
+        empty.write_text("\n                        S T E P       1\n\n total force (fx,fy,fz) "
+                         "for set A and time  0.1000000E+01\n\n  1.0 0.0 0.0\n")  # fmt: skip
+        with pytest.raises(RefusalError, match="holds no node forces.*without TOTALS=ONLY"):
+            read_calculix_interface_forces(empty, frd, units="N-mm", coordinate_system="x")
+        with pytest.raises(RefusalError, match="written by CalculiX 2.17"):
+            read_calculix_interface_forces(dat, _frd(here / "old.frd", {10: (0, 0, 0)}, "2.17"),
+                                           units="N-mm", coordinate_system="x")  # fmt: skip

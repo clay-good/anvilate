@@ -457,6 +457,7 @@ cae.ResultSource
 cae.InterfaceLoad
 cae.CaseBalance
 cae.InterfaceImport
+cae.read_calculix_interface_forces
 cae.read_interface_forces
 cae.ImportedGroupCase
 cae.ImportedGroupResult

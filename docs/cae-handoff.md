@@ -167,6 +167,28 @@ and those at −20 push 1,000 N, and the case balances. Raise the tip to 1.1 kN 
 changing the bolts and the case is named with its residual: 100 N, and 8,000 N·mm about
 the points' centroid 80 mm away.
 
+**A CalculiX run is read as it is**, with no CSV in between. Print each interface's node
+set in the step, `*NODE PRINT, NSET=base` and `RF` on the next line, and hand over the
+`.dat` that printed them and the `.frd` that holds the nodes' coordinates:
+
+```python
+from anvilate.cae import read_calculix_interface_forces
+
+imported = read_calculix_interface_forces("job.dat", "job.frd", units="N-mm",
+                                          coordinate_system="basic")
+```
+
+CalculiX prints at each node the external force on the body there: the reaction where it is
+held, the load where it is loaded. So the sets you print are the free body's interfaces,
+and it balances when they cover every node a force acts on. A cantilever held at its root
+and pushed 100 N at its tip, 100 mm out, reads −100 N and −10,000 N·mm at the root and
++100 N at the tip, balanced. Print only the root, and the case is reported unbalanced by
+the tip's 100 N. Each step is a case (`step 1`), or a case per time if a step prints at
+several. The solver is CalculiX and its version is the one the `.frd` names. A version
+other than 2.24 is refused, and so is a node printed under two sets or missing from the
+`.frd`, and a `.dat` with only `TOTALS=ONLY` prints, which carry no nodes to put a force at.
+CalculiX records no units, so you still state them.
+
 ## A fastener pattern on the imported loads
 
 `fastener_group_on_import` takes each case's load at one interface and shares it over a

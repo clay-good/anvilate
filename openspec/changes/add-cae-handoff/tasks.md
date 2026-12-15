@@ -27,10 +27,17 @@ Depends on the meshing pipeline in `validation-gauntlet` T3 and on
 
 ## 2. Imports
 
-- [ ] 2.1 Interface force reader for open result formats (grid-point forces,
+- [x] 2.1 Interface force reader for open result formats (grid-point forces,
       keyword-format result files), as an optional extra
-      (a CSV of grid-point forces on a free body is read; the solvers' native result
-      files are not, and no solver is installed here to make one to test against)
+      (a CSV of grid-point forces on a free body is read. 2026-12-15, with CalculiX 2.24
+      now installed to make the files: `read_calculix_interface_forces(dat, frd)` reads a
+      run's `*NODE PRINT ... RF` blocks per node set, coordinates by node number from the
+      `.frd`, through the CSV reader's own resultants and balance. Read off a run first:
+      per-node RF is the external force at each node, reaction where held and load where
+      loaded, so a cantilever's root sums to -100 N and its tip to +100 N, and the whole
+      model's nodes sum to zero. Not an optional extra: it reads text with the standard
+      library. The bulk-data side, a Nastran `.op2` or `.f06` grid-point force table, is
+      not read, and no Nastran is installed here to write one)
 - [x] 2.2 Provenance per import: file hash, declared solver and version, case identity,
       coordinate system, units
 - [x] 2.3 Free-body equilibrium residual check
