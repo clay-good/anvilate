@@ -215,7 +215,7 @@ INDUSTRY_PROFILE_SCHEMA_VERSION = "1.1.0"
 NEXT_STEPS_SCHEMA_VERSION = "1.1.0"
 JOURNEY_STATE_SCHEMA_VERSION = "1.0.0"
 PROFILE_LISTING_SCHEMA_VERSION = "1.0.0"
-STUDY_SUMMARY_SCHEMA_VERSION = "1.3.0"
+STUDY_SUMMARY_SCHEMA_VERSION = "1.4.0"
 
 # The four surfaces this library publishes that are not a document schema: the tool
 # catalog an agent reads before it calls anything, the `doctor` report a shell reads to
@@ -229,7 +229,7 @@ STUDY_SUMMARY_SCHEMA_VERSION = "1.3.0"
 # `tests/surface_versions.json` that fails the suite when the surface moves and the version
 # does not. The versions start at 1.0.0: the surfaces they describe are the ones shipping
 # today, and a first declaration is not a change to them.
-TOOL_CATALOG_VERSION = "2.0.0"
+TOOL_CATALOG_VERSION = "2.1.0"
 DOCTOR_RESULT_VERSION = "1.0.0"
 COMMAND_TABLE_VERSION = "1.0.0"
 MODULE_CONTRACT_VERSION = "1.0.0"

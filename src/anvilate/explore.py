@@ -38,7 +38,7 @@ from itertools import product
 from math import isfinite
 from typing import Any
 
-from pydantic import BaseModel, ConfigDict, model_validator
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from ._models import FrozenMap, Named, RevalidatedModel
 from .refusal import RefusalError, Remedy
@@ -340,6 +340,11 @@ class StudyEvaluation(RevalidatedModel):
     ``tiers`` names the evaluation tiers that ran, in order, when the evaluator was built
     by :func:`tiered_evaluator`. Empty means the evaluator is a single undivided one, which
     is the ordinary case and not a missing record.
+
+    ``solver_runs`` is how many times this evaluation ran an external solver (a CalculiX
+    run each, for an evaluator with FEA in it), which a search's ``solver_runs`` budget
+    counts. An evaluator that runs none leaves it at zero; one answered from a cache that
+    ran nothing reports zero too, because the budget rations solves, not designs.
     """
 
     model_config = ConfigDict(frozen=True)
@@ -347,6 +352,7 @@ class StudyEvaluation(RevalidatedModel):
     objectives: FrozenMap[str, float]
     scorecard: Scorecard
     tiers: tuple[str, ...] = ()
+    solver_runs: int = Field(default=0, ge=0)
 
 
 def tiered_evaluator(
@@ -424,6 +430,7 @@ def tiered_evaluator(
         objectives: dict[str, float] = {}
         entries: list[Any] = []
         ran: list[str] = []
+        runs = 0
         for name, evaluate in ordered:
             result = evaluate(design)
             if not isinstance(result, StudyEvaluation):
@@ -435,12 +442,14 @@ def tiered_evaluator(
             objectives.update(result.objectives)
             entries.extend(result.scorecard.entries)
             ran.append(name)
+            runs += result.solver_runs
             if not result.scorecard.passed:
                 break
         return StudyEvaluation(
             objectives=objectives,
             scorecard=Scorecard(entries=tuple(entries)),
             tiers=tuple(ran),
+            solver_runs=runs,
         )
 
     return combined

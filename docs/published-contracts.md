@@ -320,6 +320,13 @@ must be a length: one in newtons validated, then stopped the beam screen with a 
 error. The schemas' shape is unchanged. Neither rule refuses a section the library's own
 constructors build.
 
+### A solver-run budget (study-summary 1.4.0, tool catalog 2.1.0)
+
+Added on 2026-12-15: `out_of_solver_runs`, beside `timed_out` and `exhausted`, says a study's
+`solver_runs` budget ended the search. A study that declares none always reports it false, so
+a client of 1.3.0 reads every earlier answer unchanged. `run_study`'s output schema refers to
+1.4.0, which is the catalog's minor bump.
+
 ### `compile_spec` is removed (tool catalog 2.0.0)
 
 Removed on 2026-12-15 with the owner's approval, one release after its description said it

@@ -822,3 +822,59 @@ def test_the_summary_carries_the_interrupt_beside_the_two_budgets():
     assert summary.timed_out is False
     assert summary.exhausted is False
     assert "stopped because the caller asked it to" in summary.label
+
+
+def _solving(runs: int):
+    """`_plate_evaluate`, reporting ``runs`` external solves per design."""
+
+    def evaluate(design):
+        return _plate_evaluate(design).model_copy(update={"solver_runs": runs})
+
+    return evaluate
+
+
+def test_a_solver_run_budget_stops_the_search_between_batches():
+    """add-design-optimization 1.1: a budget in solver runs, for a study with FEA in the
+    loop. The evaluator says how many solves each design cost; the search reads the total
+    between batches, as it reads the clock, so the seed and the initial population of four
+    run whole (12 solves) and pass a budget of 10 by the batch's size, and the loop never
+    starts. The neighborhood check still runs and is not counted."""
+    result = run_search(_plate_study(solver_runs=10), _solving(3))
+    assert result.out_of_solver_runs is True
+    assert (result.exhausted, result.timed_out, result.interrupted) == (False, False, False)
+    assert len(result.history) == 4
+    counted = [p for p in result.points if p.origin != "neighbor"]
+    assert sum(p.solver_runs for p in counted) == 12
+    assert result.neighbors, "the neighborhood check was skipped"
+    assert "stopped by its solver-run budget" in result.label
+    summary = summarize(result, None)
+    assert summary.out_of_solver_runs is True and summary.label == result.label
+
+
+def test_a_study_without_a_solver_budget_and_a_solver_free_point_keep_their_record():
+    """No budget, no change: the search spends its evaluations, and a point whose
+    evaluation ran no solver writes no `solver_runs` into the record, so a record made
+    before the field existed digests the same."""
+    spent = run_search(_plate_study(), _solving(3))
+    assert (spent.out_of_solver_runs, spent.exhausted) == (False, True)
+    plain = run_search(_plate_study(), _plate_evaluate)
+    assert all("solver_runs" not in p.model_dump() for p in plain.points)
+    assert spent.points[0].model_dump()["solver_runs"] == 3
+    with pytest.raises(ValueError, match=r"solver_runs\n  Input should be greater than or equal"):
+        _plate_study(solver_runs=0)
+
+
+def test_tiers_sum_their_solves_and_a_study_document_declares_the_budget():
+    from anvilate.explore import tiered_evaluator
+
+    both = tiered_evaluator([("hand", _solving(0)), ("fea", _solving(3))])
+    assert both({"thickness": 8.0}).solver_runs == 3
+    refuted = tiered_evaluator([("hand", _solving(0)), ("fea", _solving(3))])
+    assert refuted({"thickness": 6.0}).solver_runs == 0, "a refuted design ran the solver"
+    study, _base = study_from_document(
+        {"name": "t", "objective": "element_params.thickness", "evaluations": 20,
+         "solver_runs": 40,
+         "variables": [{"name": "element_params.thickness", "low": 10, "high": 30}]},
+        spec_document={"element_params": {"thickness": {"magnitude": 20, "unit": "mm"}}},
+    )  # fmt: skip
+    assert study.solver_runs == 40

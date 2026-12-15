@@ -276,6 +276,13 @@ class SearchStudy(StatableModel):
     A study that declares no ``seconds`` is unchanged in every respect, including its
     record: ``SearchResult.timed_out`` is then False for reasons that have nothing to do
     with any clock, so two runs of the same study still digest identically.
+
+    ``solver_runs`` budgets the solves the evaluator reports
+    (:attr:`~anvilate.explore.StudyEvaluation.solver_runs`), for a study with FEA in the
+    loop, where a solve is the cost and a design answered by a cheap tier costs nothing.
+    It bounds the search on the same rule: read between batches, so a batch already
+    started finishes and can pass the budget by its own size, and the neighborhood check
+    runs afterwards and is not counted.
     """
 
     model_config = ConfigDict(frozen=True, extra="forbid")
@@ -291,6 +298,7 @@ class SearchStudy(StatableModel):
     start: FrozenMap[str, float] | None = None
     # Bounded at a day: a budget longer than that is a scheduler's job, not a field's.
     seconds: float | None = Field(default=None, gt=0.0, le=86_400.0)
+    solver_runs: int | None = Field(default=None, ge=1, le=1_000_000)
 
     @model_validator(mode="after")
     def _coherent(self) -> SearchStudy:
@@ -337,6 +345,8 @@ class SearchPoint(StatableModel):
     #: `explore.tiered_evaluator`. A short tuple on an infeasible point is the saving it
     #: bought: the expensive tiers never ran for that design.
     tiers: tuple[str, ...] = ()
+    #: The external solves this point's evaluation ran; left out of the record when none.
+    solver_runs: int = Field(default=0, ge=0, exclude_if=lambda value: value == 0)
 
 
 class SearchProgress(BaseModel):
@@ -386,6 +396,8 @@ class SearchResult(BaseModel):
     better_neighbor: int | None = None
     exhausted: bool = True
     timed_out: bool = False
+    #: The study's solver-run budget ended the search.
+    out_of_solver_runs: bool = False
     exhaustive: bool = False
     #: The caller asked for the search to stop -- a Ctrl-C at the shell, a cancelled task.
     #: A third reason beside the two budgets, and it has to be a field of its own: a search
@@ -408,6 +420,8 @@ class SearchResult(BaseModel):
         stopped = ""
         if self.interrupted:
             stopped = ", stopped because the caller asked it to"
+        elif self.out_of_solver_runs:
+            stopped = ", stopped by its solver-run budget"
         elif self.timed_out:
             stopped = ", stopped by its wall-clock budget"
         elif self.exhausted and self.study.strategy is SearchStrategy.SWEEP and not self.exhaustive:
@@ -525,6 +539,7 @@ def run_search(
     points: list[SearchPoint] = []
     history: list[float | None] = []
     best: int | None = None
+    solves = 0
 
     def better(a: SearchPoint, b: SearchPoint) -> bool:
         """Deb's rules: feasible beats infeasible; then the objective; else less violation."""
@@ -535,7 +550,7 @@ def run_search(
         return a.violation < b.violation
 
     def evaluated(batch: list[tuple[float, ...]], origin: str, *, count: bool) -> list[int]:
-        nonlocal best
+        nonlocal best, solves
         designs = [{v.name: v._value(c) for v, c in zip(variables, coords, strict=True)}
                    for coords in batch]  # fmt: skip
         if workers > 1:
@@ -563,11 +578,12 @@ def run_search(
                 status=card.status, feasible=card.status in _PASSING,
                 violation=violation(card),
                 governing_check=None if governing is None else governing.name,
-                tiers=result.tiers,
+                tiers=result.tiers, solver_runs=result.solver_runs,
             )  # fmt: skip
             points.append(point)
             indices.append(point.index)
             if count:
+                solves += result.solver_runs
                 if point.feasible and (best is None or better(point, points[best])):
                     best = point.index
                 history.append(None if best is None else points[best].objective)
@@ -596,6 +612,9 @@ def run_search(
     deadline = None if study.seconds is None else clock() + study.seconds
     asked_to_stop = False
 
+    def runs_left() -> bool:
+        return study.solver_runs is None or solves < study.solver_runs
+
     def time_left() -> bool:
         """Between batches: is there wall-clock budget to start another one?
 
@@ -609,7 +628,7 @@ def run_search(
         nonlocal asked_to_stop
         if stop is not None and not asked_to_stop and stop():
             asked_to_stop = True
-        if asked_to_stop:
+        if asked_to_stop or not runs_left():
             return False
         return deadline is None or clock() < deadline
 
@@ -690,7 +709,8 @@ def run_search(
     exhausted = len(history) >= budget
     # The clock is read once more, after the search and before the neighborhood check, so
     # the flag says whether the budget ended the SEARCH -- the check is not budgeted.
-    timed_out = not exhausted and not asked_to_stop and not time_left()
+    out_of_runs = not exhausted and not asked_to_stop and not runs_left()
+    timed_out = not exhausted and not asked_to_stop and not out_of_runs and not time_left()
     neighbors: tuple[int, ...] = ()
     confirmed, better_neighbor = False, None
     if best is not None:
@@ -709,8 +729,8 @@ def run_search(
     return SearchResult(
         study=study, points=tuple(points), best=best, history=tuple(history),
         neighbors=neighbors, confirmed=confirmed, better_neighbor=better_neighbor,
-        exhausted=exhausted, timed_out=timed_out, exhaustive=exhaustive,
-        interrupted=asked_to_stop,
+        exhausted=exhausted, timed_out=timed_out, out_of_solver_runs=out_of_runs,
+        exhaustive=exhaustive, interrupted=asked_to_stop,
     )  # fmt: skip
 
 
@@ -876,7 +896,8 @@ def _number(held: Any, path: str) -> float:
 
 #: What a study document holds at the top, and what a table-bound variable holds.
 _STUDY_KEYS = ("anvilate_study", "spec", "name", "objective", "sense", "strategy", "seed",
-               "evaluations", "population", "seconds", "variables")  # fmt: skip
+               "evaluations", "population", "seconds", "solver_runs",
+               "variables")  # fmt: skip
 _TABLE_KEYS = ("name", "table", "field", "step")
 
 
@@ -948,7 +969,8 @@ def study_from_document(
         name=data.get("name", ""), variables=tuple(variables),
         objective=data.get("objective", ""),
         **{k: data[k]
-           for k in ("sense", "strategy", "seed", "evaluations", "population", "seconds")
+           for k in ("sense", "strategy", "seed", "evaluations", "population", "seconds",
+                     "solver_runs")
            if k in data},
     )  # fmt: skip
     if study.objective not in {v.name for v in study.variables}:
@@ -1017,6 +1039,7 @@ class StudySummary(StatableModel):
     exhaustive: bool = False
     exhausted: bool = True
     timed_out: bool = False
+    out_of_solver_runs: bool = False
     #: The caller asked for the search to stop -- a Ctrl-C at the shell, a cancelled task.
     #: A third reason beside the two budgets, and it has to be a field of its own: a search
     #: a person interrupted found the best of what it reached, and a reader that cannot
@@ -1040,7 +1063,7 @@ def summarize(result: SearchResult, diff: SearchDiff | None) -> StudySummary:
         name=result.study.name, label=result.label, evaluations=len(result.history),
         confirmed=result.confirmed, exhaustive=result.exhaustive,
         exhausted=result.exhausted, timed_out=result.timed_out,
-        interrupted=result.interrupted,
+        out_of_solver_runs=result.out_of_solver_runs, interrupted=result.interrupted,
         best=None if best is None else best.values,
         objective=None if best is None else best.objective,
         governing_check=None if best is None else best.governing_check,

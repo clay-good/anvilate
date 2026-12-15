@@ -5,7 +5,7 @@ independent and optional.
 
 ## 1. Search over closed-form checks
 
-- [ ] 1.1 Study schema: `search` strategy beside `sweep`; continuous, integer and choice
+- [x] 1.1 Study schema: `search` strategy beside `sweep`; continuous, integer and choice
       variables; budgets in evaluations, solver runs and wall-clock
       (`SearchStudy`: the three variable kinds, an evaluation budget, and `sweep` beside
       `evolutionary` and `local` -- the full-factorial grid of the declared steps, which
@@ -22,8 +22,10 @@ independent and optional.
       do, since an evolutionary search spending its whole budget is that search working as
       asked. `run_search` takes its `clock`, because a time budget asserted against the
       real clock is a test of the machine and cannot say where the search stopped. The
-      solver-run budget is the one still waiting on FEA in the loop: nothing here counts
-      solver invocations yet)
+      solver-run budget ships, 2026-12-15: an evaluator reports `StudyEvaluation.solver_runs`
+      (a tiered one sums the tiers that ran), `SearchStudy.solver_runs` bounds the search
+      between batches like the clock, each point records its solves, and
+      `out_of_solver_runs` reaches the result, the label and study-summary 1.4.0)
 - [ ] 1.2 Choice variables bound to bundled tables (preferred modules, stock thickness,
       bearing series, motor frames); refusal of unsourced values
       (`table_choice` over the bearing, NEMA frame and **gear module** tables, rows cited;
