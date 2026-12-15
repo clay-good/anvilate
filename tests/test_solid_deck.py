@@ -248,6 +248,26 @@ def test_a_tie_is_two_element_face_surfaces_and_one_tie_card():
             {"ties": [("lower_top", "upper_bottom")], "rollers": {"lower_top": "z"}},
             "a tie's slave and also held",
         ),
+        # A slave that only touches a held face, on an edge or a corner, shares nodes with it:
+        # these were accepted and the run then refused, naming a gap there was not.
+        (
+            {"ties": [("lower_top", "upper_bottom")], "fixed": ("lower_bottom", "lower_west")},
+            r"slave 'lower_top' shares \d+ node\(s\) with the held 'lower_west'",
+        ),
+        (
+            {
+                "ties": [("lower_top", "upper_bottom")],
+                "rollers": {("lower_top", "lower_west"): "x"},
+            },
+            "a tie's slave and also held",
+        ),
+        (
+            {
+                "ties": [("lower_top", "upper_bottom")],
+                "rollers": {("lower_west", "lower_south"): "x"},
+            },
+            r"shares \d+ node\(s\) with the held 'lower_west_lower_south'",
+        ),
         (
             {"ties": [("lower_top", "upper_bottom")], "format": "bdf"},
             "a tie is written in the keyword deck only",

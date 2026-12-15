@@ -1564,6 +1564,38 @@ def test_nafems_le10_lands_on_its_published_stress(tmp_path):
 # --- assemblies ----------------------------------------------------------------------------
 
 
+def test_a_wall_is_linearized_through_a_curved_surface_exactly():
+    """A tube's wall from r = 40 to r = 50 mm at every 10 degrees. Read through each
+    element's own quadratic map, a ten-node element carries a field that is linear in x
+    exactly, curved or not: with sigma_xx = x the membrane part is 45 cos(theta) and the
+    bending part -5 cos(theta). Read as straight-sided, 35 of the 36 sections were refused
+    as outside the mesh, the points on the curved surfaces lying just off the straight
+    elements. A point truly outside the tube is still refused."""
+    pytest.importorskip("netgen")
+    from build123d import Cylinder
+
+    from anvilate.fea import CaseResults, linearized_stress
+    from anvilate.geometry import BuiltGeometry
+    from anvilate.mesh import mesh_solid
+
+    shape = Cylinder(50, 40) - Cylinder(40, 40)
+    built = BuiltGeometry(name="tube", pattern="tube", shape=shape, dimensions_mm={},
+                          faces={f"f{k}": (f,) for k, f in enumerate(shape.faces())})  # fmt: skip
+    mesh = mesh_solid(built, max_size_mm=15.0)
+    stress = np.zeros((len(mesh.nodes_mm), 6))
+    stress[:, 0] = mesh.nodes_mm[:, 0]
+    case = CaseResults(name="x", displacement_mm=np.zeros((len(mesh.nodes_mm), 3)),
+                       stress_mpa=stress, reactions_n={})  # fmt: skip
+    for theta in np.radians(np.arange(0, 360, 10)):
+        u = np.array([np.cos(theta), np.sin(theta), 0.0])
+        wall = linearized_stress(mesh, case, start_mm=40 * u + [0, 0, 20],
+                                 end_mm=50 * u + [0, 0, 20], points=11)  # fmt: skip
+        assert wall.membrane_mpa[0] == pytest.approx(45 * np.cos(theta), abs=1e-6)
+        assert wall.bending_mpa[0] == pytest.approx(-5 * np.cos(theta), abs=1e-6)
+    with pytest.raises(SolverError, match="outside the mesh"):
+        linearized_stress(mesh, case, start_mm=(40, 0, 20), end_mm=(51, 0, 20), points=11)
+
+
 def _stacked_bars(gap: float):
     """Two 40 mm square steel bars 100 mm long, one standing on the other ``gap`` mm above
     it, meshed apart at 10 and 14 mm so the faces where they meet do not share a node."""

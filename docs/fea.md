@@ -77,7 +77,7 @@ The reading the allowable's method supports instead is one call on the solved ca
 | Read-off | Call | What it returns |
 | --- | --- | --- |
 | Stress at a declared distance | `fea.stress_at_distance(mesh, case, feature_mm=, toward=, distance_mm=)` | the six components and von Mises at that point |
-| Linearized stress through a section | `fea.linearized_stress(mesh, case, start_mm=, end_mm=)` | membrane and bending parts, each component |
+| Linearized stress through a section | `fea.linearized_stress(mesh, case, start_mm=, end_mm=)` | membrane and bending parts, each component; each point read through its element's own quadratic map, so a section through a curved wall (a pipe, a vessel) is read exactly |
 
 Both interpolate the solved nodal stress through the ten-node tetrahedron's own quadratic
 shape functions, and each result carries a label that says how it was read. Linearizing

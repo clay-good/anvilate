@@ -512,8 +512,9 @@ def solid_deck(
     ``ties`` joins the parts of an assembly (:func:`anvilate.mesh.join_meshes`) where they
     meet: each ``(slave, master)`` pair of tags is a CalculiX 2.24 ``*TIE`` (manual 7.132)
     between two element-face ``*SURFACE`` cards (7.128), which holds every slave node to
-    the master face it lies on. A slave face may be tied once and may not also be held,
-    since the manual allows its nodes no other constraint. A slave node farther from the
+    the master face it lies on. A slave face may be tied once and may not also be held, nor
+    share a node with a held face or roller edge, since the manual allows its nodes no
+    other constraint. A slave node farther from the
     master than the solver's tolerance (2.5% of a typical element) is not connected, and
     :func:`anvilate.fea.run_deck` fails such a run. The keyword deck only.
     """
@@ -556,7 +557,7 @@ def solid_deck(
         mesh,
         ties,
         format,
-        set(fixed) | {t for key in rolled for t in ((key,) if isinstance(key, str) else key)},
+        set(fixed) | {t for tags, _axes in rolled.values() for t in tags},
     )
     if format not in ("inp", "bdf"):
         raise _refuse(f"format is 'inp' (keyword) or 'bdf' (bulk data); got {format!r}",
@@ -593,6 +594,21 @@ def solid_deck(
                           + "; a pair names the edge between two faces that meet",
                           subject="rollers")  # fmt: skip
         held[name] = (members, dofs)
+    # A slave face that only touches a held one (an edge, a corner) has its shared nodes
+    # constrained twice: the solver drops them from the tie and the run is refused as an
+    # unconnected tie, naming a gap there is not. Refused here, by the nodes and the cause.
+    import numpy as np
+
+    supports = {tag: np.unique(mesh.faces[tag]) for tag in fixed}
+    supports |= {name: members for name, (members, _dofs) in held.items()}
+    for slave, _master in ties:
+        for support, members in supports.items():
+            shared = np.intersect1d(np.unique(mesh.faces[slave]), members)
+            if len(shared):
+                raise _refuse(f"tie slave '{slave}' shares {len(shared)} node(s) with the held "
+                              f"'{support}'; CalculiX allows a slave node no other constraint, "
+                              "so hold the master side or tie the other way round",
+                              subject="ties")  # fmt: skip
 
     nodes, elements = mesh.nodes_mm, mesh.elements
     forces = [_case_forces(mesh, case) for case in cases]

@@ -828,7 +828,7 @@ def _sampled(mesh: Any, case: CaseResults, points: Any) -> Any:
     quadratic shape functions of the ten-node tetrahedron that holds each point."""
     import numpy as np
 
-    from .mesh import TET10_EDGES, SolidMesh
+    from .mesh import SolidMesh
 
     if not isinstance(mesh, SolidMesh):
         raise _refuse(f"mesh is the SolidMesh the case was solved on; got {type(mesh).__name__}",
@@ -838,20 +838,74 @@ def _sampled(mesh: Any, case: CaseResults, points: Any) -> Any:
                       subject="case")  # fmt: skip
     corners = mesh.nodes_mm[mesh.elements[:, :4]]
     inverse = np.linalg.inv(np.transpose(corners[:, 1:] - corners[:, :1], (0, 2, 1)))
+    span = float(np.ptp(mesh.nodes_mm, axis=0).max())
     out = np.zeros((len(points), 6))
     for k, point in enumerate(points):
         tail = np.einsum("mij,mj->mi", inverse, point - corners[:, 0])
         weights = np.concatenate([1 - tail.sum(axis=1)[:, None], tail], axis=1)
-        inside = np.flatnonzero(weights.min(axis=1) >= -1e-9)
-        if not len(inside):
+        # Each element as its corners alone is straight-sided; Netgen puts the midside nodes
+        # on the curved surface, so a point near a curved wall can lie outside every
+        # straight element and inside a curved one. The nearest few are inverted through
+        # their own quadratic map, which also reads a curved element's point exactly.
+        found, depth = None, -np.inf
+        for element in np.argsort(-weights.min(axis=1))[:8]:
+            if weights[element].min() < -0.5:
+                break
+            local = _inverted(mesh.nodes_mm[mesh.elements[element]], point,
+                              tail[element], span)  # fmt: skip
+            inside = None if local is None else min(1 - local.sum(), local.min())
+            if inside is not None and inside > depth:
+                found, depth = (element, local), inside
+        if found is None:
             x, y, z = point
             raise _refuse(f"({x:.4g}, {y:.4g}, {z:.4g}) mm is outside the mesh; a stress is "
                           "read inside the part", subject="mesh")  # fmt: skip
-        w = weights[inside[0]]
-        shape = [w[i] * (2 * w[i] - 1) for i in range(4)]
-        shape += [4 * w[i] * w[j] for i, j in TET10_EDGES]
-        out[k] = np.asarray(shape) @ case.stress_mpa[mesh.elements[inside[0]]]
+        element, local = found
+        out[k] = _tet10_shape(local)[0] @ case.stress_mpa[mesh.elements[element]]
     return out
+
+
+def _tet10_shape(local: Any) -> tuple[Any, Any]:
+    """The ten quadratic shape functions at ``local`` (three volume coordinates beyond the
+    first corner's), and their derivatives by those three, in the mesh's node order."""
+    import numpy as np
+
+    from .mesh import TET10_EDGES
+
+    w = np.array([1 - local.sum(), *local])
+    dw = np.vstack([-np.ones(3), np.eye(3)])  # each volume coordinate by the three
+    values = [w[i] * (2 * w[i] - 1) for i in range(4)]
+    values += [4 * w[i] * w[j] for i, j in TET10_EDGES]
+    slopes = [(4 * w[i] - 1) * dw[i] for i in range(4)]
+    slopes += [4 * (w[j] * dw[i] + w[i] * dw[j]) for i, j in TET10_EDGES]
+    return np.asarray(values), np.asarray(slopes)
+
+
+def _inverted(nodes: Any, point: Any, guess: Any, span: float) -> Any:
+    """The local coordinates of ``point`` in the ten-node element at ``nodes``, solved by
+    Newton's method from the straight-sided ``guess``, or None when it does not lie in it."""
+    import numpy as np
+
+    local = np.asarray(guess, dtype=float)
+    for _ in range(25):
+        values, slopes = _tet10_shape(local)
+        miss = point - values @ nodes
+        if np.linalg.norm(miss) <= 1e-10 * span:
+            break
+        try:
+            local = local + np.linalg.solve(nodes.T @ slopes, miss)
+        except np.linalg.LinAlgError:
+            return None
+    else:
+        return None
+    return local if min(1 - local.sum(), local.min()) >= -_ON_A_CURVED_FACE else None
+
+
+#: How far outside an element, in its own volume coordinates, a point may lie and still be
+#: read in it. A quadratic face only approximates a curved surface, so a point on the true
+#: surface lies just off it: a tube of radius 50 mm meshed at 15 mm puts its surface points
+#: up to 7.5e-5 outside. This is ten times that and a thousandth of an element's height.
+_ON_A_CURVED_FACE = 1e-3
 
 
 @dataclass(frozen=True)
