@@ -121,6 +121,16 @@ class Solver:
             f"CalculiX {self.version} at {self.path} ({self.found_by}; sha256 {self.sha256[:12]})"
         )
 
+    def component(self) -> Any:
+        """This solver as an evidence bundle's BOM entry: CalculiX, its version and the
+        SHA-256 of the executable, for ``EnvironmentBOM.of_this_environment(extra=...)``.
+        A solver is no Python package, so nothing else would list it, and two builds of
+        2.24 differ only in the digest."""
+        from .attestation import Component, ComponentKind
+
+        return Component(name="CalculiX", version=self.version,
+                         kind=ComponentKind.APPLICATION, sha256=self.sha256)  # fmt: skip
+
 
 def find_solver(path: str | Path | None = None) -> Solver:
     """The CalculiX executable to run, found and admitted.

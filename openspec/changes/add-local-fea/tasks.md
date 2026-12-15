@@ -5,7 +5,7 @@ phase 2 needs `add-product-structure`.
 
 ## 1. Pipeline on parts
 
-- [ ] 1.1 Solver and mesher discovery (setting, environment, path), version pins, digest
+- [x] 1.1 Solver and mesher discovery (setting, environment, path), version pins, digest
       and solver build recorded in the bundle; `doctor` entries per `add-guided-design-journey`
       (the MESHER half is settled by decision D7 on 2026-12-13: Netgen, imported from the
       `mesh` extra, pinned to exactly `netgen-mesher==6.2.2608`, its version named on every
@@ -16,8 +16,10 @@ phase 2 needs `add-product-structure`.
       2.24; its SHA-256 recorded on the `Solver`. 2026-12-15: every judged T3 entry, a
       part's and a product's, now names the mesher and its version and the solver's version
       and SHA-256 (`ConvergenceStudy.provenance`), so a scorecard carrying T3 results
-      carries the build behind them. Open: the evidence bundle itself, which holds no T3
-      entry yet; a bundle built from a T3 scorecard is where the line would be read. The
+      carries the build behind them. The bundle, the same day: `Solver.component()` is the
+      solver as a BOM entry with its SHA-256 (CycloneDX `hashes`), passed through
+      `EnvironmentBOM.of_this_environment(extra=...)`; the mesher is the `mesh` extra, which
+      the BOM lists whenever it is installed. The
       `doctor` entry is built, 2026-12-14: the FEA solver check is
       `find_solver` itself, passing an admitted 2.24 with its path and SHA-256, `optional`
       with the conda command when none is found, `fail` when one is configured and refused;

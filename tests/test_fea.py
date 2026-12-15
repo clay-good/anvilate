@@ -573,6 +573,33 @@ def test_a_clamped_plate_converges_in_displacement_and_not_at_its_corner(tmp_pat
                           folder=tmp_path / "other")  # fmt: skip
 
 
+def test_the_solver_goes_into_a_bundles_bill_of_materials_by_its_digest():
+    """add-local-fea 1.1: a bundle carrying T3 results lists the CalculiX that computed them,
+    its version and the SHA-256 of the executable as CycloneDX `hashes`. Two builds of 2.24
+    are told apart by the digest alone, and a BOM with no solver keeps its old bytes."""
+    import json
+
+    from anvilate.attestation import Component, EnvironmentBOM
+
+    one = Solver(path=Path("ccx"), version="2.24", sha256="a" * 64, found_by="a test")
+    other = Solver(path=Path("ccx"), version="2.24", sha256="b" * 64, found_by="a test")
+    plain = EnvironmentBOM.of_this_environment()
+    with_one = EnvironmentBOM.of_this_environment(extra=[one.component()])
+    listed = {c["name"]: c for c in with_one.to_cyclonedx()["components"]}
+    assert listed["CalculiX"] == {
+        "type": "application",
+        "name": "CalculiX",
+        "version": "2.24",
+        "hashes": [{"alg": "SHA-256", "content": "a" * 64}],
+    }
+    with_other = EnvironmentBOM.of_this_environment(extra=[other.component()])
+    assert with_one.model_dump_json() != with_other.model_dump_json()
+    assert "sha256" not in json.dumps(plain.model_dump(mode="json"))
+    assert all("hashes" not in c for c in plain.to_cyclonedx()["components"])
+    with pytest.raises(ValueError, match="64 lowercase hex"):
+        Component(name="CalculiX", version="2.24", sha256="ABC")
+
+
 def test_a_study_reads_each_case_at_its_place():
     from anvilate.fea import ConvergenceStudy, grid_convergence
 

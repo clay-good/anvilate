@@ -146,6 +146,11 @@ added to the project appears without anybody remembering. Three rules make it ho
   names, so `export`'s ezdxf — which really does write the DXF — stays in.
 - **A versioned dataset is stated by the caller**, because no package index knows a
   materials-database version and nothing here can read one off a table it was not handed.
+- **A solver is stated by its digest.** CalculiX is an executable the user installed, not a
+  package, so `extra=[solver.component()]` adds it: its version and the SHA-256 of the
+  executable, written as CycloneDX `hashes`. Two builds of 2.24 differ only there. The mesher
+  needs nothing: `netgen-mesher` is the `mesh` extra, listed whenever it is installed. A
+  component with no digest writes no `sha256` and no `hashes`, so older BOMs keep their bytes.
 
 A test requires every version the BOM reports to equal what `importlib.metadata` says, and
 another requires that no example anywhere states a version literal for an installed

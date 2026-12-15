@@ -276,6 +276,11 @@ class Component(RevalidatedModel):
     ``version`` is required and must be non-empty. A BOM listing a component without
     a version answers the auditor's question with the half that does not matter: the
     point of the inventory is which version computed the result.
+
+    ``sha256`` is the digest of the component's own file, for one no package index
+    versions: a solver executable the user installed, whose version string two builds can
+    share (:meth:`anvilate.fea.Solver.component`). Absent, it is left out of the record
+    entirely, so every BOM written before it had the field keeps its bytes and digest.
     """
 
     model_config = ConfigDict(frozen=True)
@@ -283,12 +288,20 @@ class Component(RevalidatedModel):
     name: str
     version: str
     kind: ComponentKind = ComponentKind.LIBRARY
+    sha256: str | None = Field(default=None, exclude_if=lambda value: value is None)
 
     @model_validator(mode="after")
     def _named_and_versioned(self) -> Component:
         if not self.name.strip():
             raise _attestation_refusal(
                 "a BOM component needs a name", subject="name", source=_ENVIRONMENT_SOURCE
+            )
+        if self.sha256 is not None and not re.fullmatch(r"[0-9a-f]{64}", self.sha256):
+            raise _attestation_refusal(
+                f"BOM component {self.name!r} gives sha256 {self.sha256!r}; it is 64 "
+                "lowercase hex characters, the digest of the component's file",
+                subject="sha256",
+                source=_ENVIRONMENT_SOURCE,
             )
         if not self.version.strip():
             raise _attestation_refusal(
@@ -300,7 +313,11 @@ class Component(RevalidatedModel):
         return self
 
     def as_cyclonedx(self) -> dict[str, object]:
-        return {"type": self.kind.value, "name": self.name, "version": self.version}
+        said: dict[str, object] = {"type": self.kind.value, "name": self.name,
+                                   "version": self.version}  # fmt: skip
+        if self.sha256 is not None:
+            said["hashes"] = [{"alg": "SHA-256", "content": self.sha256}]
+        return said
 
 
 class EnvironmentBOM(RevalidatedModel):
