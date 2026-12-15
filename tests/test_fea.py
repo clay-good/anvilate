@@ -1777,6 +1777,47 @@ def test_each_member_of_a_pattern_a_connection_places_is_tied_to_the_face_it_sit
         product_mesh(parse_product(document), max_size_mm=12.0)
 
 
+def test_an_axis_connection_is_refused_and_a_sub_product_offers_none():
+    """A shaft bound into a bore is a connection on an axis, which bonding over a face
+    cannot stand for: refused by name, not meshed untied. A connection to a sub-product as
+    a whole cannot be declared at all, since a sub-product offers no interface."""
+    pytest.importorskip("netgen")
+    from anvilate._models import parse_yaml
+    from anvilate.fea import product_mesh
+    from anvilate.product import ProductError, parse_product
+
+    cover = parse_yaml((Path(__file__).resolve().parents[1] / "examples"
+                        / "cover_plate.spec.yaml").read_text(encoding="utf-8"))  # fmt: skip
+
+    def item(name, kind):
+        return {"id": name, "identity": {"description": name, "source": "make"},
+                "spec": copy.deepcopy(cover),
+                "interfaces": [{"name": "axis", "kind": kind, "features": ["bore"]}]}  # fmt: skip
+
+    pair = {
+        "name": "pair",
+        "definitions": [item("a", "bore"), item("c", "shaft")],
+        "instances": [{"name": "a", "item": "a"}, {"name": "c", "item": "c"}],
+        "ground": "a",
+        "connections": [{"on": "a.axis", "place": "c.axis"}],
+        "mates": [{"id": "sit", "kind": "face_to_face", "place": {"part": "c", "face": "bottom"},
+                   "on": {"part": "a", "face": "top"}}],
+    }  # fmt: skip
+    with pytest.raises(SolverError, match=r"a.axis ~ c.axis is on an axis \(shaft\)"):
+        product_mesh(parse_product(pair), max_size_mm=20.0)
+    outer = {
+        "name": "outer",
+        "definitions": [item("a", "bore"),
+                        {"id": "p", "identity": {"description": "p", "source": "make"},
+                         "product": "pair"}],
+        "instances": [{"name": "a", "item": "a"}, {"name": "p", "item": "p"}],
+        "ground": "a",
+        "connections": [{"on": "a.axis", "place": "p.axis"}],
+    }  # fmt: skip
+    with pytest.raises(ProductError, match="'p' offers no interface 'axis'"):
+        parse_product(outer)
+
+
 def test_a_product_with_a_placeholder_is_refused_by_name():
     pytest.importorskip("netgen")
     from anvilate.fea import product_mesh

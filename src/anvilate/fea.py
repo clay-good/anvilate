@@ -1014,9 +1014,9 @@ def product_mesh(product: Any, *, max_size_mm: float, library: Any = None,
     declares. A sub-product's parts are meshed where the whole placed them and its own
     connections are tied too, and each member of a pattern a connection places is tied to
     the face it is placed on. A placeholder or a bought component has no solid or no
-    material to solve; a connection made to a sub-product as a whole, one placing an item
-    on a pattern, or one on an axis (a shaft in a bore) is not tied here yet: each is
-    refused by name rather than solved without it.
+    material to solve; a connection placing an item on a pattern, or one on an axis (a
+    shaft in a bore), is not tied here yet: each is refused by name rather than solved
+    without it.
     """
     import numpy as np
 
@@ -1069,10 +1069,8 @@ def product_mesh(product: Any, *, max_size_mm: float, library: Any = None,
                 item, interface = _split(reference, "connections")
                 instance = instances[item]
                 definition = definitions[instance.item]
-                if definition.product is not None:
-                    raise _refuse(f"connection {said} is made to a sub-product as a whole "
-                                  f"({item}), which is not tied here yet; connect the parts "
-                                  "it holds", subject="product")  # fmt: skip
+                # A sub-product offers no interface, so parse_product has refused a
+                # connection made to one as a whole before it gets here.
                 if instance.pattern is None:
                     paths = [f"{prefix}/{item}"]
                 elif placed_side:
