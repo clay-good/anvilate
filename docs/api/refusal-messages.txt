@@ -1040,7 +1040,7 @@ tag: no item at {path}; the items are {sorted(self.parts)}
 tag: {path} has no face tagged {tag}
 product_mesh: product is a Product from anvilate.product; got {type(product).__name__}
 product_mesh: {leaf.path} is a {leaf.kind} with no built solid and material to solve; detail it with a Design Spec first
-product_mesh: {taken[name]} and {leaf.path} would both be part {name} in the mesh; rename one of the instances
+product_mesh: {taken[name]} and {leaf.path} would both be part {name} in the mesh; rename the instance at {leaf.path}
 tie: connection {said} is made to {what} ({item}), which is not tied here yet; connect the parts it holds
 tie: connection {said} is on an axis ({offer.kind}), which is not tied here yet
 grid_convergence: {name} holds three entries, finest mesh first; got {given}

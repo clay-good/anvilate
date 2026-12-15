@@ -846,7 +846,7 @@ def _sampled(mesh: Any, case: CaseResults, points: Any) -> Any:
         if not len(inside):
             x, y, z = point
             raise _refuse(f"({x:.4g}, {y:.4g}, {z:.4g}) mm is outside the mesh; a stress is "
-                          "read inside the part", subject="point")  # fmt: skip
+                          "read inside the part", subject="mesh")  # fmt: skip
         w = weights[inside[0]]
         shape = [w[i] * (2 * w[i] - 1) for i in range(4)]
         shape += [4 * w[i] * w[j] for i, j in TET10_EDGES]
@@ -1038,7 +1038,8 @@ def product_mesh(product: Any, *, max_size_mm: float, library: Any = None,
         name = name if name[:1].isalpha() else f"p{name}"
         if name in taken:
             raise _refuse(f"{taken[name]} and {leaf.path} would both be part {name!r} in the "
-                          "mesh; rename one of the instances", subject="product")  # fmt: skip
+                          f"mesh; rename the instance at {leaf.path}",
+                          subject="product")  # fmt: skip
         taken[name] = leaf.path
         mesh = mesh_solid(leaf.geometry, max_size_mm=max_size_mm)
         moved = leaf.where.wrapped.Transformation() if leaf.where is not None else None
@@ -1071,12 +1072,12 @@ def product_mesh(product: Any, *, max_size_mm: float, library: Any = None,
                     what = "a sub-product as a whole" if definition.product else "a pattern"
                     raise _refuse(f"connection {said} is made to {what} ({item}), which is not "
                                   "tied here yet; connect the parts it holds",
-                                  subject="connections")  # fmt: skip
+                                  subject="product")  # fmt: skip
                 leaf, name = by_path[f"{prefix}/{item}"]
                 offer = _resolved_offers(definition, leaf.geometry, leaf.path)[interface]
                 if KINDS[offer.kind][0] != "face":
                     raise _refuse(f"connection {said} is on an axis ({offer.kind}), which is "
-                                  "not tied here yet", subject="connections")  # fmt: skip
+                                  "not tied here yet", subject="product")  # fmt: skip
                 sides.append((f"{name}_{offer.face}", offer.kind))
             (slave, kind), (master, _) = sides
             ties.append((slave, master))
