@@ -326,10 +326,10 @@ def _cache_key(deck: Any, solver: Solver, threads: int) -> str:
 
 def _from_cache(entry: Path, folder: Path) -> bool:
     """Copy a stored run into ``folder`` if every file is there and still its digest."""
-    import json
+    from ._models import parse_json
 
     try:
-        manifest = json.loads((entry / _MANIFEST).read_text(encoding="utf-8"))
+        manifest = parse_json((entry / _MANIFEST).read_text(encoding="utf-8"))
         files = manifest["files"]
         if manifest.get("key") != entry.name or not isinstance(files, dict) \
                 or f"{_JOB}.frd" not in files:  # fmt: skip
@@ -895,6 +895,7 @@ class ConvergenceStudy:
     peaks: dict[str, dict[str, GridConvergence]]
     at_mm: dict[str, dict[str, tuple[float, float, float]]]
     cached: tuple[bool, bool, bool] = (False, False, False)
+    pictures: dict[str, Path] = field(default_factory=dict)
 
     @property
     def provenance(self) -> str:
@@ -933,6 +934,7 @@ def convergence_study(
     time_s: float = 600.0,
     cache: str | Path | None = None,
     progress: Callable[[str, int, int], None] | None = None,
+    pictures: bool = False,
 ) -> ConvergenceStudy:
     """Mesh, solve and read ``built`` at three sizes, coarsest first, and judge each peak.
 
@@ -945,6 +947,11 @@ def convergence_study(
     ``cache`` is :func:`run_deck`'s, per mesh. ``progress``, if given, is called with what
     is starting, the steps done and the steps in all: a mesh and a solve per size, then
     the judgment, seven in all.
+
+    With ``pictures``, each case's von Mises stress on the finest mesh is drawn by
+    :func:`anvilate.contour.contour_picture` and written to ``folder`` as an SVG and a PNG
+    beside the three run folders (an eighth step); ``pictures`` on the study maps each case
+    to its PNG.
     """
     import numpy as np
 
@@ -970,7 +977,7 @@ def convergence_study(
     if progress is not None and not callable(progress):
         raise _refuse("progress is a callable taking (activity, completed, total), or None",
                       subject="progress")  # fmt: skip
-    steps = 2 * len(sizes_mm) + 1
+    steps = 2 * len(sizes_mm) + 1 + bool(pictures)
 
     def report(activity: str, done: int) -> None:
         if progress is not None:
@@ -987,7 +994,7 @@ def convergence_study(
                        cache=cache)  # fmt: skip
         runs.append((mesh, read_results(run)))
         cached.append(run.cached)
-    report("judging convergence", steps - 1)
+    report("judging convergence", 2 * len(sizes_mm))
     counts = [len(mesh.elements) for mesh, _ in runs]
     if not counts[0] < counts[1] < counts[2]:
         raise _refuse(f"the sizes {list(sizes_mm)} meshed to {counts} tetrahedra; each mesh "
@@ -1009,18 +1016,39 @@ def convergence_study(
                  "von Mises stress": int(np.argmax(case.von_mises_mpa))}  # fmt: skip
         at[case.name] = {q: tuple(float(c) for c in finest_mesh.nodes_mm[i])
                          for q, i in where.items()}  # fmt: skip
+    drawn: dict[str, Path] = {}
+    if pictures:
+        from .contour import contour_picture
+
+        report("drawing the contour pictures", steps - 1)
+        root = root.resolve()
+        for index, case in enumerate(finest.cases, start=1):
+            picture = contour_picture(finest_mesh, case.von_mises_mpa,
+                                      quantity="von Mises stress", unit="MPa",
+                                      name=case.name)  # fmt: skip
+            # Numbered, because two case names can reduce to the same safe stem.
+            stem = f"{index:02d}-{_stem(case.name)}-von-mises"
+            (root / f"{stem}.svg").write_bytes(picture.svg)
+            (root / f"{stem}.png").write_bytes(picture.png)
+            drawn[case.name] = root / f"{stem}.png"
     return ConvergenceStudy(sizes_mm=(float(sizes_mm[0]), float(sizes_mm[1]),
                                       float(sizes_mm[2])),
                             cells=(counts[2], counts[1], counts[0]), solver=solver,
                             peaks=peaks, at_mm=at,
-                            cached=(cached[0], cached[1], cached[2]))  # fmt: skip
+                            cached=(cached[0], cached[1], cached[2]),
+                            pictures=drawn)  # fmt: skip
+
+
+def _stem(name: str) -> str:
+    """A case name as part of a file name: letters, digits, dot, dash and underscore."""
+    return re.sub(r"[^A-Za-z0-9._-]+", "-", name).strip("-.")[:40] or "case"
 
 
 def t3_entries(spec: Any, *, folder: str | Path, solver: Solver | None = None,
                sizes_mm: Sequence[float] | None = None, time_s: float = 600.0,
                cache: str | Path | None = None,
                progress: Callable[[str, int, int], None] | None = None,
-               ) -> tuple[Any, ...]:  # fmt: skip
+               pictures: bool = False) -> tuple[Any, ...]:  # fmt: skip
     """A Design Spec's T3 FEA entries: the part built, held by its ``supports``, loaded by
     each static or quasi-static case along its ``direction``, solved on three meshes and
     judged only where the answer converged.
@@ -1034,7 +1062,8 @@ def t3_entries(spec: Any, *, folder: str | Path, solver: Solver | None = None,
     over each of :data:`_MESH_DIVISORS`. Anything the run lacks (no supports, a case with no
     direction, no solver, no mesher, a tag the part does not have) is an entry saying so,
     never a pass. ``cache`` and ``progress`` are :func:`convergence_study`'s; an entry whose
-    solves the cache answered says so.
+    solves the cache answered says so. With ``pictures``, each case's von Mises contour
+    picture is written into ``folder`` and its stress entry names the file.
     """
     from .scorecard import CheckStatus, Need, ScorecardEntry, ValueSource
     from .units.format import spoken
@@ -1104,7 +1133,7 @@ def t3_entries(spec: Any, *, folder: str | Path, solver: Solver | None = None,
                                   fixed=[s.tag for s in spec.supports], cases=cases,
                                   solver=solver, folder=folder, gate=gate,
                                   time_s=time_s, cache=cache,
-                                  progress=progress)  # fmt: skip
+                                  progress=progress, pictures=pictures)  # fmt: skip
     except RefusalError as failure:
         return (*entries, *(unrun(f"the T3 run stopped: {failure}", f"T3 FEA, {c.name}")
                             for c in runnable))  # fmt: skip
@@ -1112,6 +1141,7 @@ def t3_entries(spec: Any, *, folder: str | Path, solver: Solver | None = None,
     required = (spec.constraints.min_safety_factor.value
                 if spec.constraints.min_safety_factor is not None else 1.0)  # fmt: skip
     meshes = study.provenance
+    found_before = len(entries)
     for case in runnable:
         peaks, at = study.peaks[case.name], study.at_mm[case.name]
         for quantity, allowed, unit, against in (
@@ -1150,6 +1180,12 @@ def t3_entries(spec: Any, *, folder: str | Path, solver: Solver | None = None,
                         f"{allowed:.4g} {unit}; converged on {meshes} ({judged})"),
                 safety_factor=factor, required_safety_factor=needed,
             ))  # fmt: skip
+    for k in range(found_before, len(entries)):
+        entry = entries[k]
+        for case_name, png in study.pictures.items():
+            if entry.name == f"T3 FEA von Mises stress, {case_name}":
+                shown = f"{entry.detail}; contour picture {png}"
+                entries[k] = entry.model_copy(update={"detail": shown})
     return tuple(entries)
 
 

@@ -28,6 +28,17 @@ A run takes seven steps: a mesh and a solve at each of three sizes, then the con
 judgment. A client that declares the Tasks extension sees each step on the task as it starts
 (`dev.anvilate/progress` gives the step count).
 
+**Where it fails, as a picture.** From Python, `t3_entries(..., pictures=True)` (or
+`convergence_study(..., pictures=True)`) draws each case's von Mises stress on the finest
+mesh in nine bands, with the peak node ringed and its value and position printed, and
+writes it as `NN-<case>-von-mises.svg` and `.png` beside the `mesh-1` to `mesh-3` run
+folders. The stress entry names the file. The view is the first of eight isometric
+directions that sees the peak; a peak no view can see (inside a bore, say) is still ringed,
+and the picture says it is hidden. Each face is coloured by the mean of its corners, so the
+picture shows where the field runs; the number to read is the printed peak.
+`anvilate.contour.contour_picture` draws any nodal field (a displacement, a temperature) the
+same way. The MCP task does not return the picture yet.
+
 **A repeated run is free.** Each solve is kept in a result cache under your data home
 (`$ANVILATE_DATA_HOME/fea`, by default `~/.cache/anvilate/datasets/fea`). Its key is the
 content digest of the deck (mesh, material, supports and every load case), the solver

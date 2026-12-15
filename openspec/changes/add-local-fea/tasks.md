@@ -156,6 +156,16 @@ phase 2 needs `add-product-structure`.
       `SOLVER_VERSIONS`. Open: the NAFEMS cases, whose targets this repository has not
       yet read from their source)
 - [ ] 4.2 Contour picture with the labeled peak; deck, mesh and results in the output folder
+      (Partly, 2026-12-14: `anvilate.contour.contour_picture` draws a nodal field over the
+      mesh's outside triangles (the tetrahedra's unshared faces, wound outward) in nine
+      bands with a legend of their edges, rings the peak node and prints its value and
+      place, as the projection module's SVG vocabulary so the PNG is the same drawing. The
+      view is the first of eight isometric eyes from which the peak lies on a face turned
+      toward it with nothing nearer in front; a peak none can see is ringed and labeled
+      hidden. `convergence_study`/`t3_entries(pictures=True)` write each case's von Mises
+      picture beside the run folders, and the stress entry names it. Open: the MCP task
+      returning the image and keeping deck, mesh, results and picture in the server's
+      output folder, which changes `run_fea_validation`'s output schema)
 - [x] 4.3 Task execution with progress; content-digest result cache
       (2026-12-14: `run_deck(cache=)` keys a run on the SHA-256 of the deck digest (which
       names the mesh, material, supports and every case), the solver's SHA-256 and version,

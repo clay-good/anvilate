@@ -413,6 +413,11 @@ fea.read_results
 fea.read_temperatures
 fea.run_deck
 fea.t3_entries
+contour.BANDS
+contour.ContourError
+contour.ContourPicture
+contour.contour_picture
+contour.outside_triangles
 explore.ObjectiveSense
 explore.SamplingStrategy
 explore.Parameter

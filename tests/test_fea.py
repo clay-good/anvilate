@@ -1088,12 +1088,13 @@ def test_t3_from_a_spec_judges_only_what_converged(tmp_path):
     heard = []
     cache = tmp_path / "cache"
     passed = {e.name: e for e in t3_entries(_plate_spec(), folder=tmp_path / "a", solver=solver,
-                                            cache=cache,
+                                            cache=cache, pictures=True,
                                             progress=lambda *a: heard.append(a))}  # fmt: skip
-    assert [done for _, done, _ in heard] == list(range(7))
-    assert {total for _, _, total in heard} == {7}
+    assert [done for _, done, _ in heard] == list(range(8))
+    assert {total for _, _, total in heard} == {8}
     assert heard[0][0].startswith("meshing 1 of 3") and heard[1][0].startswith("solving mesh 1")
-    assert heard[-1][0] == "judging convergence"
+    assert [a for a, _, _ in heard[-2:]] == ["judging convergence",
+                                             "drawing the contour pictures"]  # fmt: skip
     shown = passed["T3 FEA displacement, tip"]
     assert shown.status.value == "pass", shown.detail
     assert shown.safety_factor == pytest.approx(10.0 / 6.9, rel=0.02)
@@ -1101,6 +1102,11 @@ def test_t3_from_a_spec_judges_only_what_converged(tmp_path):
     stress = passed["T3 FEA von Mises stress, tip"]
     assert stress.status.value == "not_evaluated" and "did not converge" in stress.detail
     assert "result cache" not in shown.detail
+    # The picture sits beside the three run folders and the stress entry names it.
+    png = tmp_path / "a" / "01-tip-von-mises.png"
+    assert stress.detail.endswith(f"; contour picture {png.resolve()}")
+    assert png.read_bytes().startswith(b"\x89PNG") and png.with_suffix(".svg").is_file()
+    assert "contour picture" not in shown.detail
 
     # A tighter limit is the same model and the same cases, so the three solves are read
     # back from the cache (no solver starts: the stand-in would fail if one did), and the
