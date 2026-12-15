@@ -261,6 +261,25 @@ def test_an_unclassified_load_case_is_a_gap_naming_it():
     assert "as zero" in entry.detail
 
 
+def test_a_thousand_unclassified_cases_are_named_and_counted_not_a_crash():
+    """A document may declare 1,024 load cases, with names up to 1,024 characters each, and
+    the entry named every unclassified one: past about 700 cases its detail outgrew the
+    4,096-character bound and the screen raised on a spec inside every bound it has. It
+    names what fits, then counts the rest."""
+    many = [_load().model_copy(update={"name": f"case {i:04d}"}) for i in range(1_024)]
+    entry = next(e for e in screen_spec(_spec(load_cases=many)).entries
+                 if e.name == "load classification")  # fmt: skip
+    assert entry.status is CheckStatus.NOT_EVALUATED
+    assert entry.detail.startswith("1024 of 1024 load cases carry a force")
+    assert "case 0000, case 0001" in entry.detail
+    shown = entry.detail.count("case 0")
+    assert f"and {1_024 - shown} more" in entry.detail
+    long = [_load().model_copy(update={"name": f"{i}" + "x" * 1_000}) for i in range(8)]
+    entry = next(e for e in screen_spec(_spec(load_cases=long)).entries
+                 if e.name == "load classification")  # fmt: skip
+    assert len(entry.detail) < 4_096 and "…" in entry.detail and "more" in entry.detail
+
+
 def test_a_spec_with_no_load_cases_says_nothing_about_them():
     """An entry here would be noise: there is nothing to classify, not a gap."""
     assert "load classification" not in _by_name(_spec())

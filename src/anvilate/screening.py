@@ -1769,12 +1769,22 @@ def _load_entry(spec: DesignSpec) -> ScorecardEntry | None:
         return None
     unclassified = spec.unclassified_force_cases()
     if unclassified:
+        # Named until about 1,500 characters, then counted: a document may hold 1,024 cases
+        # with names of 1,024 characters, and an entry's detail is bounded at 4,096, so
+        # naming all of them crashed the screen on a spec inside every bound it has.
+        named: list[str] = []
+        for case in unclassified:
+            if named and sum(len(n) + 2 for n in named) + len(case) > 1_500:
+                break
+            named.append(case if len(case) <= 200 else case[:200] + "…")
+        rest = len(unclassified) - len(named)
+        listed = ", ".join(named) + (f" and {rest} more" if rest else "")
         return ScorecardEntry(
             name="load classification",
             status=CheckStatus.NOT_EVALUATED,
             detail=(
                 f"{len(unclassified)} of {len(spec.load_cases)} load cases carry a force "
-                f"and no declared nature ({', '.join(unclassified)}); a combination treats "
+                f"and no declared nature ({listed}); a combination treats "
                 f"an unsupplied nature as zero, so the demand would never see them"
             ),
             needs=(_NEEDS_A_LOAD_NATURE,),
