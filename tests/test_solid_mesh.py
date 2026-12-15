@@ -301,3 +301,40 @@ def test_the_element_estimate_counts_high_so_the_guard_refuses_early_not_late():
         mesh = mesh_solid(built, max_size_mm=size)
         estimate = built.volume_mm3 / (size**3 / (6 * math.sqrt(2)))
         assert 0.3 < len(mesh.elements) / estimate < 1.0, (size, len(mesh.elements), estimate)
+
+
+def test_joined_meshes_keep_each_part_and_name_its_tags_for_it():
+    """Two parts laid down one after the other: the second's nodes and elements are numbered
+    on from the first's, its tags carry its name, and no node is shared, so where the parts
+    meet is two surfaces a deck ties, not one."""
+    from anvilate.mesh import join_meshes
+
+    lower = mesh_solid(_plate_solid(), max_size_mm=60.0)
+    upper = mesh_solid(_plate_solid(), max_size_mm=80.0)
+    joined = join_meshes({"lower": lower, "upper": upper})
+    n = len(lower.nodes_mm)
+    assert len(joined.nodes_mm) == n + len(upper.nodes_mm)
+    assert np.array_equal(joined.elements[: len(lower.elements)], lower.elements)
+    assert np.array_equal(joined.elements[len(lower.elements) :], upper.elements + n)
+    assert sorted(joined.faces) == sorted([f"lower_{t}" for t in lower.faces]
+                                          + [f"upper_{t}" for t in upper.faces])  # fmt: skip
+    assert np.array_equal(joined.faces["upper_top"], upper.faces["top"] + n)
+    assert joined.match.faces["upper_west"] == upper.match.faces["west"]
+    assert joined.max_size_mm == 80.0
+
+
+@pytest.mark.parametrize(
+    ("parts", "message"),
+    [
+        ({"only": "one"}, "two or more part names"),
+        (["a", "b"], "two or more part names"),
+        ({"a": None, "b": None}, "part a is a SolidMesh"),
+        ({"1st": None, "b": None}, "part name '1st' is a letter"),
+        ({"a_b": None, "c": None}, "part name 'a_b' is a letter"),
+    ],
+)
+def test_meshes_that_cannot_be_joined_are_refused(parts, message):
+    from anvilate.mesh import join_meshes
+
+    with pytest.raises(ValueError, match=message):
+        join_meshes(parts)

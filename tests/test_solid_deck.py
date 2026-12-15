@@ -202,6 +202,77 @@ def test_a_roller_holds_two_axes_and_a_pair_of_tags_holds_their_edge():
     assert "$ roller south_top, held along z" in bulk.text
 
 
+def _two_plates():
+    from anvilate.mesh import join_meshes
+
+    return join_meshes({"lower": _plate_mesh(), "upper": _plate_mesh()})
+
+
+def test_a_tie_is_two_element_face_surfaces_and_one_tie_card():
+    """CalculiX 2.24 manual 7.128 and 7.132: each side of a tie is a *SURFACE of element
+    faces, one "element, Sx" per line, and the *TIE names the slave then the master. The
+    slave's nodes follow as a set, so a run that misses some can say which tie they were on."""
+    from anvilate.cae import _element_faces
+
+    mesh = _two_plates()
+    deck = solid_deck(mesh, material=_STEEL, fixed=("lower_bottom",),
+                      cases=(_pressed(tag="upper_top"),),
+                      ties=[("lower_top", "upper_bottom")])  # fmt: skip
+    block = deck.text.split("** tie 1: lower_top held to upper_bottom\n")[1].split("*BOUNDARY")[0]
+    lines = block.splitlines()
+    slave_end = lines.index("*SURFACE, NAME=T1M, TYPE=ELEMENT")
+    assert lines[0] == "*SURFACE, NAME=T1S, TYPE=ELEMENT"
+    assert lines[1:slave_end] == [f"{e}, S{f}" for e, f in _element_faces(mesh, "lower_top")]
+    tie = lines.index("*TIE, NAME=TIE1")
+    master = _element_faces(mesh, "upper_bottom")
+    assert lines[slave_end + 1 : tie] == [f"{e}, S{f}" for e, f in master]
+    assert lines[tie + 1 : tie + 3] == ["T1S, T1M", "*NSET, NSET=T1SLAVE"]
+    listed = {int(n) for line in lines[tie + 3 :] for n in line.split(",") if n.strip()}
+    assert listed == set(np.unique(mesh.faces["lower_top"]) + 1)
+    assert len(_element_faces(mesh, "lower_top")) == len(mesh.faces["lower_top"])
+
+
+@pytest.mark.parametrize(
+    ("change", "message"),
+    [
+        ({"ties": [("lower_top", "lower_top")]}, "two different tags"),
+        ({"ties": [("lower_top",)]}, "a tie is a \\(slave, master\\) pair"),
+        ({"ties": "lower_top"}, "ties is a sequence"),
+        ({"ties": [("lower_top", "lid")]}, "'lid' is not a tag of this mesh"),
+        (
+            {"ties": [("lower_top", "upper_bottom"), ("lower_top", "upper_west")]},
+            "is the slave of two ties",
+        ),
+        ({"ties": [("lower_bottom", "upper_bottom")]}, "a tie's slave and also held"),
+        (
+            {"ties": [("lower_top", "upper_bottom")], "rollers": {"lower_top": "z"}},
+            "a tie's slave and also held",
+        ),
+        (
+            {"ties": [("lower_top", "upper_bottom")], "format": "bdf"},
+            "a tie is written in the keyword deck only",
+        ),
+    ],
+)
+def test_a_tie_that_cannot_be_written_is_refused(change, message):
+    arguments = {"material": _STEEL, "fixed": ("lower_bottom",),
+                 "cases": (_pressed(tag="upper_top"),)} | change  # fmt: skip
+    with pytest.raises(ValueError, match=message):
+        solid_deck(_two_plates(), **arguments)
+
+
+def test_a_tag_spelled_like_a_ties_own_set_is_refused():
+    from anvilate.mesh import join_meshes
+
+    plate = _plate_mesh()
+    renamed = plate.__class__(**{**plate.__dict__, "faces": {**plate.faces,
+                                 "T1SLAVE": plate.faces["top"]}})  # fmt: skip
+    mesh = join_meshes({"a": renamed, "b": plate})
+    with pytest.raises(ValueError, match="a name the deck gives a tie's own sets"):
+        solid_deck(mesh, material=_STEEL, fixed=("a_bottom",), cases=(_pressed(tag="b_top"),),
+                   ties=[("T1SLAVE", "b_bottom")])  # fmt: skip
+
+
 @pytest.mark.parametrize(
     ("rollers", "message"),
     [

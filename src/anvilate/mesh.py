@@ -35,6 +35,7 @@ named on the faces they matched, and the solid is meshed into second-order tetra
 from __future__ import annotations
 
 import math
+import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any
@@ -51,6 +52,7 @@ __all__ = [
     "TET10_EDGES",
     "TRI6_EDGES",
     "face_signatures",
+    "join_meshes",
     "match_face_signatures",
     "mesh_solid",
     "ROUND_TRIP_AREA_TOLERANCE",
@@ -353,6 +355,43 @@ def _found_signatures(shape: Any, surface: Any) -> tuple[FaceSignature, ...]:
                                     centroid_mm=(centre.x, centre.y, centre.z),
                                     normal=normal))  # fmt: skip
     return tuple(signed)
+
+
+def join_meshes(parts: Mapping[str, SolidMesh]) -> SolidMesh:
+    """Several meshed solids as one mesh of an assembly, each part's tags named for it.
+
+    Each part keeps its own nodes, so where two parts meet their faces are not joined: they
+    are two surfaces a deck ties together (:func:`anvilate.cae.solid_deck`'s ``ties``).
+    Tag ``top`` of part ``lid`` becomes ``lid_top``, so it can name a CalculiX set. Parts
+    are laid down in the order given, nodes and elements numbered on from the last.
+    """
+    import numpy as np
+
+    if not isinstance(parts, Mapping) or len(parts) < 2:
+        raise _refuse("parts maps two or more part names to the SolidMesh of each",
+                      subject="parts")  # fmt: skip
+    nodes, elements, faces, matched, sizes = [], [], {}, {}, {}
+    offset = 0
+    for name, part in parts.items():
+        if not isinstance(name, str) or not re.fullmatch(r"[A-Za-z][A-Za-z0-9]*", name):
+            raise _refuse(f"part name {name!r} is a letter then letters or digits, so each "
+                          "tag it prefixes is still a set name", subject="parts")  # fmt: skip
+        if not isinstance(part, SolidMesh):
+            raise _refuse(f"part {name} is a SolidMesh from mesh_solid; got "
+                          f"{type(part).__name__}", subject="parts")  # fmt: skip
+        for tag, triangles in part.faces.items():
+            faces[f"{name}_{tag}"] = triangles + offset
+        matched |= {f"{name}_{tag}": index for tag, index in part.match.faces.items()}
+        sizes |= {f"{name}_{tag}": size for tag, size in part.sizes_mm.items()}
+        nodes.append(part.nodes_mm)
+        elements.append(part.elements + offset)
+        offset += len(part.nodes_mm)
+    meshers = sorted({part.mesher for part in parts.values()})
+    return SolidMesh(nodes_mm=np.concatenate(nodes), elements=np.concatenate(elements),
+                     faces=faces, match=SignatureMatch(faces=matched),
+                     mesher=" and ".join(meshers),
+                     max_size_mm=max(part.max_size_mm for part in parts.values()),
+                     sizes_mm=sizes)  # fmt: skip
 
 
 def mesh_solid(

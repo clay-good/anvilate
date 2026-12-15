@@ -477,6 +477,7 @@ def solid_deck(
     temperature_c: Any = None,
     stress_free_c: float | None = None,
     rollers: Mapping[str | tuple[str, str], str] | None = None,
+    ties: Sequence[tuple[str, str]] = (),
 ) -> AnalysisDeck:
     """A meshed solid as an input deck: ten-node tetrahedra, one step or subcase per case.
 
@@ -503,6 +504,14 @@ def solid_deck(
     symmetry is a roller along its normal. A pair of tags, ``("upper", "lower")``, names the
     nodes the two faces share, the edge between them, so a part can be held on a line.
     ``fixed`` may then be empty, so long as the rollers alone hold the part.
+
+    ``ties`` joins the parts of an assembly (:func:`anvilate.mesh.join_meshes`) where they
+    meet: each ``(slave, master)`` pair of tags is a CalculiX 2.24 ``*TIE`` (manual 7.132)
+    between two element-face ``*SURFACE`` cards (7.128), which holds every slave node to
+    the master face it lies on. A slave face may be tied once and may not also be held,
+    since the manual allows its nodes no other constraint. A slave node farther from the
+    master than the solver's tolerance (2.5% of a typical element) is not connected, and
+    :func:`anvilate.fea.run_deck` fails such a run. The keyword deck only.
     """
     from .mesh import SolidMesh
 
@@ -540,6 +549,12 @@ def solid_deck(
                       "fixed face is already held along every axis", subject="rollers")  # fmt: skip
     if not cases:
         raise _refuse("cases must hold at least one SolidCase, one step each", subject="cases")
+    ties = _checked_ties(
+        mesh,
+        ties,
+        format,
+        set(fixed) | {t for key in rolled for t in ((key,) if isinstance(key, str) else key)},
+    )
     if format not in ("inp", "bdf"):
         raise _refuse(f"format is 'inp' (keyword) or 'bdf' (bulk data); got {format!r}",
                       subject="format")  # fmt: skip
@@ -578,7 +593,7 @@ def solid_deck(
     nodes, elements = mesh.nodes_mm, mesh.elements
     forces = [_case_forces(mesh, case) for case in cases]
     if format == "inp":
-        text = _solid_inp(mesh, material, fixed, cases, forces, thermal, held)
+        text = _solid_inp(mesh, material, fixed, cases, forces, thermal, held, ties)
     else:
         text = _solid_bdf(mesh, material, fixed, cases, forces, held)
     return AnalysisDeck(
@@ -617,6 +632,40 @@ def _thermal_load(mesh: Any, material: SolidMaterial, format: str, temperature_c
                       f"{len(mesh.nodes_mm)} nodes; it is one finite number per node, read on "
                       "this mesh", subject="temperature_c")  # fmt: skip
     return field, float(stress_free_c)
+
+
+def _checked_ties(mesh: Any, ties: Any, format: str, held: set[str]) -> tuple[tuple[str, str], ...]:
+    """The ``(slave, master)`` pairs, each two different tags of the mesh, every slave tied
+    once and held by nothing else."""
+    if isinstance(ties, str) or not isinstance(ties, Sequence):
+        raise _refuse("ties is a sequence of (slave, master) pairs of tags", subject="ties")
+    checked = []
+    for pair in ties:
+        if (not isinstance(pair, tuple) or len(pair) != 2
+                or not all(isinstance(t, str) for t in pair) or pair[0] == pair[1]):  # fmt: skip
+            raise _refuse(f"a tie is a (slave, master) pair of two different tags; got {pair!r}",
+                          subject="ties")  # fmt: skip
+        for tag in pair:
+            if re.fullmatch(r"T\d+(S|M|SLAVE)", tag, re.IGNORECASE):
+                raise _refuse(f"tag '{tag}' is a name the deck gives a tie's own sets",
+                              subject="ties")  # fmt: skip
+            if tag not in mesh.faces:
+                raise _refuse(f"'{tag}' is not a tag of this mesh; its tags are "
+                              f"{sorted(mesh.faces)}", subject="ties")  # fmt: skip
+        checked.append(pair)
+    if checked and format != "inp":
+        raise _refuse("a tie is written in the keyword deck only; bulk data's glued contact "
+                      "is not verified here", subject="format")  # fmt: skip
+    slaves = [slave for slave, _ in checked]
+    twice = sorted({t for t in slaves if slaves.count(t) > 1})
+    if twice:
+        raise _refuse(f"{twice} is the slave of two ties; a slave node is held to one master",
+                      subject="ties")  # fmt: skip
+    if set(slaves) & held:
+        raise _refuse(f"{sorted(set(slaves) & held)} is a tie's slave and also held; CalculiX "
+                      "allows a slave node no other constraint, so make it the master",
+                      subject="ties")  # fmt: skip
+    return tuple(checked)
 
 
 def _shared_nodes(mesh: Any, tags: tuple[str, ...]) -> Any:
@@ -729,7 +778,9 @@ def _solid_inp(mesh: Any, material: SolidMaterial, fixed: tuple[str, ...],
                cases: tuple[SolidCase, ...], forces: list[Any],
                thermal: tuple[Any, float] | None = None,
                rollers: Mapping[str, tuple[Any, tuple[int, ...]]] | None = None,
-               ) -> str:  # fmt: skip
+               ties: tuple[tuple[str, str], ...] = ()) -> str:  # fmt: skip
+    import numpy as np
+
     rollers = rollers or {}
     e = _value(material.youngs_modulus.to("MPa").magnitude, "youngs_modulus")
     lines = _mesh_lines(mesh, fixed, {name: nodes for name, (nodes, _) in rollers.items()})
@@ -745,6 +796,17 @@ def _solid_inp(mesh: Any, material: SolidMaterial, fixed: tuple[str, ...],
         density = material.density.to("t/mm**3").magnitude
         lines.append(_f(_value(density, "density")))
     lines.append(f"*SOLID SECTION, ELSET=EALL, MATERIAL={_material_name(material.name)}")
+    for k, (slave, master) in enumerate(ties, start=1):
+        lines.append(f"** tie {k}: {slave} held to {master}")
+        for side, tag in (("S", slave), ("M", master)):
+            lines.append(f"*SURFACE, NAME=T{k}{side}, TYPE=ELEMENT")
+            lines += [f"{element}, S{face}" for element, face in _element_faces(mesh, tag)]
+        lines += [f"*TIE, NAME=TIE{k}", f"T{k}S, T{k}M"]
+        # The slave's nodes by name, so a run can say which tie a node it missed was on.
+        lines.append(f"*NSET, NSET=T{k}SLAVE")
+        slaves = np.unique(mesh.faces[slave]) + 1
+        lines += [", ".join(str(int(n)) for n in slaves[i : i + 16])
+                  for i in range(0, len(slaves), 16)]  # fmt: skip
     lines.append("*BOUNDARY")
     lines += [f"{tag}, 1, 3" for tag in fixed]
     lines += [f"{name}, {dof}, {dof}" for name, (_, dofs) in rollers.items() for dof in dofs]

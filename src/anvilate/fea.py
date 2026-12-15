@@ -311,9 +311,41 @@ def run_deck(
             why = "it did not report 'Job finished'"
         raise _refuse(f"the solver did not finish the deck: {why}; its output is in {log}",
                       subject="deck")  # fmt: skip
+    _ties_connected(deck.text, folder)
     if entry is not None:
         _into_cache(folder, entry, key=entry.name)
     return SolverRun(solver=solver, folder=folder, cases=deck.cases, deck_digest=deck.digest)
+
+
+# Where CalculiX 2.24 lists the slave nodes of a *TIE that found no master face. Read off a
+# run with a 5 mm gap, 2026-12-14: the manual (7.132) names the file
+# WarnNodeMissMasterIntersect.nam, and 2.24 writes this one, an *NSET of the node numbers.
+_MISSED_TIES = f"{_JOB}_WarnNodeMissTiedContact.nam"
+_TIE_SAID = re.compile(r"^\*\* tie (\d+): (\S+) held to (\S+)$", re.MULTILINE)
+_TIE_SLAVES = re.compile(r"^\*NSET, NSET=T(\d+)SLAVE\n([\d, \n]*?)(?=^\*)", re.MULTILINE)
+
+
+def _ties_connected(text: str, folder: Path) -> None:
+    """Refuse a run whose tie left slave nodes unconnected: the solver finishes it, with
+    that part of the interface free, and what it reports is not the assembly's answer."""
+    missed_file = folder / _MISSED_TIES
+    if not missed_file.is_file():
+        return
+    missed = {int(n) for n in re.findall(r"^\s*(\d+)\s*$", missed_file.read_text(
+        encoding="ascii", errors="replace"), re.MULTILINE)}  # fmt: skip
+    if not missed:
+        return
+    said = {k: f"{slave} held to {master}" for k, slave, master in _TIE_SAID.findall(text)}
+    counts = []
+    for k, block in _TIE_SLAVES.findall(text):
+        on = missed & {int(n) for n in re.findall(r"\d+", block)}
+        if on:
+            counts.append(f"tie {said.get(k, k)}: {len(on)} node(s)")
+    named = "; ".join(counts) or f"{len(missed)} node(s)"
+    raise _refuse(f"a tie did not connect, so part of the interface was left free and "
+                  f"nothing in {folder} is a result ({named} found no master face within "
+                  f"the solver's tolerance; they are listed in {missed_file.name}). Close the "
+                  "gap between the tied faces or tie faces that touch", subject="deck")  # fmt: skip
 
 
 # The files a finished run leaves that a reader or a person reads; the deck is rewritten from

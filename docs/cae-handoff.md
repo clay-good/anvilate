@@ -61,6 +61,7 @@ solid_deck(mesh, material=steel, fixed=("bottom",), cases=(press,)).write("plate
 | Material | `*MATERIAL` with `*ELASTIC` E and ν | `MAT1` with E and ν, G left to be computed from them |
 | Support | an `*NSET` per fixed tag, held by `*BOUNDARY` in all three translations | `SPC1` with components 123 on the tag's nodes |
 | Roller | an `*NSET` per roller tag or edge, held by `*BOUNDARY` along its one or two axes | `SPC1` with those components |
+| Tie | two element-face `*SURFACE` cards and a `*TIE` per pair | refused: bulk data's glued contact is not verified |
 | Face load | nodal `*CLOAD`s | nodal `FORCE`s |
 | Load case | one `*STEP` each, `OP=NEW`; each support's reaction total to the `.dat` | one `SUBCASE` each, labeled with the case |
 
@@ -74,6 +75,14 @@ along x only, free in y and z, which is how a quarter model stands in for the wh
 the nodes the two faces share: the edge between them, as the node set `upper_lower`.
 Rollers may hold the part on their own (`fixed=()`), so long as together they stop it
 moving: three, one per axis, on three faces do.
+
+**Parts meshed apart are tied where they meet.** `mesh.join_meshes({"lower": a, "upper": b})`
+lays two meshes into one, each tag named for its part (`lower_top`), no node shared.
+`solid_deck(..., ties=[("lower_top", "upper_bottom")])` then holds every node of the slave
+face to the master face it lies on, as CalculiX 2.24's `*TIE` (manual 7.132). A slave node
+farther than the solver's tolerance from the master is left free, and CalculiX still
+finishes; `run_deck` refuses that run, naming the tie and how many nodes it missed, and
+stores nothing in the cache. A slave face cannot also be held, so hold the master side.
 
 **A face load is written as nodal forces**, integrated over the tagged faces through their
 midside nodes, so a curved face is loaded on its curve and no face numbering is needed. On

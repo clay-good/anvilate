@@ -87,9 +87,10 @@ cantilever's depth at mid-span it returns no membrane and the beam's M c / I as 
 
 ## What it does not do yet
 
-Remote-mass loads, contact, plasticity, buckling, assemblies, and judging natural frequencies
-or temperatures against a limit the spec states. The solver half also runs natural frequencies, steady heat transfer and thermal
-stress from Python; see [solving a meshed solid with
+Remote-mass loads, contact, plasticity, buckling, meshing an assembly from the product tree,
+and judging natural frequencies or temperatures against a limit the spec states. Parts
+meshed apart can be tied into one model from Python (below). The solver half also runs
+natural frequencies, steady heat transfer and thermal stress from Python; see [solving a meshed solid with
 CalculiX](cae-handoff.md#solving-a-meshed-solid-with-calculix).
 
 ## How it is checked

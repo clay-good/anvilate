@@ -1560,6 +1560,74 @@ def test_nafems_le10_lands_on_its_published_stress(tmp_path):
     assert edge[2] == pytest.approx(top, rel=1e-4)
 
 
+# --- assemblies ----------------------------------------------------------------------------
+
+
+def _stacked_bars(gap: float):
+    """Two 40 mm square steel bars 100 mm long, one standing on the other ``gap`` mm above
+    it, meshed apart at 10 and 14 mm so the faces where they meet do not share a node."""
+    pytest.importorskip("netgen")
+    pytest.importorskip("build123d")
+    from build123d import Align, Box, Pos
+
+    from anvilate.geometry import BuiltGeometry
+    from anvilate.mesh import join_meshes, mesh_solid
+
+    def bar(z0):
+        shape = Pos(0, 0, z0) * Box(40, 40, 100, align=(Align.CENTER, Align.CENTER, Align.MIN))
+        faces = {}
+        for k, face in enumerate(shape.faces()):
+            z = face.center().Z
+            tag = "bottom" if np.isclose(z, z0) else "top" if np.isclose(z, z0 + 100) else f"s{k}"
+            faces[tag] = (face,)
+        return BuiltGeometry(name="bar", pattern="test bar", shape=shape, faces=faces,
+                             dimensions_mm={})  # fmt: skip
+
+    return join_meshes({"lower": mesh_solid(bar(0.0), max_size_mm=10.0),
+                        "upper": mesh_solid(bar(100.0 + gap), max_size_mm=14.0)})  # fmt: skip
+
+
+def _tied_pull(mesh):
+    from anvilate.cae import FaceLoad, SolidCase, SolidMaterial, solid_deck
+    from anvilate.units import Quantity
+
+    q = Quantity.parse
+    steel = SolidMaterial(name="steel", source="x", youngs_modulus=q("200 GPa"),
+                          poissons_ratio=0.3)  # fmt: skip
+    up = FaceLoad(tag="upper_top", force=(q("0 N"), q("0 N"), q("10000 N")))
+    return solid_deck(mesh, material=steel, fixed=["lower_bottom"],
+                      cases=[SolidCase(name="pull", loads=(up,))],
+                      ties=[("lower_top", "upper_bottom")])  # fmt: skip
+
+
+def test_two_parts_tied_where_they_meet_stretch_as_one_bar(tmp_path):
+    """A *TIE holds the finer lower bar's top to the coarser upper bar's bottom: pulled 10 kN,
+    the pair stretches F L / (E A) = 10,000 x 200 / (200,000 x 1,600) = 0.00625 mm, read
+    0.65% short (the clamp's held Poisson contraction, as the single plate reads), and the
+    support carries the whole pull."""
+    mesh = _stacked_bars(0.0)
+    found = read_results(run_deck(_tied_pull(mesh), solver=_ccx(),
+                                  folder=tmp_path / "run")).case("pull")  # fmt: skip
+    top = np.unique(mesh.faces["upper_top"])
+    assert found.displacement_mm[top, 2].mean() == pytest.approx(0.00625, rel=0.015)
+    assert found.reactions_n["LOWER_BOTTOM"][2] == pytest.approx(-10_000.0, rel=1e-6)
+
+
+def test_a_tie_that_did_not_connect_fails_the_run(tmp_path):
+    """5 mm apart, no slave node finds a master face within the solver's tolerance. CalculiX
+    2.24 finishes anyway, with the upper bar free, and lists the nodes in
+    job_WarnNodeMissTiedContact.nam; the run is refused naming the tie and the count, and
+    nothing is stored in the cache to be read back as an answer."""
+    cache = tmp_path / "cache"
+    with pytest.raises(SolverError, match=r"tie lower_top held to upper_bottom: \d+ node\(s\) "
+                                          r"found no master face") as refused:  # fmt: skip
+        run_deck(_tied_pull(_stacked_bars(5.0)), solver=_ccx(), folder=tmp_path / "run",
+                 cache=cache)  # fmt: skip
+    assert "a tie did not connect" in str(refused.value)
+    assert (tmp_path / "run" / "job_WarnNodeMissTiedContact.nam").is_file()
+    assert not cache.exists() or not any(cache.iterdir())
+
+
 # --- thermal stress -------------------------------------------------------------------------
 
 

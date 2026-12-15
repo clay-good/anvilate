@@ -683,6 +683,7 @@ mcp.wire_definitions
 mesh.FaceSignature
 mesh.SignatureMatch
 mesh.face_signatures
+mesh.join_meshes
 mesh.match_face_signatures
 mesh.ROUND_TRIP_AREA_TOLERANCE
 mesh.ROUND_TRIP_DISTANCE_TOLERANCE_MM

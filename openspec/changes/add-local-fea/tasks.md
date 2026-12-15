@@ -146,7 +146,18 @@ phase 2 needs `add-product-structure`.
 
 - [ ] 3.1 Sub-tree assembly mesh; connections as `*TIE` (or conformal `fragment` where
       declared)
-- [ ] 3.2 Unconnected-slave-node file read; a tie that did not connect fails the run
+      (Partly, 2026-12-14: `mesh.join_meshes` lays meshed parts into one mesh, each tag
+      named for its part, and `solid_deck(ties=)` writes each connection as two element-face
+      `*SURFACE` cards and a `*TIE`, read from the CalculiX 2.24 manual 7.128 and 7.132.
+      Two bars meshed apart at 10 and 14 mm and tied stretch within 0.65% of FL/EA. Open:
+      meshing the parts of a product's sub-tree and taking the connections from it, and
+      the conformal `fragment` alternative)
+- [x] 3.2 Unconnected-slave-node file read; a tie that did not connect fails the run
+      (2026-12-14: CalculiX 2.24 finishes a tie whose slave nodes found no master face and
+      lists them in `job_WarnNodeMissTiedContact.nam`, read off a run with a 5 mm gap; the
+      manual names another file, WarnNodeMissMasterIntersect.nam. `run_deck` reads that
+      file, maps the nodes to the tie through the slave set the deck writes, refuses the
+      run naming each tie and its count, and stores nothing in the cache)
 - [ ] 3.3 Idealization statement per connection; joint hand screens kept
 - [ ] 3.4 Worked case: the gear reducer housing with covers, loaded by the bearing
       reactions from `add-drive-trains`, with oil-side heat
