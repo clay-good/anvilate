@@ -657,6 +657,109 @@ def test_a_cantilever_against_the_t1_beam_check(tmp_path):
     peak = t1(250).max_bending_stress.to("MPa").magnitude
     assert found.stress_mpa[top, 0].mean() == pytest.approx(peak, rel=0.01)
     assert found.stress_mpa[bottom, 0].mean() == pytest.approx(-peak, rel=0.01)
+    # Read through the depth at mid-span, the section is all bending and no membrane.
+    from anvilate.fea import linearized_stress
+
+    section = linearized_stress(mesh, found, start_mm=(250, 0, -12.5), end_mm=(250, 0, 12.5))
+    assert section.bending_mpa[0] == pytest.approx(-peak, rel=0.01)
+    assert abs(section.membrane_mpa[0]) < 0.01 * peak
+
+
+def _quadratic_field():
+    """The plate mesh with a made-up stress that is quadratic in position: a ten-node
+    tetrahedron with straight edges interpolates it exactly, so a read-off can be checked
+    to rounding without a solver."""
+    pytest.importorskip("netgen")
+    from anvilate.fea import CaseResults
+    from test_solid_deck import _plate_mesh
+
+    mesh = _plate_mesh()
+
+    def field(xyz):
+        x, y, z = np.asarray(xyz, dtype=float).T
+        return np.stack([1 + 0.01 * x + 0.002 * z**2, 2 - 0.03 * y + 0.001 * x * y,
+                         0.5 * z, 0.0001 * x**2, -y * 0.01, 3 + 0 * x], axis=-1)  # fmt: skip
+
+    case = CaseResults(name="made-up", displacement_mm=np.zeros_like(mesh.nodes_mm),
+                       stress_mpa=field(mesh.nodes_mm))  # fmt: skip
+    return mesh, case, field
+
+
+def test_a_stress_read_at_a_distance_is_the_elements_own_interpolation():
+    from anvilate.fea import stress_at_distance
+
+    mesh, case, field = _quadratic_field()
+    for start, toward, distance in (((-150, 0, 12.5), (1, 0, 0), 7.0),
+                                    ((20, -120, 3), (0, 2, 0), 31.5),
+                                    ((-40, 50, 0), (1, 1, 1), 10.0)):  # fmt: skip
+        read = stress_at_distance(mesh, case, feature_mm=start, toward=toward,
+                                  distance_mm=distance)  # fmt: skip
+        point = np.asarray(start) + distance * np.asarray(toward) / np.linalg.norm(toward)
+        assert np.allclose(read.at_mm, point)
+        assert np.allclose(read.stress_mpa, field(point), atol=1e-9)
+        assert f"read {distance:g} mm from" in read.label and "case made-up" in read.label
+        assert str(read).startswith(f"{read.von_mises_mpa:.4g} MPa von Mises, read ")
+
+
+def test_a_linearized_section_splits_membrane_from_bending():
+    """Along a section of thickness t, a stress a + b u + c u^2 (u from the start) has the
+    membrane part a + b t / 2 + c t^2 / 3, its mean, and the bending part, signed at the
+    start, (6 / t^2) times the integral of it times (t/2 - u): -b t / 2 - c t^2 / 2.
+    Simpson's rule is exact on that cubic, so both come out to rounding."""
+    from anvilate.fea import linearized_stress
+
+    mesh, case, field = _quadratic_field()
+    section = linearized_stress(mesh, case, start_mm=(10, 20, 0), end_mm=(10, 20, 25))
+    t = 25.0
+    # At x = 10 the field's SXX is 1.1 + 0.002 u^2, its SZZ 0.5 u and its SZX constant.
+    a, b, c = 1.1, 0.0, 0.002
+    assert section.thickness_mm == pytest.approx(t)
+    assert section.membrane_mpa[0] == pytest.approx(a + b * t / 2 + c * t**2 / 3, abs=1e-9)
+    assert section.bending_mpa[0] == pytest.approx(-b * t / 2 - c * t**2 / 2, abs=1e-9)
+    assert section.membrane_mpa[2] == pytest.approx(0.5 * t / 2, abs=1e-9)
+    assert section.bending_mpa[2] == pytest.approx(-0.5 * t / 2, abs=1e-9)
+    assert section.bending_mpa[5] == pytest.approx(0.0, abs=1e-9)  # a constant does not bend
+    assert section.membrane_plus_bending_von_mises_mpa >= section.membrane_von_mises_mpa
+    assert "linearized through 25 mm from (10, 20, 0) to (10, 20, 25) mm" in str(section)
+
+
+@pytest.mark.parametrize(
+    ("change", "message"),
+    [
+        ({"feature_mm": (0, 0)}, "feature_mm is three finite numbers"),
+        ({"toward": (0, 0, 0)}, "toward is a direction into the part"),
+        ({"distance_mm": 0}, "distance_mm is a positive number"),
+        ({"distance_mm": True}, "distance_mm is a positive number"),
+        ({"feature_mm": (150, 0, 10), "toward": (1, 0, 0)}, "is outside the mesh"),
+    ],
+)
+def test_a_read_off_that_cannot_be_read_is_refused(change, message):
+    from anvilate.fea import SolverError, stress_at_distance
+
+    mesh, case, _field = _quadratic_field()
+    arguments = {"feature_mm": (0, 0, 10), "toward": (0, 0, 1), "distance_mm": 5.0} | change
+    with pytest.raises(SolverError, match=message):
+        stress_at_distance(mesh, case, **arguments)
+
+
+@pytest.mark.parametrize(
+    ("change", "message"),
+    [
+        ({"end_mm": (0, 0, 0)}, "the same point"),
+        ({"points": 40}, "points is an odd whole number"),
+        ({"points": 3}, "points is an odd whole number"),
+        ({"case": "made-up"}, "case is one CaseResults"),
+        ({"mesh": None}, "mesh is the SolidMesh"),
+    ],
+)
+def test_a_section_that_cannot_be_linearized_is_refused(change, message):
+    from anvilate.fea import SolverError, linearized_stress
+
+    mesh, case, _field = _quadratic_field()
+    arguments = {"mesh": mesh, "case": case, "start_mm": (0, 0, 0), "end_mm": (0, 0, 25)}
+    arguments |= change
+    with pytest.raises(SolverError, match=message):
+        linearized_stress(arguments.pop("mesh"), arguments.pop("case"), **arguments)
 
 
 def _holed_quarter(half_width: float):

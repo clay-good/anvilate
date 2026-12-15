@@ -69,11 +69,26 @@ Each mesh runs in its own process group with a CPU-time cap, a 4 GiB file-size c
 where the system enforces one (Linux does, macOS does not), a memory cap. Those limit what a
 run consumes; they do not stop the solver reading files or opening a network connection.
 
+## Reading a singular peak another way
+
+A peak that grows with every refinement is not a stress, and the entry says so at its place.
+The reading the allowable's method supports instead is one call on the solved case:
+
+| Read-off | Call | What it returns |
+| --- | --- | --- |
+| Stress at a declared distance | `fea.stress_at_distance(mesh, case, feature_mm=, toward=, distance_mm=)` | the six components and von Mises at that point |
+| Linearized stress through a section | `fea.linearized_stress(mesh, case, start_mm=, end_mm=)` | membrane and bending parts, each component |
+
+Both interpolate the solved nodal stress through the ten-node tetrahedron's own quadratic
+shape functions, and each result carries a label that says how it was read. Linearizing
+splits the stress along the line into its mean (membrane) and the linear part with the same
+first moment (bending); what is left is the peak, which the read-off leaves out. Through a
+cantilever's depth at mid-span it returns no membrane and the beam's M c / I as bending.
+
 ## What it does not do yet
 
-Remote-mass loads, contact, plasticity, buckling, assemblies, judging natural frequencies or
-temperatures against a limit the spec states, and reading stress at a set distance from a
-singularity. The solver half also runs natural frequencies, steady heat transfer and thermal
+Remote-mass loads, contact, plasticity, buckling, assemblies, and judging natural frequencies
+or temperatures against a limit the spec states. The solver half also runs natural frequencies, steady heat transfer and thermal
 stress from Python; see [solving a meshed solid with
 CalculiX](cae-handoff.md#solving-a-meshed-solid-with-calculix).
 

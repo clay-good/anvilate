@@ -55,6 +55,8 @@ __all__ = [
     "CaseResults",
     "ConvergenceStudy",
     "GridConvergence",
+    "Linearized",
+    "ReadOff",
     "ModalResults",
     "ThermalResults",
     "SolidResults",
@@ -64,10 +66,12 @@ __all__ = [
     "convergence_study",
     "find_solver",
     "grid_convergence",
+    "linearized_stress",
     "read_modes",
     "read_results",
     "read_temperatures",
     "run_deck",
+    "stress_at_distance",
     "t3_entries",
 ]
 
@@ -762,6 +766,177 @@ def _dat_totals(path: Path, count: int) -> list[dict[str, tuple[float, float, fl
     return steps
 
 
+# --- read-offs: what a singular peak is read as instead ------------------------------------
+
+
+def _von_mises(s: Any) -> float:
+    return math.sqrt(0.5 * ((s[0] - s[1]) ** 2 + (s[1] - s[2]) ** 2 + (s[2] - s[0]) ** 2)
+                     + 3 * (s[3] ** 2 + s[4] ** 2 + s[5] ** 2))  # fmt: skip
+
+
+def _a_point(value: Any, named: str) -> Any:
+    import numpy as np
+
+    try:
+        point = np.asarray(value, dtype=float)
+    except (TypeError, ValueError):
+        point = None
+    if point is None or point.shape != (3,) or not np.isfinite(point).all():
+        raise _refuse(f"{named} is three finite numbers, x, y and z in mm; got {value!r}",
+                      subject=named)  # fmt: skip
+    return point
+
+
+def _sampled(mesh: Any, case: CaseResults, points: Any) -> Any:
+    """The nodal stress at each of ``points`` (``(k, 3)`` mm), ``(k, 6)`` MPa, through the
+    quadratic shape functions of the ten-node tetrahedron that holds each point."""
+    import numpy as np
+
+    from .mesh import TET10_EDGES, SolidMesh
+
+    if not isinstance(mesh, SolidMesh):
+        raise _refuse(f"mesh is the SolidMesh the case was solved on; got {type(mesh).__name__}",
+                      subject="mesh")  # fmt: skip
+    if not isinstance(case, CaseResults) or len(case.stress_mpa) != len(mesh.nodes_mm):
+        raise _refuse("case is one CaseResults read from a run of this mesh's deck",
+                      subject="case")  # fmt: skip
+    corners = mesh.nodes_mm[mesh.elements[:, :4]]
+    inverse = np.linalg.inv(np.transpose(corners[:, 1:] - corners[:, :1], (0, 2, 1)))
+    out = np.zeros((len(points), 6))
+    for k, point in enumerate(points):
+        tail = np.einsum("mij,mj->mi", inverse, point - corners[:, 0])
+        weights = np.concatenate([1 - tail.sum(axis=1)[:, None], tail], axis=1)
+        inside = np.flatnonzero(weights.min(axis=1) >= -1e-9)
+        if not len(inside):
+            x, y, z = point
+            raise _refuse(f"({x:.4g}, {y:.4g}, {z:.4g}) mm is outside the mesh; a stress is "
+                          "read inside the part", subject="point")  # fmt: skip
+        w = weights[inside[0]]
+        shape = [w[i] * (2 * w[i] - 1) for i in range(4)]
+        shape += [4 * w[i] * w[j] for i, j in TET10_EDGES]
+        out[k] = np.asarray(shape) @ case.stress_mpa[mesh.elements[inside[0]]]
+    return out
+
+
+@dataclass(frozen=True)
+class ReadOff:
+    """The stress read a declared distance from a feature, and how it was read.
+
+    ``stress_mpa`` is the six components in the order SXX, SYY, SZZ, SXY, SYZ, SZX, taken
+    from the solved nodal stress through the quadratic shape functions of the element that
+    holds the point; ``label`` says where that is, so the number never stands alone.
+    """
+
+    label: str
+    at_mm: tuple[float, ...]
+    stress_mpa: tuple[float, ...]
+
+    @property
+    def von_mises_mpa(self) -> float:
+        return _von_mises(self.stress_mpa)
+
+    def __str__(self) -> str:
+        return f"{self.von_mises_mpa:.4g} MPa von Mises, {self.label}"
+
+
+def stress_at_distance(mesh: Any, case: CaseResults, *, feature_mm: Any, toward: Any,
+                       distance_mm: float) -> ReadOff:  # fmt: skip
+    """The stress ``distance_mm`` from a feature into the part: what a singular peak is read
+    as instead, at a distance the method that sets the allowable declares.
+
+    ``feature_mm`` is the point the peak sits at (a :class:`ConvergenceStudy`'s ``at_mm``)
+    and ``toward`` a direction into the material; it is normalized. The point reached must
+    lie inside ``mesh``, which is the mesh ``case`` was solved on.
+    """
+    import numpy as np
+
+    start = _a_point(feature_mm, "feature_mm")
+    direction = _a_point(toward, "toward")
+    length = float(np.linalg.norm(direction))
+    if length == 0:
+        raise _refuse("toward is a direction into the part; got the zero vector",
+                      subject="toward")  # fmt: skip
+    if (isinstance(distance_mm, bool) or not isinstance(distance_mm, int | float)
+            or not math.isfinite(distance_mm) or distance_mm <= 0):  # fmt: skip
+        raise _refuse(f"distance_mm is a positive number of millimetres; got {distance_mm!r}",
+                      subject="distance_mm")  # fmt: skip
+    unit = direction / length
+    point = start + distance_mm * unit
+    stress = _sampled(mesh, case, point[None, :])[0]
+    x, y, z = start
+    u, v, w = unit
+    label = (f"read {distance_mm:g} mm from ({x:.4g}, {y:.4g}, {z:.4g}) mm along "
+             f"({u:.3g}, {v:.3g}, {w:.3g}), case {case.name}")  # fmt: skip
+    return ReadOff(label=label, at_mm=tuple(map(float, point)),
+                   stress_mpa=tuple(map(float, stress)))  # fmt: skip
+
+
+@dataclass(frozen=True)
+class Linearized:
+    """The membrane and bending stress through a section, and how it was read.
+
+    Along the line from ``start_mm`` to ``end_mm``, of length ``thickness_mm`` t, each
+    component's membrane part is its mean, (1/t) of its integral, and its bending part the
+    linear part with the same first moment, (6/t^2) times the integral of the stress times
+    (t/2 - x), signed at the start; at the end it is the negative. Whatever is left is the
+    peak, which the read-off leaves out.
+    """
+
+    label: str
+    thickness_mm: float
+    membrane_mpa: tuple[float, ...]
+    bending_mpa: tuple[float, ...]
+
+    @property
+    def membrane_von_mises_mpa(self) -> float:
+        return _von_mises(self.membrane_mpa)
+
+    @property
+    def membrane_plus_bending_von_mises_mpa(self) -> float:
+        """The larger of the two surfaces' membrane plus bending, as von Mises."""
+        m, b = self.membrane_mpa, self.bending_mpa
+        return max(_von_mises([p + q for p, q in zip(m, b, strict=True)]),
+                   _von_mises([p - q for p, q in zip(m, b, strict=True)]))  # fmt: skip
+
+    def __str__(self) -> str:
+        return (
+            f"membrane {self.membrane_von_mises_mpa:.4g} MPa, membrane plus bending "
+            f"{self.membrane_plus_bending_von_mises_mpa:.4g} MPa von Mises, {self.label}"
+        )
+
+
+def linearized_stress(mesh: Any, case: CaseResults, *, start_mm: Any, end_mm: Any,
+                      points: int = 41) -> Linearized:  # fmt: skip
+    """The membrane and bending stress through the section from ``start_mm`` to ``end_mm``,
+    each a surface of the part: the read-off for a peak that only a stress through the
+    whole wall can be judged by. ``points`` (odd, 5 to 1001) are sampled evenly along the
+    line and integrated by Simpson's rule; every one must lie inside ``mesh``."""
+    import numpy as np
+
+    start = _a_point(start_mm, "start_mm")
+    end = _a_point(end_mm, "end_mm")
+    thickness = float(np.linalg.norm(end - start))
+    if thickness == 0:
+        raise _refuse("start_mm and end_mm are the same point; a section has a thickness",
+                      subject="end_mm")  # fmt: skip
+    if isinstance(points, bool) or not isinstance(points, int) or not 5 <= points <= 1001 \
+            or points % 2 == 0:  # fmt: skip
+        raise _refuse(f"points is an odd whole number from 5 to 1001; got {points!r}",
+                      subject="points")  # fmt: skip
+    x = np.linspace(0.0, thickness, points)
+    stress = _sampled(mesh, case, start + np.outer(x / thickness, end - start))
+    simpson = np.ones(points)
+    simpson[1:-1:2], simpson[2:-1:2] = 4, 2
+    simpson *= thickness / (points - 1) / 3
+    membrane = simpson @ stress / thickness
+    bending = 6 / thickness**2 * (simpson * (thickness / 2 - x)) @ stress
+    a = ", ".join(f"{c:.4g}" for c in start)
+    b = ", ".join(f"{c:.4g}" for c in end)
+    label = f"linearized through {thickness:.4g} mm from ({a}) to ({b}) mm, case {case.name}"
+    return Linearized(label=label, thickness_mm=thickness, membrane_mpa=tuple(map(float, membrane)),
+                      bending_mpa=tuple(map(float, bending)))  # fmt: skip
+
+
 #: The change in the governing value, between successive meshes, under which a result is
 #: converged: the default of `validation-gauntlet`'s mesh convergence gate.
 CONVERGENCE_GATE = 0.05
@@ -1156,7 +1331,9 @@ def t3_entries(spec: Any, *, folder: str | Path, solver: Solver | None = None,
             if judged.status == "diverging":
                 entries.append(unrun(f"the peak {quantity} {where} grows with every "
                                      f"refinement, a singularity a linear model does not "
-                                     f"bound: {judged}", name))  # fmt: skip
+                                     f"bound: {judged}; read it instead at a declared "
+                                     "distance (fea.stress_at_distance) or linearized through "
+                                     "a section (fea.linearized_stress)", name))  # fmt: skip
                 continue
             if judged.status != "converged":
                 entries.append(unrun(f"the peak {quantity} did not converge on {meshes}: "

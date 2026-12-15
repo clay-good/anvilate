@@ -80,7 +80,7 @@ phase 2 needs `add-product-structure`.
       installed. Against closed form: a pulled plate's end moves within 1.3% of FL/EA and
       the supports carry the applied 10 kN to 1e-6. Found doing it: CalculiX's reaction
       total omits load on the support's own nodes, exactly the deck's share on them)
-- [ ] 1.7 Convergence study (three meshes, GCI) feeding the existing gate; singularity
+- [x] 1.7 Convergence study (three meshes, GCI) feeding the existing gate; singularity
       reporting with read-off alternatives
       (Partly built 2026-12-13. `anvilate.fea.grid_convergence` is the GCI procedure of Celik
       et al., J. Fluids Eng. 130(7) 2008, read from the ASME copy: it reproduces every cell
@@ -92,8 +92,11 @@ phase 2 needs `add-product-structure`.
       displacement converges while the peak stress diverges at the clamp, reported at its
       place. The verdict now feeds the scorecard (2026-12-13): `t3_entries` judges a peak
       only where it converged, and a diverging or unconverged one is a not-evaluated entry
-      saying so, at its place. Open: the read-off alternatives (stress at a declared
-      distance, linearized stress through a section))
+      saying so, at its place. Read-offs, 2026-12-14: `fea.stress_at_distance` and
+      `fea.linearized_stress` interpolate the solved nodal stress through the element's own
+      quadratic shape functions; a quadratic field comes back to rounding, a section's
+      membrane and bending parts match their closed form, and a solved cantilever read
+      through its depth is all bending at M c / I. The diverging entry names both.)
 
 ## 2. Physics
 
