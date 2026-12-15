@@ -136,3 +136,28 @@ is the license class the `ifc` extra and the OCCT bindings already take in-proce
   layout tests (tests/test_solid_mesh.py), and
   `test_the_packages_third_party_imports_are_exactly_its_declared_dependencies`
   (tests/test_air_gapped.py), which fails if `netgen` is imported without the extra.
+
+## D8. The solver is the user's own CalculiX. Nothing GPL ships with Anvilate.
+
+**Decided 2026-12-15**, the owner's answer to `add-local-fea` 4.5. The user installs
+CalculiX 2.24 themselves; conda-forge's build is the one checked here
+(`micromamba create -n calculix -c conda-forge calculix=2.24`). Anvilate neither bundles it
+nor depends on it.
+
+- **How:** `anvilate.fea.find_solver` looks for `ccx` in order: an explicit path, the
+  `ANVILATE_CCX` environment variable, the active conda environment's `bin/ccx`, then the
+  `PATH`. The first one found is used, and is admitted only if `ccx -v` names a version in
+  `SOLVER_VERSIONS`. Its SHA-256 is recorded beside the version. With no solver, the
+  T3 tier reports a missing capability that names the install command.
+- **Why:** CalculiX is GPL-2.0+ and Anvilate is MIT. Running it as a separate program that
+  reads a deck and writes result files is not linking it (D7). Shipping it would make
+  Anvilate a GPL distribution.
+- **Kept, not removed:** `run_fea_validation`. It was to go while no solver shipped; it now
+  returns T3 results wherever the user's CalculiX is found, and refuses by name where none
+  is (`trim-agent-tool-set` 1.1, `audit-agent-surface` 2.3, closed as superseded).
+- **Held by:** `test_discovery_order_and_the_version_gate`,
+  `test_no_solver_is_a_missing_capability_naming_the_install_command` and
+  `test_the_versions_admitted_are_the_ones_read_here` (tests/test_fea.py), and
+  `test_the_packages_third_party_imports_are_exactly_its_declared_dependencies`
+  (tests/test_air_gapped.py).
+

@@ -19,7 +19,9 @@ it justifies. A finding that needs a breaking change is proposed, not applied.
 - [x] 2.1 Write the journeys and their maximum call counts
 - [x] 2.2 Propose the workflow-level tool set from the inventory and measurements (own delta:
       `openspec/changes/trim-agent-tool-set`, awaiting approval row by row)
-- [ ] 2.3 Remove tools that cannot return a result (starting with FEA while no solver ships)
+- [x] 2.3 Remove tools that cannot return a result (starting with FEA while no solver ships)
+      — 2026-12-15: none is left to remove. `run_fea_validation` returns results with the
+      user's own CalculiX (D8), and the owner kept it
       — held by the owner, 2026-10-10: `run_fea_validation` is the only tool the MCP Tasks
       transport serves, so it stays until a solver or another long-running tool settles what
       the transport is for (`trim-agent-tool-set` 1.1)

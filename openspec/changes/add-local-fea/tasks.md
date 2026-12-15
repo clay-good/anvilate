@@ -256,5 +256,8 @@ phase 2 needs `add-product-structure`.
       three solves back with a stand-in solver that would fail if started)
 - [x] 4.4 A docs page: what the FEA tier does, its assumptions, how to install the solver
       (2026-12-13: `docs/fea.md`, indexed in `docs/README.md`)
-- [ ] 4.5 Owner decision on solver provisioning (see `design.md`), recorded in
+- [x] 4.5 Owner decision on solver provisioning (see `design.md`), recorded in
       `docs/design-decisions.md` if it adds a decision
+      (2026-12-15: D8. The user installs CalculiX 2.24, conda-forge's build checked here;
+      it is found by path, `ANVILATE_CCX`, the conda environment or `PATH`, admitted by
+      version and recorded by digest. Nothing GPL is bundled or a dependency)

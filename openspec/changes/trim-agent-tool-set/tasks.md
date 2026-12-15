@@ -4,7 +4,10 @@ Each task waits on the owner's approval of its row in `proposal.md`.
 
 ## 1. Tools
 
-- [ ] 1.1 Remove `run_fea_validation`; `run_validation` keeps saying the FEA tier did not run
+- [x] 1.1 Remove `run_fea_validation`; `run_validation` keeps saying the FEA tier did not run
+      — SUPERSEDED, the owner's answer of 2026-12-15: kept. The local solver (D8) makes it
+      return T3 results wherever the user's CalculiX is found, so it is no longer a tool
+      that cannot return a result
       — held by the owner, 2026-10-10: it is the only tool the MCP Tasks transport serves, so
       removing it orphans that transport. It stays until a solver or another long-running
       tool settles what the transport is for
