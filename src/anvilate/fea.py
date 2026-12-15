@@ -1384,7 +1384,9 @@ def product_t3_entries(product: Any, *, fixed: Sequence[tuple[str, str]],
                 name=label,
                 status=CheckStatus.PASS if factor >= min_safety_factor else CheckStatus.FAIL,
                 detail=(f"peak von Mises stress {value:.4g} MPa {at} against the yield "
-                        f"strength of {cited}, {allowed:.4g} MPa; converged ({judged}){after}"),
+                        f"strength of {cited}, {allowed:.4g} MPa; converged ({judged}) by "
+                        f"{finest.mesh.mesher}, CalculiX {solver.version} (sha256 "
+                        f"{solver.sha256[:12]}){after}"),
                 safety_factor=factor, required_safety_factor=float(min_safety_factor),
             ))  # fmt: skip
     if bonded:
@@ -1446,11 +1448,16 @@ def tier_comparison(t1: Any, t3_mpa: float, *, where: str, band: float) -> Any:
         raise _refuse(f"{t1.name}'s stress is {hand:g} MPa, and a ratio to it says nothing; "
                       "compare a check whose stress is above zero", subject="t1")  # fmt: skip
     ratio = t3_mpa / hand
-    both = (f"T1 {result.symbol} = {hand:.4g} MPa ({t1.name}), T3 {t3_mpa:.4g} MPa {where}; "
-            f"T3/T1 = {ratio:.3g}")
+    both = (
+        f"T1 {result.symbol} = {hand:.4g} MPa ({t1.name}), T3 {t3_mpa:.4g} MPa {where}; "
+        f"T3/T1 = {ratio:.3g}"
+    )
     if abs(ratio - 1) <= band:
-        return ScorecardEntry(name=f"T1 versus T3, {t1.name}", status=CheckStatus.PASS,
-                              detail=f"{both}, inside the stated band of {band:.0%}")
+        return ScorecardEntry(
+            name=f"T1 versus T3, {t1.name}",
+            status=CheckStatus.PASS,
+            detail=f"{both}, inside the stated band of {band:.0%}",
+        )
     return ScorecardEntry(
         name=f"T1 versus T3, {t1.name}", status=CheckStatus.WARNING,
         detail=(f"{both}, beyond the stated band of {band:.0%}: the hand method and the mesh "
@@ -1592,12 +1599,18 @@ class ConvergenceStudy:
     at_mm: dict[str, dict[str, tuple[float, float, float]]]
     cached: tuple[bool, bool, bool] = (False, False, False)
     pictures: dict[str, Path] = field(default_factory=dict)
+    #: The mesher and its version, as the finest mesh names it (``netgen-mesher 6.2.2608``).
+    mesher: str = ""
 
     @property
     def provenance(self) -> str:
-        """The three meshes, the solver, and how many solves the result cache answered."""
+        """The three meshes and their mesher, the solver and the first twelve characters of
+        its SHA-256, and how many solves the result cache answered: what a T3 entry was
+        computed by, so a result says which build of each program stands behind it."""
+        meshed = f" by {self.mesher}" if self.mesher else ""
         said = (f"three meshes of {self.cells[2]}, {self.cells[1]} and {self.cells[0]} "
-                f"tetrahedra, CalculiX {self.solver.version}")  # fmt: skip
+                f"tetrahedra{meshed}, CalculiX {self.solver.version} (sha256 "
+                f"{self.solver.sha256[:12]})")  # fmt: skip
         hits = sum(self.cached)
         if hits == 3:
             return f"{said}, all three read from the result cache"
@@ -1732,7 +1745,7 @@ def convergence_study(
                             cells=(counts[2], counts[1], counts[0]), solver=solver,
                             peaks=peaks, at_mm=at,
                             cached=(cached[0], cached[1], cached[2]),
-                            pictures=drawn)  # fmt: skip
+                            pictures=drawn, mesher=finest_mesh.mesher)  # fmt: skip
 
 
 def _stem(name: str) -> str:

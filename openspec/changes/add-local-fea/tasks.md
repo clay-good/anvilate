@@ -13,8 +13,12 @@ phase 2 needs `add-product-structure`.
       built in `anvilate.fea.find_solver`, 2026-12-13: CalculiX 2.24 from conda-forge, found
       from a named path, `ANVILATE_CCX`, the active conda environment or the path; its
       version read off `ccx -v` (which exits 201 having worked) and admitted only if it is
-      2.24; its SHA-256 recorded on the `Solver`. Open: writing these into the evidence
-      bundle. The `doctor` entry is built, 2026-12-14: the FEA solver check is
+      2.24; its SHA-256 recorded on the `Solver`. 2026-12-15: every judged T3 entry, a
+      part's and a product's, now names the mesher and its version and the solver's version
+      and SHA-256 (`ConvergenceStudy.provenance`), so a scorecard carrying T3 results
+      carries the build behind them. Open: the evidence bundle itself, which holds no T3
+      entry yet; a bundle built from a T3 scorecard is where the line would be read. The
+      `doctor` entry is built, 2026-12-14: the FEA solver check is
       `find_solver` itself, passing an admitted 2.24 with its path and SHA-256, `optional`
       with the conda command when none is found, `fail` when one is configured and refused;
       the `mesh` extra is listed beside the other optional extras.)

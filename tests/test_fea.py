@@ -592,6 +592,14 @@ def test_a_study_reads_each_case_at_its_place():
         "CalculiX 2.24, 2 of the three read from the result cache:"
     )
     assert cached.provenance.endswith(", 2 of the three read from the result cache")
+    # add-local-fea 1.1: the result names the build of each program behind it.
+    assert study.provenance == ("three meshes of 853, 2171 and 10421 tetrahedra, CalculiX "
+                                "2.24 (sha256 000000000000)")  # fmt: skip
+    meshed = ConvergenceStudy(**{**study.__dict__, "mesher": "netgen-mesher 6.2.2608"})
+    assert meshed.provenance == (
+        "three meshes of 853, 2171 and 10421 tetrahedra by "
+        "netgen-mesher 6.2.2608, CalculiX 2.24 (sha256 000000000000)"
+    )
     assert str(judged).startswith("diverging: 2.223 -> 2.528 -> 2.939 on 853, 2171, 10421 "
                                   "cells (changes 12.1% then 14.0%, gate 5%;")  # fmt: skip
 
@@ -2013,7 +2021,7 @@ def test_a_product_is_judged_item_by_item_and_its_connections_are_stated_bonded(
     bonded in an entry that is never a pass. The collar's peak changes 21% at the last
     refinement, so at the default 5% gate nothing is judged; at a 25% gate both peaks are,
     against the yield of their material, and a factor no stress can meet fails them."""
-    pytest.importorskip("netgen")
+    netgen = pytest.importorskip("netgen")
     from anvilate.fea import product_mesh, product_t3_entries
     from anvilate.scorecard import CheckStatus
     from anvilate.units import Quantity
@@ -2050,6 +2058,7 @@ def test_a_product_is_judged_item_by_item_and_its_connections_are_stated_bonded(
         assert 3.0 < peak < 12.0
         assert entry.safety_factor == pytest.approx(yield_mpa / peak, rel=1e-3)
         assert f"against the yield strength of {cited}" in entry.detail
+        assert f"by netgen-mesher {netgen.__version__}, CalculiX 2.24 (sha256 " in entry.detail
     tight = run("tight", gate=0.25, min_safety_factor=1e3)
     assert {e.status for n, e in tight.items() if n != "T3 FEA connections"} == {CheckStatus.FAIL}
 
