@@ -1011,9 +1011,11 @@ def product_mesh(product: Any, *, max_size_mm: float, library: Any = None,
     Each item is meshed in its own frame and moved as the product moved it, so the parts
     share no node; each face connection (a bolt pattern, a mounting face) becomes a tie of
     the placed item's face to the face it sits on, and each part takes the material its spec
-    declares. A placeholder or a bought component has no solid or no material to solve, a
-    sub-product's own connections are not tied here yet, and neither is a connection on an
-    axis (a shaft in a bore): each is refused by name rather than solved without it.
+    declares. A sub-product's parts are meshed where the whole placed them and its own
+    connections are tied too. A placeholder or a bought component has no solid or no
+    material to solve; a connection made to a sub-product as a whole, to a patterned
+    instance, or on an axis (a shaft in a bore) is not tied here yet: each is refused by name
+    rather than solved without it.
     """
     import numpy as np
 
@@ -1025,15 +1027,9 @@ def product_mesh(product: Any, *, max_size_mm: float, library: Any = None,
         raise _refuse(f"product is a Product from anvilate.product; got {type(product).__name__}",
                       subject="product")  # fmt: skip
     leaves, *_ = _placed_leaves(product, library, None, root)
-    definitions = {d.id: d for d in product.definitions}
-    items = {i.name: i.item for i in product.instances}
-    meshes, parts, materials, by_item, taken = {}, {}, {}, {}, {}
+    meshes, parts, materials, by_path, taken = {}, {}, {}, {}, {}
     for leaf in leaves:
         relative = leaf.path.split("/", 1)[1]
-        if "/" in relative:
-            raise _refuse(f"{leaf.path} is in a sub-product, whose own connections are not "
-                          "tied here yet; mesh the sub-product on its own",
-                          subject="product")  # fmt: skip
         if leaf.placeholder or leaf.geometry is None or leaf.spec is None:
             raise _refuse(f"{leaf.path} is a {leaf.kind} with no built solid and material to "
                           "solve; detail it with a Design Spec first",
@@ -1052,25 +1048,44 @@ def product_mesh(product: Any, *, max_size_mm: float, library: Any = None,
             mesh = dataclasses.replace(mesh, nodes_mm=placed)
         meshes[name], parts[leaf.path] = mesh, name
         materials[name] = _fea_material(leaf.spec)[0]
-        by_item[relative] = (leaf, name)
-    ties, idealized = [], []
-    for connection in product.connections:
-        sides = []
-        for reference in (connection.place, connection.on):
-            item, interface = _split(reference, "connections")
-            leaf, name = by_item[item]
-            offer = _resolved_offers(definitions[items[item]], leaf.geometry, leaf.path)[interface]
-            if KINDS[offer.kind][0] != "face":
-                raise _refuse(f"connection {connection.on} ~ {connection.place} is on an axis "
-                              f"({offer.kind}), which is not tied here yet",
-                              subject="connections")  # fmt: skip
-            sides.append((f"{name}_{offer.face}", offer.kind))
-        (slave, kind), (master, _) = sides
-        ties.append((slave, master))
-        idealized.append(f"{connection.on} ~ {connection.place} ({kind}) idealized as bonded: "
-                         f"{slave} held to {master} over the whole face. What bonding cannot "
-                         "show, a joint separating or slipping, is left to the connection's own "
-                         "hand screens on the product card")  # fmt: skip
+        by_path[leaf.path] = (leaf, name)
+    ties: list[tuple[str, str]] = []
+    idealized: list[str] = []
+    shelf = dict(library or {})
+
+    def tie(node: Any, prefix: str) -> None:
+        definitions = {d.id: d for d in node.definitions}
+        instances = {i.name: i for i in node.instances}
+        for instance in node.instances:
+            definition = definitions[instance.item]
+            if definition.product is not None:
+                tie(shelf[definition.product], f"{prefix}/{instance.name}")
+        for connection in node.connections:
+            said = f"{prefix}: {connection.on} ~ {connection.place}"
+            sides = []
+            for reference in (connection.place, connection.on):
+                item, interface = _split(reference, "connections")
+                instance = instances[item]
+                definition = definitions[instance.item]
+                if definition.product is not None or instance.pattern is not None:
+                    what = "a sub-product as a whole" if definition.product else "a pattern"
+                    raise _refuse(f"connection {said} is made to {what} ({item}), which is not "
+                                  "tied here yet; connect the parts it holds",
+                                  subject="connections")  # fmt: skip
+                leaf, name = by_path[f"{prefix}/{item}"]
+                offer = _resolved_offers(definition, leaf.geometry, leaf.path)[interface]
+                if KINDS[offer.kind][0] != "face":
+                    raise _refuse(f"connection {said} is on an axis ({offer.kind}), which is "
+                                  "not tied here yet", subject="connections")  # fmt: skip
+                sides.append((f"{name}_{offer.face}", offer.kind))
+            (slave, kind), (master, _) = sides
+            ties.append((slave, master))
+            idealized.append(f"{said} ({kind}) idealized as bonded: {slave} held to {master} "
+                             "over the whole face. What bonding cannot show, a joint separating "
+                             "or slipping, is left to the connection's own hand screens on the "
+                             "product card")  # fmt: skip
+
+    tie(product, product.name)
     return ProductMesh(mesh=join_meshes(meshes), parts=parts, materials=materials,
                        ties=tuple(ties), idealized=tuple(idealized))  # fmt: skip
 

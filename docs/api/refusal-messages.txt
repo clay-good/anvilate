@@ -1039,10 +1039,10 @@ linearized_stress: points is an odd whole number from 5 to 1001; got {points}
 tag: no item at {path}; the items are {sorted(self.parts)}
 tag: {path} has no face tagged {tag}
 product_mesh: product is a Product from anvilate.product; got {type(product).__name__}
-product_mesh: {leaf.path} is in a sub-product, whose own connections are not tied here yet; mesh the sub-product on its own
 product_mesh: {leaf.path} is a {leaf.kind} with no built solid and material to solve; detail it with a Design Spec first
 product_mesh: {taken[name]} and {leaf.path} would both be part {name} in the mesh; rename one of the instances
-product_mesh: connection {connection.on} ~ {connection.place} is on an axis ({offer.kind}), which is not tied here yet
+tie: connection {said} is made to {what} ({item}), which is not tied here yet; connect the parts it holds
+tie: connection {said} is on an axis ({offer.kind}), which is not tied here yet
 grid_convergence: {name} holds three entries, finest mesh first; got {given}
 grid_convergence: values are finite numbers; got {value}
 grid_convergence: cells are positive whole numbers; got {count}

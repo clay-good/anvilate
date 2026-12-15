@@ -1678,7 +1678,7 @@ def test_a_products_parts_are_meshed_where_it_placed_them_and_tied_where_they_co
     assert meshed.ties == (("upper_bottom", "lower_top"),)
     assert {m.name for m in meshed.materials.values()} == {"ASTM-A36"}
     (said,) = meshed.idealized
-    assert said.startswith("lower.seat ~ upper.foot (bolt_pattern) idealized as bonded")
+    assert said.startswith("stack: lower.seat ~ upper.foot (bolt_pattern) idealized as bonded")
     assert "hand screens" in said
     upper = meshed.mesh.nodes_mm[np.unique(meshed.mesh.faces[meshed.tag("stack/upper", "top")])]
     assert np.allclose(upper[:, 2], 12.0)
@@ -1693,6 +1693,29 @@ def test_a_products_parts_are_meshed_where_it_placed_them_and_tied_where_they_co
     seat = found.displacement_mm[np.unique(faces["lower_top"]), 2].mean()
     foot = found.displacement_mm[np.unique(faces["upper_bottom"]), 2].mean()
     assert seat > 0 and foot == pytest.approx(seat, rel=0.02)
+
+
+def test_a_sub_products_own_connections_are_tied_where_the_whole_placed_it():
+    """A tower whose ground is the two-plate stack: the stack's parts keep their paths under
+    the tower, and the connection the stack declares is tied under those names."""
+    pytest.importorskip("netgen")
+    from anvilate.fea import product_mesh
+    from anvilate.product import parse_product
+
+    tower = parse_product({
+        "name": "tower",
+        "definitions": [{"id": "stack", "identity": {"description": "stack", "source": "make"},
+                         "product": "stack"}],
+        "instances": [{"name": "stack", "item": "stack"}],
+        "ground": "stack",
+    })  # fmt: skip
+    meshed = product_mesh(tower, max_size_mm=12.0, library={"stack": _stacked_plates()})
+    assert meshed.parts == {"tower/stack/lower": "stacklower", "tower/stack/upper": "stackupper"}
+    assert meshed.ties == (("stackupper_bottom", "stacklower_top"),)
+    (said,) = meshed.idealized
+    assert said.startswith("tower/stack: lower.seat ~ upper.foot (bolt_pattern)")
+    top = meshed.mesh.nodes_mm[np.unique(meshed.mesh.faces[meshed.tag("tower/stack/upper", "top")])]
+    assert np.allclose(top[:, 2], 12.0)
 
 
 def test_a_product_with_a_placeholder_is_refused_by_name():

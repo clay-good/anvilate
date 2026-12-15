@@ -91,8 +91,9 @@ where the product placed it, ties each face connection (a bolt pattern, a mounti
 from the placed item's face to the face it sits on, and takes each part's material from its
 own spec. Its `idealized` lines say, connection by connection, that the joint was bonded and
 that its own hand screens stay the check; `tag("stack/upper", "top")` gives a face's name in
-the mesh. A placeholder, a sub-product's connections and a connection on an axis are refused
-by name. A tie needs the slave face to lie wholly on the master: a counterbore that opens
+the mesh. A sub-product's parts and its own connections come along under its path
+(`tower/stack/upper`). A placeholder, a connection to a pattern and a connection on an axis
+are refused by name. A tie needs the slave face to lie wholly on the master: a counterbore that opens
 wider than the hole above it leaves nodes over nothing, and the run is refused.
 
 **A face load is written as nodal forces**, integrated over the tagged faces through their
