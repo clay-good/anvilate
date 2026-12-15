@@ -619,6 +619,114 @@ def test_a_thick_tube_under_bore_pressure_against_lame(tmp_path):
     assert grows == pytest.approx(a * p / 200_000 * (k + 0.3), rel=0.01)
 
 
+def test_a_cantilever_against_the_t1_beam_check(tmp_path):
+    """A 25 mm square steel bar 500 mm long, clamped at its root, 100 N down at its tip, read
+    against `cantilever_end_load`: F L^3 / (3 E I) = 0.640 mm at the tip, and M c / I at
+    mid-span, the moment of a 250 mm cantilever, 9.600 MPa. The tip reads 0.2% short (the
+    clamp's held Poisson contraction outweighs shear deflection at L/h = 20) and mid-span
+    within 0.01%, so 1% bands both."""
+    solver = _ccx()
+    pytest.importorskip("netgen")
+    from anvilate.analysis.beam import cantilever_end_load
+    from anvilate.cae import FaceLoad, SolidCase, SolidMaterial, solid_deck
+    from anvilate.mesh import mesh_solid
+    from anvilate.units import Quantity
+
+    q = Quantity.parse
+    mesh = mesh_solid(_bar(500.0, 25.0), max_size_mm=6.0)
+    steel = SolidMaterial(name="steel", source="x", youngs_modulus=q("200 GPa"),
+                          poissons_ratio=0.3)  # fmt: skip
+    down = FaceLoad(tag="tip", force=(q("0 N"), q("0 N"), q("-100 N")))
+    deck = solid_deck(mesh, material=steel, fixed=["root"], cases=[SolidCase(name="tip",
+                      loads=(down,))])  # fmt: skip
+    found = read_results(run_deck(deck, solver=solver, folder=tmp_path / "run")).case("tip")
+
+    def t1(length):
+        return cantilever_end_load(force=q("100 N"), length=q(f"{length} mm"),
+                                   second_moment=q(f"{25**4 / 12} mm**4"),
+                                   extreme_fibre=q("12.5 mm"),
+                                   elastic_modulus=q("200 GPa"))  # fmt: skip
+
+    tip = np.unique(mesh.faces["tip"])
+    assert -found.displacement_mm[tip, 2].mean() == pytest.approx(
+        t1(500).max_deflection.to("mm").magnitude, rel=0.01)  # fmt: skip
+    xyz = mesh.nodes_mm
+    mid = np.isclose(xyz[:, 0], 250.0)
+    top, bottom = mid & np.isclose(xyz[:, 2], 12.5), mid & np.isclose(xyz[:, 2], -12.5)
+    assert top.any() and bottom.any()
+    peak = t1(250).max_bending_stress.to("MPa").magnitude
+    assert found.stress_mpa[top, 0].mean() == pytest.approx(peak, rel=0.01)
+    assert found.stress_mpa[bottom, 0].mean() == pytest.approx(-peak, rel=0.01)
+
+
+def _holed_quarter(half_width: float):
+    """A quarter of a square plate 5 mm thick with a 40 mm hole at its centre, as the
+    corner x, y >= 0: the hole's quarter at the origin, west and south the two cuts."""
+    pytest.importorskip("build123d")
+    from build123d import Align, Box, Cylinder, GeomType
+
+    from anvilate.geometry import BuiltGeometry
+
+    shape = (Box(half_width, half_width, 5, align=(Align.MIN,) * 3)
+             - Cylinder(20, 5, align=(Align.CENTER, Align.CENTER, Align.MIN)))  # fmt: skip
+    faces = {}
+    for face in shape.faces():
+        c = face.center()
+        if face.geom_type == GeomType.CYLINDER:
+            tag = "hole"
+        elif np.isclose(c.Z, 0) or np.isclose(c.Z, 5):
+            tag = "bottom" if np.isclose(c.Z, 0) else "top"
+        elif np.isclose(c.X, 0) or np.isclose(c.Y, 0):
+            tag = "west" if np.isclose(c.X, 0) else "south"
+        else:
+            tag = "east" if np.isclose(c.X, half_width) else "north"
+        faces[tag] = (face,)
+    return BuiltGeometry(name="holed", pattern="test plate with a hole", shape=shape,
+                         faces=faces, dimensions_mm={})  # fmt: skip
+
+
+def _peak_at_the_hole(half_width, folder):
+    from anvilate.cae import FaceLoad, SolidCase, SolidMaterial, solid_deck
+    from anvilate.mesh import mesh_solid
+    from anvilate.units import Quantity
+
+    mesh = mesh_solid(_holed_quarter(half_width), max_size_mm=half_width / 10,
+                      sizes_mm={"hole": 2.0})  # fmt: skip
+    steel = SolidMaterial(name="steel", source="x", youngs_modulus=Quantity.parse("200 GPa"),
+                          poissons_ratio=0.3)  # fmt: skip
+    pull = SolidCase(name="pull", loads=(FaceLoad(tag="east", pressure=Quantity.parse("-10 MPa")),))
+    deck = solid_deck(mesh, material=steel, fixed=(), cases=[pull],
+                      rollers={"west": "x", "south": "y", "bottom": "z"})  # fmt: skip
+    found = read_results(run_deck(deck, solver=_ccx(), folder=folder)).case("pull")
+    xyz = mesh.nodes_mm
+    side = np.isclose(xyz[:, 0], 0) & np.isclose(xyz[:, 1], 20)  # the hole's edge, across
+    assert side.sum() >= 3
+    assert found.reactions_n["WEST"][0] == pytest.approx(-10 * half_width * 5, rel=1e-6)
+    return float(found.stress_mpa[side, 0].mean())
+
+
+def test_a_plate_with_a_hole_against_the_t1_concentration(tmp_path):
+    """A 40 mm hole in a plate pulled at 10 MPa, a quarter model on symmetry rollers, read
+    against `elliptical_hole_stress_concentration`: a circle's K_t is Inglis's 3, exact for
+    an infinitely wide plate, so the stress across the load at the hole's edge is 30 MPa.
+
+    A finite plate concentrates a little more, and less the wider it is: averaged through
+    the thickness, 30.85 MPa at 400 mm wide (W/d = 10), 30.25 at 800 (0.8%) and 30.04 at
+    1600. The wide plate is held to 2% and must sit closer than the narrow one."""
+    pytest.importorskip("netgen")
+    from anvilate.analysis.stress import elliptical_hole_stress_concentration
+    from anvilate.units import Quantity
+
+    radius = Quantity.parse("20 mm")
+    kt = elliptical_hole_stress_concentration(semi_axis_across_load=radius,
+                                              semi_axis_along_load=radius)  # fmt: skip
+    assert kt == pytest.approx(3.0)
+    narrow = _peak_at_the_hole(200.0, tmp_path / "narrow")
+    wide = _peak_at_the_hole(400.0, tmp_path / "wide")
+    assert wide == pytest.approx(10 * kt, rel=0.02)
+    assert 10 * kt < wide < narrow
+
+
 # --- natural frequencies -------------------------------------------------------------------
 
 

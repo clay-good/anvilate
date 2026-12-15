@@ -80,7 +80,9 @@ CalculiX](cae-handoff.md#solving-a-meshed-solid-with-calculix).
 ## How it is checked
 
 Against closed-form answers on CalculiX 2.24: Lamé's thick tube (0.1%), a pulled plate
-(1.3% of FL/EA), a cantilever's first two bending frequencies (0.5% and 2%), conduction in a
+(1.3% of FL/EA), a cantilever's tip deflection and mid-span stress against the library's own
+`cantilever_end_load` (0.2% and 0.01%), a plate with a hole against its Inglis K_t of 3
+(0.8% at W/d = 20, approaching 3 as the plate widens), a cantilever's first two bending frequencies (0.5% and 2%), conduction in a
 bar and a tube wall (1e-3 K and 0.1 K), and thermal growth and restrained thermal stress
 (1% and 2%). The grid-convergence arithmetic reproduces the published worked example it
 follows (Celik et al., J. Fluids Eng. 130(7), 2008).

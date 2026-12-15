@@ -169,8 +169,11 @@ phase 2 needs `add-product-structure`.
       2026-12-14: read from section 4.2.10; a roller now holds two axes (`"xy"`) and a pair
       of tags holds the edge they share, which the line EE' needs. sigma_yy at D is -5.51
       at 300 mm, -5.48 at 200 mm (1.8%) and -5.41 at 150 mm against -5.38, and the edge
-      carries the whole pressure on the top. Open: the design's other closed-form cases,
-      a cantilever and a plate with a hole, and the CalculiX test-suite decks)
+      carries the whole pressure on the top. Closed form, 2026-12-14: a clamped cantilever
+      against the T1 `cantilever_end_load` (tip 0.2% short, mid-span stress within 0.01%)
+      and a quarter plate with a 40 mm hole on rollers against the T1
+      `elliptical_hole_stress_concentration` (30.25 MPa against 30 at W/d = 20, and further
+      off at W/d = 10, as a finite width should be). Open: the CalculiX test-suite decks)
 - [x] 4.2 Contour picture with the labeled peak; deck, mesh and results in the output folder
       (2026-12-14: `anvilate.contour.contour_picture` draws a nodal field over the
       mesh's outside triangles (the tetrahedra's unshared faces, wound outward) in nine
