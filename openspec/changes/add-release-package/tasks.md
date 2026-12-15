@@ -14,8 +14,16 @@ Depends on `add-product-structure`, `add-purchased-components`, `add-product-scr
       from paths, color per part, user-defined attributes, validation properties
       (names, instance names from paths, a color per part and validation properties are
       built; user-defined attributes are not: the bundled OCCT writer has no metadata mode)
-- [ ] 2.2 Per-part files `<pn>_<rev>.step`; optional external-reference assembly
-      (the per-part files are built; the external-reference assembly is not)
+- [x] 2.2 Per-part files `<pn>_<rev>.step`; optional external-reference assembly
+      (the per-part files are built. 2026-12-15: `export_package(..., external=True)` and
+      `write_product_step(..., external=True)` also write the assembly as references to one
+      `<pn>_<rev>.stp` per item in `step/external/`, staged in a private folder because OCCT
+      places the referenced files beside the assembly only when its path is absolute; every
+      file is watermarked and the assembly is read back through its references. Two fixes
+      came with it: one spec under two part numbers was ONE product in the assembly, so the
+      second opened in CAD as the first; and a multi-product assembly was never byte-stable,
+      because OCCT emits its per-product color and validation blocks in an order that
+      changes between runs. They are now sorted by the solid each describes and renumbered)
 - [ ] 2.3 Import matrix in CI on the free CAD tiers: tree depth, names, colors survive
 
 ## 3. BOM

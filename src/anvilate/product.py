@@ -3045,6 +3045,7 @@ def write_product_step(
     library: Mapping[str, Product] | None = None,
     cache: BuildCache | None = None,
     root: Any = None,
+    external: bool = False,
 ) -> Any:
     """Write the placed product as one STEP AP242 assembly, each item one named product.
 
@@ -3057,6 +3058,12 @@ def write_product_step(
     is written only watermarked unvalidated. A reference item is never written: it is what
     the product is checked against. ``root`` is the folder the product's files (a
     reference, a vendor model) are read from.
+
+    ``external`` writes each item as its own ``<part number>_<revision>.stp`` beside
+    ``path`` and the assembly as references to them, which a CAD package opens as one
+    assembly; each item is then named by that file stem, the convention of a release's
+    per-part files, since the name is the file. Not the default: one file is what most
+    readers expect.
     """
     from build123d import Location
 
@@ -3074,11 +3081,24 @@ def write_product_step(
             continue  # an existing assembly the product is checked against, never made
         node = nodes[leaf.path]
         name = f"{node.part_number} {node.description}"
-        bodies.append((leaf.key, name, leaf.built,
+        if external:
+            name = f"{_file_stem(str(node.part_number))}_{_file_stem(node.revision or '-')}"
+        # One product per item, not per shape: two items built from one spec under two part
+        # numbers are two products, or the second opens in CAD as the first.
+        bodies.append((f"{leaf.key}\n{node.part_number}", name, leaf.built,
                        leaf.where if leaf.where is not None else Location()))  # fmt: skip
         # The product's name first, as a CAD tree shows it, then where it is. No slash: a
         # reader builds its own paths from these names with one.
         paths.append(f"{name} @ {leaf.path.partition('/')[2].replace('/', '.')}")
+    if external:
+        # Each product is written to a file of its name, so two products under one name
+        # would be one file: refused rather than one silently overwriting the other.
+        files: dict[str, str] = {}
+        for key, name, _built, _where in bodies:
+            if name in {".", ".."} or files.setdefault(name, key) != key:
+                raise _refuse(f"two different items are both named {name!r} once their part "
+                              "numbers and revisions are made file names, and each would be "
+                              "written to one file", subject="external")  # fmt: skip
     return _write_assembly(
         product.name,
         bodies,
@@ -3088,7 +3108,13 @@ def write_product_step(
         instance_names=paths,
         colored=True,
         validated=True,
+        external=external,
     )
+
+
+def _file_stem(text: str) -> str:
+    """``text`` with every character a file name may not carry replaced by ``_``."""
+    return "".join(c if c.isalnum() or c in "-_." else "_" for c in text)
 
 
 _OUTWARD: dict[str, tuple[float, float, float]] = {

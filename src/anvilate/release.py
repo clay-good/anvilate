@@ -14,7 +14,8 @@ ERP, purchasing and CAD already read:
   block is printed on the product's own assembly sheet, because a gear cannot be made or
   bought from a view that can dimension its bore and nothing about its teeth;
 - ``step/<part number>_<revision>.step`` for each catalog part, and ``step/<product>.step``
-  for the assembly;
+  for the assembly; on request (``external``), ``step/external/<product>.step`` as well,
+  an assembly of references to ``step/external/<part number>_<revision>.stp``, one per item;
 - ``parameters/<part number>.csv`` for each item that reads layout parameters: each by
   name and unit, one column per variant;
 - ``manifest.json``: the product, its revision, release or draft, the card's verdict, and
@@ -230,6 +231,7 @@ def export_package(
     baseline: Manifest | None = None,
     profiles: Sequence[ColumnProfile] = (),
     plan: Any = None,
+    external: bool = False,
 ) -> Manifest:
     """Write ``source`` (a Product, or a product document's path) into ``folder``.
 
@@ -242,6 +244,8 @@ def export_package(
     :class:`~anvilate.service_life.ServiceLifePlan`; when one is given the package also
     carries ``maintenance.csv`` and ``spares.csv``, each labelled as derived from the
     plan's declared interval rules rather than from the product's own structure.
+    ``external`` also writes the assembly as references to one file per item, in
+    ``step/external/``; the single-file assembly is written either way.
     """
     from .export.gate import ExportAuthorization
 
@@ -303,6 +307,14 @@ def export_package(
     assembly.parent.mkdir(parents=True, exist_ok=True)
     write_product_step(product, assembly, authorization=authorization, library=shelf, root=root)
     files.append((assembly.relative_to(out).as_posix(), "assembly step"))
+    if external:
+        referenced = out / "step" / "external" / f"{_safe(product.name)}.step"
+        referenced.parent.mkdir(parents=True, exist_ok=True)
+        write_product_step(product, referenced, authorization=authorization, library=shelf,
+                           root=root, external=True)  # fmt: skip
+        files.append((referenced.relative_to(out).as_posix(), "external assembly step"))
+        files += [(f.relative_to(out).as_posix(), "referenced part step")
+                  for f in sorted(referenced.parent.glob("*.stp"))]  # fmt: skip
     manifest = Manifest(
         product=product.name,
         revision=product.identity.revision if product.identity is not None else None,

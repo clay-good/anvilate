@@ -23,7 +23,9 @@ result is a picture, a parts list and a STEP assembly to carry into CAD.
 
 from __future__ import annotations
 
+import contextlib
 import math
+import os
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any, Literal
@@ -2140,6 +2142,63 @@ _PALETTE = (
 )
 
 
+def _styles_in_order(text: str) -> str:
+    """``text`` with its per-product property blocks in one order, whatever the writer chose.
+
+    Each product's validation properties (volume, surface area, centroid) and each colored
+    product's style are written as blocks of entities at the end of the data, and OCCT emits
+    them in an order that changes from one run to the next, so one assembly written twice
+    differed in that order alone. The blocks are sorted, properties before colors, by the
+    solid each one describes, and renumbered in place. Nothing outside the blocks may point
+    into them; where something does, the text is returned as written rather than renumbered
+    unsafely.
+    """
+    import re
+
+    statements = list(re.finditer(r"^#(\d+) = (.*?;)[ \t]*\n", text, re.M | re.S))
+    properties = "PROPERTY_DEFINITION('shape with specific properties'"
+    starts = [k for k, m in enumerate(statements)
+              if m[2].startswith(_PRESENTATION)
+              or (m[2].startswith("SHAPE_DEFINITION_REPRESENTATION(")
+                  and k + 1 < len(statements)
+                  and statements[k + 1][2].startswith(properties))]  # fmt: skip
+    if not starts:
+        return text
+    tail = statements[starts[0] :]
+    begin, end = tail[0].start(), tail[-1].end()
+    ids = [int(m[1]) for m in tail]
+    if ids != list(range(ids[0], ids[0] + len(ids))) or not text[end:].startswith("ENDSEC;"):
+        return text
+    own = set(ids)
+    if any(int(i) in own for i in re.findall(r"#(\d+)", text[:begin] + text[end:])):
+        return text
+    blocks: list[list[tuple[int, str]]] = []
+    first = {statements[k][1] for k in starts}
+    for m in tail:
+        if m[1] in first:
+            blocks.append([])
+        blocks[-1].append((int(m[1]), m[2]))
+
+    def key(block: list[tuple[int, str]]) -> tuple[int, tuple[int, ...]]:
+        kind = 1 if block[0][1].startswith(_PRESENTATION) else 0
+        solids = (r"^STYLED_ITEM\('[^']*',\(#\d+\),#(\d+)\)" if kind
+                  else r"^SHAPE_REPRESENTATION\('[^']*',\(#(\d+)\)")  # fmt: skip
+        return kind, tuple(int(t) for _i, body in block for t in re.findall(solids, body))
+
+    ordered = sorted(blocks, key=key)
+    entities = [entity for block in ordered for entity in block]
+    renumber = {old: ids[0] + k for k, (old, _body) in enumerate(entities)}
+
+    def moved(body: str) -> str:
+        return re.sub(r"#(\d+)", lambda m: f"#{renumber.get(int(m[1]), int(m[1]))}", body)
+
+    written = "".join(f"#{renumber[old]} = {moved(body)}\n" for old, body in entities)
+    return text[:begin] + written + text[end:]
+
+
+_PRESENTATION = "MECHANICAL_DESIGN_GEOMETRIC_PRESENTATION_REPRESENTATION("
+
+
 def _write_assembly(
     name: str,
     bodies: Sequence[tuple[str, str, Any, Any]],
@@ -2150,6 +2209,7 @@ def _write_assembly(
     instance_names: Sequence[str] | None = None,
     colored: bool = False,
     validated: bool = False,
+    external: bool = False,
 ) -> Any:
     """Write ``bodies`` — (key, product name, solid, location) — as one named STEP assembly.
 
@@ -2159,11 +2219,21 @@ def _write_assembly(
     in order of first appearance, so the parts read apart in CAD. ``validated`` writes each
     product's volume, surface area and centroid as STEP geometric validation properties, so
     a CAD package that reads the file can check it got the same solid.
+
+    ``external`` writes each product as its own ``<product name>.stp`` beside ``path`` and
+    the assembly as references to those files, so the caller names each product a file stem
+    (letters, digits, ``.``, ``-`` and ``_``) and no two products alike. Every file
+    carries the same watermark, and the assembly is read back through its references.
     """
     import re
+    import shutil
+    import tempfile
     from pathlib import Path
 
-    from OCP.BRepBuilderAPI import BRepBuilderAPI_Transform  # type: ignore[import-untyped]
+    from OCP.BRepBuilderAPI import (  # type: ignore[import-untyped]
+        BRepBuilderAPI_Copy,
+        BRepBuilderAPI_Transform,
+    )
     from OCP.BRepGProp import BRepGProp  # type: ignore[import-untyped]
     from OCP.GProp import GProp_GProps  # type: ignore[import-untyped]
     from OCP.IFSelect import IFSelect_ReturnStatus  # type: ignore[import-untyped]
@@ -2212,7 +2282,25 @@ def _write_assembly(
         application.InitDocument(document)
         return document
 
-    with geometry._STEP_IO_LOCK, _atomic_path(path) as staging:
+    @contextlib.contextmanager
+    def staged() -> Any:
+        if not external:
+            with _atomic_path(path) as one:
+                yield one
+            return
+        # OCCT writes each referenced file beside the assembly only when the assembly's path
+        # is absolute (a relative one puts them in the working directory, where the
+        # reference does not look). So the whole set is staged in a private folder beside
+        # ``path`` and moved into place only once every file is written and read back.
+        folder = Path(tempfile.mkdtemp(dir=path.parent.resolve(), prefix=f".{path.name}."))
+        try:
+            yield folder / path.name
+            for written_file in sorted(folder.iterdir()):
+                os.replace(written_file, path.parent / written_file.name)
+        finally:
+            shutil.rmtree(folder, ignore_errors=True)
+
+    with geometry._STEP_IO_LOCK, staged() as staging:
         document = new_document()
         XCAFDoc_DocumentTool.SetLengthUnit_s(document, 0.001)
         tool = XCAFDoc_DocumentTool.ShapeTool_s(document.Main())
@@ -2238,6 +2326,11 @@ def _write_assembly(
                 if not own.IsIdentity():
                     bare = wrapped.Located(TopLoc_Location())
                     wrapped = BRepBuilderAPI_Transform(bare, own.Transformation(), True).Shape()
+                # Two products built from one solid (one spec under two part numbers) may share
+                # its shape, and the writer folds a shared shape into one product. Each takes
+                # a copy of its own, always: whether two builds share a shape depends on the
+                # build cache, and a file must not.
+                wrapped = BRepBuilderAPI_Copy(wrapped).Shape()
                 prototypes[key] = tool.AddShape(wrapped, False)
                 named(prototypes[key], product)
                 if validated:
@@ -2286,7 +2379,8 @@ def _write_assembly(
                 writer = STEPCAFControl_Writer(XSControl_WorkSession(), False)
                 writer.SetNameMode(True)
                 writer.SetPropsMode(validated)
-                done = writer.Transfer(document, STEPControl_StepModelType.STEPControl_AsIs)
+                done = writer.Transfer(document, STEPControl_StepModelType.STEPControl_AsIs,
+                                       **({"theIsMulti": ""} if external else {}))  # fmt: skip
                 written = done and (
                     writer.Write(str(staging)) == IFSelect_ReturnStatus.IFSelect_RetDone
                 )
@@ -2297,46 +2391,64 @@ def _write_assembly(
         finally:
             Interface_Static.SetCVal_s("write.step.schema", previous)
 
-        try:
-            text = staging.read_text(encoding="utf-8")
-        except UnicodeDecodeError as failure:
-            raise _refuse(
-                "the STEP writer produced a file that is not UTF-8; refusing to release it",
-                subject="path",
-                action="report",
-            ) from failure
-        # Every product must be one this exporter named: the assembly, then each part and
-        # each kind of fastener. A product under the kernel's placeholder name is a body
-        # that would open in CAD as "SOLID".
-        written = re.findall(r"PRODUCT\('((?:[^']|'')*)'", text)
-        expected = [geometry._step_string(text) for text in (name, *products)]
-        descriptions = [
-            "Open CASCADE Model",
-            description,
-            *(f"{key}={value}" for key, value in authorization.metadata()),
-        ]
-        header = (
-            "FILE_DESCRIPTION(("
-            + ",".join(f"'{geometry._step_string(value)}'" for value in descriptions)
-            + "),'2;1');"
-        )
-        text, described = re.subn(r"FILE_DESCRIPTION\(.*?\);", header, text, count=1)
-        filename = f"FILE_NAME('{geometry._step_string(name)}','2000-01-01T00:00:00',"
-        text, filed = re.subn(r"FILE_NAME\('[^']*','[^']*',", lambda _m: filename, text, count=1)
-        if written != expected or described != 1 or filed != 1:
-            raise _refuse(
-                "the STEP writer produced a file this exporter does not recognise; refusing "
-                "to release an assembly with unnamed parts or no watermark",
-                subject="path",
-                action="report",
+        def stamp(file: Path, title: str, named_products: list[str]) -> None:
+            try:
+                text = file.read_text(encoding="utf-8")
+            except UnicodeDecodeError as failure:
+                raise _refuse(
+                    "the STEP writer produced a file that is not UTF-8; refusing to release it",
+                    subject="path",
+                    action="report",
+                ) from failure
+            # Every product must be one this exporter named: the assembly, then each part
+            # and each kind of fastener. A product under the kernel's placeholder name is a
+            # body that would open in CAD as "SOLID".
+            # A product's id, its first field; a referenced file's document product carries
+            # a number there and its name second, so those are read by name.
+            pairs = re.findall(r"PRODUCT\('((?:[^']|'')*)',\s*'((?:[^']|'')*)'", text)
+            written = [name if name.endswith(".stp-Doc") else ident for ident, name in pairs]
+            expected = [geometry._step_string(text) for text in named_products]
+            descriptions = [
+                "Open CASCADE Model",
+                description,
+                *(f"{key}={value}" for key, value in authorization.metadata()),
+            ]
+            header = (
+                "FILE_DESCRIPTION(("
+                + ",".join(f"'{geometry._step_string(value)}'" for value in descriptions)
+                + "),'2;1');"
             )
-        # OCCT numbers each assembly occurrence from a counter that keeps counting across
-        # writes in one process, so the same assembly written twice differed in those ids
-        # alone. They are renumbered from 1 in file order: one content, one file.
-        counter = iter(range(1, 1 << 30))
-        usage = "NEXT_ASSEMBLY_USAGE_OCCURRENCE"
-        text = re.sub(rf"{usage}\('\d+'", lambda _m: f"{usage}('{next(counter)}'", text)
-        staging.write_text(text, encoding="utf-8")
+            text, described = re.subn(r"FILE_DESCRIPTION\(.*?\);", header, text, count=1)
+            filename = f"FILE_NAME('{geometry._step_string(title)}','2000-01-01T00:00:00',"
+            text, filed = re.subn(r"FILE_NAME\('[^']*','[^']*',", lambda _m: filename, text,
+                                  count=1)  # fmt: skip
+            if written != expected or described != 1 or filed != 1:
+                raise _refuse(
+                    "the STEP writer produced a file this exporter does not recognise; "
+                    "refusing to release an assembly with unnamed parts or no watermark",
+                    subject="path",
+                    action="report",
+                )
+            # OCCT numbers each assembly occurrence from a counter that keeps counting across
+            # writes in one process, so the same assembly written twice differed in those ids
+            # alone. They are renumbered from 1 in file order: one content, one file.
+            counter = iter(range(1, 1 << 30))
+            usage = "NEXT_ASSEMBLY_USAGE_OCCURRENCE"
+            text = re.sub(rf"{usage}\('\d+'", lambda _m: f"{usage}('{next(counter)}'", text)
+            file.write_text(_styles_in_order(text), encoding="utf-8")
+
+        if external:
+            # The assembly names each referenced file's document as well as its product.
+            stamp(staging, name, [name, *products, *(f"{p}.stp-Doc" for p in products)])
+            written_files = {f.name for f in staging.parent.iterdir()} - {staging.name}
+            if written_files != {f"{p}.stp" for p in products}:
+                raise _refuse(f"the STEP writer wrote {sorted(written_files)} beside the "
+                              f"assembly, not one file per product {sorted(products)}",
+                              subject="path", action="report")  # fmt: skip
+            for product in products:
+                stamp(staging.parent / f"{product}.stp", product, [product])
+        else:
+            stamp(staging, name, [name, *products])
 
         reader = STEPCAFControl_Reader()
         reader.SetNameMode(True)

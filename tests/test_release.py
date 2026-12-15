@@ -127,6 +127,12 @@ def test_a_released_product_is_marked_validated_and_each_part_is_named_by_number
     assert manifest.kind == "release" and manifest.blockers == () and manifest.revision == "A"
     paths = {f.path for f in manifest.files}
     assert {"machined/100-1_B.step", "machined/100-2_B.step", "step/pair.step"} <= paths
+    # One spec under two part numbers is two products in the assembly: the top plate opened
+    # in CAD as part 100-1 while the two were folded into one by their shape alone.
+    import re
+
+    assembly = (tmp_path / "step" / "pair.step").read_text(encoding="utf-8")
+    assert re.findall(r"PRODUCT\('([^']*)'", assembly) == ["pair", "100-1 plate", "100-2 plate"]
     assert (
         "ANVILATE_EXPORT_STATUS=VALIDATED" in (tmp_path / "machined" / "100-1_B.step").read_text()
     )
@@ -163,6 +169,84 @@ def test_anvilate_verify_reads_a_package_folder(tmp_path):
     assert document["problems"][0].startswith("bom.csv is altered")
 
 
+def _volume_and_components(path: Path) -> tuple[float, int]:
+    """The assembly at ``path`` as a CAD package reads it: total solid volume and how many
+    components its one root holds, each referenced file loaded from beside it."""
+    from OCP.BRepGProp import BRepGProp
+    from OCP.GProp import GProp_GProps
+    from OCP.STEPCAFControl import STEPCAFControl_Reader
+    from OCP.TCollection import TCollection_ExtendedString
+    from OCP.TDF import TDF_LabelSequence
+    from OCP.TDocStd import TDocStd_Document
+    from OCP.XCAFApp import XCAFApp_Application
+    from OCP.XCAFDoc import XCAFDoc_DocumentTool
+
+    document = TDocStd_Document(TCollection_ExtendedString("XmlOcaf"))
+    XCAFApp_Application.GetApplication_s().InitDocument(document)
+    reader = STEPCAFControl_Reader()
+    reader.SetNameMode(True)
+    reader.ReadFile(str(path))
+    assert reader.Transfer(document)
+    tool = XCAFDoc_DocumentTool.ShapeTool_s(document.Main())
+    roots, children = TDF_LabelSequence(), TDF_LabelSequence()
+    tool.GetFreeShapes(roots)
+    tool.GetComponents_s(roots.Value(1), children, False)
+    props = GProp_GProps()
+    BRepGProp.VolumeProperties_s(tool.GetShape_s(roots.Value(1)), props)
+    return props.Mass(), children.Length()
+
+
+def test_an_external_reference_assembly_is_written_on_request_and_reads_as_the_assembly(
+    tmp_path, monkeypatch
+):
+    """With ``external``, the package also carries the assembly as references to one file
+    per item, named by part number and revision: read back from another folder it is the
+    same two plates as the single-file assembly, every file is watermarked, two writes are
+    byte for byte the same, and nothing lands in the working directory."""
+    elsewhere = tmp_path / "cwd"
+    elsewhere.mkdir()
+    monkeypatch.chdir(elsewhere)
+    manifest = export_package(_pair(), tmp_path / "one", release=True, external=True)
+    roles = {f.path: f.role for f in manifest.files}
+    assert roles["step/external/pair.step"] == "external assembly step"
+    assert {p for p, r in roles.items() if r == "referenced part step"} == {
+        "step/external/100-1_B.stp", "step/external/100-2_B.stp"}  # fmt: skip
+    external = tmp_path / "one" / "step" / "external"
+    assert sorted(f.name for f in external.iterdir()) == ["100-1_B.stp", "100-2_B.stp",
+                                                          "pair.step"]  # fmt: skip
+    assert list(elsewhere.iterdir()) == []
+    single = _volume_and_components(tmp_path / "one" / "step" / "pair.step")
+    assert _volume_and_components(external / "pair.step") == pytest.approx(single)
+    assert single[1] == 2
+    for file in external.iterdir():
+        assert "ANVILATE_EXPORT_STATUS=VALIDATED" in file.read_text(encoding="utf-8"), file
+    again = export_package(_pair(), tmp_path / "two", release=True, external=True)
+    assert [(f.path, f.sha256) for f in manifest.files] == [(f.path, f.sha256)
+                                                            for f in again.files]  # fmt: skip
+    assert "step/external/pair.step" not in {
+        f.path for f in export_package(_pair(), tmp_path / "three", release=True).files
+    }
+
+
+def test_two_items_that_would_share_a_referenced_file_are_refused(tmp_path):
+    """Part numbers ``100/1`` and ``100_1`` are two numbers, and both would be written to
+    ``100_1_B.stp``: the external write refuses rather than let one overwrite the other."""
+    product = _pair(hole_x=5.0)
+    first, second = product.definitions
+    clash = product.model_copy(update={"definitions": (
+        first.model_copy(update={"identity": first.identity.model_copy(
+            update={"part_number": "100/1"})}),
+        second.model_copy(update={"identity": second.identity.model_copy(
+            update={"part_number": "100_1"})}),
+    )})  # fmt: skip
+    from anvilate.export.gate import ExportAuthorization
+    from anvilate.product import write_product_step
+
+    with pytest.raises(Exception, match="both named '100_1_B' once"):
+        write_product_step(clash, tmp_path / "clash.step", external=True,
+                           authorization=ExportAuthorization(validated=True))  # fmt: skip
+
+
 def test_the_docs_page_names_every_file_the_package_writes(tmp_path):
     import re
 
@@ -175,6 +259,7 @@ def test_the_docs_page_names_every_file_the_package_writes(tmp_path):
               "machined/<part number>_<revision>.step", ".html",
               "laser/<part number>_<revision>.dxf", "laser/cut-list.csv", "print/plate.3mf",
               "step/<part number>_<revision>.step", "step/<product>.step",
+              "step/external/<product>.step", "step/external/<part number>_<revision>.stp",
               "parameters/<part number>.csv", "drawings/<part number>_<revision>.svg",
               "drawings/<part number>_<revision>-exploded.svg", "drawings/package.pdf"}  # fmt: skip
     assert named == shapes
