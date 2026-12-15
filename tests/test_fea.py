@@ -1241,6 +1241,40 @@ def test_nafems_t4_lands_on_its_published_temperature(tmp_path):
     assert abs(fine - 18.3) < abs(coarse - 18.3)
 
 
+def test_nafems_le1_lands_on_its_published_stress(tmp_path):
+    """NAFEMS LE1, "Plane stress elements - elliptic membrane" (NAFEMS TNSB Rev. 3, 1990), as
+    the Abaqus Benchmarks Guide 2016, section 4.2.1, reproduces it; read 2026-12-14 from its
+    text, its figure exxle1-model.png and its two condition images. Inside
+    (x/2)^2 + y^2 = 1, outside (x/3.25)^2 + (y/2.75)^2 = 1, thickness 0.1; AB (on x = 0)
+    u_x = 0, CD (on y = 0) u_y = 0; 10 MPa outward on BC; E 210 GPa, nu 0.3. Target: the
+    tangential stress sigma_yy at D (2, 0) is 92.7 MPa.
+
+    Solved in millimetres with rollers on AB and CD and on one flat face along z, so the
+    slab is free to thin. At 200 mm with 25 mm along DA the nodes on the edge through D
+    average 92.71 MPa; the same guide's CPS8 fine mesh gives 92.81."""
+    from anvilate.cae import FaceLoad, SolidCase, SolidMaterial, solid_deck
+    from anvilate.mesh import mesh_solid
+    from anvilate.units import Quantity
+    from test_solid_mesh import _elliptic_ring
+
+    mesh = mesh_solid(_elliptic_ring(), max_size_mm=200.0, sizes_mm={"DA": 25.0})
+    steel = SolidMaterial(name="le1", source="NAFEMS LE1",
+                          youngs_modulus=Quantity.parse("210 GPa"), poissons_ratio=0.3)  # fmt: skip
+    outward = FaceLoad(tag="BC", pressure=Quantity.parse("-10 MPa"))  # negative: it pulls
+    deck = solid_deck(mesh, material=steel, fixed=(), cases=(SolidCase(name="pull",
+                      loads=(outward,)),), rollers={"AB": "x", "CD": "y", "z0": "z"})  # fmt: skip
+    result = read_results(run_deck(deck, solver=_ccx(), folder=tmp_path / "le1")).case("pull")
+    nodes = mesh.nodes_mm
+    at_d = (np.abs(nodes[:, 0] - 2000) < 1e-3) & (np.abs(nodes[:, 1]) < 1e-3)
+    assert at_d.sum() >= 3  # the edge through D, along the thickness
+    assert result.stress_mpa[at_d, 1].mean() == pytest.approx(92.7, rel=0.005)
+    # Equilibrium: the outward pull on BC resolves to 10 MPa over its projections, 2750 mm
+    # (onto x = 0) and 3250 mm (onto y = 0) by 100 mm, and each roller carries its share.
+    # Node B sits on AB and on the loaded BC, so AB's other components are not zero.
+    assert result.reactions_n["AB"][0] == pytest.approx(-10 * 2750 * 100, rel=1e-4)
+    assert result.reactions_n["CD"][1] == pytest.approx(-10 * 3250 * 100, rel=1e-4)
+
+
 # --- thermal stress -------------------------------------------------------------------------
 
 

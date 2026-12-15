@@ -160,8 +160,13 @@ phase 2 needs `add-product-structure`.
       definition read from the Abaqus Benchmarks Guide 2016 section 4.3.4's text and
       figure, which cites NAFEMS TNSB Rev. 3 (1990); a 10 mm slab, quadratic tetrahedra,
       E read off the BC face by a quadratic fit, lands at 18.26 (0.25%) at 25 mm and
-      approaches the target from 50 mm. Open: LE1 and LE10, which need symmetry (roller)
-      supports the deck cannot yet write, and a thermal-stress benchmark)
+      approaches the target from 50 mm. NAFEMS LE1, 2026-12-14: read from the same guide's
+      section 4.2.1 (text, figure and condition images); `solid_deck(rollers=)` adds the
+      symmetry supports it needs, and `mesh_solid` now allows Netgen the measured drift of
+      a spline face's integrated mass properties (the ring's extruded ellipses moved by up
+      to 1.2e-3 mm and 7.7e-7 in area through BREP). sigma_yy at D averages 92.71 MPa
+      against 92.7, and each roller's reaction balances the pull's resultant. Open: LE10,
+      and a thermal-stress benchmark)
 - [x] 4.2 Contour picture with the labeled peak; deck, mesh and results in the output folder
       (2026-12-14: `anvilate.contour.contour_picture` draws a nodal field over the
       mesh's outside triangles (the tetrahedra's unshared faces, wound outward) in nine

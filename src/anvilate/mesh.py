@@ -55,6 +55,8 @@ __all__ = [
     "mesh_solid",
     "ROUND_TRIP_AREA_TOLERANCE",
     "ROUND_TRIP_DISTANCE_TOLERANCE_MM",
+    "ROUND_TRIP_RELATIVE_DISTANCE",
+    "NETGEN_AREA_TOLERANCE",
     "MESH_ELEMENT_LIMIT",
 ]
 
@@ -67,6 +69,16 @@ __all__ = [
 #: are its round trip with margin, not a guess at one.
 ROUND_TRIP_AREA_TOLERANCE = 1e-6
 ROUND_TRIP_DISTANCE_TOLERANCE_MM = 1e-6
+#: Netgen's own allowance for a face whose mass properties are integrated rather than
+#: exact. Measured 2026-12-14 on the NAFEMS LE1 ring, two extruded ellipses in a part 3.25 m
+#: across, written as BREP and read back: the outer face's centroid moved 2.4e-5 mm and its
+#: area 3e-9 of itself, the inner face's 1.2e-3 mm and 7.7e-7, because two OCCT builds
+#: integrate a spline surface to slightly different sums. Analytic faces (planes, cylinders)
+#: still come back to the bit. So :func:`mesh_solid` allows a centroid to move this
+#: fraction of the part's largest extent, and an area :data:`NETGEN_AREA_TOLERANCE` of
+#: itself: the drift with margin, and still far below any gap between two real faces.
+ROUND_TRIP_RELATIVE_DISTANCE = 1e-6
+NETGEN_AREA_TOLERANCE = 1e-5
 #: The most tetrahedra :func:`mesh_solid` will mesh unless told otherwise, as its estimate
 #: counts them; the estimate runs high, so the real ceiling is nearer 400,000 to 650,000. The
 #: shaft's 446,556 took ten seconds here, which is already past what a screen waits for.
@@ -406,7 +418,12 @@ def mesh_solid(
         shape = netgen.occ.OCCGeometry(str(path)).shape
     surface = netgen.occ.OCCGeometry(shape).GenerateMesh(
         maxh=largest, perfstepsend=netgen.meshing.MeshingStep.MESHSURFACE)  # fmt: skip
-    match = match_face_signatures(recorded, _found_signatures(shape, surface))
+    box = built.shape.bounding_box().size
+    allowed = max(ROUND_TRIP_DISTANCE_TOLERANCE_MM,
+                  ROUND_TRIP_RELATIVE_DISTANCE * max(box.X, box.Y, box.Z))  # fmt: skip
+    match = match_face_signatures(recorded, _found_signatures(shape, surface),
+                                  area_tolerance=NETGEN_AREA_TOLERANCE,
+                                  distance_tolerance_mm=allowed)  # fmt: skip
     faces = list(shape.faces)
     for tag, index in match.faces.items():
         faces[index].name = tag

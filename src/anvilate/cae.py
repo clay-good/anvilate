@@ -38,7 +38,7 @@ import io
 import json
 import math
 import re
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any, ClassVar, Literal
 
@@ -476,6 +476,7 @@ def solid_deck(
     format: Literal["inp", "bdf"] = "inp",
     temperature_c: Any = None,
     stress_free_c: float | None = None,
+    rollers: Mapping[str, str] | None = None,
 ) -> AnalysisDeck:
     """A meshed solid as an input deck: ten-node tetrahedra, one step or subcase per case.
 
@@ -496,6 +497,10 @@ def solid_deck(
     over the tagged faces through their midside nodes, so a curved face is loaded on its
     curve. On a flat face a uniform pressure gives the corners nothing and each midside node
     a third of the triangle's load, as the CalculiX manual's Figure 160 shows.
+
+    ``rollers`` maps a tag to the one axis, ``"x"``, ``"y"`` or ``"z"``, its nodes are held
+    along; they move freely in the other two. A plane of symmetry is a roller along its
+    normal. ``fixed`` may then be empty, so long as the rollers alone hold the part.
     """
     from .mesh import SolidMesh
 
@@ -509,9 +514,23 @@ def solid_deck(
         raise _refuse(f"fixed is a sequence of tags; got the string {fixed!r}", subject="fixed")
     fixed = tuple(fixed)
     cases = tuple(each_one(cases, SolidCase, named="cases"))
-    if not fixed:
+    if rollers is None:
+        rollers = {}
+    if not isinstance(rollers, Mapping):
+        raise _refuse("rollers maps a tag to the axis it is held along, 'x', 'y' or 'z'",
+                      subject="rollers")  # fmt: skip
+    rolled = {}
+    for tag, axis in rollers.items():
+        if not isinstance(tag, str) or axis not in _AXES:
+            raise _refuse(f"rollers maps a tag to 'x', 'y' or 'z'; got {tag!r}: {axis!r}",
+                          subject="rollers")  # fmt: skip
+        rolled[tag] = _AXES[axis]
+    if not fixed and not rolled:
         raise _refuse("fixed names no tag; a solid held nowhere has no static answer",
                       subject="fixed")  # fmt: skip
+    if set(fixed) & set(rolled):
+        raise _refuse(f"{sorted(set(fixed) & set(rolled))} is both fixed and a roller; a "
+                      "fixed face is already held along every axis", subject="rollers")  # fmt: skip
     if not cases:
         raise _refuse("cases must hold at least one SolidCase, one step each", subject="cases")
     if format not in ("inp", "bdf"):
@@ -528,23 +547,23 @@ def solid_deck(
     if twice:
         raise _refuse(f"load cases {twice} are named twice", subject="cases")
     loaded = {load.tag for case in cases for load in case.loads}
-    for tag in sorted(set(fixed) | loaded):
+    for tag in sorted(set(fixed) | set(rolled) | loaded):
         if tag not in mesh.faces:
-            where = "fixed" if tag in fixed else "cases"
+            where = "fixed" if tag in fixed else "rollers" if tag in rolled else "cases"
             raise _refuse(f"'{tag}' is not a tag of this mesh; its tags are "
                           f"{sorted(mesh.faces)}", subject=where)  # fmt: skip
     both = sorted(set(fixed) & loaded)
     if both:
         raise _refuse(f"{both} is fixed and loaded; a load on a held face goes straight into "
                       "the support and never reaches the part", subject="cases")  # fmt: skip
-    _set_names(fixed)
+    _set_names(fixed + tuple(rolled))
 
     nodes, elements = mesh.nodes_mm, mesh.elements
     forces = [_case_forces(mesh, case) for case in cases]
     if format == "inp":
-        text = _solid_inp(mesh, material, fixed, cases, forces, thermal)
+        text = _solid_inp(mesh, material, fixed, cases, forces, thermal, rolled)
     else:
-        text = _solid_bdf(mesh, material, fixed, cases, forces)
+        text = _solid_bdf(mesh, material, fixed, cases, forces, rolled)
     return AnalysisDeck(
         format=format, text=text, nodes=len(nodes), elements=len(elements),
         cases=tuple(names), digest=hashlib.sha256(text.encode()).hexdigest(),
@@ -681,9 +700,11 @@ def _solid_header(mesh: Any, mark: str, element: str) -> list[str]:
 
 def _solid_inp(mesh: Any, material: SolidMaterial, fixed: tuple[str, ...],
                cases: tuple[SolidCase, ...], forces: list[Any],
-               thermal: tuple[Any, float] | None = None) -> str:  # fmt: skip
+               thermal: tuple[Any, float] | None = None,
+               rollers: Mapping[str, int] | None = None) -> str:  # fmt: skip
+    rollers = rollers or {}
     e = _value(material.youngs_modulus.to("MPa").magnitude, "youngs_modulus")
-    lines = _mesh_lines(mesh, fixed)
+    lines = _mesh_lines(mesh, fixed + tuple(rollers))
     lines.append(f"** material {material.name} ({material.source})")
     lines.append(f"*MATERIAL, NAME={_material_name(material.name)}")
     lines.append("*ELASTIC")
@@ -698,6 +719,7 @@ def _solid_inp(mesh: Any, material: SolidMaterial, fixed: tuple[str, ...],
     lines.append(f"*SOLID SECTION, ELSET=EALL, MATERIAL={_material_name(material.name)}")
     lines.append("*BOUNDARY")
     lines += [f"{tag}, 1, 3" for tag in fixed]
+    lines += [f"{tag}, {dof}, {dof}" for tag, dof in rollers.items()]
     if thermal is not None:
         lines += ["*INITIAL CONDITIONS, TYPE=TEMPERATURE", f"NALL, {_f(thermal[1])}"]
     for case, case_forces in zip(cases, forces, strict=True):
@@ -717,7 +739,7 @@ def _solid_inp(mesh: Any, material: SolidMaterial, fixed: tuple[str, ...],
         lines.append("U")
         lines.append("*EL FILE")
         lines.append("S")
-        for tag in fixed:
+        for tag in fixed + tuple(rollers):
             lines.append(f"*NODE PRINT, NSET={tag}, TOTALS=ONLY")
             lines.append("RF")
         lines.append("*END STEP")
@@ -744,6 +766,9 @@ def _mesh_lines(mesh: Any, sets: tuple[str, ...]) -> list[str]:
                   for i in range(0, len(members), 16)]  # fmt: skip
     return lines
 
+
+# A roller's axis as the translational degree of freedom it holds.
+_AXES = {"x": 1, "y": 2, "z": 3}
 
 # The faces of a tetrahedron by its corners, CalculiX 2.24 manual 7.40 (*DFLUX) and 7.59
 # (*FILM): face 1 is 1-2-3, 2 is 1-4-2, 3 is 2-4-3 and 4 is 3-4-1.
@@ -844,7 +869,8 @@ def thermal_deck(mesh: Any, *, material: SolidMaterial,
 
 
 def _solid_bdf(mesh: Any, material: SolidMaterial, fixed: tuple[str, ...],
-               cases: tuple[SolidCase, ...], forces: list[Any]) -> str:  # fmt: skip
+               cases: tuple[SolidCase, ...], forces: list[Any],
+               rollers: Mapping[str, int] | None = None) -> str:  # fmt: skip
     """Large-field bulk data. Field orders from the MSC Nastran 2022.1 Quick Reference
     Guide: CTETRA (Figure 9-69, G5-G10 on edges 1-2, 2-3, 3-1, 1-4, 2-4, 3-4), PSOLID, and
     MAT1 with G blank so it is computed from E and NU (MAT1 Remark 2)."""
@@ -870,6 +896,9 @@ def _solid_bdf(mesh: Any, material: SolidMaterial, fixed: tuple[str, ...],
     for tag in fixed:
         lines.append(f"$ fixed tag {tag}")
         lines += _card("SPC1", 1, 123, *(int(n) for n in np.unique(mesh.faces[tag]) + 1))
+    for tag, dof in (rollers or {}).items():
+        lines.append(f"$ roller tag {tag}, held along {'xyz'[dof - 1]}")
+        lines += _card("SPC1", 1, dof, *(int(n) for n in np.unique(mesh.faces[tag]) + 1))
     for k, (case, case_forces) in enumerate(zip(cases, forces, strict=True), start=1):
         lines.append(
             f"$ load case {k} = {case.name}: "

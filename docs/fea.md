@@ -85,9 +85,13 @@ bar and a tube wall (1e-3 K and 0.1 K), and thermal growth and restrained therma
 (1% and 2%). The grid-convergence arithmetic reproduces the published worked example it
 follows (Celik et al., J. Fluids Eng. 130(7), 2008).
 
-One NAFEMS benchmark so far: T4, two-dimensional heat transfer with convection (NAFEMS
-TNSB Rev. 3, 1990), lands at 18.26 °C against its published 18.3 °C at point E, 0.25% under,
-and moves toward it as the mesh refines. Its definition and target were read from the Abaqus
-Benchmarks Guide's public reproduction, not recalled. LE1, LE10 and the thermal-stress
-benchmark are still to come: the two stress cases need symmetry supports, which a support
-here (every direction held) cannot yet express.
+Two NAFEMS benchmarks (NAFEMS TNSB Rev. 3, 1990), each defined and targeted from the Abaqus
+Benchmarks Guide's public reproduction, read rather than recalled:
+
+| Benchmark | Target | Here |
+| --- | --- | --- |
+| LE1, elliptic membrane under outward pressure | σyy 92.7 MPa at D | 92.71 MPa (0.01%) |
+| T4, two-dimensional heat transfer with convection | 18.3 °C at E | 18.26 °C (0.25% under) |
+
+LE1 is a quarter model held by symmetry rollers. LE10 and a thermal-stress benchmark are
+still to come.

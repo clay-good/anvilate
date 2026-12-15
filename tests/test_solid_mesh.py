@@ -168,6 +168,63 @@ def test_the_round_trip_through_brep_returns_every_tagged_face_exactly():
         assert set(match.faces) == {s.tag for s in recorded}
 
 
+def _elliptic_ring():
+    """NAFEMS LE1's quarter elliptic ring in millimetres, 100 mm thick: inside
+    (x/2000)^2 + (y/1000)^2 = 1, outside (x/3250)^2 + (y/2750)^2 = 1. Its edges are
+    tagged by the benchmark's letters: AB on x = 0, CD on y = 0, BC outside, DA inside."""
+    from build123d import Align, Box, Ellipse, extrude
+
+    from anvilate.geometry import BuiltGeometry
+
+    ring = extrude(Ellipse(3250, 2750), 100) - extrude(Ellipse(2000, 1000), 100)
+    shape = ring & Box(4000, 4000, 100, align=(Align.MIN, Align.MIN, Align.MIN))
+    faces = {}
+    for face in shape.faces():
+        c = face.center()
+        if abs(c.Z) < 1e-6 or abs(c.Z - 100) < 1e-6:
+            name = "z0" if abs(c.Z) < 1e-6 else "z1"
+        elif abs(c.X) < 1e-6:
+            name = "AB"
+        elif abs(c.Y) < 1e-6:
+            name = "CD"
+        else:
+            name = "DA" if (c.X / 2000) ** 2 + (c.Y / 1000) ** 2 < 1.5 else "BC"
+        faces[name] = (face,)
+    return BuiltGeometry(name="le1", pattern="NAFEMS LE1", shape=shape, faces=faces,
+                         dimensions_mm={})  # fmt: skip
+
+
+def test_a_spline_face_matches_within_netgens_stated_allowance():
+    """An extruded ellipse's mass properties are integrated, and two OCCT builds sum them
+    slightly differently: the LE1 ring's inner face comes back 1.2e-3 mm off and 7.7e-7 in
+    area. The library defaults refuse that; `mesh_solid` allows Netgen its measured drift,
+    scaled to the part, and the ring meshes with every tag found."""
+    import tempfile
+
+    import netgen.meshing
+    import netgen.occ
+    from build123d import export_brep
+
+    from anvilate.mesh import NETGEN_AREA_TOLERANCE, ROUND_TRIP_RELATIVE_DISTANCE, _found_signatures
+
+    ring = _elliptic_ring()
+    with tempfile.TemporaryDirectory() as folder:
+        path = str(Path(folder) / "ring.brep")
+        export_brep(ring.shape, path)
+        shape = netgen.occ.OCCGeometry(path).shape
+    surface = netgen.occ.OCCGeometry(shape).GenerateMesh(
+        maxh=400.0, perfstepsend=netgen.meshing.MeshingStep.MESHSURFACE)  # fmt: skip
+    recorded, found = face_signatures(ring.faces), _found_signatures(shape, surface)
+    with pytest.raises(ValueError, match="no imported face matches"):
+        match_face_signatures(recorded, found)
+    allowed = ROUND_TRIP_RELATIVE_DISTANCE * 3250  # the ring's largest extent
+    match = match_face_signatures(recorded, found, area_tolerance=NETGEN_AREA_TOLERANCE,
+                                  distance_tolerance_mm=allowed)  # fmt: skip
+    assert set(match.faces) == set(ring.faces)
+    mesh = mesh_solid(ring, max_size_mm=400.0)
+    assert set(mesh.faces) == set(ring.faces)
+
+
 def test_the_same_solid_meshes_the_same_way_twice():
     """A mesh is product behavior: two runs on one solid are one mesh, node for node."""
     built = _shaft()

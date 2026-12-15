@@ -60,12 +60,18 @@ solid_deck(mesh, material=steel, fixed=("bottom",), cases=(press,)).write("plate
 | Element | `C3D10`, the CalculiX 2.23 manual's Figure 63 order | `CTETRA`, the MSC Nastran 2022.1 QRG's Figure 9-69 order |
 | Material | `*MATERIAL` with `*ELASTIC` E and ν | `MAT1` with E and ν, G left to be computed from them |
 | Support | an `*NSET` per fixed tag, held by `*BOUNDARY` in all three translations | `SPC1` with components 123 on the tag's nodes |
+| Roller | an `*NSET` per roller tag, held by `*BOUNDARY` along its one axis | `SPC1` with that one component |
 | Face load | nodal `*CLOAD`s | nodal `FORCE`s |
 | Load case | one `*STEP` each, `OP=NEW`; each support's reaction total to the `.dat` | one `SUBCASE` each, labeled with the case |
 
 Both orders put the midside nodes on edges 1-2, 2-3, 3-1, 1-4, 2-4, 3-4, which is the
 mesh's own layout, so no column is moved to write either. A face load is a pressure
 pushing into the face, or a total force spread over its area.
+
+**A plane of symmetry is a roller.** `rollers={"west": "x"}` holds the nodes of `west`
+along x only, free in y and z, which is how a quarter model stands in for the whole part.
+Rollers may hold the part on their own (`fixed=()`), so long as together they stop it
+moving: three, one per axis, on three faces do.
 
 **A face load is written as nodal forces**, integrated over the tagged faces through their
 midside nodes, so a curved face is loaded on its curve and no face numbering is needed. On

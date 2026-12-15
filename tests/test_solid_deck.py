@@ -163,6 +163,41 @@ def test_a_deck_that_cannot_be_written_is_refused_by_name(change, message):
         solid_deck(mesh, **arguments)
 
 
+def test_a_roller_holds_its_face_along_one_axis_in_both_formats():
+    """A symmetry plane is a roller along its normal: one degree of freedom in the keyword
+    deck's *BOUNDARY and one SPC1 component in bulk data, its reaction printed like a fixed
+    face's. Rollers alone may hold the part."""
+    mesh = _plate_mesh()
+    deck = solid_deck(mesh, material=_STEEL, fixed=(), cases=(_pressed(),),
+                      rollers={"west": "x", "south": "y", "bottom": "z"})  # fmt: skip
+    boundary = deck.text.split("*BOUNDARY\n")[1].split("**")[0].splitlines()
+    assert boundary == ["west, 1, 1", "south, 2, 2", "bottom, 3, 3"]
+    assert "*NODE PRINT, NSET=south, TOTALS=ONLY" in deck.text
+    both = solid_deck(mesh, material=_STEEL, fixed=("bottom",), cases=(_pressed(),),
+                      rollers={"west": "x"})  # fmt: skip
+    assert "bottom, 1, 3\nwest, 1, 1\n" in both.text
+    bulk = solid_deck(mesh, material=_STEEL, fixed=(), cases=(_pressed(),), format="bdf",
+                      rollers={"west": "x", "bottom": "z"})  # fmt: skip
+    spc = {int(c[2]): {int(n) for n in c[3:] if n} for c in _cards(bulk.text) if c[0] == "SPC1"}
+    assert spc == {1: set(np.unique(mesh.faces["west"]) + 1),
+                   3: set(np.unique(mesh.faces["bottom"]) + 1)}  # fmt: skip
+
+
+@pytest.mark.parametrize(
+    ("rollers", "message"),
+    [
+        ({"west": "w"}, "rollers maps a tag to 'x', 'y' or 'z'"),
+        ({"bottom": "z"}, r"\['bottom'\] is both fixed and a roller"),
+        ({"lid": "x"}, "'lid' is not a tag of this mesh"),
+        (["west"], "rollers maps a tag to the axis"),
+    ],
+)
+def test_a_roller_that_cannot_be_written_is_refused(rollers, message):
+    with pytest.raises(ValueError, match=message):
+        solid_deck(_plate_mesh(), material=_STEEL, fixed=("bottom",), cases=(_pressed(),),
+                   rollers=rollers)  # fmt: skip
+
+
 def test_a_tag_calculix_cannot_name_or_tell_apart_is_refused():
     mesh = _plate_mesh()
     clash = dataclasses.replace(mesh, faces={**mesh.faces, "Bottom": mesh.faces["bottom"]})
