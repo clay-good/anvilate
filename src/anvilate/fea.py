@@ -32,6 +32,7 @@ and nothing here stops it opening a socket or reading a file. That is the same l
 
 from __future__ import annotations
 
+import dataclasses
 import hashlib
 import math
 import os
@@ -58,6 +59,7 @@ __all__ = [
     "Linearized",
     "ReadOff",
     "ModalResults",
+    "ProductMesh",
     "ThermalResults",
     "SolidResults",
     "Solver",
@@ -67,6 +69,7 @@ __all__ = [
     "find_solver",
     "grid_convergence",
     "linearized_stress",
+    "product_mesh",
     "read_modes",
     "read_results",
     "read_temperatures",
@@ -968,6 +971,108 @@ def linearized_stress(mesh: Any, case: CaseResults, *, start_mm: Any, end_mm: An
     label = f"linearized through {thickness:.4g} mm from ({a}) to ({b}) mm, case {case.name}"
     return Linearized(label=label, thickness_mm=thickness, membrane_mpa=tuple(map(float, membrane)),
                       bending_mpa=tuple(map(float, bending)))  # fmt: skip
+
+
+# --- a product's parts, meshed and tied ----------------------------------------------------
+
+
+@dataclass(frozen=True)
+class ProductMesh:
+    """A product's placed parts as one mesh, ready for :func:`anvilate.cae.solid_deck`.
+
+    ``parts`` maps each item's path to the part name its tags carry (``plate`` gives
+    ``plate_top``); ``materials`` is each part's material from its own spec, and ``ties``
+    each connection as a ``(slave, master)`` pair of tags: the placed item's face held to
+    the face it sits on. ``idealized`` says, connection by connection, what bonding them
+    assumes, so no result from this mesh is read as more than it is.
+    """
+
+    mesh: Any
+    parts: dict[str, str]
+    materials: dict[str, Any]
+    ties: tuple[tuple[str, str], ...]
+    idealized: tuple[str, ...]
+
+    def tag(self, path: str, tag: str) -> str:
+        """The mesh's name for ``tag`` on the item at ``path``."""
+        if path not in self.parts:
+            raise _refuse(f"no item at {path!r}; the items are {sorted(self.parts)}",
+                          subject="path")  # fmt: skip
+        name = f"{self.parts[path]}_{tag}"
+        if name not in self.mesh.faces:
+            raise _refuse(f"{path} has no face tagged {tag!r}", subject="tag")
+        return name
+
+
+def product_mesh(product: Any, *, max_size_mm: float, library: Any = None,
+                 root: Any = None) -> ProductMesh:  # fmt: skip
+    """Mesh every part of ``product`` where the product placed it, and tie each connection.
+
+    Each item is meshed in its own frame and moved as the product moved it, so the parts
+    share no node; each face connection (a bolt pattern, a mounting face) becomes a tie of
+    the placed item's face to the face it sits on, and each part takes the material its spec
+    declares. A placeholder or a bought component has no solid or no material to solve, a
+    sub-product's own connections are not tied here yet, and neither is a connection on an
+    axis (a shaft in a bore): each is refused by name rather than solved without it.
+    """
+    import numpy as np
+
+    from .interfaces import KINDS
+    from .mesh import join_meshes, mesh_solid
+    from .product import Product, _placed_leaves, _resolved_offers, _split
+
+    if not isinstance(product, Product):
+        raise _refuse(f"product is a Product from anvilate.product; got {type(product).__name__}",
+                      subject="product")  # fmt: skip
+    leaves, *_ = _placed_leaves(product, library, None, root)
+    definitions = {d.id: d for d in product.definitions}
+    items = {i.name: i.item for i in product.instances}
+    meshes, parts, materials, by_item, taken = {}, {}, {}, {}, {}
+    for leaf in leaves:
+        relative = leaf.path.split("/", 1)[1]
+        if "/" in relative:
+            raise _refuse(f"{leaf.path} is in a sub-product, whose own connections are not "
+                          "tied here yet; mesh the sub-product on its own",
+                          subject="product")  # fmt: skip
+        if leaf.placeholder or leaf.geometry is None or leaf.spec is None:
+            raise _refuse(f"{leaf.path} is a {leaf.kind} with no built solid and material to "
+                          "solve; detail it with a Design Spec first",
+                          subject="product")  # fmt: skip
+        name = re.sub(r"[^A-Za-z0-9]", "", relative)
+        name = name if name[:1].isalpha() else f"p{name}"
+        if name in taken:
+            raise _refuse(f"{taken[name]} and {leaf.path} would both be part {name!r} in the "
+                          "mesh; rename one of the instances", subject="product")  # fmt: skip
+        taken[name] = leaf.path
+        mesh = mesh_solid(leaf.geometry, max_size_mm=max_size_mm)
+        moved = leaf.where.wrapped.Transformation() if leaf.where is not None else None
+        if moved is not None:
+            matrix = np.array([[moved.Value(i, j) for j in range(1, 5)] for i in range(1, 4)])
+            placed = mesh.nodes_mm @ matrix[:, :3].T + matrix[:, 3]
+            mesh = dataclasses.replace(mesh, nodes_mm=placed)
+        meshes[name], parts[leaf.path] = mesh, name
+        materials[name] = _fea_material(leaf.spec)[0]
+        by_item[relative] = (leaf, name)
+    ties, idealized = [], []
+    for connection in product.connections:
+        sides = []
+        for reference in (connection.place, connection.on):
+            item, interface = _split(reference, "connections")
+            leaf, name = by_item[item]
+            offer = _resolved_offers(definitions[items[item]], leaf.geometry, leaf.path)[interface]
+            if KINDS[offer.kind][0] != "face":
+                raise _refuse(f"connection {connection.on} ~ {connection.place} is on an axis "
+                              f"({offer.kind}), which is not tied here yet",
+                              subject="connections")  # fmt: skip
+            sides.append((f"{name}_{offer.face}", offer.kind))
+        (slave, kind), (master, _) = sides
+        ties.append((slave, master))
+        idealized.append(f"{connection.on} ~ {connection.place} ({kind}) idealized as bonded: "
+                         f"{slave} held to {master} over the whole face. What bonding cannot "
+                         "show, a joint separating or slipping, is left to the connection's own "
+                         "hand screens on the product card")  # fmt: skip
+    return ProductMesh(mesh=join_meshes(meshes), parts=parts, materials=materials,
+                       ties=tuple(ties), idealized=tuple(idealized))  # fmt: skip
 
 
 #: The change in the governing value, between successive meshes, under which a result is

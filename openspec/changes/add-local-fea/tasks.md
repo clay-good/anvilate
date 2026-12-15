@@ -151,9 +151,13 @@ phase 2 needs `add-product-structure`.
       `*SURFACE` cards and a `*TIE`, read from the CalculiX 2.24 manual 7.128 and 7.132.
       Two bars meshed apart at 10 and 14 mm and tied stretch within 0.65% of FL/EA. Each
       part may carry its own material (an `*ELSET` and `*SOLID SECTION` per part): steel
-      tied to a 70 GPa bar stretches as the two springs in series. Open:
-      meshing the parts of a product's sub-tree and taking the connections from it, and
-      the conformal `fragment` alternative)
+      tied to a 70 GPa bar stretches as the two springs in series. `fea.product_mesh` meshes
+      a product's items where it placed them, ties each face connection and takes each
+      material from its spec; two mounting plates bolted face to face solve with the faces
+      moving together and the support carrying the load. A tag may now name several faces
+      (a top a counterbore steps down, twelve rounded corners), each matched on its own.
+      Open: a sub-product's own connections, connections on an axis, and the conformal
+      `fragment` alternative)
 - [x] 3.2 Unconnected-slave-node file read; a tie that did not connect fails the run
       (2026-12-14: CalculiX 2.24 finishes a tie whose slave nodes found no master face and
       lists them in `job_WarnNodeMissTiedContact.nam`, read off a run with a 5 mm gap; the
@@ -161,6 +165,10 @@ phase 2 needs `add-product-structure`.
       file, maps the nodes to the tie through the slave set the deck writes, refuses the
       run naming each tie and its count, and stores nothing in the cache)
 - [ ] 3.3 Idealization statement per connection; joint hand screens kept
+      (Partly, 2026-12-14: `ProductMesh.idealized` states, per connection, that it was bonded
+      over the whole face and that its own hand screens on the product card stay the check;
+      the product card keeps those screens. Open: carrying the statement onto a product T3
+      result, which waits on a product FEA entry)
 - [ ] 3.4 Worked case: the gear reducer housing with covers, loaded by the bearing
       reactions from `add-drive-trains`, with oil-side heat
 

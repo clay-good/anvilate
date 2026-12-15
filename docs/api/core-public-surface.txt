@@ -402,6 +402,7 @@ fea.GridConvergence
 fea.Linearized
 fea.ReadOff
 fea.ModalResults
+fea.ProductMesh
 fea.ThermalResults
 fea.SolidResults
 fea.Solver
@@ -411,6 +412,7 @@ fea.convergence_study
 fea.find_solver
 fea.grid_convergence
 fea.linearized_stress
+fea.product_mesh
 fea.read_modes
 fea.read_results
 fea.read_temperatures

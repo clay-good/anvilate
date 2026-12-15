@@ -86,6 +86,15 @@ stores nothing in the cache. A slave face cannot also be held, so hold the maste
 Each part may carry its own material: `material={"lower": steel, "upper": aluminium}` makes
 each part an `*ELSET` with its own `*SOLID SECTION` (in bulk data, its own `PSOLID`).
 
+**A product meshes itself.** `fea.product_mesh(product, max_size_mm=8)` meshes each item
+where the product placed it, ties each face connection (a bolt pattern, a mounting face)
+from the placed item's face to the face it sits on, and takes each part's material from its
+own spec. Its `idealized` lines say, connection by connection, that the joint was bonded and
+that its own hand screens stay the check; `tag("stack/upper", "top")` gives a face's name in
+the mesh. A placeholder, a sub-product's connections and a connection on an axis are refused
+by name. A tie needs the slave face to lie wholly on the master: a counterbore that opens
+wider than the hole above it leaves nodes over nothing, and the run is refused.
+
 **A face load is written as nodal forces**, integrated over the tagged faces through their
 midside nodes, so a curved face is loaded on its curve and no face numbering is needed. On
 a flat face a uniform pressure gives the corners nothing and each midside node a third of

@@ -1631,6 +1631,84 @@ def test_a_steel_bar_tied_to_an_aluminium_one_stretches_as_two_springs(tmp_path)
     assert found.displacement_mm[top, 2].mean() == pytest.approx(expected, rel=0.015)
 
 
+def _stacked_plates():
+    """Two mounting plates, one bolted on the other through their four-hole patterns.
+
+    The example plate's counterbore is left off: it opens wider on the top than its hole
+    does on the bottom, so the upper plate's foot would overhang it and those nodes find no
+    face to tie to, which the run rightly refuses. Without it the two footprints match."""
+    from anvilate._models import parse_yaml
+    from anvilate.product import parse_product
+
+    plate = parse_yaml((Path(__file__).resolve().parents[1] / "examples" / "parts"
+                        / "mounting_plate.spec.yaml").read_text(encoding="utf-8"))  # fmt: skip
+    plate["element_params"]["holes"] = []
+    holes = ["m6_1_1", "m6_2_1", "m6_2_2", "m6_1_2"]
+    return parse_product({
+        "name": "stack",
+        "definitions": [{"id": "plate", "identity": {"description": "plate", "source": "make"},
+                         "spec": plate,
+                         "interfaces": [
+                             {"name": "seat", "kind": "bolt_pattern", "face": "top",
+                              "features": holes},
+                             {"name": "foot", "kind": "bolt_pattern", "face": "bottom",
+                              "features": holes}]}],
+        "instances": [{"name": "lower", "item": "plate"}, {"name": "upper", "item": "plate"}],
+        "ground": "lower",
+        "connections": [{"on": "lower.seat", "place": "upper.foot"}],
+        "open_interfaces": [{"at": "lower.foot", "reason": "on the bench"},
+                            {"at": "upper.seat", "reason": "nothing on it"}],
+    })  # fmt: skip
+
+
+def test_a_products_parts_are_meshed_where_it_placed_them_and_tied_where_they_connect(
+    tmp_path,
+):
+    """The upper plate is meshed in its own frame and moved 6 mm up, as the product placed
+    it; its foot is tied to the lower plate's seat, each plate takes its spec's material,
+    and the result says the bolted pattern was idealized as bonded. Solved, the two faces
+    move together and the support carries the whole pull."""
+    pytest.importorskip("netgen")
+    from anvilate.cae import FaceLoad, SolidCase, solid_deck
+    from anvilate.fea import product_mesh
+    from anvilate.units import Quantity
+
+    meshed = product_mesh(_stacked_plates(), max_size_mm=8.0)
+    assert meshed.parts == {"stack/lower": "lower", "stack/upper": "upper"}
+    assert meshed.ties == (("upper_bottom", "lower_top"),)
+    assert {m.name for m in meshed.materials.values()} == {"ASTM-A36"}
+    (said,) = meshed.idealized
+    assert said.startswith("lower.seat ~ upper.foot (bolt_pattern) idealized as bonded")
+    assert "hand screens" in said
+    upper = meshed.mesh.nodes_mm[np.unique(meshed.mesh.faces[meshed.tag("stack/upper", "top")])]
+    assert np.allclose(upper[:, 2], 12.0)
+
+    q = Quantity.parse
+    lift = FaceLoad(tag=meshed.tag("stack/upper", "top"), force=(q("0 N"), q("0 N"), q("1000 N")))
+    deck = solid_deck(meshed.mesh, material=meshed.materials, fixed=["lower_bottom"],
+                      cases=[SolidCase(name="lift", loads=(lift,))], ties=meshed.ties)  # fmt: skip
+    found = read_results(run_deck(deck, solver=_ccx(), folder=tmp_path / "run")).case("lift")
+    assert found.reactions_n["LOWER_BOTTOM"][2] == pytest.approx(-1000.0, rel=1e-6)
+    faces = meshed.mesh.faces
+    seat = found.displacement_mm[np.unique(faces["lower_top"]), 2].mean()
+    foot = found.displacement_mm[np.unique(faces["upper_bottom"]), 2].mean()
+    assert seat > 0 and foot == pytest.approx(seat, rel=0.02)
+
+
+def test_a_product_with_a_placeholder_is_refused_by_name():
+    pytest.importorskip("netgen")
+    from anvilate.fea import product_mesh
+    from anvilate.product import parse_product
+    from test_interfaces import _plate_with_motor
+
+    with pytest.raises(SolverError, match="drive/motor is a placeholder with no built solid"):
+        product_mesh(parse_product(_plate_with_motor()), max_size_mm=8.0)
+    with pytest.raises(SolverError, match="product is a Product"):
+        product_mesh({"name": "x"}, max_size_mm=8.0)
+    with pytest.raises(SolverError, match="no item at 'stack/lid'"):
+        product_mesh(_stacked_plates(), max_size_mm=12.0).tag("stack/lid", "top")
+
+
 def test_a_tie_that_did_not_connect_fails_the_run(tmp_path):
     """5 mm apart, no slave node finds a master face within the solver's tolerance. CalculiX
     2.24 finishes anyway, with the upper bar free, and lists the nodes in

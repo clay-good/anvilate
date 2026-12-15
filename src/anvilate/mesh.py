@@ -42,7 +42,7 @@ from typing import Any
 
 from pydantic import ConfigDict, Field, model_validator
 
-from ._models import FrozenMap, Named, StatableModel, each_one
+from ._models import EMPTY_MAP, FrozenMap, Named, StatableModel, each_one
 from .refusal import CapabilityUnavailable, RefusalError, Remedy
 
 __all__ = [
@@ -137,11 +137,20 @@ class SignatureMatch(StatableModel):
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
-    #: The index into the imported faces, by the tag it carries.
+    #: The index into the imported faces, by the tag it carries: a tag's first face.
     faces: FrozenMap[str, int]
+    #: A tag the build recorded on several faces (a top a counterbore steps down, a run of
+    #: rounded corners): its faces after the first, each matched on its own.
+    also: FrozenMap[str, tuple[int, ...]] = Field(default_factory=lambda: EMPTY_MAP)
+
+    def indices(self, tag: str) -> tuple[int, ...]:
+        """Every imported face ``tag`` was matched on, first one first."""
+        return (self.faces[tag], *self.also.get(tag, ()))
 
     def __str__(self) -> str:
-        return ", ".join(f"{tag} -> face {index}" for tag, index in sorted(self.faces.items()))
+        return ", ".join(f"{tag} -> face{'s' if tag in self.also else ''} "
+                         f"{', '.join(str(i) for i in self.indices(tag))}"
+                         for tag in sorted(self.faces))  # fmt: skip
 
 
 def face_signatures(faces: Mapping[str, Sequence[Any]]) -> tuple[FaceSignature, ...]:
@@ -218,6 +227,7 @@ def match_face_signatures(
         raise _refuse(f"the tolerances are positive; got {area_tolerance} and "
                       f"{distance_tolerance_mm} mm", subject="area_tolerance")  # fmt: skip
     matched: dict[str, int] = {}
+    also: dict[str, tuple[int, ...]] = {}
     claimed: dict[int, str] = {}
     for signature in recorded:
         hits = [i for i, candidate in enumerate(found)
@@ -231,18 +241,17 @@ def match_face_signatures(
             raise _refuse(f"{len(hits)} imported faces match {signature}, at indices "
                           f"{hits}; a tag that names more than one face cannot be applied "
                           "to one of them by choosing", subject="found")  # fmt: skip
-        if signature.tag in matched:
-            raise _refuse(f"tag '{signature.tag}' is recorded on more than one face; each "
-                          "face of a tag is matched on its own and they cannot share one "
-                          "entry", subject="recorded")  # fmt: skip
         taken = claimed.get(hits[0])
         if taken is not None:
             raise _refuse(f"imported face {hits[0]} is claimed by '{taken}' and by "
                           f"'{signature.tag}'; one face carries one tag",
                           subject="recorded")  # fmt: skip
-        matched[signature.tag] = hits[0]
+        if signature.tag in matched:
+            also[signature.tag] = (*also.get(signature.tag, ()), hits[0])
+        else:
+            matched[signature.tag] = hits[0]
         claimed[hits[0]] = signature.tag
-    return SignatureMatch(faces=matched)
+    return SignatureMatch(faces=matched, also=also)
 
 
 #: The midside nodes of a ten-node tetrahedron, as the corner pairs each one bisects, in the
@@ -374,7 +383,7 @@ def join_meshes(parts: Mapping[str, SolidMesh]) -> SolidMesh:
     if not isinstance(parts, Mapping) or len(parts) < 2:
         raise _refuse("parts maps two or more part names to the SolidMesh of each",
                       subject="parts")  # fmt: skip
-    nodes, elements, faces, matched, sizes, ranges = [], [], {}, {}, {}, {}
+    nodes, elements, faces, matched, more, sizes, ranges = [], [], {}, {}, {}, {}, {}
     offset = start = 0
     for name, part in parts.items():
         if (not isinstance(name, str) or not re.fullmatch(r"[A-Za-z][A-Za-z0-9]*", name)
@@ -387,6 +396,7 @@ def join_meshes(parts: Mapping[str, SolidMesh]) -> SolidMesh:
         for tag, triangles in part.faces.items():
             faces[f"{name}_{tag}"] = triangles + offset
         matched |= {f"{name}_{tag}": index for tag, index in part.match.faces.items()}
+        more |= {f"{name}_{tag}": indices for tag, indices in part.match.also.items()}
         sizes |= {f"{name}_{tag}": size for tag, size in part.sizes_mm.items()}
         nodes.append(part.nodes_mm)
         elements.append(part.elements + offset)
@@ -395,7 +405,7 @@ def join_meshes(parts: Mapping[str, SolidMesh]) -> SolidMesh:
         start += len(part.elements)
     meshers = sorted({part.mesher for part in parts.values()})
     return SolidMesh(nodes_mm=np.concatenate(nodes), elements=np.concatenate(elements),
-                     faces=faces, match=SignatureMatch(faces=matched),
+                     faces=faces, match=SignatureMatch(faces=matched, also=more),
                      mesher=" and ".join(meshers),
                      max_size_mm=max(part.max_size_mm for part in parts.values()),
                      sizes_mm=sizes, parts=ranges)  # fmt: skip
@@ -471,17 +481,19 @@ def mesh_solid(
                                   area_tolerance=NETGEN_AREA_TOLERANCE,
                                   distance_tolerance_mm=allowed)  # fmt: skip
     faces = list(shape.faces)
-    for tag, index in match.faces.items():
-        faces[index].name = tag
-        if tag in sizes:
-            faces[index].maxh = sizes[tag]
+    for tag in match.faces:
+        for index in match.indices(tag):
+            faces[index].name = tag
+            if tag in sizes:
+                faces[index].maxh = sizes[tag]
     mesh = netgen.occ.OCCGeometry(shape).GenerateMesh(maxh=largest)
     mesh.SecondOrder()
     points = np.array(mesh.Coordinates(), dtype=float)
     elements = mesh.Elements3D().NumPy()["nodes"][:, _TET_COLUMNS] - 1
     triangles = mesh.Elements2D().NumPy()
     nodes = triangles["nodes"][:, _TRI_COLUMNS] - 1
-    tagged = {tag: nodes[triangles["index"] == index + 1] for tag, index in match.faces.items()}
+    tagged = {tag: nodes[np.isin(triangles["index"], np.add(match.indices(tag), 1))]
+              for tag in match.faces}  # fmt: skip
     return SolidMesh(nodes_mm=points, elements=np.ascontiguousarray(elements),
                      faces=tagged, match=match, mesher=f"netgen-mesher {netgen.__version__}",
                      max_size_mm=largest, sizes_mm=sizes)  # fmt: skip

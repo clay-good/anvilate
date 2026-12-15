@@ -338,3 +338,18 @@ def test_meshes_that_cannot_be_joined_are_refused(parts, message):
 
     with pytest.raises(ValueError, match=message):
         join_meshes(parts)
+
+
+def test_a_tag_on_several_faces_is_meshed_on_every_one_of_them():
+    """The mounting plate's top steps down into its counterbore and its twelve rounded
+    corners and hole walls share one tag: each face is matched on its own, the first under
+    ``faces`` and the rest under ``also``, and the tag's triangles cover all of them."""
+    document = _EXAMPLES / "parts" / "mounting_plate.spec.yaml"
+    built = build_spec(parse_spec(parse_yaml(document.read_text(encoding="utf-8"))))
+    mesh = mesh_solid(built, max_size_mm=8.0)
+    for tag, faces in built.faces.items():
+        assert len(mesh.match.indices(tag)) == len(faces), tag
+    assert len(mesh.match.also["round"]) == len(built.faces["round"]) - 1
+    top = mesh.nodes_mm[np.unique(mesh.faces["top"])]
+    assert set(np.round(top[:, 2], 6)) == {3.0, 6.0}  # the counterbore floor and the top
+    assert "top -> faces " in str(mesh.match)
