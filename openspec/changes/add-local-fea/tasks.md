@@ -156,8 +156,12 @@ phase 2 needs `add-product-structure`.
       A thick tube under bore pressure lands on Lame's hoop stress, outside hoop stress and
       bore growth within 0.1%, read 300 mm from its held end; a plate pulled from a clamp
       lands within 1.3% of FL/EA with its reaction exact. The version gate is
-      `SOLVER_VERSIONS`. Open: the NAFEMS cases, whose targets this repository has not
-      yet read from their source)
+      `SOLVER_VERSIONS`. NAFEMS T4, 2026-12-14: the target (18.3 degC at E) and the whole
+      definition read from the Abaqus Benchmarks Guide 2016 section 4.3.4's text and
+      figure, which cites NAFEMS TNSB Rev. 3 (1990); a 10 mm slab, quadratic tetrahedra,
+      E read off the BC face by a quadratic fit, lands at 18.26 (0.25%) at 25 mm and
+      approaches the target from 50 mm. Open: LE1 and LE10, which need symmetry (roller)
+      supports the deck cannot yet write, and a thermal-stress benchmark)
 - [x] 4.2 Contour picture with the labeled peak; deck, mesh and results in the output folder
       (2026-12-14: `anvilate.contour.contour_picture` draws a nodal field over the
       mesh's outside triangles (the tetrahedra's unshared faces, wound outward) in nine

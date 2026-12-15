@@ -1180,6 +1180,67 @@ def test_the_t3_task_returns_the_picture_and_keeps_its_files(tmp_path, monkeypat
     assert "all three read from the result cache" in stress["detail"]
 
 
+# --- NAFEMS benchmarks ----------------------------------------------------------------------
+#
+# Each target is read from a public reproduction, never recalled, and the reproduction is named.
+
+
+def _nafems_t4_at_e(size: float, folder: Path) -> float:
+    """NAFEMS T4, "Two-dimensional heat transfer with convection" (NAFEMS TNSB Rev. 3, "The
+    Standard NAFEMS Benchmarks", October 1990), as the Abaqus Benchmarks Guide 2016, section
+    4.3.4, reproduces it; read 2026-12-14 from its text and its figure bmkt4.png.
+
+    The figure: a 0.6 x 1.0 m plate, A (0, 0), B (0.6, 0), C (0.6, 1.0), D (0, 1.0), point E
+    on BC 0.2 m above B. The text: conductivity 52 W/m degC; AB held at 100 degC; DA
+    insulated; BC and CD convecting to 0 degC at 750 W/m^2 degC; target 18.3 degC at E.
+
+    Modelled as a 10 mm slab with insulated faces, so the field is two-dimensional. E is
+    read from the BC-face nodes near it, by a quadratic fit along y: the mesh has no node
+    there by construction.
+    """
+    pytest.importorskip("netgen")
+    pytest.importorskip("build123d")
+    import numpy as np
+    from build123d import Align, Box
+
+    from anvilate.cae import Film, FixedTemperature, SolidMaterial, thermal_deck
+    from anvilate.fea import read_temperatures
+    from anvilate.geometry import BuiltGeometry
+    from anvilate.mesh import mesh_solid
+    from anvilate.units import Quantity
+
+    q = Quantity.parse
+    shape = Box(600, 1000, 10, align=(Align.MIN, Align.MIN, Align.MIN))
+    edges = {(0, -1): "AB", (1, 0): "BC", (0, 1): "CD", (-1, 0): "DA"}
+    faces = {edges.get((round(f.normal_at().X), round(f.normal_at().Y)), f"face{k}"): (f,)
+             for k, f in enumerate(shape.faces())}  # fmt: skip
+    plate = BuiltGeometry(name="t4", pattern="NAFEMS T4", shape=shape, faces=faces,
+                          dimensions_mm={})  # fmt: skip
+    material = SolidMaterial(name="t4", source="NAFEMS T4", youngs_modulus=q("200 GPa"),
+                             poissons_ratio=0.3, conductivity=q("52 W/(m*K)"))  # fmt: skip
+    mesh = mesh_solid(plate, max_size_mm=size)
+    deck = thermal_deck(
+        mesh, material=material,
+        temperatures=[FixedTemperature(tag="AB", temperature=q("100 degC"), source="T4")],
+        films=[Film(tag=edge, sink=q("0 degC"), coefficient=q("750 W/(m**2*K)"), source="T4")
+               for edge in ("BC", "CD")],
+    )  # fmt: skip
+    field = read_temperatures(run_deck(deck, solver=_ccx(), folder=folder))
+    nodes = mesh.nodes_mm
+    near = (np.abs(nodes[:, 0] - 600) < 1e-6) & (np.abs(nodes[:, 1] - 200) < 2 * size)
+    return float(np.polyfit(nodes[near, 1] - 200, field.temperature_c[near], 2)[-1])
+
+
+def test_nafems_t4_lands_on_its_published_temperature(tmp_path):
+    """18.3 degC at E, to three figures; at 25 mm this lands at 18.26 (0.25% under), and
+    refining from 50 mm moves toward it. Abaqus's own fine-mesh results in the same guide
+    are 18.9 for its linear quadrilaterals."""
+    coarse = _nafems_t4_at_e(50.0, tmp_path / "coarse")
+    fine = _nafems_t4_at_e(25.0, tmp_path / "fine")
+    assert fine == pytest.approx(18.3, rel=0.005)
+    assert abs(fine - 18.3) < abs(coarse - 18.3)
+
+
 # --- thermal stress -------------------------------------------------------------------------
 
 

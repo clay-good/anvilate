@@ -83,4 +83,11 @@ Against closed-form answers on CalculiX 2.24: Lamé's thick tube (0.1%), a pulle
 (1.3% of FL/EA), a cantilever's first two bending frequencies (0.5% and 2%), conduction in a
 bar and a tube wall (1e-3 K and 0.1 K), and thermal growth and restrained thermal stress
 (1% and 2%). The grid-convergence arithmetic reproduces the published worked example it
-follows (Celik et al., J. Fluids Eng. 130(7), 2008). The NAFEMS benchmarks are still to come.
+follows (Celik et al., J. Fluids Eng. 130(7), 2008).
+
+One NAFEMS benchmark so far: T4, two-dimensional heat transfer with convection (NAFEMS
+TNSB Rev. 3, 1990), lands at 18.26 °C against its published 18.3 °C at point E, 0.25% under,
+and moves toward it as the mesh refines. Its definition and target were read from the Abaqus
+Benchmarks Guide's public reproduction, not recalled. LE1, LE10 and the thermal-stress
+benchmark are still to come: the two stress cases need symmetry supports, which a support
+here (every direction held) cannot yet express.
