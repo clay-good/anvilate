@@ -61,6 +61,20 @@ Depends on `add-product-structure` (BOM lines) and `add-interface-contracts`
 - [ ] 2.1 Consent-gated, digest-pinned fetchers for the REACH candidate list, REACH
       Annex XVII, RoHS Annex II, and the automotive declarable-substance list (terms
       recorded; nothing bundled)
+      BLOCKED, 2026-12-15, with the owner's approval to download: no publisher serves
+      these to a plain HTTPS client, which is what `anvilate.fetch` is. ECHA (the
+      candidate list table, the restrictions page, chem.echa.europa.eu and its legal
+      notice) answers 403 from an Azure WAF page that needs JavaScript; EUR-Lex answers
+      202 with an empty body and `x-amzn-waf-action: challenge`; gadsl.org serves its
+      Reference List (Excel) only after a registration form (name, email; valid two
+      years), and its terms (gadsl.org/gadsl-terms-conditions, read that day) allow
+      informational or personal use, forbid edits, and forbid selling or incorporating
+      the materials into products for sale without an ACC licence. A fetcher would fail
+      on first use, and a challenge is not something this library answers. What works
+      today: the user downloads a list in a browser and `compliance.load_substance_list`
+      reads it, pinning its SHA-256 on every hit. Open alternatives: ECHA or EUR-Lex
+      opening a machine endpoint; or bundling RoHS Annex II's ten entries as cited data
+      once EUR-Lex's reuse notice is read
 - [x] 2.2 Per-line substance screen with article concentration and list version
       (a list is a CSV you load, pinned by its version and SHA-256; an item is one
       material, so its article and homogeneous-material concentrations are one fraction;
