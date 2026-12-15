@@ -1429,6 +1429,46 @@ def _parts(args: argparse.Namespace, *, out, err) -> int:
     return EXIT_OK
 
 
+def _fea_solver() -> dict[str, Any]:
+    """The T3 tier's solver, found the way `run_fea_validation` finds it.
+
+    The user installs CalculiX; Anvilate does not ship it. So a solver that is not there is
+    ``optional``, named with its install command, like an extra: the T1 screens run without
+    it. One that is configured and refused (another version, a file that is not a program)
+    is ``fail``, because the T3 run would refuse the same way and the user can fix it.
+    """
+    from .fea import SolverError, _SolverMissing, find_solver
+
+    try:
+        solver = find_solver()
+    except _SolverMissing:
+        return {
+            "name": "FEA solver",
+            "status": "optional",
+            "detail": "CalculiX not found; needed only for the T3 FEA tier (run_fea_validation).",
+            "remedy": (
+                "Install it with `conda install -c conda-forge calculix=2.24`, or name the "
+                "executable in ANVILATE_CCX."
+            ),
+        }
+    except SolverError as refused:
+        return {
+            "name": "FEA solver",
+            "status": "fail",
+            "detail": f"A CalculiX solver is configured and refused: {refused}",
+            "remedy": (
+                "Point ANVILATE_CCX at CalculiX 2.24, installed with "
+                "`conda install -c conda-forge calculix=2.24`, then run doctor again."
+            ),
+        }
+    return {
+        "name": "FEA solver",
+        "status": "pass",
+        "detail": f"{solver}, admitted for the T3 FEA tier.",
+        "remedy": None,
+    }
+
+
 def _doctor(args: argparse.Namespace, *, out, err) -> int:
     """Report each required runtime capability independently and actionably.
 
@@ -1444,24 +1484,7 @@ def _doctor(args: argparse.Namespace, *, out, err) -> int:
     from .contracts import DOCTOR_RESULT_VERSION
     from .standards import default_standards_resolver
 
-    specs = "https://github.com/clay-good/anvilate/tree/main/openspec/specs"
-    checks: list[dict[str, Any]] = [
-        {
-            "name": "FEA solver",
-            # Not a failure: it failed on every install, for something nothing a user does
-            # can supply, so `doctor` could never say an install was healthy.
-            "status": "not_shipped",
-            "detail": "No FEA solver backend is shipped or configured in this release.",
-            # "Implement and configure the T3 backend" was a task for whoever builds the
-            # library, offered to whoever runs it. Nothing a user does makes T3 available.
-            "remedy": (
-                "None in this release: T3 FEA is specified in "
-                f"{specs}/validation-gauntlet and not built, so screen at T1, which every "
-                "check here runs."
-            ),
-        },
-        _mcp_server(),
-    ]
+    checks: list[dict[str, Any]] = [_fea_solver(), _mcp_server()]
     _progress(err, "probing the MCP server", done=1, total=_DOCTOR_STAGES)
     _progress(err, "probing the geometry kernel and the viewport", done=2,
               total=_DOCTOR_STAGES)  # fmt: skip
@@ -1545,7 +1568,7 @@ def _doctor(args: argparse.Namespace, *, out, err) -> int:
             },
         )
     _progress(err, "looking for the optional extras", done=3, total=_DOCTOR_STAGES)
-    for extra in ("export", "ifc", "pdf"):
+    for extra in ("export", "ifc", "pdf", "mesh"):
         found = capability(extra)
         ready = installed(extra)
         checks.append({

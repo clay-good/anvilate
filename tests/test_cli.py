@@ -3154,7 +3154,16 @@ def test_every_command_help_has_a_parser_accepted_example():
         assert parser.parse_args(shlex.split(example)[1:]).command == command
 
 
-def test_doctor_reports_every_required_runtime_area_and_a_fix_for_each_failure():
+def _no_solver(monkeypatch, tmp_path):
+    monkeypatch.delenv("ANVILATE_CCX", raising=False)
+    monkeypatch.delenv("CONDA_PREFIX", raising=False)
+    monkeypatch.setenv("PATH", str(tmp_path / "nowhere"))
+
+
+def test_doctor_reports_every_required_runtime_area_and_a_fix_for_each_failure(
+    tmp_path, monkeypatch
+):
+    _no_solver(monkeypatch, tmp_path)
     code, raw, error = _run("doctor", "--format", "json")
     payload = json.loads(raw)
     by_name = {check["name"]: check for check in payload["checks"]}
@@ -3167,16 +3176,17 @@ def test_doctor_reports_every_required_runtime_area_and_a_fix_for_each_failure()
         "DXF reader and writer",
         "IFC writer",
         "PDF reader",
+        "volume mesher",
     }
-    # A healthy install is reported healthy. The solver nothing a user does can supply is
-    # named as not shipped, with what to do without it, and it does not fail the report.
+    # A healthy install is reported healthy. The solver is the user's to install, so its
+    # absence is optional, with the command that installs it, and does not fail the report.
     assert payload["status"] == "pass" and code == EXIT_OK and error == ""
-    assert by_name["FEA solver"]["status"] == "not_shipped"
-    assert "screen at T1" in by_name["FEA solver"]["remedy"]
+    assert by_name["FEA solver"]["status"] == "optional"
+    assert "conda install -c conda-forge calculix=2.24" in by_name["FEA solver"]["remedy"]
     assert not [check for check in by_name.values() if check["status"] == "fail"]
     _code, text, _error = _run("doctor")
-    assert text.startswith("doctor: PASS\n  not shipped  FEA solver: ")
-    assert "note: None in this release" in text and "fix:" not in text
+    assert text.startswith("doctor: PASS\n  optional     FEA solver: CalculiX not found")
+    assert "note: Install it with `conda install" in text and "fix:" not in text
     assert by_name["geometry kernel"]["status"] == "pass"
     assert "build123d" in by_name["geometry kernel"]["detail"]
     assert by_name["viewport prerequisites"]["status"] == "pass"
@@ -3217,7 +3227,36 @@ def test_doctor_checks_the_mcp_server_and_opens_no_connection(monkeypatch):
     assert checks["MCP server"]["status"] == "pass"
     assert "every schema they reference is embedded" in checks["MCP server"]["detail"]
     (fea,) = [c for c in json.loads(raw)["checks"] if c["name"] == "FEA solver"]
-    assert fea["status"] == "not_shipped" and not fea["remedy"].startswith("Implement")
+    assert fea["status"] in {"pass", "optional"}
+
+
+def test_doctor_admits_the_solver_run_fea_validation_would_use_and_fails_a_refused_one(
+    tmp_path, monkeypatch
+):
+    """The solver check is `find_solver` itself: an admitted 2.24 passes with its path and
+    digest; a configured solver of another version fails the report, naming the fix,
+    because the T3 run would refuse it the same way."""
+    import os
+
+    _no_solver(monkeypatch, tmp_path)
+    for name, said in (("good", "2.24"), ("old", "2.19")):
+        program = tmp_path / name / "ccx"
+        program.parent.mkdir()
+        program.write_text(f'#!/bin/sh\necho " This is Version {said}"\nexit 201\n')
+        os.chmod(program, 0o755)
+    monkeypatch.setenv("ANVILATE_CCX", str(tmp_path / "good" / "ccx"))
+    code, raw, _error = _run("doctor", "--format", "json")
+    (fea,) = [c for c in json.loads(raw)["checks"] if c["name"] == "FEA solver"]
+    assert fea["status"] == "pass" and code == EXIT_OK
+    assert (
+        fea["detail"].startswith("CalculiX 2.24 at ") and "named by ANVILATE_CCX" in fea["detail"]
+    )
+    monkeypatch.setenv("ANVILATE_CCX", str(tmp_path / "old" / "ccx"))
+    code, raw, _error = _run("doctor", "--format", "json")
+    payload = json.loads(raw)
+    (fea,) = [c for c in payload["checks"] if c["name"] == "FEA solver"]
+    assert fea["status"] == "fail" and payload["status"] == "fail" and code != EXIT_OK
+    assert "is CalculiX 2.19" in fea["detail"] and "ANVILATE_CCX" in fea["remedy"]
 
 
 def _fake_recipe(payload: bytes):

@@ -14,7 +14,10 @@ phase 2 needs `add-product-structure`.
       from a named path, `ANVILATE_CCX`, the active conda environment or the path; its
       version read off `ccx -v` (which exits 201 having worked) and admitted only if it is
       2.24; its SHA-256 recorded on the `Solver`. Open: writing these into the evidence
-      bundle, and the `doctor` entry, which waits on the pipeline reaching the scorecard.)
+      bundle. The `doctor` entry is built, 2026-12-14: the FEA solver check is
+      `find_solver` itself, passing an admitted 2.24 with its path and SHA-256, `optional`
+      with the conda command when none is found, `fail` when one is configured and refused;
+      the `mesh` extra is listed beside the other optional extras.)
       Two further notes from 2026-11-24. The version pins cannot be written from here:
       neither program is installed on this machine, so what `ccx -v` and `gmsh --version`
       actually print has not been READ, and a parser written from a remembered format is

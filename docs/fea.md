@@ -16,7 +16,9 @@ locally; nothing is sent anywhere.
 Only CalculiX 2.24 is admitted: its result files were read against that version's manual.
 Anvilate looks for `ccx` in this order: a path you pass, the `ANVILATE_CCX` environment
 variable, the active conda environment, then your `PATH`. Without either piece, T3 entries
-say which is missing and how to install it.
+say which is missing and how to install it. `anvilate doctor` checks both: it finds the
+solver the same way and reports its version and SHA-256, and lists the mesher among the
+optional extras.
 
 ## Run it
 

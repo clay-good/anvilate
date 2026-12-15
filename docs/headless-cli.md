@@ -14,7 +14,7 @@ has not shipped exits 4 naming that gap.
 | `diff` | two specs | `--format`, `--module` | nothing got worse |
 | `build` | a spec | `--output`, `--force`, `--format`, `--unvalidated`, `--ap214`, `--module` | a valid, watermarked STEP artifact was written |
 | `interfaces` | a mating STEP | `--format`, `--solid`, `--accept`, `--limit`, `--fit`, `--requirement`, `--locator`, `--name`, `--mating-plane`, `--confirmed-by`; kept one release as the same thing: `--accept-contact`, `--accept-gap`, `--accept-mate`, `--basic-size`, `--min-contact-area`, `--min-engagement`, `--min-gap`, `--max-gap` | candidates were measured, any requested artifact was explicitly confirmed, and any requested interface check passed |
-| `doctor` | no arguments | `--format` | nothing you can change is wrong (a capability this release does not build is listed as not shipped, and a missing optional extra as optional) |
+| `doctor` | no arguments | `--format` | nothing you can change is wrong (a missing optional extra or an uninstalled FEA solver is listed as optional) |
 | `fetch` | a dataset name, or none to list them | `--consent`, `--format` | the dataset is cached and its digest verified (listing always exits 0) |
 | `confirm` | the subject handle an MCP result returned | none | every value an agent read was confirmed at this interactive terminal |
 | `view` | a spec | `--output`, `--no-open`, `--force`, `--module` | the part sheet was written, whatever its verdict |
@@ -347,15 +347,18 @@ result shape is published at
 
 `anvilate doctor` checks the five runtime areas the onboarding contract names: FEA solver,
 geometry kernel, MCP server, viewport prerequisites, and bundled database
-integrity, then the optional DXF reader and writer, IFC writer and PDF reader. Each gets its own line,
+integrity, then the optional DXF reader and writer, IFC writer, PDF reader and volume mesher. Each gets its own line,
 and every failure carries a concrete next action. An optional extra that is not installed
 reads `optional`, with the one command that installs it on this platform and through the
 channel this copy came from (`pip`, `pipx` or `uv tool`); it does not fail the report, and
 every tool that needs it refuses with the same sentence. An extra that is installed and
 fails its probe does fail it. With the `geometry` extra installed, the kernel check builds a valid probe solid and
 reports the build123d and OCCT binding versions, and the viewport check renders a probe
-image. The FEA check reads `not shipped`, since no solver ships in this release and nothing you
-install changes that; it does not fail the report, so a healthy install exits 0. The
+image. The FEA check looks for CalculiX exactly as the T3 run does (`ANVILATE_CCX`, the
+active conda environment, then the path). An admitted 2.24 passes with its path and SHA-256;
+none found reads `optional` with the conda install command and does not fail the report; one
+that is configured and refused (another version, say) fails it, because the T3 run would
+refuse it too. The
 MCP server check builds the tool catalog in-process and confirms every tool schema carries
 the schemas it references, so an agent can use it offline; it opens no connection. Anvilate
 runs no language model of its own: your agent is the model. Database
