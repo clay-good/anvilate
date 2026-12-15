@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import dataclasses
 import hashlib
+import math
 import os
 import re
 import shutil
@@ -1273,6 +1274,79 @@ def test_nafems_le1_lands_on_its_published_stress(tmp_path):
     # Node B sits on AB and on the loaded BC, so AB's other components are not zero.
     assert result.reactions_n["AB"][0] == pytest.approx(-10 * 2750 * 100, rel=1e-4)
     assert result.reactions_n["CD"][1] == pytest.approx(-10 * 3250 * 100, rel=1e-4)
+
+
+def _thick_plate():
+    """NAFEMS LE10's quarter ring, 600 mm thick about z = 0, as two halves fused: the curved
+    faces stay split at mid-thickness, so the line EE' around the outside is an edge the
+    mesh has nodes on. Tags: AB, CD, top, bottom, and BC and DA each as _lo and _hi."""
+    from build123d import Align, Box, Ellipse, Pos, extrude
+
+    from anvilate.geometry import BuiltGeometry
+
+    def half(z0):
+        ring = extrude(Ellipse(3250, 2750), 300) - extrude(Ellipse(2000, 1000), 300)
+        return Pos(0, 0, z0) * (ring & Box(4000, 4000, 300, align=(Align.MIN,) * 3))
+
+    shape = half(-300).solids()[0].fuse(half(0).solids()[0])
+    faces = {}
+    for face in shape.faces():
+        c = face.center()
+        if abs(abs(c.Z) - 300) < 1e-6:
+            name = "top" if c.Z > 0 else "bottom"
+        elif abs(c.X) < 1e-6:
+            name = "AB"
+        elif abs(c.Y) < 1e-6:
+            name = "CD"
+        else:
+            inner = (c.X / 2000) ** 2 + (c.Y / 1000) ** 2 < 1.5
+            name = ("DA" if inner else "BC") + ("_hi" if c.Z > 0 else "_lo")
+        faces[name] = (face,)
+    return BuiltGeometry(name="le10", pattern="NAFEMS LE10", shape=shape, faces=faces,
+                         dimensions_mm={})  # fmt: skip
+
+
+def _nafems_le10_at_d(size, near, folder):
+    from anvilate.cae import FaceLoad, SolidCase, SolidMaterial, solid_deck
+    from anvilate.mesh import mesh_solid
+    from anvilate.units import Quantity
+
+    mesh = mesh_solid(_thick_plate(), max_size_mm=size, sizes_mm={"DA_lo": near, "DA_hi": near})
+    steel = SolidMaterial(name="le10", source="NAFEMS LE10",
+                          youngs_modulus=Quantity.parse("210 GPa"), poissons_ratio=0.3)  # fmt: skip
+    down = FaceLoad(tag="top", pressure=Quantity.parse("1 MPa"))
+    pressed = SolidCase(name="press", loads=(down,))
+    deck = solid_deck(mesh, material=steel, fixed=(), cases=(pressed,),
+                      rollers={"AB": "x", "CD": "y", "BC_lo": "xy", "BC_hi": "xy",
+                               ("BC_lo", "BC_hi"): "z"})  # fmt: skip
+    result = read_results(run_deck(deck, solver=_ccx(), folder=folder)).case("press")
+    nodes = mesh.nodes_mm
+    at_d = np.flatnonzero((np.abs(nodes[:, 0] - 2000) < 1e-3) & (np.abs(nodes[:, 1]) < 1e-3)
+                          & (np.abs(nodes[:, 2] - 300) < 1e-3))  # fmt: skip
+    assert len(at_d) == 1
+    # The edge set is named for both tags; CalculiX prints set names in upper case.
+    return float(result.stress_mpa[at_d[0], 1]), result.reactions_n["BC_LO_BC_HI"]
+
+
+def test_nafems_le10_lands_on_its_published_stress(tmp_path):
+    """NAFEMS LE10, "Thick plate under pressure" (NAFEMS TNSB Rev. 3, 1990), as the Abaqus
+    Benchmarks Guide 2016, section 4.2.10, reproduces it; read 2026-12-14 from its text, its
+    figure exxle10-model.png and its condition images. LE1's ring, 0.6 m thick; u_y = 0 on
+    DCD'C', u_x = 0 on ABA'B', u_x = u_y = 0 on BCB'C', u_z = 0 on the line EE' around the
+    outside at mid-thickness; 1 MPa down on the top; E 210 GPa, nu 0.3. Target: sigma_yy at
+    D, on the top, is -5.38 MPa.
+
+    D is a corner where the stress turns sharply, so its nodal value is mesh-sensitive: the
+    guide's own C3D10 runs give -5.44 coarse and -5.77 fine. Here 300 mm (100 mm along DA)
+    gives -5.51, 200 mm (50 mm) -5.48, and 150 mm (25 mm, 87 s, not run) -5.41."""
+    coarse, _ = _nafems_le10_at_d(300.0, 100.0, tmp_path / "coarse")
+    fine, edge = _nafems_le10_at_d(200.0, 50.0, tmp_path / "fine")
+    assert fine == pytest.approx(-5.38, rel=0.025)
+    assert abs(fine + 5.38) < abs(coarse + 5.38)
+    # The line EE' is the only vertical support: it carries the whole pressure on the top,
+    # 1 MPa over the quarter ring's area between the two ellipses.
+    top = math.pi / 4 * (3250 * 2750 - 2000 * 1000)
+    assert edge[2] == pytest.approx(top, rel=1e-4)
 
 
 # --- thermal stress -------------------------------------------------------------------------

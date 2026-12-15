@@ -165,8 +165,12 @@ phase 2 needs `add-product-structure`.
       symmetry supports it needs, and `mesh_solid` now allows Netgen the measured drift of
       a spline face's integrated mass properties (the ring's extruded ellipses moved by up
       to 1.2e-3 mm and 7.7e-7 in area through BREP). sigma_yy at D averages 92.71 MPa
-      against 92.7, and each roller's reaction balances the pull's resultant. Open: LE10,
-      and a thermal-stress benchmark)
+      against 92.7, and each roller's reaction balances the pull's resultant. NAFEMS LE10,
+      2026-12-14: read from section 4.2.10; a roller now holds two axes (`"xy"`) and a pair
+      of tags holds the edge they share, which the line EE' needs. sigma_yy at D is -5.51
+      at 300 mm, -5.48 at 200 mm (1.8%) and -5.41 at 150 mm against -5.38, and the edge
+      carries the whole pressure on the top. Open: the design's other closed-form cases,
+      a cantilever and a plate with a hole, and the CalculiX test-suite decks)
 - [x] 4.2 Contour picture with the labeled peak; deck, mesh and results in the output folder
       (2026-12-14: `anvilate.contour.contour_picture` draws a nodal field over the
       mesh's outside triangles (the tetrahedra's unshared faces, wound outward) in nine

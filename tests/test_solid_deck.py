@@ -183,10 +183,34 @@ def test_a_roller_holds_its_face_along_one_axis_in_both_formats():
                    3: set(np.unique(mesh.faces["bottom"]) + 1)}  # fmt: skip
 
 
+def test_a_roller_holds_two_axes_and_a_pair_of_tags_holds_their_edge():
+    """``"xy"`` is two *BOUNDARY lines and the SPC1 component 12; a pair of tags is a node
+    set of the nodes both faces carry, the edge where they meet, and nothing else."""
+    mesh = _plate_mesh()
+    edge = set(np.intersect1d(mesh.faces["south"], mesh.faces["top"]) + 1)
+    deck = solid_deck(mesh, material=_STEEL, fixed=(), cases=(_pressed(),),
+                      rollers={"west": "xy", "east": "y", ("south", "top"): "z"})  # fmt: skip
+    boundary = deck.text.split("*BOUNDARY\n")[1].split("**")[0].splitlines()
+    assert boundary == ["west, 1, 1", "west, 2, 2", "east, 2, 2", "south_top, 3, 3"]
+    block = deck.text.split("*NSET, NSET=south_top\n")[1].split("*")[0]
+    assert {int(n) for n in block.replace("\n", ",").split(",") if n.strip()} == edge
+    assert "*NODE PRINT, NSET=south_top, TOTALS=ONLY" in deck.text
+    bulk = solid_deck(mesh, material=_STEEL, fixed=(), cases=(_pressed(),), format="bdf",
+                      rollers={"west": "xy", ("south", "top"): "z"})  # fmt: skip
+    spc = {int(c[2]): {int(n) for n in c[3:] if n} for c in _cards(bulk.text) if c[0] == "SPC1"}
+    assert spc == {12: set(np.unique(mesh.faces["west"]) + 1), 3: edge}
+    assert "$ roller south_top, held along z" in bulk.text
+
+
 @pytest.mark.parametrize(
     ("rollers", "message"),
     [
-        ({"west": "w"}, "rollers maps a tag to 'x', 'y' or 'z'"),
+        ({"west": "w"}, "rollers maps a tag, or a pair of tags"),
+        ({"west": "xyz"}, "or two of them; got 'west': 'xyz'"),
+        ({"west": "xx"}, "got 'west': 'xx'"),
+        ({("west", "west"): "z"}, r"got \('west', 'west'\)"),
+        ({("west", "east"): "z"}, "share no node, so no edge"),
+        ({("west", "lid"): "z"}, "'lid' is not a tag of this mesh"),
         ({"bottom": "z"}, r"\['bottom'\] is both fixed and a roller"),
         ({"lid": "x"}, "'lid' is not a tag of this mesh"),
         (["west"], "rollers maps a tag to the axis"),

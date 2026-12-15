@@ -85,13 +85,17 @@ bar and a tube wall (1e-3 K and 0.1 K), and thermal growth and restrained therma
 (1% and 2%). The grid-convergence arithmetic reproduces the published worked example it
 follows (Celik et al., J. Fluids Eng. 130(7), 2008).
 
-Two NAFEMS benchmarks (NAFEMS TNSB Rev. 3, 1990), each defined and targeted from the Abaqus
+Three NAFEMS benchmarks (NAFEMS TNSB Rev. 3, 1990), each defined and targeted from the Abaqus
 Benchmarks Guide's public reproduction, read rather than recalled:
 
 | Benchmark | Target | Here |
 | --- | --- | --- |
 | LE1, elliptic membrane under outward pressure | σyy 92.7 MPa at D | 92.71 MPa (0.01%) |
+| LE10, thick plate under pressure | σyy −5.38 MPa at D | −5.48 MPa at 200 mm (1.8%), −5.41 at 150 mm |
 | T4, two-dimensional heat transfer with convection | 18.3 °C at E | 18.26 °C (0.25% under) |
 
-LE1 is a quarter model held by symmetry rollers. LE10 and a thermal-stress benchmark are
-still to come.
+LE1 and LE10 are quarter models held by symmetry rollers. LE10's D is a corner where the
+stress turns sharply, so its nodal value moves with the mesh; the guide's own ten-node
+tetrahedra give −5.44 coarse and −5.77 fine. Its plate is held vertically only on a line
+around the outside at mid-thickness, which the deck writes as a roller on the edge two
+tagged faces share.

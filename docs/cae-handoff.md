@@ -60,7 +60,7 @@ solid_deck(mesh, material=steel, fixed=("bottom",), cases=(press,)).write("plate
 | Element | `C3D10`, the CalculiX 2.23 manual's Figure 63 order | `CTETRA`, the MSC Nastran 2022.1 QRG's Figure 9-69 order |
 | Material | `*MATERIAL` with `*ELASTIC` E and ν | `MAT1` with E and ν, G left to be computed from them |
 | Support | an `*NSET` per fixed tag, held by `*BOUNDARY` in all three translations | `SPC1` with components 123 on the tag's nodes |
-| Roller | an `*NSET` per roller tag, held by `*BOUNDARY` along its one axis | `SPC1` with that one component |
+| Roller | an `*NSET` per roller tag or edge, held by `*BOUNDARY` along its one or two axes | `SPC1` with those components |
 | Face load | nodal `*CLOAD`s | nodal `FORCE`s |
 | Load case | one `*STEP` each, `OP=NEW`; each support's reaction total to the `.dat` | one `SUBCASE` each, labeled with the case |
 
@@ -70,6 +70,8 @@ pushing into the face, or a total force spread over its area.
 
 **A plane of symmetry is a roller.** `rollers={"west": "x"}` holds the nodes of `west`
 along x only, free in y and z, which is how a quarter model stands in for the whole part.
+`"xy"` holds two axes at once. A pair of tags, `rollers={("upper", "lower"): "z"}`, holds
+the nodes the two faces share: the edge between them, as the node set `upper_lower`.
 Rollers may hold the part on their own (`fixed=()`), so long as together they stop it
 moving: three, one per axis, on three faces do.
 
