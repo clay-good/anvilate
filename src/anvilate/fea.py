@@ -331,8 +331,9 @@ def _ties_connected(text: str, folder: Path) -> None:
     missed_file = folder / _MISSED_TIES
     if not missed_file.is_file():
         return
-    missed = {int(n) for n in re.findall(r"^\s*(\d+)\s*$", missed_file.read_text(
-        encoding="ascii", errors="replace"), re.MULTILINE)}  # fmt: skip
+    # Bytes decoded with replacement: a stray byte must not hide which nodes it names.
+    listed = missed_file.read_bytes().decode("ascii", errors="replace")
+    missed = {int(n) for n in re.findall(r"^\s*(\d+)\s*$", listed, re.MULTILINE)}
     if not missed:
         return
     said = {k: f"{slave} held to {master}" for k, slave, master in _TIE_SAID.findall(text)}
