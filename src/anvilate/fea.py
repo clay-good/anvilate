@@ -1174,18 +1174,44 @@ def product_mesh(product: Any, *, max_size_mm: float, library: Any = None,
                     raise _refuse(f"connection {said} places an item on the pattern {item}, "
                                   "and which member it sits on is not stated; place it on a "
                                   "single instance", subject="product")  # fmt: skip
-                names = []
+                names, area = [], 0.0
                 for path in paths:
                     leaf, name = by_path[path]
                     offer = _resolved_offers(definition, leaf.geometry, leaf.path)[interface]
-                    if KINDS[offer.kind][0] != "face":
-                        raise _refuse(f"connection {said} is on an axis ({offer.kind}), which "
-                                      "is not tied here yet", subject="product")  # fmt: skip
-                    names.append(f"{name}_{offer.face}")
-                sides.append((names, offer.kind))
-            (slaves, kind), ((master,), _) = sides
+                    on_axis = KINDS[offer.kind][0] == "axis"
+                    # A face interface ties over its face; an axis one over the round face
+                    # its feature stands on, which the part names after the feature.
+                    surface = offer.feature if on_axis else offer.face
+                    if on_axis and surface not in leaf.geometry.faces:
+                        raise _refuse(f"connection {said} is on an axis ({offer.kind}) at "
+                                      f"{path}'s feature '{surface}', and the part names no "
+                                      f"face for it to tie over; its faces are "
+                                      f"{', '.join(sorted(leaf.geometry.faces))}",
+                                      subject="product")  # fmt: skip
+                    names.append(f"{name}_{surface}")
+                    area = sum(face.area for face in leaf.geometry.faces[surface])
+                sides.append((names, offer.kind, area))
+            (slaves, kind, slave_area), (masters, _, master_area) = sides
+            if on_axis and master_area < slave_area:
+                # A slave node finds a master face only where the master covers it, so on an
+                # axis the shorter of the two surfaces is held to the longer: a collar's bore
+                # to the step it sits on, whichever of the two was placed.
+                if len(slaves) > 1:
+                    raise _refuse(f"connection {said} places {len(slaves)} members, each "
+                                  "longer on the axis than the surface they share, which "
+                                  "cannot be held to them all", subject="product")  # fmt: skip
+                slaves, masters = masters, slaves
+            (master,) = masters
             for slave in slaves:
                 ties.append((slave, master))
+                if on_axis:
+                    idealized.append(f"{said} ({kind}) idealized as bonded: {slave} held to "
+                                     f"{master} over the whole surface, at one nominal "
+                                     "diameter. What bonding cannot show, the fit's clearance "
+                                     "or press and the joint slipping or turning, is left to "
+                                     "the connection's own hand screens on the product "
+                                     "card")  # fmt: skip
+                    continue
                 idealized.append(f"{said} ({kind}) idealized as bonded: {slave} held to "
                                  f"{master} over the whole face. What bonding cannot show, a "
                                  "joint separating or slipping, is left to the connection's "

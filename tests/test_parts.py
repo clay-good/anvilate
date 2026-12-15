@@ -160,8 +160,11 @@ _TAGS = {
     "spacer": {"top", "bottom", "round"},
     "bushing": {"top", "bottom", "round"},
     "standoff": {"top", "bottom", "front", "back", "inclined", "round"},
-    "shaft_collar": {"top", "bottom", "round"},
-    "stepped_shaft": {"top", "bottom", "front", "back", "right", "round", "curved"},
+    "shaft_collar": {"top", "bottom", "round", "bore"},
+    "stepped_shaft": {
+        *("top", "bottom", "front", "back", "right", "curved"),
+        *("step_1", "step_2", "step_3"),
+    },
     "pulley": {"top", "bottom", "round", "curved"},
     "clevis": {"top", "bottom", "left", "right", "front", "back", "round"},
     "tube": {"top", "bottom", "left", "right", "front", "back"},

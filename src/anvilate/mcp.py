@@ -249,7 +249,7 @@ _SCORECARD_REF = "urn:anvilate:schema:scorecard:1.17.0"
 # 1.38.0 follows Scorecard 1.17.0.
 # 1.40.0 follows Design Spec 1.26.0.
 _BUNDLE_REF = "urn:anvilate:schema:evidence-bundle:1.40.0"
-_GEOMETRY_REF = "urn:anvilate:schema:geometry-summary:1.5.0"
+_GEOMETRY_REF = "urn:anvilate:schema:geometry-summary:1.6.0"
 _VIEWPORT_REF = "urn:anvilate:schema:viewport-image:1.3.0"
 _MEASUREMENT_REF = "urn:anvilate:schema:geometry-measurement:1.2.0"
 _PART_CATALOG_REF = "urn:anvilate:schema:part-catalog:1.0.0"

@@ -151,7 +151,7 @@ phase 2 needs `add-product-structure`.
 
 ## 3. Products
 
-- [ ] 3.1 Sub-tree assembly mesh; connections as `*TIE` (or conformal `fragment` where
+- [x] 3.1 Sub-tree assembly mesh; connections as `*TIE` (or conformal `fragment` where
       declared)
       (Partly, 2026-12-14: `mesh.join_meshes` lays meshed parts into one mesh, each tag
       named for its part, and `solid_deck(ties=)` writes each connection as two element-face
@@ -164,9 +164,17 @@ phase 2 needs `add-product-structure`.
       moving together and the support carrying the load. A tag may now name several faces
       (a top a counterbore steps down, twelve rounded corners), each matched on its own.
       A sub-product's own connections are tied under its path, and each member of a placed
-      pattern is tied to the face it sits on. Open: connections on an axis (no catalog part
-      exposes a shaft or pin feature to bind one to), and the conformal `fragment`
-      alternative)
+      pattern is tied to the face it sits on. Axis connections, 2026-12-15, with the owner's
+      yes to the features: a stepped shaft carries a `shaft_step` feature per step and names
+      its cylinder `step_k`; a shaft collar carries its bore as a through-hole feature and
+      names the face `bore` (geometry summary 1.6.0). An axis connection ties the two named
+      round faces, the shorter held to the longer. The facets of a curved master miss the
+      solver's default tolerance (113 bore nodes unconnected on a 10 mm radius), so its tie
+      states a POSITION TOLERANCE of twice the facets' largest sag, measured from the mesh's
+      own mid-side nodes; a flat tie is unchanged. A collar pushed 1 kN along the shaft
+      moves 0.925 um against 0.941 from F L / (E A) over the stretched steps. A feature
+      with no face, such as a plate's hole, is refused by name. The conformal `fragment`
+      alternative is not built: the tie covers every connection the catalog can declare)
 - [x] 3.2 Unconnected-slave-node file read; a tie that did not connect fails the run
       (2026-12-14: CalculiX 2.24 finishes a tie whose slave nodes found no master face and
       lists them in `job_WarnNodeMissTiedContact.nam`, read off a run with a 5 mm gap; the

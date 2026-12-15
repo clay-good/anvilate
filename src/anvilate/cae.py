@@ -876,7 +876,13 @@ def _solid_inp(mesh: Any, material: Any, fixed: tuple[str, ...],
         for side, tag in (("S", slave), ("M", master)):
             lines.append(f"*SURFACE, NAME=T{k}{side}, TYPE=ELEMENT")
             lines += [f"{element}, S{face}" for element, face in _element_faces(mesh, tag)]
-        lines += [f"*TIE, NAME=TIE{k}", f"T{k}S, T{k}M"]
+        # A curved master is faceted, so a slave node on the true surface lies off its flat
+        # facets by up to 4/3 of an edge's sag; the solver's own tolerance is a fraction of an
+        # element, which the facets of a small radius outrun. Twice the sag, and on a flat
+        # master nothing: its ties are written as before.
+        sag = _facet_sag(mesh, master)
+        tolerance = f", POSITION TOLERANCE={_f(2.0 * sag)}" if sag > 1e-9 else ""
+        lines += [f"*TIE, NAME=TIE{k}{tolerance}", f"T{k}S, T{k}M"]
         # The slave's nodes by name, so a run can say which tie a node it missed was on.
         lines.append(f"*NSET, NSET=T{k}SLAVE")
         slaves = np.unique(mesh.faces[slave]) + 1
@@ -941,6 +947,23 @@ _AXES = {"x": 1, "y": 2, "z": 3}
 # The faces of a tetrahedron by its corners, CalculiX 2.24 manual 7.40 (*DFLUX) and 7.59
 # (*FILM): face 1 is 1-2-3, 2 is 1-4-2, 3 is 2-4-3 and 4 is 3-4-1.
 _TET_FACES = {1: (0, 1, 2), 2: (0, 3, 1), 3: (1, 3, 2), 4: (2, 3, 0)}
+
+
+def _facet_sag(mesh: Any, tag: str) -> float:
+    """The farthest a face's mid-side node lies from the midpoint of its edge's chord, in mm:
+    how far a curved surface strays from the flat facets through its corner nodes."""
+    import numpy as np
+
+    triangles = np.asarray(mesh.faces[tag])
+    if triangles.shape[1] < 6:
+        return 0.0
+    nodes = np.asarray(mesh.nodes_mm)
+    corners = nodes[triangles[:, :3]]
+    chords = (corners + np.roll(corners, -1, axis=1)) / 2
+    mids = nodes[triangles[:, 3:6]]
+    # Each mid-side node against the nearest chord midpoint of its own face: its edge's.
+    apart = np.linalg.norm(mids[:, :, None, :] - chords[:, None, :, :], axis=-1).min(axis=2)
+    return float(apart.max())
 
 
 def _element_faces(mesh: Any, tag: str) -> list[tuple[int, int]]:

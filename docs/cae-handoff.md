@@ -94,9 +94,19 @@ that its own hand screens stay the check; `tag("stack/upper", "top")` gives a fa
 the mesh. A sub-product's parts and its own connections come along under its path
 (`tower/stack/upper`), and each member of a pattern a connection places is tied to the face it
 sits on (`tile1_bottom`, `tile2_bottom`). An item placed more than once is meshed once and each copy moved, so
-every copy carries the same mesh. A placeholder, an item placed onto a pattern and a
-connection on an axis are refused by name. No catalog part exposes a shaft or pin feature
-yet, so an axis connection between two detailed parts cannot be declared today. A tie needs the slave face to lie wholly on the master: a counterbore that opens
+every copy carries the same mesh. A placeholder and an item placed onto a pattern are
+refused by name.
+
+A connection on an axis (a shaft in a bore, a pin in a hole) is tied over the round face
+each side's feature stands on. A stepped shaft names each step's cylinder after its feature
+(`step_1`, `step_2`, ...) and a shaft collar names its bore `bore`, as a cover plate does.
+The shorter of the two faces is held to the longer, whichever side was placed: a collar's
+bore to the step it sits on. A curved master is faceted, so its tie carries a
+`POSITION TOLERANCE` of twice its facets' largest sag; on a 10 mm radius at 5 mm elements
+that is about 1.2 mm. A flat tie is written as before. A collar pushed 1 kN along a shaft
+moves as far as the shaft stretches between the collar and its held shoulder, within 2% of
+F L / (E A). A hole that names no face of its own, a mounting plate's for one, is refused
+by name rather than meshed untied. A tie needs the slave face to lie wholly on the master: a counterbore that opens
 wider than the hole above it leaves nodes over nothing, and the run is refused.
 
 **A face load is written as nodal forces**, integrated over the tagged faces through their

@@ -71,6 +71,33 @@ def _tag_faces(shape: Any) -> Mapping[str, tuple[Any, ...]]:
     return MappingProxyType({name: tuple(faces) for name, faces in sorted(tagged.items())})
 
 
+def _named_round(
+    faces: Mapping[str, tuple[Any, ...]], round_faces: Mapping[str, Any]
+) -> Mapping[str, tuple[Any, ...]]:
+    if not round_faces:
+        return faces
+    tagged = {name: list(found) for name, found in faces.items()}
+    rest = []
+    for face in tagged.pop("round", []):
+        name = next((name for name, picks in round_faces.items() if picks(face)), None)
+        (tagged.setdefault(name, []) if name else rest).append(face)
+    if rest:
+        tagged["round"] = rest
+    return MappingProxyType({name: tuple(found) for name, found in sorted(tagged.items())})
+
+
+def _on_cylinder(radius: float, low: float = -math.inf, high: float = math.inf) -> Any:
+    """A test for a cylindrical face of ``radius`` lying between two heights on z."""
+
+    def picks(face: Any) -> bool:
+        box = face.bounding_box()
+        return (
+            abs(face.radius - radius) < 1e-6 and box.min.Z > low - 1e-6 and box.max.Z < high + 1e-6
+        )
+
+    return picks
+
+
 def _built(
     element: Any,
     element_type: str,
@@ -81,7 +108,11 @@ def _built(
     envelope: bool = False,
     name: str | None = None,
     profile: FlatProfile | None = None,
+    round_faces: Mapping[str, Any] = MappingProxyType({}),
 ) -> BuiltGeometry:
+    """The checked solid. ``round_faces`` names cylinders the part's features stand on: a
+    cylindrical face its test picks leaves "round" for that name, so a connection on an axis
+    can find the surface the feature describes."""
     tags = [feature.tag for feature in cut]
     repeated = sorted({tag for tag in tags if tags.count(tag) > 1})
     if repeated:
@@ -92,7 +123,7 @@ def _built(
         name=str(name if name is not None else element.name),
         pattern=f"{element_type}/1",
         shape=shape,
-        faces=_tag_faces(shape),
+        faces=_named_round(_tag_faces(shape), round_faces),
         dimensions_mm=MappingProxyType(dict(dimensions)),
         features=tuple(cut),
         envelope=envelope,
@@ -492,7 +523,19 @@ def build_shaft_collar(collar: parts.ShaftCollar) -> BuiltGeometry:
         tool = Box(bore / 2 + depth, key_width, width, align=(Align.MIN, Align.CENTER, Align.MIN))
         shape = shape - tool
         dimensions |= {"keyway_width": key_width, "keyway_depth": depth}
-    return _built(collar, tag, shape, dimensions)
+    # The bore as a feature, as a cover plate's is: entered from the top face, so an axis
+    # interface can bind it and a shaft_in_bore mate can line a shaft up in it.
+    bored = features.Feature(
+        tag="bore",
+        kind="through_hole",
+        diameter_mm=bore,
+        depth_mm=width,
+        position_mm=(0.0, 0.0, width),
+        axis=(0.0, 0.0, 1.0),
+    )
+    return _built(
+        collar, tag, shape, dimensions, (bored,), round_faces={"bore": _on_cylinder(bore / 2)}
+    )
 
 
 def build_stepped_shaft(shaft: parts.SteppedShaft) -> BuiltGeometry:
@@ -566,7 +609,25 @@ def build_stepped_shaft(shaft: parts.SteppedShaft) -> BuiltGeometry:
             f"keyway_{number}_diameter": diameter,
         }
     del Axis
-    return _built(shaft, tag, shape, dimensions)
+    # Each step as a feature, so an axis interface can bind the diameter a hub sits on: its
+    # far end on the axis, spanning its length back toward the drive end, the way a hole's
+    # position is its entry and its depth runs back from it.
+    stepped = tuple(
+        features.Feature(
+            tag=f"step_{index}",
+            kind="shaft_step",
+            diameter_mm=diameter,
+            depth_mm=length,
+            position_mm=(0.0, 0.0, start + length),
+            axis=(0.0, 0.0, 1.0),
+        )
+        for index, ((diameter, length), start) in enumerate(zip(steps, starts, strict=True), 1)
+    )
+    named = {
+        f"step_{index}": _on_cylinder(diameter / 2, start, start + length)
+        for index, ((diameter, length), start) in enumerate(zip(steps, starts, strict=True), 1)
+    }
+    return _built(shaft, tag, shape, dimensions, stepped, round_faces=named)
 
 
 def build_pulley(pulley: parts.Pulley) -> BuiltGeometry:

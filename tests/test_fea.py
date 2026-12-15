@@ -1925,37 +1925,109 @@ def test_each_member_of_a_pattern_a_connection_places_is_tied_to_the_face_it_sit
         product_mesh(parse_product(document), max_size_mm=12.0)
 
 
-def test_an_axis_connection_is_refused_and_a_sub_product_offers_none():
-    """A shaft bound into a bore is a connection on an axis, which bonding over a face
-    cannot stand for: refused by name, not meshed untied. A connection to a sub-product as
-    a whole cannot be declared at all, since a sub-product offers no interface."""
+def _collar_on_shaft():
+    """A shaft collar on the first step of the drive shaft, its bore bound to the step by a
+    bore and a shaft interface and its bottom flush with the shaft's drive end. The shaft's
+    keyway and end chamfer are left off, so the collar's whole bore lies on the step."""
+    from anvilate._models import parse_yaml
+    from anvilate.product import parse_product
+
+    parts = Path(__file__).resolve().parents[1] / "examples" / "parts"
+    shaft = parse_yaml((parts / "stepped_shaft.spec.yaml").read_text(encoding="utf-8"))
+    shaft["element_params"]["keyways"] = []
+    del shaft["element_params"]["end_chamfer"]
+    collar = parse_yaml((parts / "shaft_collar.spec.yaml").read_text(encoding="utf-8"))
+    return parse_product({
+        "name": "drive",
+        "definitions": [
+            {"id": "shaft", "identity": {"description": "shaft", "source": "make"},
+             "spec": shaft,
+             "interfaces": [{"name": "seat", "kind": "shaft", "features": ["step_1"]}]},
+            {"id": "collar", "identity": {"description": "collar", "source": "make"},
+             "spec": collar,
+             "interfaces": [{"name": "hub", "kind": "bore", "features": ["bore"]}]}],
+        "instances": [{"name": "shaft", "item": "shaft"}, {"name": "collar", "item": "collar"}],
+        "ground": "shaft",
+        "connections": [{"on": "shaft.seat", "place": "collar.hub"}],
+        "mates": [{"id": "flush", "kind": "edge_flush",
+                   "place": {"part": "collar", "face": "bottom"},
+                   "on": {"part": "shaft", "face": "bottom"}}],
+    })  # fmt: skip
+
+
+def test_a_collar_on_a_shaft_is_tied_over_its_bore_and_carries_the_load(tmp_path):
+    """An axis connection ties the round faces its two features stand on: the collar's bore,
+    the shorter, held to the shaft's first step. Their facets do not coincide on a 10 mm
+    radius, so the tie states a tolerance from the step's own facet sag.
+
+    Pushed 1 kN along the axis away from the held end, the collar takes the shaft with it:
+    the held end carries the whole load, and the collar moves as far as the shaft stretches
+    between the collar's mid-width and the shoulder it is held at, F L / (E A) over the two
+    steps, within 5%."""
+    pytest.importorskip("netgen")
+    from anvilate.cae import FaceLoad, SolidCase, solid_deck
+    from anvilate.fea import product_mesh
+    from anvilate.units import Quantity
+
+    meshed = product_mesh(_collar_on_shaft(), max_size_mm=5.0)
+    assert meshed.ties == (("collar_bore", "shaft_step_1"),)
+    (said,) = meshed.idealized
+    assert said.startswith("drive: shaft.seat ~ collar.hub (bore) idealized as bonded: "
+                           "collar_bore held to shaft_step_1 over the whole surface")  # fmt: skip
+
+    q = Quantity.parse
+    push = FaceLoad(tag=meshed.tag("drive/collar", "top"),
+                    force=(q("0 N"), q("0 N"), q("-1000 N")))  # fmt: skip
+    deck = solid_deck(meshed.mesh, material=meshed.materials,
+                      fixed=[meshed.tag("drive/shaft", "top")],
+                      cases=[SolidCase(name="push", loads=(push,))], ties=meshed.ties)  # fmt: skip
+    assert "*TIE, NAME=TIE1, POSITION TOLERANCE=" in deck.text
+    found = read_results(run_deck(deck, solver=_ccx(), folder=tmp_path / "run")).case("push")
+    assert found.reactions_n["SHAFT_TOP"][2] == pytest.approx(1000.0, rel=1e-6)
+
+    # The shaft is held on its top faces, the far end and the shoulder at z = 100 mm, so
+    # it stretches from the collar's mid-width over 32.5 mm of the 20 mm step and 60 mm of
+    # the 30 mm one.
+    e = meshed.materials["shaft"].youngs_modulus.to("MPa").magnitude
+    stretch = 1000.0 * (32.5 / (math.pi * 10.0**2) + 60.0 / (math.pi * 15.0**2)) / e
+    moved = found.displacement_mm[np.unique(meshed.mesh.faces["collar_bore"]), 2].mean()
+    assert -moved == pytest.approx(stretch, rel=0.05)
+
+
+def test_an_axis_connection_with_no_face_to_tie_is_refused_and_a_sub_product_offers_none():
+    """A mounting plate's holes are features with no face of their own, so a pin bound into
+    one has nothing to tie over: refused by name, not meshed untied. A connection to a
+    sub-product as a whole cannot be declared at all, since a sub-product offers no
+    interface."""
     pytest.importorskip("netgen")
     from anvilate._models import parse_yaml
     from anvilate.fea import product_mesh
     from anvilate.product import ProductError, parse_product
 
-    cover = parse_yaml((Path(__file__).resolve().parents[1] / "examples"
-                        / "cover_plate.spec.yaml").read_text(encoding="utf-8"))  # fmt: skip
+    plate = parse_yaml((Path(__file__).resolve().parents[1] / "examples" / "parts"
+                        / "mounting_plate.spec.yaml").read_text(encoding="utf-8"))  # fmt: skip
+    plate["element_params"]["holes"] = []
 
     def item(name, kind):
         return {"id": name, "identity": {"description": name, "source": "make"},
-                "spec": copy.deepcopy(cover),
-                "interfaces": [{"name": "axis", "kind": kind, "features": ["bore"]}]}  # fmt: skip
+                "spec": copy.deepcopy(plate),
+                "interfaces": [{"name": "axis", "kind": kind, "features": ["m6_1_1"]}]}  # fmt: skip
 
     pair = {
         "name": "pair",
-        "definitions": [item("a", "bore"), item("c", "shaft")],
+        "definitions": [item("a", "hole"), item("c", "pin")],
         "instances": [{"name": "a", "item": "a"}, {"name": "c", "item": "c"}],
         "ground": "a",
         "connections": [{"on": "a.axis", "place": "c.axis"}],
         "mates": [{"id": "sit", "kind": "face_to_face", "place": {"part": "c", "face": "bottom"},
                    "on": {"part": "a", "face": "top"}}],
     }  # fmt: skip
-    with pytest.raises(SolverError, match=r"a.axis ~ c.axis is on an axis \(shaft\)"):
+    refused = r"a.axis ~ c.axis is on an axis \(pin\) at pair/c's feature 'm6_1_1', and the"
+    with pytest.raises(SolverError, match=refused + " part names no face"):
         product_mesh(parse_product(pair), max_size_mm=20.0)
     outer = {
         "name": "outer",
-        "definitions": [item("a", "bore"),
+        "definitions": [item("a", "hole"),
                         {"id": "p", "identity": {"description": "p", "source": "make"},
                          "product": "pair"}],
         "instances": [{"name": "a", "item": "a"}, {"name": "p", "item": "p"}],

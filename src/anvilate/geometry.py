@@ -220,7 +220,7 @@ class FeatureSummary(StatableModel):
     model_config = ConfigDict(populate_by_name=True)
 
     tag: Named
-    kind: Literal["through_hole", "blind_hole", "counterbore", "countersink", "slot"]
+    kind: Literal["through_hole", "blind_hole", "counterbore", "countersink", "slot", "shaft_step"]
     diameter_mm: Annotated[float, Field(alias="diameterMm", gt=0)]
     depth_mm: Annotated[float, Field(alias="depthMm", gt=0)]
     position_mm: tuple[FiniteFloat, FiniteFloat, FiniteFloat] = Field(alias="positionMm")

@@ -154,7 +154,7 @@ SCORECARD_SCHEMA_VERSION = "1.17.0"
 BUNDLE_SCHEMA_VERSION = "1.40.0"
 
 # The kernel-independent geometry summary shared by CLI and MCP build results.
-GEOMETRY_SCHEMA_VERSION = "1.5.0"
+GEOMETRY_SCHEMA_VERSION = "1.6.0"
 
 # Planar faces and through-hole patterns measured from imported mating STEP solids.
 INTERFACE_CANDIDATES_SCHEMA_VERSION = "1.19.0"
@@ -229,7 +229,7 @@ STUDY_SUMMARY_SCHEMA_VERSION = "1.3.0"
 # `tests/surface_versions.json` that fails the suite when the surface moves and the version
 # does not. The versions start at 1.0.0: the surfaces they describe are the ones shipping
 # today, and a first declaration is not a change to them.
-TOOL_CATALOG_VERSION = "1.4.0"
+TOOL_CATALOG_VERSION = "1.5.0"
 DOCTOR_RESULT_VERSION = "1.0.0"
 COMMAND_TABLE_VERSION = "1.0.0"
 MODULE_CONTRACT_VERSION = "1.0.0"
