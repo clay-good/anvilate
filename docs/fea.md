@@ -118,3 +118,13 @@ stress turns sharply, so its nodal value moves with the mesh; the guide's own te
 tetrahedra give −5.44 coarse and −5.77 fine. Its plate is held vertically only on a line
 around the outside at mid-thickness, which the deck writes as a roller on the edge two
 tagged faces share.
+
+**CalculiX's own test suite.** The solver's author ships each release's verification decks
+with the reference output of the author's own build (`ccx_2.24.test.tar.bz2` on dhondt.de).
+They are GPL-licensed, so this repository does not carry them: unpack the archive and point
+`ANVILATE_CCX_SUITE` at its `CalculiX/ccx_2.24/test` folder, and
+`tests/test_calculix_suite.py` runs nine of them on your solver, the ones using what this
+library writes (ten-node tetrahedra, a tie, a frequency step, steady heat transfer, a
+temperature field). Each must match its reference within the suite's own rule, 0.1% of the
+largest value in its block, and each file is pinned by its SHA-256, so a different
+release's suite is refused rather than compared against the wrong numbers.

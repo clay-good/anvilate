@@ -183,7 +183,7 @@ phase 2 needs `add-product-structure`.
 
 ## 4. Verification and surface
 
-- [ ] 4.1 NAFEMS LE1, LE10 and T4 with re-derived targets; closed-form cases; the gate on
+- [x] 4.1 NAFEMS LE1, LE10 and T4 with re-derived targets; closed-form cases; the gate on
       version changes
       (Partly, 2026-12-13: two closed-form cases run on CalculiX 2.24 in `tests/test_fea.py`.
       A thick tube under bore pressure lands on Lame's hoop stress, outside hoop stress and
@@ -206,7 +206,19 @@ phase 2 needs `add-product-structure`.
       against the T1 `cantilever_end_load` (tip 0.2% short, mid-span stress within 0.01%)
       and a quarter plate with a 40 mm hole on rollers against the T1
       `elliptical_hole_stress_concentration` (30.25 MPa against 30 at W/d = 20, and further
-      off at W/d = 10, as a finite width should be). Open: the CalculiX test-suite decks)
+      off at W/d = 10, as a finite width should be). The CalculiX test-suite decks,
+      2026-12-15, with the owner's yes to the download: `ccx_2.24.test.tar.bz2` (dhondt.de,
+      13,614,733 bytes, SHA-256 788bfafb...6631531d), GPL and not redistributed;
+      `tests/test_calculix_suite.py` runs when `ANVILATE_CCX_SUITE` names the unpacked test
+      folder. Nine decks for the keywords this library writes (C3D10 static, a tie, a
+      frequency step with density, steady heat transfer, a temperature field in a static
+      step), each file pinned by SHA-256 so another release's suite is refused, run through
+      `run_deck` and held to the suite's own rule (0.1% of the block's largest value) by an
+      independent column reader, which a test shows catches a 0.125% change. The library's
+      `.frd` reader reads the author's reference files to the same numbers as this run. The
+      suite's other ten-node decks refine their own mesh, which this library never asks for;
+      two of them land 0.8% and 2.3% off on the conda-forge build, warning of unprojected
+      nodes, and are left out for that reason)
 - [x] 4.2 Contour picture with the labeled peak; deck, mesh and results in the output folder
       (2026-12-14: `anvilate.contour.contour_picture` draws a nodal field over the
       mesh's outside triangles (the tetrahedra's unshared faces, wound outward) in nine
