@@ -12,6 +12,7 @@ Three layers, so most of this runs where no solver is installed (CI has none):
 
 from __future__ import annotations
 
+import copy
 import dataclasses
 import hashlib
 import math
@@ -1716,6 +1717,64 @@ def test_a_sub_products_own_connections_are_tied_where_the_whole_placed_it():
     assert said.startswith("tower/stack: lower.seat ~ upper.foot (bolt_pattern)")
     top = meshed.mesh.nodes_mm[np.unique(meshed.mesh.faces[meshed.tag("tower/stack/upper", "top")])]
     assert np.allclose(top[:, 2], 12.0)
+
+
+def test_each_member_of_a_pattern_a_connection_places_is_tied_to_the_face_it_sits_on(
+    tmp_path,
+):
+    """Two plates patterned 120 mm apart along x on one 360 mm plate: each member's foot is
+    tied to the base's top, each placed where the pattern put it, and pulled up together
+    the base carries both pulls. Placing an item on the pattern instead is refused: which
+    member it sits on is not stated."""
+    pytest.importorskip("netgen")
+    from anvilate._models import parse_yaml
+    from anvilate.cae import FaceLoad, SolidCase, solid_deck
+    from anvilate.fea import product_mesh
+    from anvilate.product import parse_product
+    from anvilate.units import Quantity
+
+    plate = parse_yaml((Path(__file__).resolve().parents[1] / "examples" / "parts"
+                        / "mounting_plate.spec.yaml").read_text(encoding="utf-8"))  # fmt: skip
+    plate["element_params"]["holes"] = []  # no counterbore, as in _stacked_plates
+    base = copy.deepcopy(plate)
+    base["element_params"]["width"] = {"magnitude": 360.0, "unit": "mm"}
+    holes = ["m6_1_1", "m6_2_1", "m6_2_2", "m6_1_2"]
+
+    def item(name, spec, face):
+        return {"id": name, "identity": {"description": name, "source": "make"}, "spec": spec,
+                "interfaces": [{"name": "mount", "kind": "bolt_pattern", "face": face,
+                                "features": holes}]}  # fmt: skip
+
+    document = {
+        "name": "rack",
+        "definitions": [item("base", base, "top"), item("tile", plate, "bottom")],
+        "instances": [{"name": "base", "item": "base"},
+                      {"name": "tile", "item": "tile",
+                       "pattern": {"kind": "linear", "count": 2, "direction": "x",
+                                   "spacing": {"magnitude": 120.0, "unit": "mm"}}}],
+        "ground": "base",
+        "connections": [{"on": "base.mount", "place": "tile.mount"}],
+    }  # fmt: skip
+    meshed = product_mesh(parse_product(document), max_size_mm=12.0)
+    assert meshed.ties == (("tile1_bottom", "base_top"), ("tile2_bottom", "base_top"))
+    assert len(meshed.idealized) == 2
+    second = meshed.mesh.nodes_mm[np.unique(meshed.mesh.faces["tile2_top"])]
+    assert second[:, 0].min() == pytest.approx(60.0) and second[:, 0].max() == pytest.approx(180)
+
+    q = Quantity.parse
+    pull = (q("0 N"), q("0 N"), q("500 N"))
+    deck = solid_deck(meshed.mesh, material=meshed.materials, fixed=["base_bottom"],
+                      cases=[SolidCase(name="lift", loads=(FaceLoad(tag="tile1_top", force=pull),
+                                                           FaceLoad(tag="tile2_top", force=pull)))],
+                      ties=meshed.ties)  # fmt: skip
+    found = read_results(run_deck(deck, solver=_ccx(), folder=tmp_path / "run")).case("lift")
+    assert found.reactions_n["BASE_BOTTOM"][2] == pytest.approx(-1000.0, rel=1e-6)
+
+    document["connections"] = [{"on": "tile.mount", "place": "base.mount"}]
+    document["ground"] = "tile"
+    document["instances"] = document["instances"][::-1]
+    with pytest.raises(SolverError, match="places an item on the pattern tile"):
+        product_mesh(parse_product(document), max_size_mm=12.0)
 
 
 def test_a_product_with_a_placeholder_is_refused_by_name():

@@ -1012,10 +1012,11 @@ def product_mesh(product: Any, *, max_size_mm: float, library: Any = None,
     share no node; each face connection (a bolt pattern, a mounting face) becomes a tie of
     the placed item's face to the face it sits on, and each part takes the material its spec
     declares. A sub-product's parts are meshed where the whole placed them and its own
-    connections are tied too. A placeholder or a bought component has no solid or no
-    material to solve; a connection made to a sub-product as a whole, to a patterned
-    instance, or on an axis (a shaft in a bore) is not tied here yet: each is refused by name
-    rather than solved without it.
+    connections are tied too, and each member of a pattern a connection places is tied to
+    the face it is placed on. A placeholder or a bought component has no solid or no
+    material to solve; a connection made to a sub-product as a whole, one placing an item
+    on a pattern, or one on an axis (a shaft in a bore) is not tied here yet: each is
+    refused by name rather than solved without it.
     """
     import numpy as np
 
@@ -1064,27 +1065,39 @@ def product_mesh(product: Any, *, max_size_mm: float, library: Any = None,
         for connection in node.connections:
             said = f"{prefix}: {connection.on} ~ {connection.place}"
             sides = []
-            for reference in (connection.place, connection.on):
+            for placed_side, reference in ((True, connection.place), (False, connection.on)):
                 item, interface = _split(reference, "connections")
                 instance = instances[item]
                 definition = definitions[instance.item]
-                if definition.product is not None or instance.pattern is not None:
-                    what = "a sub-product as a whole" if definition.product else "a pattern"
-                    raise _refuse(f"connection {said} is made to {what} ({item}), which is not "
-                                  "tied here yet; connect the parts it holds",
-                                  subject="product")  # fmt: skip
-                leaf, name = by_path[f"{prefix}/{item}"]
-                offer = _resolved_offers(definition, leaf.geometry, leaf.path)[interface]
-                if KINDS[offer.kind][0] != "face":
-                    raise _refuse(f"connection {said} is on an axis ({offer.kind}), which is "
-                                  "not tied here yet", subject="product")  # fmt: skip
-                sides.append((f"{name}_{offer.face}", offer.kind))
-            (slave, kind), (master, _) = sides
-            ties.append((slave, master))
-            idealized.append(f"{said} ({kind}) idealized as bonded: {slave} held to {master} "
-                             "over the whole face. What bonding cannot show, a joint separating "
-                             "or slipping, is left to the connection's own hand screens on the "
-                             "product card")  # fmt: skip
+                if definition.product is not None:
+                    raise _refuse(f"connection {said} is made to a sub-product as a whole "
+                                  f"({item}), which is not tied here yet; connect the parts "
+                                  "it holds", subject="product")  # fmt: skip
+                if instance.pattern is None:
+                    paths = [f"{prefix}/{item}"]
+                elif placed_side:
+                    count = instance.pattern.count
+                    paths = [f"{prefix}/{item}[{k + 1}]" for k in range(count)]
+                else:
+                    raise _refuse(f"connection {said} places an item on the pattern {item}, "
+                                  "and which member it sits on is not stated; place it on a "
+                                  "single instance", subject="product")  # fmt: skip
+                names = []
+                for path in paths:
+                    leaf, name = by_path[path]
+                    offer = _resolved_offers(definition, leaf.geometry, leaf.path)[interface]
+                    if KINDS[offer.kind][0] != "face":
+                        raise _refuse(f"connection {said} is on an axis ({offer.kind}), which "
+                                      "is not tied here yet", subject="product")  # fmt: skip
+                    names.append(f"{name}_{offer.face}")
+                sides.append((names, offer.kind))
+            (slaves, kind), ((master,), _) = sides
+            for slave in slaves:
+                ties.append((slave, master))
+                idealized.append(f"{said} ({kind}) idealized as bonded: {slave} held to "
+                                 f"{master} over the whole face. What bonding cannot show, a "
+                                 "joint separating or slipping, is left to the connection's "
+                                 "own hand screens on the product card")  # fmt: skip
 
     tie(product, product.name)
     return ProductMesh(mesh=join_meshes(meshes), parts=parts, materials=materials,

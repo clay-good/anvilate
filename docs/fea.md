@@ -87,7 +87,7 @@ cantilever's depth at mid-span it returns no membrane and the beam's M c / I as 
 
 ## What it does not do yet
 
-Remote-mass loads, contact, plasticity, buckling, a connection on an axis or to a pattern, and judging natural frequencies or temperatures against a limit the
+Remote-mass loads, contact, plasticity, buckling, a connection on an axis or onto a pattern, and judging natural frequencies or temperatures against a limit the
 spec states. A product whose items are all detailed parts can be meshed and tied into one
 model from Python (below). The solver half also runs
 natural frequencies, steady heat transfer and thermal stress from Python; see [solving a meshed solid with

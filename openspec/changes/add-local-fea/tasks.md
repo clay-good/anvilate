@@ -156,8 +156,10 @@ phase 2 needs `add-product-structure`.
       material from its spec; two mounting plates bolted face to face solve with the faces
       moving together and the support carrying the load. A tag may now name several faces
       (a top a counterbore steps down, twelve rounded corners), each matched on its own.
-      A sub-product's own connections are tied under its path. Open: connections on an axis
-      or to a pattern, and the conformal `fragment` alternative)
+      A sub-product's own connections are tied under its path, and each member of a placed
+      pattern is tied to the face it sits on. Open: connections on an axis (no catalog part
+      exposes a shaft or pin feature to bind one to), and the conformal `fragment`
+      alternative)
 - [x] 3.2 Unconnected-slave-node file read; a tie that did not connect fails the run
       (2026-12-14: CalculiX 2.24 finishes a tie whose slave nodes found no master face and
       lists them in `job_WarnNodeMissTiedContact.nam`, read off a run with a 5 mm gap; the
