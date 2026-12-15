@@ -336,6 +336,13 @@ class FaceLoad(StatableModel):
         if (self.pressure is None) == (self.force is None):
             raise _refuse(f"the load on '{self.tag}' states a pressure or a force, and exactly "
                           "one of them", subject="pressure")  # fmt: skip
+        # A zero load loads nothing: the keyword deck runs it as an empty case, and the bulk
+        # data names a load set it never writes, which Nastran stops on.
+        if (self.pressure is not None and self.pressure.magnitude == 0) or (
+                self.force is not None and all(c.magnitude == 0 for c in self.force)):  # fmt: skip
+            raise _refuse(f"the load on '{self.tag}' is zero; leave it out of the case, which "
+                          "then needs another load or a temperature",
+                          subject="pressure" if self.pressure is not None else "force")  # fmt: skip
 
 
 def _a_temperature(value: Quantity, named: str) -> Quantity:

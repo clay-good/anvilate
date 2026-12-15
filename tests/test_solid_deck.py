@@ -436,3 +436,18 @@ def test_the_bulk_data_deck_holds_the_same_mesh_order_support_and_load():
     assert held == set(np.unique(mesh.faces["bottom"]) + 1)
     total = sum(np.array([float(v) for v in c[5:8]]) for c in cards if c[0] == "FORCE")
     assert total == pytest.approx([0, 0, -300 * 240], abs=1e-6)
+
+
+@pytest.mark.parametrize(
+    "load",
+    [{"pressure": "0 MPa"}, {"force": ("0 N", "0 N", "0 N")}],
+)
+def test_a_zero_face_load_is_refused(load):
+    """A zero load loads nothing; the bulk-data deck would name a LOAD set it never wrote."""
+    from anvilate.cae import FaceLoad
+    from anvilate.units import Quantity
+
+    given = {k: Quantity.parse(v) if isinstance(v, str) else tuple(map(Quantity.parse, v))
+             for k, v in load.items()}  # fmt: skip
+    with pytest.raises(ValueError, match="the load on 'top' is zero"):
+        FaceLoad(tag="top", **given)
