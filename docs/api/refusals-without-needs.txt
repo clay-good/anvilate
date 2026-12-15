@@ -63,3 +63,6 @@ packs/eurocode.py:_interaction_not_evaluated | {column_name} beam-column Eq {equ
 packs/parts.py:_bend_radius_entry | name | an answer at one site (the radius is at or over the empirical minimum, which the shop bend table decides); the other site states its need
 industry.py:apply_profile | rule.check | a profile's requirement, not a missing value: the check was never triggered, its inputs are the profile's own words in `needs`, and the check's own screen states its declaration once something runs it
 search.py:evaluate | spec validation | a correction, not a gap: the candidate's own values are what the spec refuses, and the search ranks it infeasible and moves on
+fea.py:product_t3_entries | T3 FEA, {name} | a capability gap: no admitted CalculiX is found, and the entry carries find_solver's own install command; nothing in the product document is missing
+fea.py:product_t3_entries | label | a result, not a gap: the item's peak stress did not settle as the mesh was refined, or grows with every mesh at a singularity, which no declaration cures; the entry says read it at a distance or linearized instead
+fea.py:product_t3_entries | T3 FEA connections | verification-only by construction: a tie bonds a joint and judges nothing about it, so the entry states the idealization and the joint's own hand screens on the product card are its check
