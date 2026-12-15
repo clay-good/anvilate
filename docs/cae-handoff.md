@@ -109,6 +109,18 @@ F L / (E A). A hole that names no face of its own, a mounting plate's for one, i
 by name rather than meshed untied. A tie needs the slave face to lie wholly on the master: a counterbore that opens
 wider than the hole above it leaves nodes over nothing, and the run is refused.
 
+**A product is judged item by item.** `fea.product_t3_entries(product, fixed=[(path, tag)],
+cases={name: [(path, tag, (Fx, Fy, Fz))]}, folder=..., sizes_mm=(coarse, mid, fine))` meshes
+and solves the whole product three times and gives one entry per case and item, `T3 FEA von
+Mises stress, <case>, <path>`. Each item's peak is judged against its own material's yield,
+with `min_safety_factor` required, and only where it converged under `gate` (5% unless
+stated). A peak that did not converge, or that grows with every mesh, is not evaluated. One
+more entry, `T3 FEA connections`, lists every connection as bonded and is never a pass: a
+joint separating, slipping or turning is left to its own hand screens on the product card.
+On the collar and shaft pushed 1 kN, the collar's peak changes 21% at the last mesh, so at
+5% nothing is judged; at a 25% gate both items pass on yield. Without a solver, each case is
+an entry saying so.
+
 **A face load is written as nodal forces**, integrated over the tagged faces through their
 midside nodes, so a curved face is loaded on its curve and no face numbering is needed. On
 a flat face a uniform pressure gives the corners nothing and each midside node a third of

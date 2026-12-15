@@ -2007,6 +2007,81 @@ def test_a_collar_on_a_shaft_is_tied_over_its_bore_and_carries_the_load(tmp_path
     assert -moved == pytest.approx(stretch, rel=0.05)
 
 
+def test_a_product_is_judged_item_by_item_and_its_connections_are_stated_bonded(tmp_path):
+    """add-local-fea 3.3: a product T3 result names each item's peak stress by path, judged
+    against that item's own yield only where it converged, and states every connection as
+    bonded in an entry that is never a pass. The collar's peak changes 21% at the last
+    refinement, so at the default 5% gate nothing is judged; at a 25% gate both peaks are,
+    against the yield of their material, and a factor no stress can meet fails them."""
+    pytest.importorskip("netgen")
+    from anvilate.fea import product_mesh, product_t3_entries
+    from anvilate.scorecard import CheckStatus
+    from anvilate.units import Quantity
+
+    q = Quantity.parse
+    push = {"push": [("drive/collar", "top", (q("0 N"), q("0 N"), q("-1000 N")))]}
+    held = [("drive/shaft", "top")]
+
+    def run(folder: str, **extra: object) -> dict:
+        found = product_t3_entries(_collar_on_shaft(), fixed=held, cases=push,
+                                   folder=tmp_path / folder, sizes_mm=(8.0, 5.5, 3.8),
+                                   solver=_ccx(), **extra)  # fmt: skip
+        return {e.name: e for e in found}
+
+    strict = run("strict")
+    assert list(strict) == ["T3 FEA von Mises stress, push, drive/shaft",
+                            "T3 FEA von Mises stress, push, drive/collar",
+                            "T3 FEA connections"]  # fmt: skip
+    collar = strict["T3 FEA von Mises stress, push, drive/collar"]
+    assert collar.status is CheckStatus.NOT_EVALUATED and "did not converge" in collar.detail
+    assert collar.detail.endswith("1 connection idealized as bonded (T3 FEA connections)")
+    bonded = strict["T3 FEA connections"]
+    assert bonded.status is CheckStatus.NOT_EVALUATED
+    (said,) = product_mesh(_collar_on_shaft(), max_size_mm=8.0).idealized
+    assert bonded.detail == f"this run does not judge a joint, it bonds it: {said}"
+
+    loose = run("loose", gate=0.25)
+    yield_mpa, cited = product_mesh(_collar_on_shaft(), max_size_mm=8.0).strengths["collar"]
+    for path in ("drive/shaft", "drive/collar"):
+        entry = loose[f"T3 FEA von Mises stress, push, {path}"]
+        assert entry.status is CheckStatus.PASS, entry.detail
+        peak = float(entry.detail.split("peak von Mises stress ")[1].split(" MPa")[0])
+        # 1 kN through the 20 mm step is 3.2 MPa nominal; the peaks sit at the corners.
+        assert 3.0 < peak < 12.0
+        assert entry.safety_factor == pytest.approx(yield_mpa / peak, rel=1e-3)
+        assert f"against the yield strength of {cited}" in entry.detail
+    tight = run("tight", gate=0.25, min_safety_factor=1e3)
+    assert {e.status for n, e in tight.items() if n != "T3 FEA connections"} == {CheckStatus.FAIL}
+
+
+def test_a_product_run_without_a_solver_says_so_and_bad_arguments_are_refused(
+    tmp_path, monkeypatch
+):
+    from anvilate.fea import SolverError, product_t3_entries
+    from anvilate.scorecard import CheckStatus
+    from anvilate.units import Quantity
+
+    force = tuple(Quantity.parse(f"{v} N") for v in (0, 0, -1))
+    good = {"fixed": [("drive/shaft", "top")], "sizes_mm": (8.0, 5.5, 3.8),
+            "cases": {"push": [("drive/collar", "top", force)]}}  # fmt: skip
+    for bad, subject in (({"fixed": []}, "fixed"), ({"fixed": "drive/shaft"}, "fixed"),
+                         ({"cases": {"push": []}}, "cases"),
+                         ({"sizes_mm": (3.8, 5.5, 8.0)}, "sizes_mm"),
+                         ({"min_safety_factor": 0}, "min_safety_factor")):  # fmt: skip
+        with pytest.raises(SolverError) as refused:
+            product_t3_entries(_collar_on_shaft(), folder=tmp_path / "b", **{**good, **bad})
+        assert refused.value.remedies[0].subject == subject, bad
+    (tmp_path / "full").mkdir()
+    (tmp_path / "full" / "x").write_text("")
+    with pytest.raises(SolverError, match="new or empty folder"):
+        product_t3_entries(_collar_on_shaft(), folder=tmp_path / "full", **good)
+
+    _no_solver_anywhere(monkeypatch)
+    (entry,) = product_t3_entries(_collar_on_shaft(), folder=tmp_path / "c", **good)
+    assert (entry.name, entry.status) == ("T3 FEA, push", CheckStatus.NOT_EVALUATED)
+    assert "CalculiX" in entry.detail and not (tmp_path / "c").exists()
+
+
 def test_an_axis_connection_with_no_face_to_tie_is_refused_and_a_sub_product_offers_none():
     """A mounting plate's holes are features with no face of their own, so a pin bound into
     one has nothing to tie over: refused by name, not meshed untied. A connection to a

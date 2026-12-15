@@ -413,6 +413,7 @@ fea.find_solver
 fea.grid_convergence
 fea.linearized_stress
 fea.product_mesh
+fea.product_t3_entries
 fea.read_modes
 fea.read_results
 fea.read_temperatures

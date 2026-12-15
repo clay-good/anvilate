@@ -42,7 +42,7 @@ import signal
 import subprocess
 import threading
 import time
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -70,6 +70,7 @@ __all__ = [
     "grid_convergence",
     "linearized_stress",
     "product_mesh",
+    "product_t3_entries",
     "read_modes",
     "read_results",
     "read_temperatures",
@@ -1117,6 +1118,9 @@ class ProductMesh:
     materials: dict[str, Any]
     ties: tuple[tuple[str, str], ...]
     idealized: tuple[str, ...]
+    #: Each part's yield strength in MPa and the material it is cited from, as
+    #: :func:`t3_entries` judges a part's stress against.
+    strengths: dict[str, tuple[float, str]] = field(default_factory=dict)
 
     def tag(self, path: str, tag: str) -> str:
         """The mesh's name for ``tag`` on the item at ``path``."""
@@ -1154,6 +1158,7 @@ def product_mesh(product: Any, *, max_size_mm: float, library: Any = None,
                       subject="product")  # fmt: skip
     leaves, *_ = _placed_leaves(product, library, None, root)
     meshes, parts, materials, by_path, taken, built = {}, {}, {}, {}, {}, {}
+    strengths: dict[str, tuple[float, str]] = {}
     for leaf in leaves:
         relative = leaf.path.split("/", 1)[1]
         if leaf.placeholder or leaf.geometry is None or leaf.spec is None:
@@ -1180,7 +1185,8 @@ def product_mesh(product: Any, *, max_size_mm: float, library: Any = None,
             placed = mesh.nodes_mm @ matrix[:, :3].T + matrix[:, 3]
             mesh = dataclasses.replace(mesh, nodes_mm=placed)
         meshes[name], parts[leaf.path] = mesh, name
-        materials[name] = _fea_material(leaf.spec)[0]
+        materials[name], *strength = _fea_material(leaf.spec)
+        strengths[name] = (strength[0], strength[1])
         by_path[leaf.path] = (leaf, name)
     ties: list[tuple[str, str]] = []
     idealized: list[str] = []
@@ -1260,7 +1266,144 @@ def product_mesh(product: Any, *, max_size_mm: float, library: Any = None,
 
     tie(product, product.name)
     return ProductMesh(mesh=join_meshes(meshes), parts=parts, materials=materials,
-                       ties=tuple(ties), idealized=tuple(idealized))  # fmt: skip
+                       ties=tuple(ties), idealized=tuple(idealized),
+                       strengths=strengths)  # fmt: skip
+
+
+def product_t3_entries(product: Any, *, fixed: Sequence[tuple[str, str]],
+                       cases: Mapping[str, Sequence[tuple[str, str, Any]]],
+                       folder: str | Path, sizes_mm: Sequence[float],
+                       solver: Solver | None = None, library: Any = None,
+                       min_safety_factor: float = 1.0, gate: float | None = None,
+                       time_s: float = 600.0) -> tuple[Any, ...]:  # fmt: skip
+    """A product's T3 FEA entries: every part meshed where the product placed it, each
+    connection tied as :func:`product_mesh` ties it, solved on three meshes, and each item's
+    peak von Mises stress judged against its own material's yield where it converged.
+
+    ``fixed`` names the faces the product is held by, each as ``(item path, tag)``; ``cases``
+    maps a case name to its loads, each ``(item path, tag, (Fx, Fy, Fz))`` with the force a
+    total spread over the tagged faces. ``sizes_mm`` are the three ``max_size_mm`` the whole
+    product is meshed at, coarsest first; each mesh is solved in ``folder``'s ``mesh-1`` to
+    ``mesh-3``. The entries are one per case and item, ``T3 FEA von Mises stress, <case>,
+    <path>``, judged with ``min_safety_factor`` required on yield and at the larger of the
+    finest mesh's and the extrapolated peak, converged under ``gate`` (default
+    :data:`CONVERGENCE_GATE`); a peak that grows with every mesh is named a
+    singularity and judged nothing. One more entry, ``T3 FEA connections``, states each
+    connection as bonded and is never a pass: what a tie cannot show, a joint separating,
+    slipping or turning, is left to that connection's own hand screens on the product card.
+    A missing solver is an entry per case saying so.
+    """
+    import numpy as np
+
+    from .cae import FaceLoad, SolidCase, solid_deck
+    from .scorecard import CheckStatus, ScorecardEntry
+
+    if isinstance(fixed, (str, bytes)) or not all(
+            isinstance(f, tuple) and len(f) == 2 for f in fixed) or not fixed:  # fmt: skip
+        raise _refuse("fixed is a non-empty sequence of (item path, tag) pairs",
+                      subject="fixed")  # fmt: skip
+    if not isinstance(cases, Mapping) or not cases or not all(
+            isinstance(loads, Sequence) and loads and all(
+                isinstance(load, tuple) and len(load) == 3 for load in loads)
+            for loads in cases.values()):  # fmt: skip
+        raise _refuse("cases maps each case name to a non-empty sequence of (item path, "
+                      "tag, (Fx, Fy, Fz)) loads", subject="cases")  # fmt: skip
+    if isinstance(sizes_mm, (str, bytes)) or not isinstance(sizes_mm, Sequence) \
+            or len(sizes_mm) != 3 or not all(
+                isinstance(h, (int, float)) and not isinstance(h, bool) for h in sizes_mm) \
+            or not sizes_mm[0] > sizes_mm[1] > sizes_mm[2]:  # fmt: skip
+        raise _refuse(f"sizes_mm holds three mesh sizes, coarsest first; got {sizes_mm!r}",
+                      subject="sizes_mm")  # fmt: skip
+    if isinstance(min_safety_factor, bool) or not isinstance(min_safety_factor, (int, float)) \
+            or not math.isfinite(min_safety_factor) or min_safety_factor <= 0:  # fmt: skip
+        raise _refuse(f"min_safety_factor is a positive number; got {min_safety_factor!r}",
+                      subject="min_safety_factor")  # fmt: skip
+    root = Path(folder) if isinstance(folder, (str, Path)) else None
+    if root is None or (root.exists() and (not root.is_dir() or any(root.iterdir()))):
+        raise _refuse("folder is the path of a new or empty folder", subject="folder")
+    try:
+        solver = solver if solver is not None else find_solver()
+    except SolverError as missing:
+        return tuple(ScorecardEntry(name=f"T3 FEA, {name}", status=CheckStatus.NOT_EVALUATED,
+                                    detail=str(missing)) for name in cases)  # fmt: skip
+
+    runs = []
+    for k, size in enumerate(sizes_mm, start=1):
+        meshed = product_mesh(product, max_size_mm=size, library=library)
+        held = [meshed.tag(path, tag) for path, tag in fixed]
+        solved = [SolidCase(name=name, loads=tuple(
+            FaceLoad(tag=meshed.tag(path, tag), force=force) for path, tag, force in loads))
+            for name, loads in cases.items()]  # fmt: skip
+        deck = solid_deck(meshed.mesh, material=meshed.materials, fixed=held, cases=solved,
+                          ties=meshed.ties)  # fmt: skip
+        run = run_deck(deck, solver=solver, folder=root / f"mesh-{k}", time_s=time_s)
+        runs.append((meshed, read_results(run)))
+    counts = [len(meshed.mesh.elements) for meshed, _ in runs]
+    if not counts[0] < counts[1] < counts[2]:
+        raise _refuse(f"the sizes {list(sizes_mm)} meshed to {counts} tetrahedra; each mesh "
+                      "must be finer than the last, so space the sizes further apart",
+                      subject="sizes_mm")  # fmt: skip
+    finest, _ = runs[2]
+    cells = (counts[2], counts[1], counts[0])
+    bonded = len(finest.idealized)
+    after = (f"; {bonded} connection{'s' if bonded != 1 else ''} idealized as bonded "
+             "(T3 FEA connections)" if bonded else "")  # fmt: skip
+    entries: list[ScorecardEntry] = []
+    for case in cases:
+        for path, name in finest.parts.items():
+            peaks, where = [], None
+            for meshed, results in reversed(runs):
+                start, end = meshed.mesh.parts[name]
+                nodes = np.unique(meshed.mesh.elements[start:end])
+                stress = results.case(case).von_mises_mpa[nodes]
+                peaks.append(float(stress.max()))
+                if where is None:
+                    where = meshed.mesh.nodes_mm[nodes[int(np.argmax(stress))]]
+            judged = grid_convergence(peaks, cells, gate=gate or CONVERGENCE_GATE)
+            label = f"T3 FEA von Mises stress, {case}, {path}"
+            at = f"at ({where[0]:.4g}, {where[1]:.4g}, {where[2]:.4g}) mm"
+            if judged.status != "converged":
+                why = (
+                    "grows with every refinement, a singularity a linear model does not bound"
+                    if judged.status == "diverging"
+                    else "did not converge"
+                )
+                entries.append(
+                    ScorecardEntry(
+                        name=label,
+                        status=CheckStatus.NOT_EVALUATED,
+                        detail=f"the peak von Mises stress {at} {why}: {judged}{after}",
+                    )
+                )
+                continue
+            value = max(judged.values[0], judged.extrapolated or judged.values[0])
+            allowed, cited = finest.strengths[name]
+            factor = allowed / value if value > 0 else math.inf
+            entries.append(ScorecardEntry(
+                name=label,
+                status=CheckStatus.PASS if factor >= min_safety_factor else CheckStatus.FAIL,
+                detail=(f"peak von Mises stress {value:.4g} MPa {at} against the yield "
+                        f"strength of {cited}, {allowed:.4g} MPa; converged ({judged}){after}"),
+                safety_factor=factor, required_safety_factor=float(min_safety_factor),
+            ))  # fmt: skip
+    if bonded:
+        # Named until about 1,500 characters, then counted: a product may hold 512
+        # connections, and an entry's detail is bounded at 4,096.
+        named: list[str] = []
+        for said in finest.idealized:
+            if named and sum(len(n) + 2 for n in named) + len(said) > 1_500:
+                break
+            named.append(said)
+        rest = bonded - len(named)
+        listed = "; ".join(named) + (f"; and {rest} more" if rest else "")
+        entries.append(
+            ScorecardEntry(
+                name="T3 FEA connections",
+                status=CheckStatus.NOT_EVALUATED,
+                detail=f"this run does not judge a joint, it bonds it: {listed}",
+            )
+        )
+    return tuple(entries)
 
 
 #: The change in the governing value, between successive meshes, under which a result is

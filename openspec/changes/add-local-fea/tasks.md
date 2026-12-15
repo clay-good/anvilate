@@ -181,11 +181,12 @@ phase 2 needs `add-product-structure`.
       manual names another file, WarnNodeMissMasterIntersect.nam. `run_deck` reads that
       file, maps the nodes to the tie through the slave set the deck writes, refuses the
       run naming each tie and its count, and stores nothing in the cache)
-- [ ] 3.3 Idealization statement per connection; joint hand screens kept
-      (Partly, 2026-12-14: `ProductMesh.idealized` states, per connection, that it was bonded
-      over the whole face and that its own hand screens on the product card stay the check;
-      the product card keeps those screens. Open: carrying the statement onto a product T3
-      result, which waits on a product FEA entry)
+- [x] 3.3 Idealization statement per connection; joint hand screens kept
+      (2026-12-14: `ProductMesh.idealized` states, per connection, that it was bonded
+      over the whole face and that its own hand screens on the product card stay the check.
+      2026-12-15: `fea.product_t3_entries` is the product FEA entry. It judges each item's
+      converged peak stress by path, and its `T3 FEA connections` entry carries the
+      statement and is never a pass)
 - [ ] 3.4 Worked case: the gear reducer housing with covers, loaded by the bearing
       reactions from `add-drive-trains`, with oil-side heat
 
