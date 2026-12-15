@@ -1028,7 +1028,7 @@ def product_mesh(product: Any, *, max_size_mm: float, library: Any = None,
         raise _refuse(f"product is a Product from anvilate.product; got {type(product).__name__}",
                       subject="product")  # fmt: skip
     leaves, *_ = _placed_leaves(product, library, None, root)
-    meshes, parts, materials, by_path, taken = {}, {}, {}, {}, {}
+    meshes, parts, materials, by_path, taken, built = {}, {}, {}, {}, {}, {}
     for leaf in leaves:
         relative = leaf.path.split("/", 1)[1]
         if leaf.placeholder or leaf.geometry is None or leaf.spec is None:
@@ -1042,7 +1042,13 @@ def product_mesh(product: Any, *, max_size_mm: float, library: Any = None,
                           f"mesh; rename the instance at {leaf.path}",
                           subject="product")  # fmt: skip
         taken[name] = leaf.path
-        mesh = mesh_solid(leaf.geometry, max_size_mm=max_size_mm)
+        # An item repeated (a pattern, or one definition placed twice) shares its content
+        # key: it is meshed once in its own frame and each copy moved, so every copy also
+        # carries the same mesh.
+        same = leaf.key or id(leaf.geometry)
+        if same not in built:
+            built[same] = mesh_solid(leaf.geometry, max_size_mm=max_size_mm)
+        mesh = built[same]
         moved = leaf.where.wrapped.Transformation() if leaf.where is not None else None
         if moved is not None:
             matrix = np.array([[moved.Value(i, j) for j in range(1, 5)] for i in range(1, 4)])

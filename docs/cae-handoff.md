@@ -93,7 +93,8 @@ own spec. Its `idealized` lines say, connection by connection, that the joint wa
 that its own hand screens stay the check; `tag("stack/upper", "top")` gives a face's name in
 the mesh. A sub-product's parts and its own connections come along under its path
 (`tower/stack/upper`), and each member of a pattern a connection places is tied to the face it
-sits on (`tile1_bottom`, `tile2_bottom`). A placeholder, an item placed onto a pattern and a
+sits on (`tile1_bottom`, `tile2_bottom`). An item placed more than once is meshed once and each copy moved, so
+every copy carries the same mesh. A placeholder, an item placed onto a pattern and a
 connection on an axis are refused by name. No catalog part exposes a shaft or pin feature
 yet, so an axis connection between two detailed parts cannot be declared today. A tie needs the slave face to lie wholly on the master: a counterbore that opens
 wider than the hole above it leaves nodes over nothing, and the run is refused.

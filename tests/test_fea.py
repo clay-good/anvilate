@@ -1720,7 +1720,7 @@ def test_a_sub_products_own_connections_are_tied_where_the_whole_placed_it():
 
 
 def test_each_member_of_a_pattern_a_connection_places_is_tied_to_the_face_it_sits_on(
-    tmp_path,
+    tmp_path, monkeypatch
 ):
     """Two plates patterned 120 mm apart along x on one 360 mm plate: each member's foot is
     tied to the base's top, each placed where the pattern put it, and pulled up together
@@ -1757,6 +1757,16 @@ def test_each_member_of_a_pattern_a_connection_places_is_tied_to_the_face_it_sit
     }  # fmt: skip
     meshed = product_mesh(parse_product(document), max_size_mm=12.0)
     assert meshed.ties == (("tile1_bottom", "base_top"), ("tile2_bottom", "base_top"))
+    # The two tiles are one item meshed once: the same elements, the second moved 120 mm.
+    import anvilate.mesh as meshing
+
+    calls = []
+    real = meshing.mesh_solid
+    monkeypatch.setattr(meshing, "mesh_solid", lambda *a, **k: calls.append(1) or real(*a, **k))
+    again = product_mesh(parse_product(document), max_size_mm=12.0)
+    assert len(calls) == 2  # the base and the tile, not three
+    tiles = [again.mesh.parts[n] for n in ("tile1", "tile2")]
+    assert tiles[0][1] - tiles[0][0] == tiles[1][1] - tiles[1][0]
     assert len(meshed.idealized) == 2
     second = meshed.mesh.nodes_mm[np.unique(meshed.mesh.faces["tile2_top"])]
     assert second[:, 0].min() == pytest.approx(60.0) and second[:, 0].max() == pytest.approx(180)
