@@ -128,6 +128,13 @@ On the collar and shaft pushed 1 kN, the collar's peak changes 21% at the last m
 5% nothing is judged; at a 25% gate both items pass on yield. Without a solver, each case is
 an entry saying so.
 
+`soak_c=` and `stress_free_c=` soak the whole product at one temperature, each material
+expanding by the coefficient the product's `screening.thermal` declares for it, and a
+material it declares none for is refused by name. `rollers=` maps an `(item path, tag)`, or
+a pair of them for an edge, to the axes it is held along. A face connection ties the smaller
+of its two faces to the larger: a box's rim to the lid across it, since lid nodes over the
+open box would find nothing to hold to.
+
 **A face load is written as nodal forces**, integrated over the tagged faces through their
 midside nodes, so a curved face is loaded on its curve and no face numbering is needed. On
 a flat face a uniform pressure gives the corners nothing and each midside node a third of
@@ -432,6 +439,14 @@ the foot slide and the soak strains nothing, as a uniform temperature on a free 
 should. The case is
 `test_the_reducer_housing_carries_its_bearing_reactions_and_its_oil_heat` in
 `tests/test_fea.py`.
+
+With its cover, a 10 mm plate on the rim with the rim tied to it, the same soaked, sliding
+housing is judged part by part through `product_t3_entries`: the cover passes at 0.73 MPa,
+the housing's peak at bore A's edge does not settle and is named rather than judged, and
+the bonded rim is stated, not passed
+(`test_the_covered_reducer_housing_is_judged_part_by_part_with_its_oil_heat`). The oil's
+heat is a soak, the whole housing at the sump's temperature; a conducted field from oil to
+air needs steel's conductivity, cited, which no free source read so far gives.
 
 ### From a spec: the T3 tier
 

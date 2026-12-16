@@ -198,7 +198,7 @@ phase 2 needs `add-product-structure`.
       2026-12-15: `fea.product_t3_entries` is the product FEA entry. It judges each item's
       converged peak stress by path, and its `T3 FEA connections` entry carries the
       statement and is never a pass)
-- [ ] 3.4 Worked case: the gear reducer housing with covers, loaded by the bearing
+- [x] 3.4 Worked case: the gear reducer housing with covers, loaded by the bearing
       reactions from `add-drive-trains`, with oil-side heat
       Housing, 2026-12-15: an `enclosure` now takes `wall_holes` (schema 1.2.0), each
       bore's face named after its hole. The spur reducer's statics reactions go reversed
@@ -207,9 +207,11 @@ phase 2 needs `add-product-structure`.
       cited there). Bearings alone converge to 0.92 um; soaked, 0.210 mm, and the clamped
       foot's corner stress does not converge, which the study names. A sliding foot
       (`convergence_study(rollers=)`, 2026-12-15) takes the soak stress away: 0.326 mm at
-      the far corner against alpha dT r = 0.3265. OPEN: the covers. A top cover tied to
-      the rim needs `product_t3_entries` to carry the soak. Oil heat as a field rather
-      than a soak needs steel's conductivity, which no free source read so far cites.
+      the far corner against alpha dT r = 0.3265. Covered, 2026-12-15: the top cover tied
+      to the rim (`product_t3_entries(soak_c=, rollers=)`, a face tie now holding the
+      smaller face to the larger, the enclosure's floor named apart from its rim) passes
+      at 0.73 MPa; the housing's bore-edge peak is named, not judged. LIMIT: oil heat as a field
+      rather than a soak needs steel's conductivity, which no free source read cites.
 
 ## 4. Verification and surface
 

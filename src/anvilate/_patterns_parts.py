@@ -8,6 +8,7 @@ and edge checks cover it.
 
 from __future__ import annotations
 
+import dataclasses
 import math
 from collections import defaultdict
 from collections.abc import Mapping, Sequence
@@ -969,7 +970,15 @@ def build_enclosure(box: parts.Enclosure) -> BuiltGeometry:
             mid = tuple(origin[k] + hole.u * along[k] + hole.v * _Z[k] - normal[k] * wall / 2
                         for k in range(3))  # fmt: skip
             round_faces[hole.tag] = _round_at(hole.diameter / 2, mid)
-    return _built(box, tag, shape, dimensions, cut, round_faces=round_faces)
+    built = _built(box, tag, shape, dimensions, cut, round_faces=round_faces)
+    # The floor's inside face points up as the rim does, but it is not the rim: a lid tied
+    # or seated on "top" meets the rim alone, and the floor, where a sump's oil stands, is
+    # named for itself.
+    faces = {name: list(found) for name, found in built.faces.items()}
+    faces["floor"] = [f for f in faces.get("top", []) if abs(f.center().Z - floor) < 1e-6]
+    faces["top"] = [f for f in faces.get("top", []) if abs(f.center().Z - floor) >= 1e-6]
+    return dataclasses.replace(built, faces=MappingProxyType(
+        {name: tuple(found) for name, found in sorted(faces.items()) if found}))
 
 
 def build_enclosure_lid(lid: parts.EnclosureLid) -> BuiltGeometry:

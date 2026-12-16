@@ -2662,3 +2662,97 @@ def test_the_reducer_housing_carries_its_bearing_reactions_and_its_oil_heat(tmp_
         convergence_study(housing, sizes_mm=sizes, material=steel, fixed=["bottom"],
                           cases=[SolidCase(name="hot", loads=loads)], solver=_ccx(),
                           folder=tmp_path / "bad", soak_c="hot")  # fmt: skip
+
+
+def _covered_reducer(coefficients=True):
+    """The reducer housing with its top cover: a 10 mm steel plate the size of the box, laid
+    on the rim and squared to two of its edges, the rim tied to it. The product declares
+    steel's expansion for the soak (SCI, steelconstruction.info "Steel material properties":
+    12e-6 per degC in the ambient range)."""
+    from anvilate.product import parse_product
+
+    def mm(v):
+        return {"magnitude": v, "unit": "mm"}
+
+    def spec(name, kind, params):
+        return {"anvilate_spec": "1.3.0", "name": name, "description": name,
+                "units": {"value": "SI", "origin": "user_stated"},
+                "material": {"ref": "ASTM-A36"}, "manufacturing": {"process": "cnc_milling"},
+                "element_type": kind, "element_params": {"name": name, **params},
+                "acceptance": {"tiers": ["T1_analytical"]}}  # fmt: skip
+
+    def bore(tag, x):
+        return {"tag": tag, "x": mm(x), "y": mm(-5), "diameter": mm(47)}
+
+    housing = spec("housing", "enclosure", {
+        "width": mm(250), "length": mm(320), "height": mm(200), "wall": mm(10),
+        "wall_holes": [{"side": "-x", "holes": [bore("A", 60), bore("C", -60)]},
+                       {"side": "+x", "holes": [bore("B", -60), bore("D", 60)]}]})  # fmt: skip
+    cover = spec("cover", "enclosure_lid",
+                 {"width": mm(250), "length": mm(320), "thickness": mm(10)})  # fmt: skip
+    alpha = [{"material": "ASTM-A36", "coefficient": {"magnitude": 12e-6, "unit": "1/K"},
+              "source": "SCI, steelconstruction.info, Steel material properties"}]  # fmt: skip
+    return parse_product({
+        "name": "reducer",
+        "definitions": [
+            {"id": "housing", "identity": {"description": "housing", "source": "make"},
+             "spec": housing,
+             "interfaces": [{"name": "rim", "kind": "mounting_face", "face": "top"}]},
+            {"id": "cover", "identity": {"description": "cover", "source": "make"},
+             "spec": cover,
+             "interfaces": [{"name": "seat", "kind": "mounting_face", "face": "bottom"}]}],
+        "instances": [{"name": "housing", "item": "housing"},
+                      {"name": "cover", "item": "cover"}],
+        "ground": "housing",
+        "connections": [{"on": "housing.rim", "place": "cover.seat"}],
+        "mates": [{"id": f"cover-{side}", "kind": "edge_flush",
+                   "place": {"part": "cover", "face": side},
+                   "on": {"part": "housing", "face": side}} for side in ("left", "front")],
+        "screening": {"thermal": {
+            "range": {"magnitude": 60, "unit": "K"}, "slip": mm(0),
+            "source": "an 80 degC sump on a housing built at 20 degC",
+            "coefficients": alpha if coefficients else [
+                {**alpha[0], "material": "AA-6061-T6"}]}},
+    })  # fmt: skip
+
+
+def test_the_covered_reducer_housing_is_judged_part_by_part_with_its_oil_heat(tmp_path):
+    """add-local-fea 3.4 with its cover. The cover's underside spans the open box, so the
+    rim, the smaller face, is tied to it rather than the other way about: every rim node
+    finds the cover, where cover nodes over the cavity would find nothing. Soaked at the
+    80 degC sump on a sliding foot, with the bearing reactions on their bores, the cover is
+    judged and passes far from yield; the housing's peak sits at bore A's edge, where it
+    does not settle, and is named rather than judged; the bonded rim is stated, not passed."""
+    pytest.importorskip("netgen")
+    from anvilate.fea import product_mesh, product_t3_entries
+    from anvilate.scorecard import CheckStatus
+    from anvilate.units import Quantity
+
+    q = Quantity.parse
+    product = _covered_reducer()
+    meshed = product_mesh(product, max_size_mm=24.0)
+    assert meshed.ties == (("housing_top", "cover_bottom"),)
+
+    housing = "reducer/housing"
+    loads = [(housing, support, (q("0 N"), *(q(f"{-c.to('N').magnitude} N") for c in (r.y, r.z))))
+             for support, r in sorted(_reducer_reactions().items())]  # fmt: skip
+    sliding = {(housing, "bottom"): "z", ((housing, "bottom"), (housing, "left")): "x",
+               ((housing, "bottom"), (housing, "front")): "y"}  # fmt: skip
+    entries = {e.name: e for e in product_t3_entries(
+        product, fixed=[], rollers=sliding, cases={"oil at 80 degC": loads},
+        folder=tmp_path / "run", sizes_mm=(24.0, 16.0, 11.0), solver=_ccx(),
+        soak_c=80.0, stress_free_c=20.0)}  # fmt: skip
+    cover = entries["T3 FEA von Mises stress, oil at 80 degC, reducer/cover"]
+    assert cover.status is CheckStatus.PASS and cover.safety_factor > 100
+    shell = entries["T3 FEA von Mises stress, oil at 80 degC, reducer/housing"]
+    assert shell.status is CheckStatus.NOT_EVALUATED and "at (-115, -83.5, 100) mm" in shell.detail
+    joint = entries["T3 FEA connections"]
+    assert joint.status is CheckStatus.NOT_EVALUATED
+    assert "housing_top held to cover_bottom" in joint.detail
+
+    # A soak with a material the product declares no expansion for is refused by name.
+    with pytest.raises(RefusalError, match="no expansion coefficient for ASTM-A36"):
+        product_t3_entries(_covered_reducer(coefficients=False), fixed=[], rollers=sliding,
+                           cases={"hot": loads}, folder=tmp_path / "bare",
+                           sizes_mm=(24.0, 16.0, 11.0), solver=_ccx(), soak_c=80.0,
+                           stress_free_c=20.0)  # fmt: skip

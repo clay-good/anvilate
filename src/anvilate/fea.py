@@ -1250,10 +1250,11 @@ def product_mesh(product: Any, *, max_size_mm: float, library: Any = None,
                     area = sum(face.area for face in leaf.geometry.faces[surface])
                 sides.append((names, offer.kind, area))
             (slaves, kind, slave_area), (masters, _, master_area) = sides
-            if on_axis and master_area < slave_area:
-                # A slave node finds a master face only where the master covers it, so on an
-                # axis the shorter of the two surfaces is held to the longer: a collar's bore
-                # to the step it sits on, whichever of the two was placed.
+            if master_area < slave_area:
+                # A slave node finds a master face only where the master covers it, so the
+                # smaller of the two surfaces is held to the larger, whichever was placed: on
+                # an axis a collar's bore to the step it sits on, and on a face a box's rim to
+                # the lid across it, whose underside also spans the open box.
                 if len(slaves) > 1:
                     raise _refuse(f"connection {said} places {len(slaves)} members, each "
                                   "longer on the axis than the surface they share, which "
@@ -1286,7 +1287,9 @@ def product_t3_entries(product: Any, *, fixed: Sequence[tuple[str, str]],
                        folder: str | Path, sizes_mm: Sequence[float],
                        solver: Solver | None = None, library: Any = None,
                        min_safety_factor: float = 1.0, gate: float | None = None,
-                       time_s: float = 600.0) -> tuple[Any, ...]:  # fmt: skip
+                       time_s: float = 600.0, soak_c: float | None = None,
+                       stress_free_c: float | None = None,
+                       rollers: Mapping[Any, str] | None = None) -> tuple[Any, ...]:  # fmt: skip
     """A product's T3 FEA entries: every part meshed where the product placed it, each
     connection tied as :func:`product_mesh` ties it, solved on three meshes, and each item's
     peak von Mises stress judged against its own material's yield where it converged.
@@ -1303,6 +1306,12 @@ def product_t3_entries(product: Any, *, fixed: Sequence[tuple[str, str]],
     connection as bonded and is never a pass: what a tie cannot show, a joint separating,
     slipping or turning, is left to that connection's own hand screens on the product card.
     A missing solver is an entry per case saying so.
+
+    ``soak_c`` holds every node at one temperature, in degC, against ``stress_free_c``, each
+    material expanding by the coefficient the product's ``screening.thermal`` declares for
+    it; a material it declares none for is refused by name. ``rollers`` maps an
+    ``(item path, tag)``, or a pair of them for the edge they share, to the axes it is held
+    along, as :func:`~anvilate.cae.solid_deck`'s do; ``fixed`` may then be empty.
     """
     import numpy as np
 
@@ -1310,9 +1319,19 @@ def product_t3_entries(product: Any, *, fixed: Sequence[tuple[str, str]],
     from .scorecard import CheckStatus, ScorecardEntry
 
     if isinstance(fixed, (str, bytes)) or not all(
-            isinstance(f, tuple) and len(f) == 2 for f in fixed) or not fixed:  # fmt: skip
-        raise _refuse("fixed is a non-empty sequence of (item path, tag) pairs",
-                      subject="fixed")  # fmt: skip
+            isinstance(f, tuple) and len(f) == 2 for f in fixed) \
+            or not (fixed or rollers):  # fmt: skip
+        raise _refuse("fixed is a sequence of (item path, tag) pairs, non-empty unless "
+                      "rollers hold the product", subject="fixed")  # fmt: skip
+    if rollers is not None and not isinstance(rollers, Mapping):
+        raise _refuse("rollers maps an (item path, tag), or a pair of them, to the axes it is "
+                      "held along", subject="rollers")  # fmt: skip
+    if soak_c is not None and (isinstance(soak_c, bool) or not isinstance(soak_c, (int, float))
+                               or not math.isfinite(soak_c)):  # fmt: skip
+        raise _refuse(f"soak_c is one temperature in degC for every node; got {soak_c!r}",
+                      subject="soak_c")  # fmt: skip
+    declared = getattr(getattr(product, "screening", None), "thermal", None)
+    expansion = {e.material: e.coefficient for e in declared.coefficients} if declared else {}
     if not isinstance(cases, Mapping) or not cases or not all(
             isinstance(loads, Sequence) and loads and all(
                 isinstance(load, tuple) and len(load) == 3 for load in loads)
@@ -1347,11 +1366,26 @@ def product_t3_entries(product: Any, *, fixed: Sequence[tuple[str, str]],
     for k, size in enumerate(sizes_mm, start=1):
         meshed = product_mesh(product, max_size_mm=size, library=library)
         held = [meshed.tag(path, tag) for path, tag in fixed]
+        rolled = {(meshed.tag(*key[0]), meshed.tag(*key[1]))
+                  if isinstance(key[0], tuple) else meshed.tag(*key): axes
+                  for key, axes in (rollers or {}).items()}  # fmt: skip
+        materials = meshed.materials
+        if soak_c is not None:
+            missing = sorted({m.name for m in materials.values() if m.name not in expansion})
+            if missing:
+                raise _refuse(f"soak_c is stated and the product's screening.thermal declares "
+                              f"no expansion coefficient for {', '.join(missing)}",
+                              subject="soak_c")  # fmt: skip
+            materials = {name: m.model_copy(update={"expansion": expansion[m.name]})
+                         for name, m in materials.items()}  # fmt: skip
+        soaked = (None if soak_c is None
+                  else np.full(len(meshed.mesh.nodes_mm), soak_c, dtype=float))  # fmt: skip
         solved = [SolidCase(name=name, loads=tuple(
             FaceLoad(tag=meshed.tag(path, tag), force=force) for path, tag, force in loads))
             for name, loads in cases.items()]  # fmt: skip
-        deck = solid_deck(meshed.mesh, material=meshed.materials, fixed=held, cases=solved,
-                          ties=meshed.ties)  # fmt: skip
+        deck = solid_deck(meshed.mesh, material=materials, fixed=held, cases=solved,
+                          ties=meshed.ties, rollers=rolled, temperature_c=soaked,
+                          stress_free_c=stress_free_c)  # fmt: skip
         run = run_deck(deck, solver=solver, folder=root / f"mesh-{k}", time_s=time_s)
         runs.append((meshed, read_results(run)))
     counts = [len(meshed.mesh.elements) for meshed, _ in runs]

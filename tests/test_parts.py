@@ -170,7 +170,7 @@ _TAGS = {
     "tube": {"top", "bottom", "left", "right", "front", "back"},
     "t_slot_extrusion": {"top", "bottom", "left", "right", "front", "back"},
     "sheet_metal_bracket": {"top", "bottom", "left", "right", "front", "back", "round"},
-    "enclosure": {"top", "bottom", "left", "right", "front", "back", "round"},
+    "enclosure": {"top", "floor", "bottom", "left", "right", "front", "back", "round"},
     "enclosure_lid": {"top", "bottom", "left", "right", "front", "back", "round"},
 }
 
@@ -866,3 +866,13 @@ def test_a_wall_bore_that_leaves_its_wall_or_a_wall_named_twice_is_refused():
     low = parts.Hole(tag="low", x=q("0 mm"), y=q("-50 mm"), diameter=q("20 mm"))
     with pytest.raises(GeometryError, match="low does not fit in the enclosure's -x wall"):
         build_enclosure(_bored_box(wall_holes=(parts.WallHoles(side="-x", holes=(low,)),)))
+
+
+def test_an_enclosures_floor_is_named_apart_from_its_rim():
+    """Both point up, but a lid seated on "top" meets the rim alone: the floor's inside face,
+    where a sump's oil stands, is "floor"."""
+    from anvilate._patterns_parts import build_enclosure
+
+    built = build_enclosure(_bored_box())
+    assert {round(f.center().Z, 6) for f in built.faces["top"]} == {120.0}
+    assert [round(f.center().Z, 6) for f in built.faces["floor"]] == [10.0]
