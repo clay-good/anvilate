@@ -697,6 +697,24 @@ def test_a_study_document_may_declare_the_wall_clock_budget_and_a_typo_is_refuse
     with pytest.raises(RefusalError, match="second"):
         study_from_document({**document, "second": 30.0}, spec_document=spec)
 
+    # The wrong shape is refused in the reader's words too. Each of these escaped as a
+    # TypeError, which the command line reports as an internal error, except the quoted
+    # choices: those were read a character at a time, as the sizes 1, 2 and 3.
+    name = "element_params.thickness"
+    (bounds,) = document["variables"]
+    for wrong, said in (
+        ({"variables": 5}, "variables is a list, one entry per variable; got 5"),
+        ({"variables": bounds}, "variables is a list, one entry per variable"),
+        ({"variables": [{"name": name, "choices": 5, "source": "x"}]}, "a list of values; got 5"),
+        ({"variables": [{"name": name, "choices": "123", "source": "x"}]}, "got '123'"),
+        ({"variables": [{"name": name, "table": ["bearings"], "field": "bore"}]},
+         "no bundled table is named ['bearings']"),
+        ({"variables": [{**bounds, 3: 4, "zz": 1}]}, "got ['3', 'zz']"),
+        ({3: 4, "zz": 1}, "has keys ['3', 'zz']"),
+    ):  # fmt: skip
+        with pytest.raises(RefusalError, match=re.escape(said)):
+            study_from_document({**document, **wrong}, spec_document=spec)
+
 
 def test_progress_is_reported_once_per_batch_and_counts_only_what_the_budget_counts():
     """What a caller needs to print a line: how far through the budget, and the best yet.

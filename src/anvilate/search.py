@@ -868,7 +868,7 @@ def table_choice(name: str, *, table: str, field: str, step: float | None = None
 
     from ._models import parse_yaml
 
-    if table not in TABLES:
+    if not isinstance(table, str) or table not in TABLES:
         raise _refuse(f"no bundled table is named {table!r}; the tables a choice can bind to "
                       f"are {sorted(TABLES)}", subject="table")  # fmt: skip
     if field not in TABLES[table]:
@@ -948,17 +948,22 @@ def study_from_document(
     """
     if not isinstance(data, Mapping):
         raise _refuse("a study document is one mapping", subject="study")
-    unknown = sorted(set(data) - set(_STUDY_KEYS))
+    # A key YAML read as a number does not sort beside the words around it.
+    unknown = sorted(str(key) for key in set(data) - set(_STUDY_KEYS))
     if unknown:
         raise _refuse(f"the study document has keys {unknown} this reader does not know"
                       f"{_also(unknown, _STUDY_KEYS)}", subject="study")  # fmt: skip
+    listed = data.get("variables")
+    if not isinstance(listed, list | tuple | None):
+        raise _refuse(f"variables is a list, one entry per variable; got {listed!r}",
+                      subject="variables")  # fmt: skip
     variables = []
-    for declared in data.get("variables") or ():
+    for declared in listed or ():
         if not isinstance(declared, Mapping) or "name" not in declared:
             raise _refuse("each variable is a mapping with a name, the spec path it varies",
                           subject="variables")  # fmt: skip
         if "table" in declared:
-            extra = sorted(set(declared) - set(_TABLE_KEYS))
+            extra = sorted(str(key) for key in set(declared) - set(_TABLE_KEYS))
             if extra:
                 raise _refuse(f"a table variable takes name, table, field and step; got "
                               f"{extra}{_also(extra, _TABLE_KEYS)}",
@@ -973,11 +978,14 @@ def study_from_document(
             # permitted" -- a message that names neither the keys a variable takes nor the
             # one the reader probably meant.
             takes = sorted(SearchVariable.model_fields)
-            extra = sorted(set(fields) - set(takes))
+            extra = sorted(str(key) for key in set(fields) - set(takes))
             if extra:
                 raise _refuse(f"a variable takes {', '.join(takes)}; got {extra}"
                               f"{_also(extra, takes)}", subject="variables")  # fmt: skip
             if "choices" in fields:
+                if not isinstance(fields["choices"], list | tuple):
+                    raise _refuse(f"{fields['name']}: choices is a list of values; got "
+                                  f"{fields['choices']!r}", subject="choices")  # fmt: skip
                 fields.setdefault("kind", VariableKind.CHOICE)
                 fields["choices"] = tuple(fields["choices"])
             variables.append(SearchVariable(**fields))
