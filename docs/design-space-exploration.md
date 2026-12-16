@@ -278,6 +278,12 @@ drawing is not a design, it is one that fails pitting by 14%. A search that came
 something lighter than a failing design would be reporting a screen it had got through, not
 a design.
 
+Then the housing each design needs, where a solver is installed: bores 40 module apart, each
+the ISO 15 62-series bearing its shaft takes, under that design's own bearing reactions, meshed
+three times and solved. The converged peak deflection is 0.944 µm for the drawing and 0.966 µm
+for the answer, against the 10 µm the study allows a seat. The housing does not bind, so it is
+checked on the answer rather than solved at each of the search's 1,600 points.
+
 Out of scope: topology optimisation, FEA in the loop, surrogate models, and Bayesian
 optimisation. When an evaluation costs microseconds, an exhaustive seeded sweep with
 exact sorting is faster than the machinery for avoiding one, and a seeded search is the

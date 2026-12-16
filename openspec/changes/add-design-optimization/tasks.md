@@ -76,14 +76,19 @@ independent and optional.
       change what a Tasks-capable client receives for a call it makes today, which is a
       published-contract decision and not an implementation one. The seam it needs is now
       in place, so that decision is all it waits on besides FEA-length studies)
-- [ ] 2.4 Worked study: the gear reducer, mass under drive-train checks and housing FEA
+- [x] 2.4 Worked study: the gear reducer, mass under drive-train checks and housing FEA
       (the drive-train half ships as `examples/reducer_mass_study.py`: a 16 kW single-stage
       spur reducer whose rotating mass is minimised over module, pinion-shaft diameter and
       face width, through `tiered_evaluator` — the mesh screen first, the shaft statics
       second — and `run_search`. The answer is the one worth having: the drawing fails
       surface pitting at 1.29 against a wanted 1.50, and the lightest design the search
-      confirms is heavier than it, 12.87 kg against 10.06 kg. The housing FEA half waits on
-      `add-local-fea`)
+      confirms is heavier than it, 12.87 kg against 10.06 kg. The housing FEA half,
+      2026-12-15: each design gets the housing its own gears need -- bores 40 module apart,
+      each the ISO 15 62-series bearing its shaft takes -- under its own bearing reactions,
+      meshed three times and solved; the converged peak deflection is 0.944 um for the
+      drawing and 0.966 um for the answer, against the study's 10 um seat limit. The
+      housing does not bind, so it is checked on the answer rather than solved at each of
+      the search's points; it runs where a solver is installed and says so where not)
 
 ## 3. Topology seeds (optional)
 

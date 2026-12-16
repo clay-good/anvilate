@@ -26,6 +26,16 @@ twist has become the binding check. And the honest answer to "make it lighter" w
 has to get *heavier* first: the 10.06 kg on the drawing is not a design, it is a design
 that fails pitting by 14%.
 
+Then the housing. Each of the two designs is carried by a 10 mm steel housing whose
+bores sit where its own gears put them, 40 module apart, each sized to the ISO 15 62-series
+bearing that fits its shaft, and each loaded by its own design's bearing reactions. A finer
+module puts the bores closer and loads them harder. Meshed three times and solved by
+CalculiX, the housing's peak deflection converges to about a micron for both, against the
+10 µm the study allows a bearing seat: the housing does not bind this study, which is why
+it is checked on the answer rather than solved at every one of the search's points. The
+housing half runs only where a solver is installed (``ANVILATE_CCX`` or ``ccx`` on the
+path) and says so where one is not.
+
 Run it directly (``python examples/reducer_mass_study.py``).
 """
 
@@ -45,6 +55,7 @@ from anvilate.drivetrain import (
     solve_shaft_statics,
 )
 from anvilate.explore import ObjectiveSense, StudyEvaluation, tiered_evaluator
+from anvilate.geometry import build_spec
 from anvilate.packs.machinery import (
     SpurGearMesh,
     TransmissionShaft,
@@ -53,6 +64,8 @@ from anvilate.packs.machinery import (
 )
 from anvilate.scorecard import Scorecard
 from anvilate.search import SearchResult, SearchStudy, SearchVariable, run_search, search_diff
+from anvilate.spec import parse_spec
+from anvilate.standards.bearings import default_bearing_table
 from anvilate.standards.materials import default_materials_db
 from anvilate.units import Quantity
 
@@ -234,6 +247,95 @@ def _factor(card: Scorecard, name: str) -> float:
     return entry.safety_factor
 
 
+#: The study's own requirement on the housing: how far a bearing seat may move under load.
+SEAT_LIMIT_MM = 0.010
+HOUSING_STEEL = "ASTM-A36"
+
+
+def bearing_for(diameter: float):
+    """The smallest ISO 15 62-series deep-groove bearing whose bore takes the shaft."""
+    table = default_bearing_table()
+    fits = [table.get(d) for d in table.designations() if d.startswith("62")]
+    fits = [b for b in fits if b.bore.quantity.to("mm").magnitude >= diameter]
+    return min(fits, key=lambda b: b.bore.quantity.to("mm").magnitude)
+
+
+def housing(design: dict[str, float]):
+    """The housing that design needs: 250 x 320 x 200 mm, 10 mm walls, the pinion's bores
+    (A near, B far) and the wheel's (C, D) through the two end walls, 40 module apart.
+
+    The wheel shaft is not designed here, as the mass objective already says, so its bores
+    take the pinion's bearing too. Seen from outside, each end wall's x runs the opposite
+    way along y, which is why one shaft's two bores carry opposite signs.
+    """
+    half = 20.0 * design["module"]  # the centre distance m (20 + 60) / 2, halved
+    outer = bearing_for(design["diameter"]).outer_diameter.quantity.to("mm").magnitude
+
+    def bore(tag: str, x: float) -> dict:
+        return {"tag": tag, "x": _mm(x).model_dump(), "y": _mm(-5.0).model_dump(),
+                "diameter": _mm(outer).model_dump()}  # fmt: skip
+
+    walls = [{"side": "-x", "holes": [bore("A", half), bore("C", -half)]},
+             {"side": "+x", "holes": [bore("B", -half), bore("D", half)]}]  # fmt: skip
+    return build_spec(parse_spec({
+        "anvilate_spec": "1.3.0", "name": "reducer-housing",
+        "description": "the reducer housing that design needs",
+        "units": {"value": "SI", "origin": "user_stated"},
+        "material": {"ref": HOUSING_STEEL}, "manufacturing": {"process": "cnc_milling"},
+        "element_type": "enclosure",
+        "element_params": {"name": "reducer-housing", "width": _mm(250.0).model_dump(),
+                           "length": _mm(320.0).model_dump(),
+                           "height": _mm(200.0).model_dump(), "wall": _mm(10.0).model_dump(),
+                           "wall_holes": walls},
+        "acceptance": {"tiers": ["T1_analytical"]},
+    }))  # fmt: skip
+
+
+def housing_card(design: dict[str, float], folder) -> Scorecard:
+    """The housing under that design's bearing reactions, meshed three times and solved.
+
+    Each reaction is put on its bore reversed, the housing standing on its clamped foot,
+    and the converged peak deflection is judged against :data:`SEAT_LIMIT_MM`. A peak that
+    does not converge is not judged. Raises the solver's own refusal where none is found.
+    """
+    from anvilate.cae import FaceLoad, SolidCase, SolidMaterial
+    from anvilate.fea import convergence_study, find_solver
+    from anvilate.scorecard import CheckStatus, ScorecardEntry
+
+    solver = find_solver()
+    train = reducer(design["module"], design["diameter"])
+    flow = derive_flow(train)
+    loads = tuple(
+        FaceLoad(tag=r.support, force=(Quantity.parse("0 N"),
+                                       *(Quantity(magnitude=-c.to("N").magnitude, unit="N")
+                                         for c in (r.y, r.z))))
+        for shaft in ("pinion shaft", "wheel shaft")
+        for r in solve_shaft_statics(train, flow, shaft).reactions
+    )  # fmt: skip
+    record = default_materials_db().get(HOUSING_STEEL)
+    steel = SolidMaterial(name=record.id, source=record.elastic_modulus.citation.source,
+                          youngs_modulus=record.elastic_modulus.quantity,
+                          poissons_ratio=record.poisson_ratio.value)  # fmt: skip
+    study = convergence_study(housing(design), sizes_mm=(24.0, 16.0, 11.0), material=steel,
+                              fixed=["bottom"], cases=[SolidCase(name="rated", loads=loads)],
+                              solver=solver, folder=folder)  # fmt: skip
+    peak = study.peaks["rated"]["displacement"]
+    limit = SEAT_LIMIT_MM
+    if peak.status != "converged":
+        entry = ScorecardEntry(name="housing bore deflection", status=CheckStatus.NOT_EVALUATED,
+                               detail=f"the peak deflection did not converge: {peak}")  # fmt: skip
+    else:
+        moved = peak.values[0]
+        entry = ScorecardEntry(
+            name="housing bore deflection",
+            status=CheckStatus.PASS if moved <= limit else CheckStatus.FAIL,
+            detail=f"peak deflection {moved * 1000:.3g} um against the study's "
+                   f"{limit * 1000:g} um, converged ({peak})",
+            safety_factor=limit / moved, required_safety_factor=1.0,
+        )  # fmt: skip
+    return Scorecard(entries=[entry])
+
+
 def main() -> None:
     print("The drawing's design, screened:")
     base_cards = (mesh_card(BASE), shaft_card(BASE))
@@ -253,6 +355,20 @@ def main() -> None:
     print(f"  rotating mass {mass(design):.2f} kg against the drawing's {mass(BASE):.2f} kg")
     print(f"  surface pitting  {_factor(mesh_card(design), 'surface pitting'):.2f}")
     print(f"  torsional twist  {_factor(shaft_card(design), 'torsional twist'):.2f}")
+
+    import tempfile
+
+    from anvilate.fea import SolverError
+
+    print("\nThe housing each design needs, under its own bearing reactions:")
+    for label, each in (("drawing", BASE), ("search", design)):
+        try:
+            with tempfile.TemporaryDirectory() as folder:
+                (entry,) = housing_card(each, folder).entries
+            print(f"  {label:<8} {entry.status.name:<6} {entry.detail.split(', converged')[0]}")
+        except SolverError as missing:
+            print(f"  no solver here, so the housing is not checked: {missing}")
+            break
 
     print("\nAs a spec diff, which is how it reaches a document:")
     print(f"  {search_diff(result, BASE)}")

@@ -6,6 +6,7 @@ import ast
 import math
 import re
 import runpy
+import tempfile
 from pathlib import Path
 
 import pydantic
@@ -503,6 +504,33 @@ def test_the_reducer_mass_study_finds_a_heavier_design_than_the_drawing():
         namespace["mass"](design),
         *(design[name] for name in ("module", "diameter", "face_width")),
     )
+
+
+def test_the_reducer_housing_does_not_bind_the_mass_study():
+    """add-design-optimization 2.4's housing half. Each design gets the housing its own
+    gears need -- bores 40 module apart, each the 62-series bearing its shaft takes -- under
+    its own bearing reactions, and the converged peak deflection is about a micron for both
+    the drawing and the search's answer, far inside the 10 um the study allows a seat. The
+    finer module loads its bores harder and moves them a little more."""
+    pytest.importorskip("netgen")
+    from anvilate.fea import SolverError, find_solver
+
+    try:
+        find_solver()
+    except SolverError as missing:
+        pytest.skip(f"no admitted CalculiX here: {missing}")
+    namespace = runpy.run_path(str(_EXAMPLES / "reducer_mass_study.py"))
+    searched = {"module": 2.67, "diameter": 24.73, "face_width": 68.10}  # the study's answer
+    assert namespace["bearing_for"](28.0).designation == "6206"
+    assert namespace["bearing_for"](24.73).designation == "6205"
+    moved = {}
+    for label, design in (("drawing", namespace["BASE"]), ("search", searched)):
+        with tempfile.TemporaryDirectory() as folder:
+            (entry,) = namespace["housing_card"](design, folder).entries
+        assert entry.status is CheckStatus.PASS
+        moved[label] = namespace["SEAT_LIMIT_MM"] / entry.safety_factor
+    assert moved["drawing"] == pytest.approx(0.000944, rel=0.02)
+    assert moved["drawing"] < moved["search"] < 0.0011
 
 
 def test_every_example_is_executed_by_this_file():
