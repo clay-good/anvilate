@@ -1710,6 +1710,7 @@ def convergence_study(
     soak_c: float | None = None,
     stress_free_c: float | None = None,
     rollers: Mapping[str | tuple[str, str], str] | None = None,
+    held: Sequence[Any] = (),
 ) -> ConvergenceStudy:
     """Mesh, solve and read ``built`` at three sizes, coarsest first, and judge each peak.
 
@@ -1732,6 +1733,13 @@ def convergence_study(
     part's ``stress_free_c``: a housing soaked through at its oil's temperature, say. One
     number rather than a field, because each of the three meshes has its own nodes. The
     material must state its ``expansion``; with no other load, a case may have no face load.
+
+    ``held`` gives the part a temperature field instead: each
+    :class:`~anvilate.cae.FixedTemperature` holds its tag's faces at its value, and on each
+    mesh a :func:`~anvilate.cae.thermal_deck` run (in ``heat-1`` to ``heat-3``) finds the
+    steady field the stress run then reads, against ``stress_free_c``. The material must
+    state its ``conductivity`` as well; held temperatures alone, in one material, give a
+    field that does not depend on the conductivity's value. One of ``soak_c`` and ``held``.
 
     ``rollers`` is :func:`~anvilate.cae.solid_deck`'s: a tag, or a pair of tags for the edge
     they share, held along the axes named and free along the rest, so a foot can slide
@@ -1765,7 +1773,13 @@ def convergence_study(
                                or not math.isfinite(soak_c)):  # fmt: skip
         raise _refuse(f"soak_c is one temperature in degC for every node; got {soak_c!r}",
                       subject="soak_c")  # fmt: skip
-    steps = 2 * len(sizes_mm) + 1 + bool(pictures)
+    from .cae import FixedTemperature, thermal_deck
+
+    held = each_one(held, FixedTemperature, named="held")
+    if held and soak_c is not None:
+        raise _refuse("soak_c holds every node at one temperature and held gives a field; "
+                      "state one of them", subject="held")  # fmt: skip
+    steps = (3 if held else 2) * len(sizes_mm) + 1 + bool(pictures)
 
     def report(activity: str, done: int) -> None:
         if progress is not None:
@@ -1773,19 +1787,26 @@ def convergence_study(
 
     runs = []
     cached = []
+    per = 3 if held else 2
     for k, size in enumerate(sizes_mm, start=1):
-        report(f"meshing {k} of 3 at {size:.4g} mm", 2 * k - 2)
+        report(f"meshing {k} of 3 at {size:.4g} mm", per * k - per)
         mesh = mesh_solid(built, max_size_mm=size)
         soaked = None if soak_c is None else np.full(len(mesh.nodes_mm), soak_c, dtype=float)
+        if held:
+            report(f"finding mesh {k} of 3's temperature field", per * k - 2)
+            heat = run_deck(thermal_deck(mesh, material=material, temperatures=held),
+                            solver=solver, folder=root / f"heat-{k}", time_s=time_s,
+                            cache=cache)  # fmt: skip
+            soaked = read_temperatures(heat).temperature_c
         deck = solid_deck(mesh, material=material, fixed=fixed, cases=cases,
                           temperature_c=soaked, stress_free_c=stress_free_c,
                           rollers=rollers)  # fmt: skip
-        report(f"solving mesh {k} of 3, {len(mesh.elements)} tetrahedra", 2 * k - 1)
+        report(f"solving mesh {k} of 3, {len(mesh.elements)} tetrahedra", per * k - 1)
         run = run_deck(deck, solver=solver, folder=root / f"mesh-{k}", time_s=time_s,
                        cache=cache)  # fmt: skip
         runs.append((mesh, read_results(run)))
         cached.append(run.cached)
-    report("judging convergence", 2 * len(sizes_mm))
+    report("judging convergence", per * len(sizes_mm))
     counts = [len(mesh.elements) for mesh, _ in runs]
     if not counts[0] < counts[1] < counts[2]:
         raise _refuse(f"the sizes {list(sizes_mm)} meshed to {counts} tetrahedra; each mesh "

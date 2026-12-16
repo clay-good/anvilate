@@ -2664,6 +2664,58 @@ def test_the_reducer_housing_carries_its_bearing_reactions_and_its_oil_heat(tmp_
                           folder=tmp_path / "bad", soak_c="hot")  # fmt: skip
 
 
+def test_the_reducer_housing_under_its_oil_heat_as_a_field(tmp_path):
+    """The housing's oil heat as a temperature field rather than a soak: the oil-wetted
+    floor held at 80 degC, the foot at its 20 degC bedplate, and on each mesh a steady heat
+    run finds the field the stress run reads. Held temperatures alone, in one steel, give a
+    field the conductivity's value does not change; the deck still states one (Dlubal
+    Software knowledge base 001496, after EN 1993-1-2:2005 + AC:2009, 54 - 3.3e-2 theta
+    W/(m K), read at a 50 degC mean).
+
+    On the sliding foot the box grows less than the soak's 0.3265 mm, its floor and foot
+    cooler than its walls; the peak stress sits at a corner of the foot, where the hot
+    floor's edge meets the cold bedplate across one wall's thickness, and it does not
+    converge, so it is named and not judged."""
+    pytest.importorskip("netgen")
+    from anvilate.cae import FaceLoad, FixedTemperature, SolidCase, SolidMaterial
+    from anvilate.fea import convergence_study
+    from anvilate.standards.materials import default_materials_db
+    from anvilate.units import Quantity
+
+    q = Quantity.parse
+    loads = tuple(FaceLoad(tag=support, force=(q("0 N"), *(q(f"{-c.to('N').magnitude} N")
+                                                                  for c in (r.y, r.z))))
+                  for support, r in sorted(_reducer_reactions().items()))  # fmt: skip
+    record = default_materials_db().get("ASTM-A36")
+    steel = SolidMaterial(
+        name=record.id, source=record.elastic_modulus.citation.source,
+        youngs_modulus=record.elastic_modulus.quantity, poissons_ratio=record.poisson_ratio.value,
+        expansion=q("12e-6 / K"), conductivity=q(f"{54 - 3.3e-2 * 50} W/(m*K)"))  # fmt: skip
+    held = [
+        FixedTemperature(tag="floor", temperature=q("80 degC"), source="the sump's oil"),
+        FixedTemperature(tag="bottom", temperature=q("20 degC"), source="the bedplate"),
+    ]
+    rollers = {"bottom": "z", ("bottom", "left"): "x", ("bottom", "front"): "y"}
+    housing = _reducer_housing()
+    study = convergence_study(housing, sizes_mm=(24.0, 16.0, 11.0), material=steel, fixed=[],
+                              rollers=rollers, cases=[SolidCase(name="hot", loads=loads)],
+                              solver=_ccx(), folder=tmp_path / "field", held=held,
+                              stress_free_c=20.0)  # fmt: skip
+    grown = study.peaks["hot"]["displacement"]
+    assert grown.status == "converged" and grown.values[0] == pytest.approx(0.1940, rel=0.01)
+    assert grown.values[0] < 12e-6 * 60.0 * math.dist((0, 0, 0), (250, 320, 200))
+    corner = study.peaks["hot"]["von Mises stress"]
+    assert corner.status == "not converged" and corner.values[0] > 100.0
+    assert study.at_mm["hot"]["von Mises stress"][2] == pytest.approx(0.0)  # on the foot
+    assert all((tmp_path / "field" / f"heat-{k}").is_dir() for k in (1, 2, 3))
+
+    with pytest.raises(RefusalError, match="state one of them"):
+        convergence_study(housing, sizes_mm=(24.0, 16.0, 11.0), material=steel, fixed=[],
+                          rollers=rollers, cases=[SolidCase(name="hot", loads=loads)],
+                          solver=_ccx(), folder=tmp_path / "both", held=held, soak_c=80.0,
+                          stress_free_c=20.0)  # fmt: skip
+
+
 def _covered_reducer(coefficients=True):
     """The reducer housing with its top cover: a 10 mm steel plate the size of the box, laid
     on the rim and squared to two of its edges, the rim tied to it. The product declares

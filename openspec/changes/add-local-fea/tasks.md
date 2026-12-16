@@ -210,8 +210,11 @@ phase 2 needs `add-product-structure`.
       the far corner against alpha dT r = 0.3265. Covered, 2026-12-15: the top cover tied
       to the rim (`product_t3_entries(soak_c=, rollers=)`, a face tie now holding the
       smaller face to the larger, the enclosure's floor named apart from its rim) passes
-      at 0.73 MPa; the housing's bore-edge peak is named, not judged. LIMIT: oil heat as a field
-      rather than a soak needs steel's conductivity, which no free source read cites.
+      at 0.73 MPa; the housing's bore-edge peak is named, not judged. As a field, 2026-12-15
+      (`convergence_study(held=)`, a heat run per mesh): floor at 80 degC, foot at a 20 degC
+      bedplate, 0.194 mm converged, the foot-corner peak named. LIMIT: heat lost to the air
+      needs a cited film coefficient; held temperatures alone do not use the conductivity's
+      value (Dlubal's rendering of EN 1993-1-2, 54 - 3.3e-2 theta, cited to no clause).
 
 ## 4. Verification and surface
 

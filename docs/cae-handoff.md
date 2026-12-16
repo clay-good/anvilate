@@ -421,6 +421,9 @@ edge, and is reported as diverging there.
 degC, so a part soaked through at its working temperature is judged the same way. The
 material must state its `expansion`. `rollers=` is `solid_deck`'s: a tag, or the edge two
 tags share, held along the axes named, so a foot can slide where a clamp would hold it.
+`held=`, a list of `FixedTemperature`, gives the part a field instead of a soak: on each
+mesh a steady `thermal_deck` run (in `heat-1` to `heat-3`) holds each tag at its value, and
+the stress run reads the field it found. The material must state its `conductivity` too.
 
 **Worked case: a gear reducer housing.** The bearing reactions of a 16 kW, 1,500 rpm
 single-stage spur reducer come from the drive-train statics (2,409 N at A, 1,204 N at D).
@@ -432,6 +435,7 @@ with `wall_holes`, which stands on a clamped foot:
 | bearings alone | 0.92 µm, converged | about 3.2 MPa, diverging at bore A's inner edge, where a uniform load meets a sharp corner |
 | bearings, housing soaked at an 80 °C sump (stress-free 20 °C, α = 12e-6/K) | 0.210 mm, converged | 410 → 597 → 714 MPa at the foot's corner, not converged |
 | the same, on a foot that slides (held along z, and one edge each along x and y) | 0.326 mm, converged: α ΔT r to the far corner is 0.3265 | about 3.2 MPa at bore A again |
+| bearings, sliding foot, oil-wetted floor held at 80 °C and the foot at a 20 °C bedplate (`held=`) | 0.194 mm, converged | 124 → 131 → 136 MPa at a corner of the foot, not converged |
 
 The clamped housing's soak stress is the clamp's own: a foot that cannot slide has no
 finite stress at its corner, and the study reports that place rather than a figure. Let
@@ -445,8 +449,15 @@ housing is judged part by part through `product_t3_entries`: the cover passes at
 the housing's peak at bore A's edge does not settle and is named rather than judged, and
 the bonded rim is stated, not passed
 (`test_the_covered_reducer_housing_is_judged_part_by_part_with_its_oil_heat`). The oil's
-heat is a soak, the whole housing at the sump's temperature; a conducted field from oil to
-air needs steel's conductivity, cited, which no free source read so far gives.
+heat is a soak, the whole housing at the sump's temperature.
+
+As a field (`test_the_reducer_housing_under_its_oil_heat_as_a_field`), the floor wetted at
+80 °C and the foot at its 20 °C bedplate, the box grows less than the soak, and the peak
+sits where the hot floor's edge meets the cold bedplate across one wall: a step in
+temperature over 10 mm at a corner, which does not converge and is named. Steel's
+conductivity is Dlubal Software's knowledge-base rendering of EN 1993-1-2:2005 + AC:2009,
+54 − 3.3·10⁻² θ W/(m·K), cited to no clause; with held temperatures alone the field does
+not depend on it. Heat lost to the air would: a film coefficient, cited, is the open input.
 
 ### From a spec: the T3 tier
 
