@@ -97,9 +97,11 @@ class LimitBasis(StrEnum):
 
 
 class GrowthAllowance(StatableModel):
-    """A factor applied to every contributor of one basis, and the authority for it.
+    """A factor applied to every spending contributor of one basis, and its authority.
 
     Established practice: an estimated quantity is expected to grow more than a measured one.
+    A compensating term is left as stated: a larger credit would lower the total, and an
+    allowance only ever raises it.
     The allowance is applied to the contributor's value AND recorded as a margin-ledger entry
     of kind contingency-or-growth, so it is visible as conservatism rather than absorbed into
     a number that then looks like a measurement.
@@ -375,7 +377,9 @@ class Budget(StatableModel):
         margins = []
         for term in self.contributors:
             magnitude = resolved[term.name].to(unit).magnitude
-            allowance = allowed.get(term.basis)
+            # An allowance is for a term that may grow and spend more. A compensating term
+            # reduces the total, so growing it would hand back allocation nobody showed.
+            allowance = None if term.compensating else allowed.get(term.basis)
             if allowance is None or allowance.factor == 1.0:
                 values[term.name] = magnitude
                 continue
