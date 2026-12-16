@@ -412,7 +412,8 @@ edge, and is reported as diverging there.
 
 `soak_c=` and `stress_free_c=` hold every node of all three meshes at one temperature, in
 degC, so a part soaked through at its working temperature is judged the same way. The
-material must state its `expansion`.
+material must state its `expansion`. `rollers=` is `solid_deck`'s: a tag, or the edge two
+tags share, held along the axes named, so a foot can slide where a clamp would hold it.
 
 **Worked case: a gear reducer housing.** The bearing reactions of a 16 kW, 1,500 rpm
 single-stage spur reducer come from the drive-train statics (2,409 N at A, 1,204 N at D).
@@ -423,9 +424,12 @@ with `wall_holes`, which stands on a clamped foot:
 | --- | --- | --- |
 | bearings alone | 0.92 µm, converged | about 3.2 MPa, diverging at bore A's inner edge, where a uniform load meets a sharp corner |
 | bearings, housing soaked at an 80 °C sump (stress-free 20 °C, α = 12e-6/K) | 0.210 mm, converged | 410 → 597 → 714 MPa at the foot's corner, not converged |
+| the same, on a foot that slides (held along z, and one edge each along x and y) | 0.326 mm, converged: α ΔT r to the far corner is 0.3265 | about 3.2 MPa at bore A again |
 
-The soaked housing's stress is the clamp's: a foot that cannot slide has no finite stress
-at its corner, and the study reports that place rather than a figure. The case is
+The clamped housing's soak stress is the clamp's own: a foot that cannot slide has no
+finite stress at its corner, and the study reports that place rather than a figure. Let
+the foot slide and the soak strains nothing, as a uniform temperature on a free body
+should. The case is
 `test_the_reducer_housing_carries_its_bearing_reactions_and_its_oil_heat` in
 `tests/test_fea.py`.
 

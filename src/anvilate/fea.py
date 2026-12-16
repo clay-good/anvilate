@@ -1675,6 +1675,7 @@ def convergence_study(
     pictures: bool = False,
     soak_c: float | None = None,
     stress_free_c: float | None = None,
+    rollers: Mapping[str | tuple[str, str], str] | None = None,
 ) -> ConvergenceStudy:
     """Mesh, solve and read ``built`` at three sizes, coarsest first, and judge each peak.
 
@@ -1697,6 +1698,10 @@ def convergence_study(
     part's ``stress_free_c``: a housing soaked through at its oil's temperature, say. One
     number rather than a field, because each of the three meshes has its own nodes. The
     material must state its ``expansion``; with no other load, a case may have no face load.
+
+    ``rollers`` is :func:`~anvilate.cae.solid_deck`'s: a tag, or a pair of tags for the edge
+    they share, held along the axes named and free along the rest, so a foot can slide
+    where a clamp would hold it. ``fixed`` may then be empty.
     """
     import numpy as np
 
@@ -1739,7 +1744,8 @@ def convergence_study(
         mesh = mesh_solid(built, max_size_mm=size)
         soaked = None if soak_c is None else np.full(len(mesh.nodes_mm), soak_c, dtype=float)
         deck = solid_deck(mesh, material=material, fixed=fixed, cases=cases,
-                          temperature_c=soaked, stress_free_c=stress_free_c)  # fmt: skip
+                          temperature_c=soaked, stress_free_c=stress_free_c,
+                          rollers=rollers)  # fmt: skip
         report(f"solving mesh {k} of 3, {len(mesh.elements)} tetrahedra", 2 * k - 1)
         run = run_deck(deck, solver=solver, folder=root / f"mesh-{k}", time_s=time_s,
                        cache=cache)  # fmt: skip

@@ -205,9 +205,10 @@ phase 2 needs `add-product-structure`.
       onto four 47 mm bores, and `convergence_study(soak_c=, stress_free_c=)` soaks the
       housing at an 80 degC sump (alpha 12e-6/K, SCI "Steel material properties"; no clause
       cited there). Bearings alone converge to 0.92 um; soaked, 0.210 mm, and the clamped
-      foot's corner stress does not converge, which the study names. OPEN: the covers. A
-      top cover tied to the rim needs `product_t3_entries` to carry the soak, and a foot
-      that can slide needs `rollers` in `convergence_study`. Oil heat as a field rather
+      foot's corner stress does not converge, which the study names. A sliding foot
+      (`convergence_study(rollers=)`, 2026-12-15) takes the soak stress away: 0.326 mm at
+      the far corner against alpha dT r = 0.3265. OPEN: the covers. A top cover tied to
+      the rim needs `product_t3_entries` to carry the soak. Oil heat as a field rather
       than a soak needs steel's conductivity, which no free source read so far cites.
 
 ## 4. Verification and surface

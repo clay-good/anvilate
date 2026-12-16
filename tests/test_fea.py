@@ -2642,6 +2642,22 @@ def test_the_reducer_housing_carries_its_bearing_reactions_and_its_oil_heat(tmp_
     assert corner.status == "not converged" and corner.values[0] > corner.values[2]
     assert soaked.at_mm["rated, oil at 80 degC"]["von Mises stress"][2] == pytest.approx(0.0)
 
+    # On a foot that slides -- held down along z, and along one edge each in x and y, which
+    # stops it drifting without stopping it growing -- the soak strains nothing: the far
+    # corner moves alpha dT r = 12e-6 x 60 x 453.4 mm = 0.3265 mm, and the peak stress is
+    # back at bore A's edge.
+    sliding = convergence_study(
+        housing, sizes_mm=sizes, material=steel, fixed=[],
+        rollers={"bottom": "z", ("bottom", "left"): "x", ("bottom", "front"): "y"},
+        cases=[SolidCase(name="rated, oil at 80 degC", loads=loads)], solver=_ccx(),
+        folder=tmp_path / "sliding", soak_c=80.0, stress_free_c=20.0)  # fmt: skip
+    free = sliding.peaks["rated, oil at 80 degC"]
+    far = 12e-6 * 60.0 * math.dist((0, 0, 0), (250, 320, 200))
+    assert free["displacement"].status == "converged"
+    assert free["displacement"].values[0] == pytest.approx(far, rel=0.002)
+    assert 3.0 < free["von Mises stress"].values[0] < 3.5
+    assert sliding.at_mm["rated, oil at 80 degC"]["von Mises stress"][0] == pytest.approx(-115.0)
+
     with pytest.raises(RefusalError, match="soak_c is one temperature"):
         convergence_study(housing, sizes_mm=sizes, material=steel, fixed=["bottom"],
                           cases=[SolidCase(name="hot", loads=loads)], solver=_ccx(),
