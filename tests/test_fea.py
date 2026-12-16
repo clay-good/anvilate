@@ -2709,7 +2709,7 @@ def test_the_reducer_housing_under_its_oil_heat_as_a_field(tmp_path):
     assert study.at_mm["hot"]["von Mises stress"][2] == pytest.approx(0.0)  # on the foot
     assert all((tmp_path / "field" / f"heat-{k}").is_dir() for k in (1, 2, 3))
 
-    with pytest.raises(RefusalError, match="state one of them"):
+    with pytest.raises(RefusalError, match="either soak_c or held, not both"):
         convergence_study(housing, sizes_mm=(24.0, 16.0, 11.0), material=steel, fixed=[],
                           rollers=rollers, cases=[SolidCase(name="hot", loads=loads)],
                           solver=_ccx(), folder=tmp_path / "both", held=held, soak_c=80.0,

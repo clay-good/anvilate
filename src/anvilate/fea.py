@@ -1778,7 +1778,7 @@ def convergence_study(
     held = each_one(held, FixedTemperature, named="held")
     if held and soak_c is not None:
         raise _refuse("soak_c holds every node at one temperature and held gives a field; "
-                      "state one of them", subject="held")  # fmt: skip
+                      "state either soak_c or held, not both", subject="held")  # fmt: skip
     steps = (3 if held else 2) * len(sizes_mm) + 1 + bool(pictures)
 
     def report(activity: str, done: int) -> None:
