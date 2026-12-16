@@ -116,6 +116,7 @@ def contour_picture(
     """
     import numpy as np
 
+    from .mesh import TET10_EDGES
     from .projection import _cross, _document, _plain, _polyline, _text, _unit
     from .raster import svg_to_png
 
@@ -134,6 +135,13 @@ def contour_picture(
                       subject="width_px")  # fmt: skip
     triangles = outside_triangles(elements, nodes)
     peak_node = int(np.argmax(field))
+    # The outside triangles the peak lies on. They are drawn corner to corner, so a midside
+    # node is on those that hold both ends of the edge it bisects.
+    touching = np.zeros(len(triangles), dtype=bool)
+    for element, column in np.argwhere(elements == peak_node)[:1]:
+        ends = (column,) if column < 4 else TET10_EDGES[column - 4]
+        touching = np.logical_and.reduce(
+            [(triangles == elements[element, end]).any(axis=1) for end in ends])  # fmt: skip
     low, high = float(field.min()), float(field.max())
     span = high - low
 
@@ -150,12 +158,11 @@ def contour_picture(
         return flat, depth, facing
 
     def seen(flat: Any, depth: Any, facing: Any) -> bool:
-        on_front = facing & (triangles == peak_node).any(axis=1)
-        if not on_front.any():
+        if not (facing & touching).any():
             return False
         point, near = flat[peak_node], depth[peak_node]
         tolerance = 1e-6 * float(np.ptp(nodes, axis=0).max())
-        front = triangles[facing & ~(triangles == peak_node).any(axis=1)]
+        front = triangles[facing & ~touching]
         p0, p1, p2 = flat[front[:, 0]], flat[front[:, 1]], flat[front[:, 2]]
         v0, v1, v2 = p1 - p0, p2 - p0, point - p0
         det = v0[:, 0] * v1[:, 1] - v0[:, 1] * v1[:, 0]
