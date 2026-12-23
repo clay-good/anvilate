@@ -20,7 +20,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from enum import StrEnum
-from math import isfinite
+from math import fsum, isfinite
 from typing import TYPE_CHECKING, Any
 
 from pydantic import BaseModel, ConfigDict, Field, computed_field, model_validator
@@ -187,7 +187,8 @@ class LoadCombination(RevalidatedModel):
                     subject="factors",
                     source=_COMBINATION_SOURCE,
                 )
-        return sum(factor * loads.get(nature, 0.0) for nature, factor in self.factors.items())
+        # Opposing loads can cancel after a small term has been rounded away by sum.
+        return fsum(factor * loads.get(nature, 0.0) for nature, factor in self.factors.items())
 
     def __str__(self) -> str:
         # ASCE writes every factor to at least one decimal — 1.0W, not 1W. A bare "1"

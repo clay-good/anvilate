@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from itertools import permutations
+
 import pytest
 from pydantic import ValidationError
 
@@ -108,6 +110,34 @@ def test_custom_combination_set_and_rendering():
     )
     assert custom.envelope({D: 10.0, L: 20.0}) == pytest.approx(1.25 * 10 + 1.5 * 20)
     assert str(custom.combinations[0]) == "C1: 1.25D + 1.5L"
+
+    for sign in (1.0, -1.0):
+        for order in permutations((D, L, W)):
+            combination = LoadCombination(
+                name="opposing loads",
+                factors=dict.fromkeys(order, 1.0),
+                citation="user-defined cancellation regression",
+            )
+            loads = {D: 1e16, L: sign, W: -1e16}
+            assert combination.evaluate(loads) == sign
+
+        # Cancel the large terms first in the worked line as well: the independent
+        # rendered-formula checker evaluates additions with ordinary float arithmetic.
+        combination = LoadCombination(
+            name="opposing loads",
+            factors={D: 1.0, W: 1.0, L: 1.0},
+            citation="user-defined cancellation regression",
+        )
+        combinations = CombinationSet(basis="user-defined", combinations=(combination,))
+        loads = {D: 1e16, L: sign, W: -1e16}
+        entry = combination_scorecard(
+            "residual", combinations=combinations, loads=loads, capacity=0.5, required=1.0
+        )
+        assert entry.status is CheckStatus.FAIL
+        assert entry.safety_factor == 0.5
+        evidence = combination_evidence(combinations, loads)
+        assert evidence.demand_newtons == sign
+        assert evidence.status is CheckStatus.PASS
 
 
 def test_empty_set_has_no_governing_combination():
