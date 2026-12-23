@@ -123,6 +123,40 @@ def test_first_order_sensitivity_shares_match_the_linear_weights():
     assert result.dominant().name == "a"
 
 
+@pytest.mark.parametrize("scale", [1e200, 1e-200])
+def test_rescaling_a_finite_response_preserves_statistics_and_sensitivity(scale):
+    inputs = {"a": Normal(mean=10.0, std=1.0), "b": Normal(mean=5.0, std=0.5)}
+    baseline = sample_margin(_linear, inputs, required=12.0, seed=7, samples=200)
+    scaled = sample_margin(
+        lambda values: scale * _linear(values),
+        inputs,
+        required=12.0 * scale,
+        seed=7,
+        samples=200,
+    )
+    for field in ("mean", "std", "lower", "upper"):
+        assert getattr(scaled, field) / scale == pytest.approx(getattr(baseline, field))
+    assert scaled.shortfall_probability == baseline.shortfall_probability
+    assert [s.name for s in scaled.sensitivities] == ["a", "b"]
+    assert [s.variance_share for s in scaled.sensitivities] == pytest.approx(
+        [4 / 4.25, 0.25 / 4.25]
+    )
+
+
+def test_large_constant_responses_keep_a_finite_mean_and_zero_scatter():
+    result = sample_margin(
+        lambda values: values["x"],
+        {"x": Normal(mean=1e308, std=0.0)},
+        required=1.0,
+        seed=0,
+        samples=20,
+    )
+    assert result.mean == 1e308
+    assert result.std == 0.0
+    assert result.lower == result.upper == 1e308
+    assert result.sensitivities[0].variance_share == 0.0
+
+
 # -- determinism ---------------------------------------------------------------
 
 

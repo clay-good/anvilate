@@ -23,6 +23,8 @@ from __future__ import annotations
 from collections.abc import Callable, Mapping
 from math import isfinite, sqrt
 from random import Random
+from statistics import mean as sample_mean
+from statistics import stdev
 from typing import Literal, get_args
 
 from pydantic import ConfigDict, model_validator
@@ -286,16 +288,19 @@ def _sensitivities(
     """
     mean_point = {name: dists[name].mean for name in names}
     base = response(mean_point)
-    contributions: dict[str, float] = {}
+    deltas: dict[str, float] = {}
     for name in names:
         sigma = dists[name].std
         if sigma == 0:
-            contributions[name] = 0.0
+            deltas[name] = 0.0
             continue
         perturbed = dict(mean_point)
         perturbed[name] = mean_point[name] + sigma
-        delta = response(perturbed) - base
-        contributions[name] = delta * delta
+        deltas[name] = response(perturbed) - base
+    # The common scale cancels from the shares; remove it before squaring so a
+    # finite response's scale cannot overflow or underflow every contribution.
+    scale = max(abs(delta) for delta in deltas.values())
+    contributions = {name: (delta / scale) ** 2 if scale else 0.0 for name, delta in deltas.items()}
     total = sum(contributions.values())
     ranked = sorted(names, key=lambda n: contributions[n], reverse=True)
     return tuple(
@@ -394,8 +399,6 @@ def sample_margin(
             source=_REQUIREMENT_SOURCE,
         )
     responses = sorted(drawn)
-    mean = sum(responses) / samples
-    variance = sum((r - mean) ** 2 for r in responses) / (samples - 1)
     below = sum(1 for r in responses if r < required)
     tail = (1.0 - coverage) / 2.0
 
@@ -403,8 +406,8 @@ def sample_margin(
         samples=samples,
         seed=seed,
         required=required,
-        mean=mean,
-        std=sqrt(variance),
+        mean=sample_mean(responses),
+        std=stdev(responses),
         shortfall_probability=below / samples,
         lower=_quantile(responses, tail),
         upper=_quantile(responses, 1.0 - tail),
