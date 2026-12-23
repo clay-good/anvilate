@@ -7,5 +7,5 @@
 
 ## 2. Integration
 
-- [ ] 2.1 Run repository lint, format, pytest, and strict OpenSpec validation; record any baseline failures in the PR.
-- [ ] 2.2 Verify separate functional file sets, an identical shared formatting repair, and clean squash merges in both orders.
+- [x] 2.1 Run repository lint, format, pytest, and strict OpenSpec validation; record any baseline failures in the PR.
+- [x] 2.2 Verify separate functional file sets, an identical shared formatting repair, and clean squash merges in both orders.

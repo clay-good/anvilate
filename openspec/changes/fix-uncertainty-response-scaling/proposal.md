@@ -20,3 +20,5 @@ Uncertainty statistics can overflow on finite large responses or erase nonzero s
 src/anvilate/uncertainty.py and tests/test_uncertainty.py; no API or dependency changes.
 
 Both vacation PRs also carry the identical formatting-only repair in `_patterns_parts.py`, so either passes the format gate without waiting for another PR. Their functional files and spec directories are separate.
+
+Regression cases extend existing tests, preserving the suite count and avoiding competing README count edits.
