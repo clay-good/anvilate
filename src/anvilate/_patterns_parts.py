@@ -977,8 +977,12 @@ def build_enclosure(box: parts.Enclosure) -> BuiltGeometry:
     faces = {name: list(found) for name, found in built.faces.items()}
     faces["floor"] = [f for f in faces.get("top", []) if abs(f.center().Z - floor) < 1e-6]
     faces["top"] = [f for f in faces.get("top", []) if abs(f.center().Z - floor) >= 1e-6]
-    return dataclasses.replace(built, faces=MappingProxyType(
-        {name: tuple(found) for name, found in sorted(faces.items()) if found}))
+    return dataclasses.replace(
+        built,
+        faces=MappingProxyType(
+            {name: tuple(found) for name, found in sorted(faces.items()) if found}
+        ),
+    )
 
 
 def build_enclosure_lid(lid: parts.EnclosureLid) -> BuiltGeometry:

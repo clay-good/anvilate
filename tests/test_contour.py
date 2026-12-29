@@ -15,6 +15,7 @@ from anvilate.contour import (  # noqa: E402
     contour_picture,
     outside_triangles,
 )
+from anvilate.mesh import TET10_EDGES  # noqa: E402
 
 
 @dataclass
@@ -90,6 +91,33 @@ def test_a_peak_no_view_can_see_is_said_to_be_hidden():
     assert not picture.peak_visible
     assert "PEAK 5 C AT (50, 50, 50) MM - HIDDEN IN THIS VIEW" in _labels(picture.svg)
     assert "hidden from every view tried" in str(picture)
+
+    # One second-order tetrahedron has every node on its outside, so no peak on it is
+    # hidden. The drawn triangles hold corners only, and a peak on a midside node, which is
+    # on none of them, was reported hidden from all eight views while in plain sight.
+    corners = np.array([(0, 0, 0), (10, 0, 0), (0, 10, 0), (0, 0, 10)], dtype=float)
+    mids = [(corners[a] + corners[b]) / 2 for a, b in TET10_EDGES]
+    tet = _Mesh(nodes_mm=np.vstack([corners, mids]), elements=np.arange(10).reshape(1, 10))
+    for node in range(10):
+        field = np.zeros(10)
+        field[node] = 5.0
+        drawn = contour_picture(tet, field, quantity="temperature", unit="C", name="tet")
+        assert drawn.peak_visible, f"node {node} is on the outside"
+        assert not any("HIDDEN" in line for line in _labels(drawn.svg))
+    # The midside node of an edge inside the cube, from its centre to a corner, still is.
+    cube = _cube()
+    inner = _Mesh(
+        nodes_mm=np.vstack([cube.nodes_mm, (cube.nodes_mm[8] + cube.nodes_mm[0]) / 2]),
+        elements=np.hstack([cube.elements, np.full((len(cube.elements), 6), -1)]),
+    )
+    row, column = next(zip(*np.nonzero(cube.elements == 0), strict=True))
+    pair = next(k for k, e in enumerate(TET10_EDGES) if set(e) == {0, int(column)})
+    inner.elements[row, 4 + pair] = 9
+    field = np.zeros(10)
+    field[9] = 5.0
+    assert not contour_picture(
+        inner, field, quantity="temperature", unit="C", name="cube"
+    ).peak_visible
 
 
 def test_a_uniform_field_draws_in_one_band():
