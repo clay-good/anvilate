@@ -82,6 +82,18 @@ def test_zero_spread_inputs_sample_their_center():
     assert Symmetric(nominal=7.0, half_width=0.0).sample(rng) == 7.0
     assert Uniform(low=3.0, high=3.0).sample(rng) == 3.0
 
+    result = sample_margin(
+        lambda values: values["x"],
+        {"x": Normal(mean=1e308, std=0.0)},
+        required=1.0,
+        seed=0,
+        samples=20,
+    )
+    assert result.mean == 1e308
+    assert result.std == 0.0
+    assert result.lower == result.upper == 1e308
+    assert result.sensitivities[0].variance_share == 0.0
+
 
 # -- Monte Carlo propagation ---------------------------------------------------
 
@@ -121,6 +133,25 @@ def test_first_order_sensitivity_shares_match_the_linear_weights():
     assert result.sensitivities[0].variance_share == pytest.approx(4.0 / 4.25, abs=1e-9)
     assert result.sensitivities[1].variance_share == pytest.approx(0.25 / 4.25, abs=1e-9)
     assert result.dominant().name == "a"
+
+    # Changing response units must not erase scatter or sensitivity shares.
+    for scale in (1e200, 1e-200):
+        inputs = {"a": Normal(mean=10.0, std=1.0), "b": Normal(mean=5.0, std=0.5)}
+        baseline = sample_margin(_linear, inputs, required=12.0, seed=7, samples=200)
+        scaled = sample_margin(
+            lambda values, scale=scale: scale * _linear(values),
+            inputs,
+            required=12.0 * scale,
+            seed=7,
+            samples=200,
+        )
+        for field in ("mean", "std", "lower", "upper"):
+            assert getattr(scaled, field) / scale == pytest.approx(getattr(baseline, field))
+        assert scaled.shortfall_probability == baseline.shortfall_probability
+        assert [s.name for s in scaled.sensitivities] == ["a", "b"]
+        assert [s.variance_share for s in scaled.sensitivities] == pytest.approx(
+            [4 / 4.25, 0.25 / 4.25]
+        )
 
 
 # -- determinism ---------------------------------------------------------------
