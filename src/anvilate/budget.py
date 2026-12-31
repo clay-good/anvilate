@@ -375,7 +375,9 @@ class Budget(StatableModel):
         margins = []
         for term in self.contributors:
             magnitude = resolved[term.name].to(unit).magnitude
-            allowance = allowed.get(term.basis)
+            # An allowance is for a term that may grow and spend more. A compensating term
+            # reduces the total, so growing it would hand back allocation nobody showed.
+            allowance = None if term.compensating else allowed.get(term.basis)
             if allowance is None or allowance.factor == 1.0:
                 values[term.name] = magnitude
                 continue

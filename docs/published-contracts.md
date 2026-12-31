@@ -631,7 +631,8 @@ spend it. A sub-budget that could not be evaluated leaves its parent not evaluat
 ### Design Spec 1.9.0: a budget can declare growth allowances
 
 `budgets[].growth` is an optional list of per-basis growth allowances: a factor applied to
-every contributor of one basis (measured, calculated, estimated) with the authority for it.
+every contributor of one basis (measured, calculated, estimated) with the authority for it,
+except a compensating one, which an allowance would turn into a larger credit.
 The allowance is applied to the value the combination rule sees and recorded as a
 [margin-ledger](margin-ledger.md) entry of kind contingency-or-growth, so it is never
 absorbed into a number that then reads as a measurement. At most one allowance per basis.

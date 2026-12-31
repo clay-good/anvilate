@@ -461,6 +461,22 @@ def test_a_growth_allowance_is_applied_and_recorded_as_a_ledger_entry() -> None:
     # Growing the estimate is what makes it govern: it was mount before.
     assert result.governing == ("jitter",)
 
+    # A compensating term of the same basis is not grown. Growing it took the total from
+    # 53 to 50.9 against a limit of 52, so declaring an allowance turned a fail into a pass.
+    allowance = GrowthAllowance(
+        basis=ContributorBasis.ESTIMATED, factor=1.3, authority="company practice DP-104"
+    )
+    credited = _budget(
+        CombinationRule.WORST_CASE,
+        _term("drift", 60.0),
+        _term("athermal", -7.0, basis=ContributorBasis.ESTIMATED, compensating=True),
+        limit=52.0,
+    ).model_copy(update={"growth": (allowance,)})
+    held = credited.evaluate()
+    assert held.total == pytest.approx(53.0, rel=1e-12)
+    assert held.status is CheckStatus.FAIL
+    assert held.margins == ()
+
 
 def test_a_budget_with_no_allowance_records_no_entry() -> None:
     assert _hybrid().evaluate().ledger().entries == ()
