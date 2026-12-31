@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
+import json
+
 import pytest
 
 from anvilate.product import (
     ItemSource,
     ProductError,
+    load_product,
     parse_product,
     parts_list,
     product_tree,
@@ -138,9 +141,22 @@ def test_a_sub_product_the_library_does_not_hold():
      ({"definitions": [{"id": "z", "identity": {"description": "z", "source": "make"}}]},
       "exactly one")],
 )  # fmt: skip
-def test_document_refusals(change, match):
+def test_document_refusals(tmp_path, change, match):
     with pytest.raises(ProductError, match=match):
         parse_product(_stage(**change))
+
+    # A list written as something else is the document's mistake, named at its key. With a
+    # layout to resolve, a number here escaped as a TypeError, which the command line
+    # reports as an internal error.
+    for key in ("definitions", "variants"):
+        for value in (5, 0, True, "abc", {"id": "base"}):
+            wrong = _stage(layout={"parameters": []}, **{key: value})
+            with pytest.raises(ProductError, match=f"not valid at {key}: "):
+                parse_product(wrong)
+            path = tmp_path / "wrong.product.yaml"
+            path.write_text(json.dumps(wrong), encoding="utf-8")
+            with pytest.raises(ProductError, match=f"not valid at {key}: "):
+                load_product(path)
 
 
 def test_a_bought_item_keeps_its_source():

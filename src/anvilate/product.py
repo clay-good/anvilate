@@ -37,7 +37,7 @@ import hashlib
 import json
 import math
 import re
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from enum import StrEnum
 from typing import Any, Literal
 
@@ -1457,6 +1457,15 @@ def _at(node: Any, path: str) -> Any:
     return _MISSING if node is None else node
 
 
+def _rows(document: Mapping[str, Any], key: str) -> Sequence[Any] | None:
+    """The list under ``key``, empty when absent or blank; ``None`` when it is not a list,
+    which the caller leaves in place for :class:`Product` to refuse by name."""
+    held = document.get(key)
+    if held is None:
+        return ()
+    return held if isinstance(held, (list, tuple)) else None
+
+
 def _resolve(document: Mapping[str, Any]) -> dict[str, Any]:
     """The document with every ``{layout: name}`` replaced by that parameter's value."""
     layout = document.get("layout")
@@ -1486,7 +1495,7 @@ def _resolve(document: Mapping[str, Any]) -> dict[str, Any]:
         return node
 
     definitions = []
-    for definition in document.get("definitions") or ():
+    for definition in _rows(document, "definitions") or ():
         if isinstance(definition, Mapping):
             owner = str(definition.get("id"))
             definition = {k: walk(v, owner, k) if k in ("spec", "placeholder") else v
@@ -1498,7 +1507,7 @@ def _resolve(document: Mapping[str, Any]) -> dict[str, Any]:
                   if isinstance(d, Mapping) and "at" in d else d
                   for i, d in enumerate(datums)]  # fmt: skip
     variants = []
-    for variant in document.get("variants") or ():
+    for variant in _rows(document, "variants") or ():
         if isinstance(variant, Mapping) and isinstance(variant.get("substitutions"), list):
             overrides = variant.get("parameters")
             saved = dict(values)
@@ -1525,8 +1534,10 @@ def _resolve(document: Mapping[str, Any]) -> dict[str, Any]:
     resolved_layout = {**layout, "parameters": parameters} if "parameters" in layout else {**layout}
     if isinstance(datums, list):
         resolved_layout["datums"] = datums
-    resolved = {**document, "definitions": definitions, "layout": resolved_layout}
-    if "variants" in document:
+    resolved = {**document, "layout": resolved_layout}
+    if _rows(document, "definitions") is not None:
+        resolved["definitions"] = definitions
+    if "variants" in document and _rows(document, "variants") is not None:
         resolved["variants"] = variants
     return resolved
 
@@ -1594,8 +1605,11 @@ def load_product(path: Any) -> tuple[Product, dict[str, Product]]:
         return sub.name
 
     def gather(document: Mapping[str, Any], folder: Path, chain: tuple[Path, ...]) -> Product:
+        rows = _rows(document, "definitions")
+        if rows is None:
+            return parse_product(document)
         definitions = []
-        for definition in document.get("definitions") or ():
+        for definition in rows:
             target = definition.get("product") if isinstance(definition, Mapping) else None
             if isinstance(target, Mapping):
                 where = f"definition '{definition.get('id')}' in {chain[-1]}"
