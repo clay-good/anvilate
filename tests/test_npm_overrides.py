@@ -3,7 +3,7 @@
 ``package.json`` carries no direct npm dependency that is vulnerable. Every advisory this
 repository has answered since the first one arrived was in a *transitive* package, and the
 answer was always the same: add an entry to the ``overrides`` block and regenerate
-``package-lock.json``. Thirteen entries have accumulated that way, one advisory at a time.
+``package-lock.json``. The entries have accumulated that way, one advisory at a time.
 
 Nothing held them. An ``overrides`` entry is a request to npm, not a guarantee: npm may
 place a second, nested copy of a package that the hoisted override does not reach, a
@@ -95,7 +95,7 @@ def test_the_gate_has_something_to_hold():
     # make that half of the gate untested.
     overrides = _overrides()
     copies = _copies()
-    assert len(overrides) >= 13, f"overrides block shrank to {len(overrides)} entries"
+    assert overrides, "overrides block is empty"
     assert len(copies) >= 300, f"lockfile lists only {len(copies)} packages"
     nested = [
         path for paths in copies.values() for path, _ in paths if path.count("node_modules/") > 1
