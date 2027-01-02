@@ -21,7 +21,7 @@ What is measured, on the solid itself:
   a wall meets the floor a flat end mill cuts, takes no cutter radius and is not judged.
 - **Hole depth ratio** (CNC milling): each drilled feature's depth over its diameter.
 - **Slenderness** (CNC turning): the part's length along the spindle over its largest
-  diameter across it, for a part held at one end.
+  diameter across it, and each exterior cylindrical section's length over its own diameter.
 - **Bend radius and hole-to-bend, hole-to-edge distances** (sheet metal): from the
   developed flat profile, in thicknesses.
 - **Draft** (injection molding): every face's angle to the pull direction; a planar face
@@ -49,7 +49,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from enum import StrEnum
-from math import acos, asin, degrees, hypot, sqrt
+from math import acos, asin, degrees, hypot, pi, sqrt
 from typing import Any, Self
 
 from pydantic import ConfigDict, model_validator
@@ -352,6 +352,56 @@ def _face_tag(built: BuiltGeometry, face: Any) -> str:
     return "untagged face"
 
 
+def _turning_sections(built: BuiltGeometry, along: int) -> list[_Item]:
+    """Full exterior cylinders, joining touching face spans but never bridging a step.
+
+    Group by axis and radius within each solid so STEP face splits do not shorten a
+    section. Area must cover the full cylindrical wall; partial rounds are not sections.
+    """
+    from .geometry import _canonical_axis
+
+    items = []
+    for solid in built.shape.solids():
+        groups: dict[tuple[Any, float], list[tuple[float, float, float]]] = {}
+        for face in solid.faces():
+            if face.geom_type.name != "CYLINDER":
+                continue
+            axis = face.axis_of_rotation
+            if abs(_unit(axis.direction)[along]) < 1 - 1e-9:
+                continue
+            origin, direction = _canonical_axis(_point(axis.position), _unit(axis.direction))
+            on = _point(face.position_at(0.5, 0.5))
+            offset = tuple(on[i] - origin[i] for i in range(3))
+            axial = _dot(offset, direction)
+            radial = tuple(offset[i] - axial * direction[i] for i in range(3))
+            if _dot(radial, _unit(face.normal_at(face.position_at(0.5, 0.5)))) <= 0:
+                continue  # inward-facing cylinders are bores, not exterior sections
+            box = face.bounding_box()
+            start, end = _point(box.min)[along], _point(box.max)[along]
+            key = (origin, round(float(face.radius), 7))
+            groups.setdefault(key, []).append((start, end, float(face.area)))
+        for (origin, radius), spans in sorted(groups.items()):
+            merged: list[tuple[float, float, float]] = []
+            for start, end, area in sorted(spans):
+                if merged and start <= merged[-1][1] + 1e-6:
+                    lo, hi, total = merged.pop()
+                    merged.append((lo, max(hi, end), total + area))
+                else:
+                    merged.append((start, end, area))
+            for start, end, area in merged:
+                length, diameter = end - start, 2 * radius
+                if length <= 1e-6 or area < 0.999999 * pi * diameter * length:
+                    continue
+                items.append(
+                    _Item(
+                        f"exterior section on axis through {origin}, "
+                        f"length {length:g} mm over diameter {diameter:g} mm",
+                        length / diameter,
+                    )
+                )
+    return items
+
+
 def _thickness_map(built: BuiltGeometry) -> list[_Item]:
     """The wall thickness under each planar face, measured on the solid.
 
@@ -620,11 +670,13 @@ def _findings(
         length = size[along[0]]
         diameter = max(size[i] for i in range(3) if i != along[0])
         items = [_Item(f"length {length:g} mm over diameter {diameter:g} mm", length / diameter)]
+        items.extend(_turning_sections(built, along[0]))
         return (
             _entry(built, "slenderness_max", profile.threshold("slenderness_max"), items,
                    label="length-to-diameter ratios",
-                   note="; the diameter is the largest across the spindle axis, so a stepped "
-                   "shaft's thinner sections are not judged on their own"),
+                   note="; includes overall and full exterior cylindrical section ratios; "
+                   "bores are excluded; actual unsupported length depends on workholding "
+                   "and support; cumulative overhang across steps is not evaluated"),
         )  # fmt: skip
     if process is DfmProcess.SHEET_METAL:
         profile_flat = built.profile

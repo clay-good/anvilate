@@ -19,7 +19,7 @@ for entry in screen_dfm(built, profile, tool_direction=(0, 0, 1)):
 | --- | --- | --- | --- |
 | CNC milling | `internal_radius_min` | Every concave fillet about the tool axis, and every sharp concave edge along it (radius 0) | 1 mm |
 | CNC milling | `hole_depth_ratio_max` | Each drilled feature's depth over its diameter | 10 |
-| CNC turning | `slenderness_max` | The length along the spindle over the largest diameter across it, for a part held at one end; the spindle lies along x, y or z | 4 |
+| CNC turning | `slenderness_max` | The worst of overall length over largest diameter and each exterior cylindrical section's length over its own diameter; the spindle lies along x, y or z | 4 |
 | Sheet metal | `bend_radius_ratio_min` | Inside bend radius over thickness | 1 |
 | Sheet metal | `hole_to_bend_min` | A hole's edge to the nearest bend line less the inside radius, in thicknesses: the edge needs that many thicknesses plus the radius | 2.5 |
 | Sheet metal | `hole_to_edge_min` | A hole's edge to the blank's edge, in thicknesses | 2 |
@@ -79,8 +79,17 @@ the side, so a rim measures its width and not its height. A 40 × 40 × 10 tray 
 walls on one axis, 5 mm on the other and a 4 mm floor measures 5 over 2, a ratio of 2.5.
 Curved faces are not sampled.
 
-Not built yet: a turned part's sections judged on their own, weldments, undercuts, boss
-proportions, curved down-facing faces, and cost estimates.
+Turning checks full exterior cylindrical sections aligned with the spindle direction.
+Touching faces of the same radius on the same axis form one section, including STEP
+exports that split a cylinder into several faces. Separate sections of the same diameter
+are not joined across a step. Internal bores and partial cylindrical rounds are excluded.
+The overall ratio is still checked: a Ø40 × 20 mm flange with a Ø10 × 60 mm journal
+measures 6 rather than the overall 2; increasing the journal to Ø20 measures 3.
+These are geometric screens for a part held at one end. Actual unsupported length depends
+on workholding and support conditions; cumulative overhang across steps is not evaluated.
+
+Not built yet: weldments, undercuts, boss proportions, curved down-facing faces, and cost
+estimates.
 
 ## Contributing a rule
 

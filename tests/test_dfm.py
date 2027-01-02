@@ -325,6 +325,131 @@ def test_a_spindle_axis_off_the_coordinate_axes_is_refused():
                    tool_direction=(1, 1, 0))  # fmt: skip
 
 
+@pytest.mark.parametrize(
+    ("sample", "ratio", "status"),
+    [
+        ("violating", 6.0, CheckStatus.FAIL),
+        ("passing", 3.0, CheckStatus.PASS),
+    ],
+)
+@pytest.mark.parametrize(
+    ("rotation", "direction"),
+    [
+        ((0, 0, 0), (0, 0, 1)),
+        ((0, 0, 0), (0, 0, -1)),
+        ((0, 90, 0), (1, 0, 0)),
+        ((90, 0, 0), (0, -1, 0)),
+    ],
+)
+def test_issue_27_step_sections(sample, ratio, status, rotation, direction):
+    from build123d import Pos, Rot, import_step
+
+    path = Path(__file__).parent / "fixtures" / "dfm" / "turning-sections" / f"{sample}.step"
+    shape = Pos(12, -34, 56) * Rot(*rotation) * import_step(path)
+    assert shape.is_valid and len(shape.solids()) == 1
+    (entry,) = screen_dfm(_solid(shape), default_profile(DfmProcess.CNC_TURNING),
+                         tool_direction=direction)  # fmt: skip
+    assert entry.status is status
+    assert entry.comparison.measured.magnitude == pytest.approx(ratio)
+    assert entry.comparison.limit.magnitude == 4.0
+    assert "workholding" in entry.detail
+    if status is CheckStatus.FAIL:
+        assert "section" in entry.detail
+        assert "length 60 mm over diameter 10 mm" in entry.detail
+
+
+def test_turning_sections_exclude_a_slender_bore():
+    from build123d import Cylinder
+
+    tube = Cylinder(20, 60) - Cylinder(1, 60)
+    (entry,) = screen_dfm(_solid(tube), default_profile(DfmProcess.CNC_TURNING),
+                         tool_direction=(0, 0, 1))  # fmt: skip
+    assert entry.status is CheckStatus.PASS
+    assert entry.comparison.measured.magnitude == pytest.approx(1.5)
+    assert "all 2 length-to-diameter ratios" in entry.detail
+
+
+@pytest.mark.parametrize(("limit", "status"), [(6.0, CheckStatus.PASS), (5.9, CheckStatus.FAIL)])
+def test_turning_section_uses_shop_limit_including_equality(limit, status):
+    from build123d import import_step
+
+    path = Path(__file__).parent / "fixtures/dfm/turning-sections/violating.step"
+    profile = default_profile(DfmProcess.CNC_TURNING).override(
+        "slenderness_max", limit, source="shop turning setup"
+    )
+    (entry,) = screen_dfm(_solid(import_step(path)), profile, tool_direction=(0, 0, 1))
+    assert entry.status is status
+    assert entry.comparison.measured.magnitude == pytest.approx(6.0)
+    assert entry.comparison.limit.magnitude == limit
+    assert "shop turning setup" in entry.detail
+
+
+def test_turning_retains_overall_ratio_across_short_sections():
+    from build123d import Align, Cylinder, Pos
+
+    # Each section is below 4, but overall length 100 / diameter 20 = 5.
+    align = (Align.CENTER, Align.CENTER, Align.MIN)
+    shape = Cylinder(10, 30, align=align)
+    shape += Pos(0, 0, 30) * Cylinder(9, 40, align=align)
+    shape += Pos(0, 0, 70) * Cylinder(10, 30, align=align)
+    (entry,) = screen_dfm(_solid(shape), default_profile(DfmProcess.CNC_TURNING),
+                         tool_direction=(0, 0, 1))  # fmt: skip
+    assert entry.status is CheckStatus.FAIL
+    assert entry.comparison.measured.magnitude == pytest.approx(5.0)
+    # The two Ø20 sections must stay separate across the narrower middle section.
+    assert "1 of 4 length-to-diameter ratios" in entry.detail
+
+
+@pytest.mark.parametrize("split", ["axial", "angular"])
+def test_split_cylindrical_faces_form_one_exterior_section(split, tmp_path):
+    from build123d import Align, Axis, Box, Cylinder, Pos, SkipClean, export_step, import_step
+
+    align = (Align.CENTER, Align.CENTER, Align.MIN)
+    with SkipClean():
+        if split == "axial":
+            journal = Cylinder(5, 30, align=align).fuse(
+                Pos(0, 0, 30) * Cylinder(5, 30, align=align)
+            )
+        else:
+            half = Cylinder(5, 60, align=align) & Pos(0, 10, 30) * Box(20, 20, 80)
+            journal = half.fuse(half.rotate(Axis.Z, 180))
+        shape = journal.fuse(Pos(0, 0, -20) * Cylinder(20, 20, align=align))
+    path = tmp_path / "split.step"
+    export_step(shape, path)
+    restored = import_step(path)
+    assert restored.is_valid and len(restored.solids()) == 1
+    assert sum(f.geom_type.name == "CYLINDER" for f in restored.faces()) == 3
+    (entry,) = screen_dfm(_solid(restored), default_profile(DfmProcess.CNC_TURNING),
+                         tool_direction=(0, 0, 1))  # fmt: skip
+    assert entry.status is CheckStatus.FAIL
+    assert entry.comparison.measured.magnitude == pytest.approx(6.0)
+    assert "1 of 3 length-to-diameter ratios" in entry.detail
+
+
+def test_partial_cylindrical_round_is_not_a_turning_section():
+    from build123d import Align, Box, Cylinder, Pos
+
+    align = (Align.CENTER, Align.CENTER, Align.MIN)
+    half = Cylinder(5, 60, align=align) & Pos(0, 10, 30) * Box(20, 20, 80)
+    shape = half + Pos(0, 0, -20) * Cylinder(20, 20, align=align)
+    (entry,) = screen_dfm(_solid(shape), default_profile(DfmProcess.CNC_TURNING),
+                         tool_direction=(0, 0, 1))  # fmt: skip
+    assert entry.status is CheckStatus.PASS
+    assert entry.comparison.measured.magnitude == pytest.approx(2.0)
+    assert "all 2 length-to-diameter ratios" in entry.detail
+
+
+def test_cylinders_across_the_spindle_are_not_turning_sections():
+    from build123d import Rot
+
+    shape = Rot(0, 90, 0) * _turning_sample("violating").shape
+    (entry,) = screen_dfm(_solid(shape), default_profile(DfmProcess.CNC_TURNING),
+                         tool_direction=(0, 0, 1))  # fmt: skip
+    assert entry.status is CheckStatus.PASS
+    assert entry.comparison.measured.magnitude == pytest.approx(0.5)
+    assert "all 1 length-to-diameter ratios" in entry.detail
+
+
 def test_a_wall_thinner_than_the_printer_builds_fails_and_powder_needs_no_support():
     from build123d import Box, Pos
 
@@ -416,10 +541,11 @@ def _tapered() -> BuiltGeometry:
     return _solid(extrude(Rectangle(40, 30), amount=20, taper=2), name="tapered")
 
 
-def _cylinder(height: float) -> BuiltGeometry:
-    from build123d import Cylinder
+def _turning_sample(sample: str) -> BuiltGeometry:
+    from build123d import import_step
 
-    return _solid(Cylinder(10, height), name="pin")
+    path = Path(__file__).parent / "fixtures" / "dfm" / "turning-sections" / f"{sample}.step"
+    return _solid(import_step(path), name=sample)
 
 
 def _shell(inner_x: float) -> BuiltGeometry:
@@ -449,7 +575,8 @@ _SAMPLES = {
     (DfmProcess.CNC_MILLING, "hole_depth_ratio_max"):
         (lambda: _plate_hole(36.0), lambda: _plate_hole(15.0), "tool_direction", (_UP, _UP)),
     (DfmProcess.CNC_TURNING, "slenderness_max"):
-        (lambda: _cylinder(100), lambda: _cylinder(60), "tool_direction", (_UP, _UP)),
+        (lambda: _turning_sample("violating"), lambda: _turning_sample("passing"),
+         "tool_direction", (_UP, _UP)),
     (DfmProcess.SHEET_METAL, "bend_radius_ratio_min"):
         (lambda: _bracket(inside_radius=1.0), lambda: _part("sheet_metal_bracket"), None, None),
     (DfmProcess.SHEET_METAL, "hole_to_bend_min"):
